@@ -1,0 +1,314 @@
+[
+  {
+    "fromStopId": "A10-2",
+    "toStopId": "A10-2",
+    "transferType": 2,
+    "minTransferTimeSec": 0,
+    "fromRouteId": "3",
+    "toRouteId": "5"
+  },
+  {
+    "fromStopId": "A30-1",
+    "toStopId": "H10",
+    "transferType": 2,
+    "minTransferTimeSec": 240
+  },
+  {
+    "fromStopId": "A30-2",
+    "toStopId": "H10",
+    "transferType": 2,
+    "minTransferTimeSec": 240
+  },
+  {
+    "fromStopId": "A50-1",
+    "toStopId": "A50-1",
+    "transferType": 2,
+    "minTransferTimeSec": 0,
+    "fromRouteId": "12",
+    "toRouteId": "4"
+  },
+  {
+    "fromStopId": "A50-1",
+    "toStopId": "A50-1",
+    "transferType": 2,
+    "minTransferTimeSec": 0,
+    "fromRouteId": "4",
+    "toRouteId": "12"
+  },
+  {
+    "fromStopId": "A50-2",
+    "toStopId": "A50-1",
+    "transferType": 2,
+    "minTransferTimeSec": 0,
+    "fromRouteId": "11",
+    "toRouteId": "4"
+  },
+  {
+    "fromStopId": "A50-2",
+    "toStopId": "A50-1",
+    "transferType": 2,
+    "minTransferTimeSec": 0,
+    "fromRouteId": "11",
+    "toRouteId": "6"
+  },
+  {
+    "fromStopId": "A50-2",
+    "toStopId": "A50-1",
+    "transferType": 2,
+    "minTransferTimeSec": 0,
+    "fromRouteId": "3",
+    "toRouteId": "12"
+  },
+  {
+    "fromStopId": "A50-2",
+    "toStopId": "A50-2",
+    "transferType": 2,
+    "minTransferTimeSec": 0,
+    "fromRouteId": "11",
+    "toRouteId": "3"
+  },
+  {
+    "fromStopId": "A50-2",
+    "toStopId": "A50-2",
+    "transferType": 2,
+    "minTransferTimeSec": 0,
+    "fromRouteId": "11",
+    "toRouteId": "4"
+  },
+  {
+    "fromStopId": "A80-1",
+    "toStopId": "A80-2",
+    "transferType": 2,
+    "minTransferTimeSec": 60,
+    "fromRouteId": "4",
+    "toRouteId": "BB-B"
+  },
+  {
+    "fromStopId": "A80-2",
+    "toStopId": "A80-1",
+    "transferType": 2,
+    "minTransferTimeSec": 60,
+    "fromRouteId": "BB-A",
+    "toRouteId": "3"
+  },
+  {
+    "fromStopId": "H10",
+    "toStopId": "A30-1",
+    "transferType": 2,
+    "minTransferTimeSec": 240
+  },
+  {
+    "fromStopId": "H10",
+    "toStopId": "A30-2",
+    "transferType": 2,
+    "minTransferTimeSec": 240
+  },
+  {
+    "fromStopId": "K10-1",
+    "toStopId": "K10-2",
+    "transferType": 2,
+    "minTransferTimeSec": 0,
+    "fromRouteId": "3",
+    "toRouteId": "7"
+  },
+  {
+    "fromStopId": "K10-2",
+    "toStopId": "K10-1",
+    "transferType": 2,
+    "minTransferTimeSec": 0,
+    "fromRouteId": "1",
+    "toRouteId": "3"
+  },
+  {
+    "fromStopId": "K10-2",
+    "toStopId": "K10-1",
+    "transferType": 2,
+    "minTransferTimeSec": 0,
+    "fromRouteId": "1",
+    "toRouteId": "8"
+  },
+  {
+    "fromStopId": "K10-2",
+    "toStopId": "K10-3",
+    "transferType": 2,
+    "minTransferTimeSec": 0,
+    "fromRouteId": "4",
+    "toRouteId": "2"
+  },
+  {
+    "fromStopId": "K10-3",
+    "toStopId": "K10-2",
+    "transferType": 2,
+    "minTransferTimeSec": 0,
+    "fromRouteId": "2",
+    "toRouteId": "4"
+  },
+  {
+    "fromStopId": "K20-1",
+    "toStopId": "K20-2",
+    "transferType": 2,
+    "minTransferTimeSec": 0,
+    "fromRouteId": "3",
+    "toRouteId": "1"
+  },
+  {
+    "fromStopId": "K20-1",
+    "toStopId": "K20-3",
+    "transferType": 2,
+    "minTransferTimeSec": 0,
+    "fromRouteId": "3",
+    "toRouteId": "2"
+  },
+  {
+    "fromStopId": "K20-3",
+    "toStopId": "K20-1",
+    "transferType": 2,
+    "minTransferTimeSec": 0,
+    "fromRouteId": "2",
+    "toRouteId": "3"
+  },
+  {
+    "fromStopId": "K30-2",
+    "toStopId": "K30-3",
+    "transferType": 2,
+    "minTransferTimeSec": 0,
+    "fromRouteId": "4",
+    "toRouteId": "2"
+  },
+  {
+    "fromStopId": "K30-2",
+    "toStopId": "K30-3",
+    "transferType": 2,
+    "minTransferTimeSec": 0,
+    "fromRouteId": "7",
+    "toRouteId": "2"
+  },
+  {
+    "fromStopId": "K30-2",
+    "toStopId": "K30-4",
+    "transferType": 2,
+    "minTransferTimeSec": 0,
+    "fromRouteId": "4",
+    "toRouteId": "1"
+  },
+  {
+    "fromStopId": "K30-3",
+    "toStopId": "K30-2",
+    "transferType": 2,
+    "minTransferTimeSec": 0,
+    "fromRouteId": "2",
+    "toRouteId": "4"
+  },
+  {
+    "fromStopId": "K30-4",
+    "toStopId": "K30-1",
+    "transferType": 2,
+    "minTransferTimeSec": 0,
+    "fromRouteId": "1",
+    "toRouteId": "3"
+  },
+  {
+    "fromStopId": "K30-4",
+    "toStopId": "K30-1",
+    "transferType": 2,
+    "minTransferTimeSec": 0,
+    "fromRouteId": "1",
+    "toRouteId": "8"
+  },
+  {
+    "fromStopId": "K30-4",
+    "toStopId": "K30-2",
+    "transferType": 2,
+    "minTransferTimeSec": 0,
+    "fromRouteId": "1",
+    "toRouteId": "4"
+  },
+  {
+    "fromStopId": "M10-1",
+    "toStopId": "M10-2",
+    "transferType": 2,
+    "minTransferTimeSec": 0,
+    "fromRouteId": "11",
+    "toRouteId": "2"
+  },
+  {
+    "fromStopId": "M80-1",
+    "toStopId": "M80-1",
+    "transferType": 2,
+    "minTransferTimeSec": 0,
+    "fromRouteId": "11",
+    "toRouteId": "1"
+  },
+  {
+    "fromStopId": "M80-1",
+    "toStopId": "M80-1",
+    "transferType": 2,
+    "minTransferTimeSec": 0,
+    "fromRouteId": "11",
+    "toRouteId": "7"
+  },
+  {
+    "fromStopId": "M80-1",
+    "toStopId": "M80-1",
+    "transferType": 2,
+    "minTransferTimeSec": 0,
+    "fromRouteId": "5",
+    "toRouteId": "1"
+  },
+  {
+    "fromStopId": "M80-1",
+    "toStopId": "M80-1",
+    "transferType": 2,
+    "minTransferTimeSec": 0,
+    "fromRouteId": "5",
+    "toRouteId": "7"
+  },
+  {
+    "fromStopId": "M80-2",
+    "toStopId": "M80-2",
+    "transferType": 2,
+    "minTransferTimeSec": 0,
+    "fromRouteId": "2",
+    "toRouteId": "12"
+  },
+  {
+    "fromStopId": "M80-2",
+    "toStopId": "M80-2",
+    "transferType": 2,
+    "minTransferTimeSec": 0,
+    "fromRouteId": "8",
+    "toRouteId": "6"
+  },
+  {
+    "fromStopId": "S20-1",
+    "toStopId": "S20-2",
+    "transferType": 2,
+    "minTransferTimeSec": 60,
+    "fromRouteId": "BB-B",
+    "toRouteId": "4"
+  },
+  {
+    "fromStopId": "S20-2",
+    "toStopId": "S20-1",
+    "transferType": 2,
+    "minTransferTimeSec": 60,
+    "fromRouteId": "3",
+    "toRouteId": "BB-A"
+  },
+  {
+    "fromStopId": "Y10-1",
+    "toStopId": "Y10-2",
+    "transferType": 2,
+    "minTransferTimeSec": 0,
+    "fromRouteId": "1",
+    "toRouteId": "1"
+  },
+  {
+    "fromStopId": "Y10-2",
+    "toStopId": "Y10-1",
+    "transferType": 2,
+    "minTransferTimeSec": 0,
+    "fromRouteId": "2",
+    "toRouteId": "2"
+  }
+]

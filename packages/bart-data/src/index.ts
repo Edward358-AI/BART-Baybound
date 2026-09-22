@@ -1,24 +1,43 @@
 /**
  * @baybound/bart-data — static BART system data.
  *
- * Phase 1a populates `generated/` with JSON emitted from BART's GTFS feed
- * (stations, lines, timetable, fares) via the refresh script. Until then this
- * package only ships the shared shape of that data.
+ * The JSON under `generated/` is produced from BART's GTFS feed by the
+ * refresh pipeline (`pnpm refresh-data`) and checked in, so consumers and
+ * tests are deterministic and need no network. Regenerate when BART
+ * publishes schedule changes (compare `meta.feedVersion`).
  */
+import faresJson from "../generated/fares.json";
+import linesJson from "../generated/lines.json";
+import metaJson from "../generated/meta.json";
+import shapesJson from "../generated/shapes.json";
+import stationsJson from "../generated/stations.json";
+import timetableJson from "../generated/timetable.json";
+import transfersJson from "../generated/transfers.json";
+import type {
+  FareTable,
+  Line,
+  Meta,
+  Shapes,
+  Station,
+  Timetable,
+  TransferRule,
+} from "./schemas";
+import { FORMAT_VERSION } from "./schemas";
+
+export * from "./schemas";
+
+/** Version of the generated dataset format shipped by this package. */
+export const DATA_VERSION = FORMAT_VERSION;
+
+// JSON imports type tuples as number[], so one audited cast per file; the
+// generated.test.ts suite re-validates every file against the Zod schemas.
+export const stations = stationsJson as Station[];
+export const lines = linesJson as Line[];
+export const timetable = timetableJson as unknown as Timetable;
+export const fares = faresJson as FareTable;
+export const shapes = shapesJson as unknown as Shapes;
+export const transfers = transfersJson as TransferRule[];
+export const meta = metaJson as Meta;
 
 /** BART's official four-letter station abbreviation, e.g. "EMBR", "MCAR". */
-export type StationId = string;
-
-export interface Station {
-  id: StationId;
-  name: string;
-  latitude: number;
-  longitude: number;
-  /** True for stations where riders can transfer between lines. */
-  isTransfer: boolean;
-  /** Suggested circular geofence radius in meters (mobile, Phase 3). */
-  geofenceRadiusM: number;
-}
-
-/** Version of the generated dataset; placeholder until the Phase 1a pipeline lands. */
-export const DATA_VERSION = "0.0.0-placeholder";
+export type StationId = Station["id"];

@@ -1,0 +1,166 @@
+[
+  {
+    "id": "blue",
+    "name": "Blue",
+    "color": "#0099CC",
+    "textColor": "#FFFFFF",
+    "kind": "rail",
+    "realtime": true,
+    "routes": [
+      {
+        "routeId": "11",
+        "directionId": 1,
+        "direction": "South",
+        "longName": "Dublin/Pleasanton to Daly City"
+      },
+      {
+        "routeId": "12",
+        "directionId": 0,
+        "direction": "North",
+        "longName": "Daly City to Dublin/Pleasanton"
+      }
+    ]
+  },
+  {
+    "id": "green",
+    "name": "Green",
+    "color": "#339933",
+    "textColor": "#FFFFFF",
+    "kind": "rail",
+    "realtime": true,
+    "routes": [
+      {
+        "routeId": "5",
+        "directionId": 1,
+        "direction": "South",
+        "longName": "Berryessa/North San Jose to Daly City"
+      },
+      {
+        "routeId": "6",
+        "directionId": 0,
+        "direction": "North",
+        "longName": "Daly City to Berryessa/North San Jose"
+      }
+    ]
+  },
+  {
+    "id": "grey",
+    "name": "Grey",
+    "color": "#B0BEC7",
+    "textColor": "#000000",
+    "kind": "rail",
+    "realtime": false,
+    "routes": [
+      {
+        "routeId": "19",
+        "directionId": 0,
+        "direction": "North",
+        "longName": "Oakland Int'l Airport OAK to Coliseum"
+      },
+      {
+        "routeId": "20",
+        "directionId": 1,
+        "direction": "South",
+        "longName": "Coliseum to Oakland Int'l Airport OAK"
+      }
+    ]
+  },
+  {
+    "id": "orange",
+    "name": "Orange",
+    "color": "#FF9933",
+    "textColor": "#000000",
+    "kind": "rail",
+    "realtime": true,
+    "routes": [
+      {
+        "routeId": "3",
+        "directionId": 0,
+        "direction": "North",
+        "longName": "Berryessa/North San Jose to Richmond"
+      },
+      {
+        "routeId": "4",
+        "directionId": 1,
+        "direction": "South",
+        "longName": "Richmond to Berryessa/North San Jose"
+      }
+    ]
+  },
+  {
+    "id": "red",
+    "name": "Red",
+    "color": "#FF0000",
+    "textColor": "#FFFFFF",
+    "kind": "rail",
+    "realtime": true,
+    "routes": [
+      {
+        "routeId": "7",
+        "directionId": 1,
+        "direction": "South",
+        "longName": "Richmond to SF Int'l Airport SFO/Millbrae"
+      },
+      {
+        "routeId": "8",
+        "directionId": 0,
+        "direction": "North",
+        "longName": "Millbrae/SF Int'l Airport SFO to Richmond"
+      }
+    ]
+  },
+  {
+    "id": "yellow",
+    "name": "Yellow",
+    "color": "#FFFF33",
+    "textColor": "#000000",
+    "kind": "rail",
+    "realtime": true,
+    "routes": [
+      {
+        "routeId": "1",
+        "directionId": 1,
+        "direction": "South",
+        "longName": "Antioch to SF Int'l Airport SFO/Millbrae"
+      },
+      {
+        "routeId": "2",
+        "directionId": 0,
+        "direction": "North",
+        "longName": "Millbrae/SF Int'l SFO to Antioch"
+      }
+    ]
+  },
+  {
+    "id": "bridgea",
+    "name": "BridgeA",
+    "color": "#000000",
+    "textColor": "#FFFFFF",
+    "kind": "bus",
+    "realtime": false,
+    "routes": [
+      {
+        "routeId": "BB-A",
+        "directionId": 0,
+        "direction": "North",
+        "longName": "Bus Bridge"
+      }
+    ]
+  },
+  {
+    "id": "bridgeb",
+    "name": "BridgeB",
+    "color": "#000000",
+    "textColor": "#FFFFFF",
+    "kind": "bus",
+    "realtime": false,
+    "routes": [
+      {
+        "routeId": "BB-B",
+        "directionId": 1,
+        "direction": "South",
+        "longName": "Bus Bridge"
+      }
+    ]
+  }
+]

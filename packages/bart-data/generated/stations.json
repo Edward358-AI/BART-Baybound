@@ -1,0 +1,1981 @@
+[
+  {
+    "id": "12TH",
+    "name": "12th Street / Oakland City Center",
+    "lat": 37.803482,
+    "lng": -122.27163,
+    "platforms": [
+      {
+        "stopId": "K10-1",
+        "code": "1",
+        "lat": 37.803463,
+        "lng": -122.271596
+      },
+      {
+        "stopId": "K10-2",
+        "code": "2",
+        "lat": 37.803471,
+        "lng": -122.271589
+      },
+      {
+        "stopId": "K10-3",
+        "code": "3",
+        "lat": 37.803508,
+        "lng": -122.271694
+      }
+    ],
+    "entrances": [
+      [
+        37.802392,
+        -122.272282
+      ],
+      [
+        37.802484,
+        -122.272516
+      ],
+      [
+        37.803316,
+        -122.271702
+      ],
+      [
+        37.803407,
+        -122.27193
+      ],
+      [
+        37.803828,
+        -122.271875
+      ],
+      [
+        37.8039,
+        -122.271338
+      ],
+      [
+        37.804254,
+        -122.270802
+      ],
+      [
+        37.804769,
+        -122.271318
+      ]
+    ],
+    "lines": [
+      "orange",
+      "red",
+      "yellow"
+    ],
+    "isTransfer": true,
+    "geofenceRadiusM": 250
+  },
+  {
+    "id": "16TH",
+    "name": "16th Street / Mission",
+    "lat": 37.765173,
+    "lng": -122.419704,
+    "platforms": [
+      {
+        "stopId": "M50-1",
+        "code": "1",
+        "lat": 37.765176,
+        "lng": -122.419755
+      },
+      {
+        "stopId": "M50-2",
+        "code": "2",
+        "lat": 37.76518,
+        "lng": -122.419679
+      }
+    ],
+    "entrances": [
+      [
+        37.764742,
+        -122.420045
+      ],
+      [
+        37.765279,
+        -122.419338
+      ],
+      [
+        37.765354,
+        -122.419554
+      ]
+    ],
+    "lines": [
+      "blue",
+      "green",
+      "red",
+      "yellow"
+    ],
+    "isTransfer": true,
+    "geofenceRadiusM": 250
+  },
+  {
+    "id": "19TH",
+    "name": "19th Street Oakland",
+    "lat": 37.808078,
+    "lng": -122.268758,
+    "platforms": [
+      {
+        "stopId": "K20-1",
+        "code": "1",
+        "lat": 37.808065,
+        "lng": -122.26872
+      },
+      {
+        "stopId": "K20-2",
+        "code": "2",
+        "lat": 37.80806,
+        "lng": -122.268722
+      },
+      {
+        "stopId": "K20-3",
+        "code": "3",
+        "lat": 37.808105,
+        "lng": -122.268821
+      }
+    ],
+    "entrances": [
+      [
+        37.806916,
+        -122.269452
+      ],
+      [
+        37.807282,
+        -122.269788
+      ],
+      [
+        37.807523,
+        -122.269077
+      ],
+      [
+        37.808416,
+        -122.268517
+      ],
+      [
+        37.808859,
+        -122.268498
+      ],
+      [
+        37.808975,
+        -122.267859
+      ]
+    ],
+    "lines": [
+      "orange",
+      "red",
+      "yellow"
+    ],
+    "isTransfer": true,
+    "geofenceRadiusM": 250
+  },
+  {
+    "id": "24TH",
+    "name": "24th Street / Mission",
+    "lat": 37.752419,
+    "lng": -122.418468,
+    "platforms": [
+      {
+        "stopId": "M60-1",
+        "code": "1",
+        "lat": 37.752422,
+        "lng": -122.418518
+      },
+      {
+        "stopId": "M60-2",
+        "code": "2",
+        "lat": 37.752426,
+        "lng": -122.418445
+      }
+    ],
+    "entrances": [
+      [
+        37.751941,
+        -122.418827
+      ],
+      [
+        37.752484,
+        -122.418112
+      ],
+      [
+        37.752583,
+        -122.41833
+      ]
+    ],
+    "lines": [
+      "blue",
+      "green",
+      "red",
+      "yellow"
+    ],
+    "isTransfer": true,
+    "geofenceRadiusM": 250
+  },
+  {
+    "id": "ANTC",
+    "name": "Antioch",
+    "lat": 37.995373,
+    "lng": -121.780346,
+    "platforms": [
+      {
+        "stopId": "E30-1",
+        "code": "1",
+        "lat": 37.995343,
+        "lng": -121.780373
+      },
+      {
+        "stopId": "E30-2",
+        "code": "2",
+        "lat": 37.995415,
+        "lng": -121.780353
+      }
+    ],
+    "entrances": [
+      [
+        37.995808,
+        -121.779983
+      ]
+    ],
+    "lines": [
+      "yellow"
+    ],
+    "isTransfer": false,
+    "geofenceRadiusM": 250
+  },
+  {
+    "id": "ASHB",
+    "name": "Ashby",
+    "lat": 37.853072,
+    "lng": -122.269771,
+    "platforms": [
+      {
+        "stopId": "R10-1",
+        "code": "1",
+        "lat": 37.853069,
+        "lng": -122.26975
+      },
+      {
+        "stopId": "R10-2",
+        "code": "2",
+        "lat": 37.853087,
+        "lng": -122.269819
+      }
+    ],
+    "entrances": [
+      [
+        37.852397,
+        -122.269695
+      ],
+      [
+        37.852757,
+        -122.269566
+      ],
+      [
+        37.85281,
+        -122.270039
+      ]
+    ],
+    "lines": [
+      "orange",
+      "red"
+    ],
+    "isTransfer": true,
+    "geofenceRadiusM": 250
+  },
+  {
+    "id": "BALB",
+    "name": "Balboa Park",
+    "lat": 37.721747,
+    "lng": -122.447457,
+    "platforms": [
+      {
+        "stopId": "M80-1",
+        "code": "1",
+        "lat": 37.721758,
+        "lng": -122.44751
+      },
+      {
+        "stopId": "M80-2",
+        "code": "2",
+        "lat": 37.721748,
+        "lng": -122.447433
+      }
+    ],
+    "entrances": [
+      [
+        37.720819,
+        -122.447626
+      ],
+      [
+        37.721182,
+        -122.447343
+      ],
+      [
+        37.72124,
+        -122.447584
+      ],
+      [
+        37.721329,
+        -122.44739
+      ],
+      [
+        37.721959,
+        -122.447327
+      ],
+      [
+        37.721979,
+        -122.447513
+      ]
+    ],
+    "lines": [
+      "blue",
+      "green",
+      "red",
+      "yellow"
+    ],
+    "isTransfer": true,
+    "geofenceRadiusM": 250
+  },
+  {
+    "id": "BAYF",
+    "name": "Bay Fair",
+    "lat": 37.696908,
+    "lng": -122.126446,
+    "platforms": [
+      {
+        "stopId": "A50-1",
+        "code": "1",
+        "lat": 37.696887,
+        "lng": -122.126488
+      },
+      {
+        "stopId": "A50-2",
+        "code": "2",
+        "lat": 37.696938,
+        "lng": -122.126431
+      }
+    ],
+    "entrances": [
+      [
+        37.696873,
+        -122.12699
+      ],
+      [
+        37.697084,
+        -122.126473
+      ]
+    ],
+    "lines": [
+      "blue",
+      "green",
+      "orange"
+    ],
+    "isTransfer": true,
+    "geofenceRadiusM": 250
+  },
+  {
+    "id": "BERY",
+    "name": "Berryessa / North San Jose",
+    "lat": 37.368473,
+    "lng": -121.874681,
+    "platforms": [
+      {
+        "stopId": "S50-1",
+        "code": "1",
+        "lat": 37.368474,
+        "lng": -121.874759
+      },
+      {
+        "stopId": "S50-2",
+        "code": "2",
+        "lat": 37.368495,
+        "lng": -121.874661
+      }
+    ],
+    "entrances": [
+      [
+        37.368202,
+        -121.874557
+      ],
+      [
+        37.36847,
+        -121.87457
+      ],
+      [
+        37.368706,
+        -121.874721
+      ]
+    ],
+    "lines": [
+      "green",
+      "orange"
+    ],
+    "isTransfer": true,
+    "geofenceRadiusM": 250
+  },
+  {
+    "id": "CAST",
+    "name": "Castro Valley",
+    "lat": 37.690737,
+    "lng": -122.075601,
+    "platforms": [
+      {
+        "stopId": "L10-1",
+        "code": "1",
+        "lat": 37.690708,
+        "lng": -122.075614
+      },
+      {
+        "stopId": "L10-2",
+        "code": "2",
+        "lat": 37.690776,
+        "lng": -122.075615
+      }
+    ],
+    "entrances": [
+      [
+        37.691309,
+        -122.075934
+      ]
+    ],
+    "lines": [
+      "blue"
+    ],
+    "isTransfer": false,
+    "geofenceRadiusM": 250
+  },
+  {
+    "id": "CIVC",
+    "name": "Civic Center / UN Plaza",
+    "lat": 37.779408,
+    "lng": -122.413826,
+    "platforms": [
+      {
+        "stopId": "M40-1",
+        "code": "1",
+        "lat": 37.77945,
+        "lng": -122.413879
+      },
+      {
+        "stopId": "M40-2",
+        "code": "2",
+        "lat": 37.77938,
+        "lng": -122.413804
+      }
+    ],
+    "entrances": [
+      [
+        37.778816,
+        -122.414477
+      ],
+      [
+        37.778958,
+        -122.41467
+      ],
+      [
+        37.779526,
+        -122.413564
+      ],
+      [
+        37.779714,
+        -122.413699
+      ],
+      [
+        37.77976,
+        -122.414251
+      ],
+      [
+        37.780137,
+        -122.4128
+      ],
+      [
+        37.780356,
+        -122.412901
+      ]
+    ],
+    "lines": [
+      "blue",
+      "green",
+      "red",
+      "yellow"
+    ],
+    "isTransfer": true,
+    "geofenceRadiusM": 250
+  },
+  {
+    "id": "COLM",
+    "name": "Colma",
+    "lat": 37.684635,
+    "lng": -122.466157,
+    "platforms": [
+      {
+        "stopId": "W10-1",
+        "code": "1",
+        "lat": 37.684642,
+        "lng": -122.466167
+      },
+      {
+        "stopId": "W10-2",
+        "code": "2",
+        "lat": 37.684691,
+        "lng": -122.466115
+      }
+    ],
+    "entrances": [
+      [
+        37.684476,
+        -122.466362
+      ],
+      [
+        37.684772,
+        -122.466042
+      ]
+    ],
+    "lines": [
+      "red",
+      "yellow"
+    ],
+    "isTransfer": true,
+    "geofenceRadiusM": 250
+  },
+  {
+    "id": "COLS",
+    "name": "Coliseum",
+    "lat": 37.753576,
+    "lng": -122.196716,
+    "platforms": [
+      {
+        "stopId": "A30-1",
+        "code": "1",
+        "lat": 37.753558,
+        "lng": -122.19676
+      },
+      {
+        "stopId": "A30-2",
+        "code": "2",
+        "lat": 37.753604,
+        "lng": -122.196698
+      },
+      {
+        "stopId": "H10",
+        "code": "3",
+        "lat": 37.752225,
+        "lng": -122.19627
+      }
+    ],
+    "entrances": [
+      [
+        37.752879,
+        -122.195893
+      ],
+      [
+        37.75395,
+        -122.197286
+      ],
+      [
+        37.753998,
+        -122.197346
+      ],
+      [
+        37.754003,
+        -122.19679
+      ],
+      [
+        37.754041,
+        -122.197396
+      ],
+      [
+        37.754269,
+        -122.196693
+      ]
+    ],
+    "lines": [
+      "blue",
+      "green",
+      "grey",
+      "orange"
+    ],
+    "isTransfer": true,
+    "geofenceRadiusM": 250
+  },
+  {
+    "id": "CONC",
+    "name": "Concord",
+    "lat": 37.973757,
+    "lng": -122.029072,
+    "platforms": [
+      {
+        "stopId": "C60-1",
+        "code": "1",
+        "lat": 37.973751,
+        "lng": -122.029046
+      },
+      {
+        "stopId": "C60-2",
+        "code": "2",
+        "lat": 37.973773,
+        "lng": -122.029126
+      }
+    ],
+    "entrances": [
+      [
+        37.973504,
+        -122.029106
+      ],
+      [
+        37.973606,
+        -122.029406
+      ]
+    ],
+    "lines": [
+      "yellow"
+    ],
+    "isTransfer": false,
+    "geofenceRadiusM": 250
+  },
+  {
+    "id": "DALY",
+    "name": "Daly City",
+    "lat": 37.706259,
+    "lng": -122.468908,
+    "platforms": [
+      {
+        "stopId": "M90-1",
+        "code": "1",
+        "lat": 37.706263,
+        "lng": -122.468922
+      },
+      {
+        "stopId": "M90-2",
+        "code": "2",
+        "lat": 37.706227,
+        "lng": -122.468851
+      },
+      {
+        "stopId": "M90-3",
+        "code": "3",
+        "lat": 37.706304,
+        "lng": -122.468994
+      }
+    ],
+    "entrances": [
+      [
+        37.705862,
+        -122.468787
+      ],
+      [
+        37.706132,
+        -122.469022
+      ],
+      [
+        37.706509,
+        -122.468717
+      ]
+    ],
+    "lines": [
+      "blue",
+      "green",
+      "red",
+      "yellow"
+    ],
+    "isTransfer": true,
+    "geofenceRadiusM": 250
+  },
+  {
+    "id": "DBRK",
+    "name": "Downtown Berkeley",
+    "lat": 37.87011,
+    "lng": -122.268109,
+    "platforms": [
+      {
+        "stopId": "R20-1",
+        "code": "1",
+        "lat": 37.870117,
+        "lng": -122.268078
+      },
+      {
+        "stopId": "R20-2",
+        "code": "2",
+        "lat": 37.870113,
+        "lng": -122.268166
+      }
+    ],
+    "entrances": [
+      [
+        37.869497,
+        -122.268186
+      ],
+      [
+        37.869708,
+        -122.267768
+      ],
+      [
+        37.870098,
+        -122.26822
+      ],
+      [
+        37.871007,
+        -122.268374
+      ],
+      [
+        37.871014,
+        -122.268142
+      ]
+    ],
+    "lines": [
+      "orange",
+      "red"
+    ],
+    "isTransfer": true,
+    "geofenceRadiusM": 250
+  },
+  {
+    "id": "DELN",
+    "name": "El Cerrito Del Norte",
+    "lat": 37.925184,
+    "lng": -122.316892,
+    "platforms": [
+      {
+        "stopId": "R50-1",
+        "code": "1",
+        "lat": 37.925205,
+        "lng": -122.316868
+      },
+      {
+        "stopId": "R50-2",
+        "code": "2",
+        "lat": 37.92517,
+        "lng": -122.316942
+      }
+    ],
+    "entrances": [
+      [
+        37.925267,
+        -122.317146
+      ],
+      [
+        37.925343,
+        -122.316882
+      ]
+    ],
+    "lines": [
+      "orange",
+      "red"
+    ],
+    "isTransfer": true,
+    "geofenceRadiusM": 250
+  },
+  {
+    "id": "DUBL",
+    "name": "Dublin / Pleasanton",
+    "lat": 37.701646,
+    "lng": -121.899229,
+    "platforms": [
+      {
+        "stopId": "L30-1",
+        "code": "1",
+        "lat": 37.70161,
+        "lng": -121.899245
+      },
+      {
+        "stopId": "L30-2",
+        "code": "2",
+        "lat": 37.701692,
+        "lng": -121.899242
+      }
+    ],
+    "entrances": [
+      [
+        37.701646,
+        -121.898193
+      ]
+    ],
+    "lines": [
+      "blue"
+    ],
+    "isTransfer": false,
+    "geofenceRadiusM": 250
+  },
+  {
+    "id": "EMBR",
+    "name": "Embarcadero",
+    "lat": 37.792762,
+    "lng": -122.397037,
+    "platforms": [
+      {
+        "stopId": "M16-1",
+        "code": "1",
+        "lat": 37.792789,
+        "lng": -122.39708
+      },
+      {
+        "stopId": "M16-2",
+        "code": "2",
+        "lat": 37.792741,
+        "lng": -122.397019
+      }
+    ],
+    "entrances": [
+      [
+        37.792077,
+        -122.397657
+      ],
+      [
+        37.792203,
+        -122.397897
+      ],
+      [
+        37.792891,
+        -122.397023
+      ],
+      [
+        37.792897,
+        -122.396632
+      ],
+      [
+        37.793528,
+        -122.395849
+      ],
+      [
+        37.793674,
+        -122.396029
+      ]
+    ],
+    "lines": [
+      "blue",
+      "green",
+      "red",
+      "yellow"
+    ],
+    "isTransfer": true,
+    "geofenceRadiusM": 250
+  },
+  {
+    "id": "FRMT",
+    "name": "Fremont",
+    "lat": 37.55748,
+    "lng": -121.976619,
+    "platforms": [
+      {
+        "stopId": "A90-1",
+        "code": "1",
+        "lat": 37.557459,
+        "lng": -121.976658
+      },
+      {
+        "stopId": "A90-2",
+        "code": "2",
+        "lat": 37.557513,
+        "lng": -121.976605
+      }
+    ],
+    "entrances": [
+      [
+        37.557402,
+        -121.976714
+      ],
+      [
+        37.557513,
+        -121.976425
+      ],
+      [
+        37.557633,
+        -121.97646
+      ]
+    ],
+    "lines": [
+      "bridgea",
+      "bridgeb",
+      "green",
+      "orange"
+    ],
+    "isTransfer": true,
+    "geofenceRadiusM": 250
+  },
+  {
+    "id": "FTVL",
+    "name": "Fruitvale",
+    "lat": 37.774841,
+    "lng": -122.224081,
+    "platforms": [
+      {
+        "stopId": "A20-1",
+        "code": "1",
+        "lat": 37.774818,
+        "lng": -122.224121
+      },
+      {
+        "stopId": "A20-2",
+        "code": "2",
+        "lat": 37.774873,
+        "lng": -122.224067
+      }
+    ],
+    "entrances": [
+      [
+        37.775085,
+        -122.224512
+      ]
+    ],
+    "lines": [
+      "blue",
+      "green",
+      "orange"
+    ],
+    "isTransfer": true,
+    "geofenceRadiusM": 250
+  },
+  {
+    "id": "GLEN",
+    "name": "Glen Park",
+    "lat": 37.733235,
+    "lng": -122.433515,
+    "platforms": [
+      {
+        "stopId": "M70-1",
+        "code": "1",
+        "lat": 37.733269,
+        "lng": -122.433557
+      },
+      {
+        "stopId": "M70-2",
+        "code": "2",
+        "lat": 37.733212,
+        "lng": -122.433498
+      }
+    ],
+    "entrances": [
+      [
+        37.733181,
+        -122.433884
+      ]
+    ],
+    "lines": [
+      "blue",
+      "green",
+      "red",
+      "yellow"
+    ],
+    "isTransfer": true,
+    "geofenceRadiusM": 250
+  },
+  {
+    "id": "HAYW",
+    "name": "Hayward",
+    "lat": 37.669699,
+    "lng": -122.086958,
+    "platforms": [
+      {
+        "stopId": "A60-1",
+        "code": "1",
+        "lat": 37.669678,
+        "lng": -122.087
+      },
+      {
+        "stopId": "A60-2",
+        "code": "2",
+        "lat": 37.669731,
+        "lng": -122.086941
+      }
+    ],
+    "entrances": [
+      [
+        37.669581,
+        -122.0866
+      ]
+    ],
+    "lines": [
+      "green",
+      "orange"
+    ],
+    "isTransfer": true,
+    "geofenceRadiusM": 250
+  },
+  {
+    "id": "LAFY",
+    "name": "Lafayette",
+    "lat": 37.893183,
+    "lng": -122.12462,
+    "platforms": [
+      {
+        "stopId": "C30-1",
+        "code": "1",
+        "lat": 37.893155,
+        "lng": -122.124621
+      },
+      {
+        "stopId": "C30-2",
+        "code": "2",
+        "lat": 37.89322,
+        "lng": -122.124644
+      }
+    ],
+    "entrances": [
+      [
+        37.892849,
+        -122.124527
+      ],
+      [
+        37.893536,
+        -122.124653
+      ]
+    ],
+    "lines": [
+      "yellow"
+    ],
+    "isTransfer": false,
+    "geofenceRadiusM": 250
+  },
+  {
+    "id": "LAKE",
+    "name": "Lake Merritt",
+    "lat": 37.797322,
+    "lng": -122.265247,
+    "platforms": [
+      {
+        "stopId": "A10-1",
+        "code": "1",
+        "lat": 37.797296,
+        "lng": -122.265287
+      },
+      {
+        "stopId": "A10-2",
+        "code": "2",
+        "lat": 37.797357,
+        "lng": -122.265232
+      }
+    ],
+    "entrances": [
+      [
+        37.797072,
+        -122.265164
+      ],
+      [
+        37.797113,
+        -122.265587
+      ],
+      [
+        37.797389,
+        -122.264833
+      ],
+      [
+        37.7976,
+        -122.265533
+      ]
+    ],
+    "lines": [
+      "blue",
+      "green",
+      "orange"
+    ],
+    "isTransfer": true,
+    "geofenceRadiusM": 250
+  },
+  {
+    "id": "MCAR",
+    "name": "MacArthur",
+    "lat": 37.828803,
+    "lng": -122.267105,
+    "platforms": [
+      {
+        "stopId": "K30-1",
+        "code": "1",
+        "lat": 37.82879,
+        "lng": -122.266978
+      },
+      {
+        "stopId": "K30-2",
+        "code": "2",
+        "lat": 37.828827,
+        "lng": -122.267259
+      },
+      {
+        "stopId": "K30-3",
+        "code": "3",
+        "lat": 37.828801,
+        "lng": -122.267076
+      },
+      {
+        "stopId": "K30-4",
+        "code": "4",
+        "lat": 37.828814,
+        "lng": -122.267163
+      }
+    ],
+    "entrances": [
+      [
+        37.829075,
+        -122.266863
+      ]
+    ],
+    "lines": [
+      "orange",
+      "red",
+      "yellow"
+    ],
+    "isTransfer": true,
+    "geofenceRadiusM": 250
+  },
+  {
+    "id": "MLBR",
+    "name": "Millbrae",
+    "lat": 37.600237,
+    "lng": -122.386757,
+    "platforms": [
+      {
+        "stopId": "W40-3",
+        "code": "3",
+        "lat": 37.600199,
+        "lng": -122.38684
+      }
+    ],
+    "entrances": [
+      [
+        37.600457,
+        -122.386447
+      ]
+    ],
+    "lines": [
+      "red",
+      "yellow"
+    ],
+    "isTransfer": true,
+    "geofenceRadiusM": 250
+  },
+  {
+    "id": "MLPT",
+    "name": "Milpitas",
+    "lat": 37.410277,
+    "lng": -121.891081,
+    "platforms": [
+      {
+        "stopId": "S40-1",
+        "code": "1",
+        "lat": 37.409808,
+        "lng": -121.890883
+      },
+      {
+        "stopId": "S40-2",
+        "code": "2",
+        "lat": 37.409836,
+        "lng": -121.890803
+      }
+    ],
+    "entrances": [
+      [
+        37.409956,
+        -121.891223
+      ],
+      [
+        37.410144,
+        -121.890688
+      ]
+    ],
+    "lines": [
+      "green",
+      "orange"
+    ],
+    "isTransfer": true,
+    "geofenceRadiusM": 250
+  },
+  {
+    "id": "MONT",
+    "name": "Montgomery Street",
+    "lat": 37.789173,
+    "lng": -122.401587,
+    "platforms": [
+      {
+        "stopId": "M20-1",
+        "code": "1",
+        "lat": 37.789213,
+        "lng": -122.401642
+      },
+      {
+        "stopId": "M20-2",
+        "code": "2",
+        "lat": 37.789143,
+        "lng": -122.401558
+      }
+    ],
+    "entrances": [
+      [
+        37.788549,
+        -122.402159
+      ],
+      [
+        37.788924,
+        -122.40219
+      ],
+      [
+        37.789184,
+        -122.401763
+      ],
+      [
+        37.789412,
+        -122.401051
+      ],
+      [
+        37.789821,
+        -122.400521
+      ],
+      [
+        37.789955,
+        -122.400724
+      ],
+      [
+        37.790508,
+        -122.400703
+      ]
+    ],
+    "lines": [
+      "blue",
+      "green",
+      "red",
+      "yellow"
+    ],
+    "isTransfer": true,
+    "geofenceRadiusM": 250
+  },
+  {
+    "id": "NBRK",
+    "name": "North Berkeley",
+    "lat": 37.874005,
+    "lng": -122.283523,
+    "platforms": [
+      {
+        "stopId": "R30-1",
+        "code": "1",
+        "lat": 37.874032,
+        "lng": -122.283508
+      },
+      {
+        "stopId": "R30-2",
+        "code": "2",
+        "lat": 37.874,
+        "lng": -122.283591
+      }
+    ],
+    "entrances": [
+      [
+        37.873851,
+        -122.283518
+      ],
+      [
+        37.874088,
+        -122.283357
+      ]
+    ],
+    "lines": [
+      "orange",
+      "red"
+    ],
+    "isTransfer": true,
+    "geofenceRadiusM": 250
+  },
+  {
+    "id": "NCON",
+    "name": "North Concord / Martinez",
+    "lat": 38.003383,
+    "lng": -122.024512,
+    "platforms": [
+      {
+        "stopId": "C70-1",
+        "code": "1",
+        "lat": 38.003369,
+        "lng": -122.02449
+      },
+      {
+        "stopId": "C70-2",
+        "code": "2",
+        "lat": 38.003407,
+        "lng": -122.024561
+      }
+    ],
+    "entrances": [
+      [
+        38.003106,
+        -122.024393
+      ]
+    ],
+    "lines": [
+      "yellow"
+    ],
+    "isTransfer": false,
+    "geofenceRadiusM": 250
+  },
+  {
+    "id": "OAKL",
+    "name": "Oakland International Airport",
+    "lat": 37.713256,
+    "lng": -122.212237,
+    "platforms": [
+      {
+        "stopId": "H40",
+        "code": "1",
+        "lat": 37.713256,
+        "lng": -122.212237
+      }
+    ],
+    "entrances": [
+      [
+        37.712935,
+        -122.21254
+      ]
+    ],
+    "lines": [
+      "grey"
+    ],
+    "isTransfer": false,
+    "geofenceRadiusM": 250
+  },
+  {
+    "id": "ORIN",
+    "name": "Orinda",
+    "lat": 37.878481,
+    "lng": -122.183667,
+    "platforms": [
+      {
+        "stopId": "C20-1",
+        "code": "1",
+        "lat": 37.87847,
+        "lng": -122.183643
+      },
+      {
+        "stopId": "C20-2",
+        "code": "2",
+        "lat": 37.878503,
+        "lng": -122.183717
+      }
+    ],
+    "entrances": [
+      [
+        37.878117,
+        -122.184079
+      ]
+    ],
+    "lines": [
+      "yellow"
+    ],
+    "isTransfer": false,
+    "geofenceRadiusM": 250
+  },
+  {
+    "id": "PCTR",
+    "name": "Pittsburg Center",
+    "lat": 38.016847,
+    "lng": -121.889062,
+    "platforms": [
+      {
+        "stopId": "E20-1",
+        "code": "1",
+        "lat": 38.016805,
+        "lng": -121.889039
+      },
+      {
+        "stopId": "E20-2",
+        "code": "2",
+        "lat": 38.016873,
+        "lng": -121.889011
+      }
+    ],
+    "entrances": [
+      [
+        38.016906,
+        -121.889299
+      ]
+    ],
+    "lines": [
+      "yellow"
+    ],
+    "isTransfer": false,
+    "geofenceRadiusM": 250
+  },
+  {
+    "id": "PHIL",
+    "name": "Pleasant Hill / Contra Costa Centre",
+    "lat": 37.928434,
+    "lng": -122.055971,
+    "platforms": [
+      {
+        "stopId": "C50-1",
+        "code": "1",
+        "lat": 37.928414,
+        "lng": -122.055954
+      },
+      {
+        "stopId": "C50-2",
+        "code": "2",
+        "lat": 37.928463,
+        "lng": -122.056015
+      }
+    ],
+    "entrances": [
+      [
+        37.928408,
+        -122.056026
+      ]
+    ],
+    "lines": [
+      "yellow"
+    ],
+    "isTransfer": false,
+    "geofenceRadiusM": 250
+  },
+  {
+    "id": "PITT",
+    "name": "Pittsburg / Bay Point",
+    "lat": 38.01891,
+    "lng": -121.944236,
+    "platforms": [
+      {
+        "stopId": "C80-1",
+        "code": "1",
+        "lat": 38.018881,
+        "lng": -121.944249
+      },
+      {
+        "stopId": "C80-2",
+        "code": "2",
+        "lat": 38.01895,
+        "lng": -121.944248
+      }
+    ],
+    "entrances": [
+      [
+        38.018244,
+        -121.945151
+      ]
+    ],
+    "lines": [
+      "yellow"
+    ],
+    "isTransfer": false,
+    "geofenceRadiusM": 250
+  },
+  {
+    "id": "PLZA",
+    "name": "El Cerrito Plaza",
+    "lat": 37.90261,
+    "lng": -122.29892,
+    "platforms": [
+      {
+        "stopId": "R40-1",
+        "code": "1",
+        "lat": 37.902633,
+        "lng": -122.298895
+      },
+      {
+        "stopId": "R40-2",
+        "code": "2",
+        "lat": 37.902596,
+        "lng": -122.29897
+      }
+    ],
+    "entrances": [
+      [
+        37.902486,
+        -122.298844
+      ],
+      [
+        37.902663,
+        -122.299138
+      ],
+      [
+        37.90277,
+        -122.298929
+      ]
+    ],
+    "lines": [
+      "orange",
+      "red"
+    ],
+    "isTransfer": true,
+    "geofenceRadiusM": 250
+  },
+  {
+    "id": "POWL",
+    "name": "Powell Street",
+    "lat": 37.784606,
+    "lng": -122.407331,
+    "platforms": [
+      {
+        "stopId": "M30-1",
+        "code": "1",
+        "lat": 37.784645,
+        "lng": -122.407387
+      },
+      {
+        "stopId": "M30-2",
+        "code": "2",
+        "lat": 37.784576,
+        "lng": -122.407302
+      }
+    ],
+    "entrances": [
+      [
+        37.78372,
+        -122.408272
+      ],
+      [
+        37.784385,
+        -122.407423
+      ],
+      [
+        37.784567,
+        -122.407783
+      ],
+      [
+        37.785261,
+        -122.406314
+      ],
+      [
+        37.785437,
+        -122.40644
+      ],
+      [
+        37.785869,
+        -122.406354
+      ],
+      [
+        37.785909,
+        -122.40552
+      ],
+      [
+        37.786038,
+        -122.405664
+      ]
+    ],
+    "lines": [
+      "blue",
+      "green",
+      "red",
+      "yellow"
+    ],
+    "isTransfer": true,
+    "geofenceRadiusM": 250
+  },
+  {
+    "id": "RICH",
+    "name": "Richmond",
+    "lat": 37.936758,
+    "lng": -122.353047,
+    "platforms": [
+      {
+        "stopId": "R60-1",
+        "code": "1",
+        "lat": 37.936795,
+        "lng": -122.353004
+      },
+      {
+        "stopId": "R60-2",
+        "code": "2",
+        "lat": 37.936731,
+        "lng": -122.353117
+      }
+    ],
+    "entrances": [
+      [
+        37.936846,
+        -122.353009
+      ],
+      [
+        37.936863,
+        -122.354169
+      ]
+    ],
+    "lines": [
+      "orange",
+      "red"
+    ],
+    "isTransfer": true,
+    "geofenceRadiusM": 250
+  },
+  {
+    "id": "ROCK",
+    "name": "Rockridge",
+    "lat": 37.844755,
+    "lng": -122.251235,
+    "platforms": [
+      {
+        "stopId": "C10-1",
+        "code": "1",
+        "lat": 37.844725,
+        "lng": -122.251225
+      },
+      {
+        "stopId": "C10-2",
+        "code": "2",
+        "lat": 37.844795,
+        "lng": -122.251271
+      }
+    ],
+    "entrances": [
+      [
+        37.844458,
+        -122.252024
+      ],
+      [
+        37.844502,
+        -122.251436
+      ]
+    ],
+    "lines": [
+      "yellow"
+    ],
+    "isTransfer": false,
+    "geofenceRadiusM": 250
+  },
+  {
+    "id": "SANL",
+    "name": "San Leandro",
+    "lat": 37.721784,
+    "lng": -122.16074,
+    "platforms": [
+      {
+        "stopId": "A40-1",
+        "code": "1",
+        "lat": 37.721773,
+        "lng": -122.160792
+      },
+      {
+        "stopId": "A40-2",
+        "code": "2",
+        "lat": 37.721806,
+        "lng": -122.160713
+      }
+    ],
+    "entrances": [
+      [
+        37.721443,
+        -122.160625
+      ],
+      [
+        37.721517,
+        -122.160448
+      ]
+    ],
+    "lines": [
+      "blue",
+      "green",
+      "orange"
+    ],
+    "isTransfer": true,
+    "geofenceRadiusM": 250
+  },
+  {
+    "id": "SBRN",
+    "name": "San Bruno",
+    "lat": 37.63773,
+    "lng": -122.416326,
+    "platforms": [
+      {
+        "stopId": "W30-1",
+        "code": "1",
+        "lat": 37.63772,
+        "lng": -122.416384
+      },
+      {
+        "stopId": "W30-2",
+        "code": "2",
+        "lat": 37.637751,
+        "lng": -122.416292
+      }
+    ],
+    "entrances": [
+      [
+        37.637744,
+        -122.416414
+      ],
+      [
+        37.637794,
+        -122.416166
+      ]
+    ],
+    "lines": [
+      "red",
+      "yellow"
+    ],
+    "isTransfer": true,
+    "geofenceRadiusM": 250
+  },
+  {
+    "id": "SFIA",
+    "name": "San Francisco International Airport",
+    "lat": 37.616091,
+    "lng": -122.391954,
+    "platforms": [
+      {
+        "stopId": "Y10-1",
+        "code": "1",
+        "lat": 37.616189,
+        "lng": -122.39196
+      },
+      {
+        "stopId": "Y10-2",
+        "code": "2",
+        "lat": 37.616091,
+        "lng": -122.392049
+      },
+      {
+        "stopId": "Y10-3",
+        "code": "3",
+        "lat": 37.616023,
+        "lng": -122.391895
+      }
+    ],
+    "entrances": [
+      [
+        37.615916,
+        -122.392678
+      ]
+    ],
+    "lines": [
+      "red",
+      "yellow"
+    ],
+    "isTransfer": true,
+    "geofenceRadiusM": 250
+  },
+  {
+    "id": "SHAY",
+    "name": "South Hayward",
+    "lat": 37.63434,
+    "lng": -122.057182,
+    "platforms": [
+      {
+        "stopId": "A70-1",
+        "code": "1",
+        "lat": 37.634328,
+        "lng": -122.057233
+      },
+      {
+        "stopId": "A70-2",
+        "code": "2",
+        "lat": 37.634363,
+        "lng": -122.057158
+      }
+    ],
+    "entrances": [
+      [
+        37.634513,
+        -122.056857
+      ]
+    ],
+    "lines": [
+      "green",
+      "orange"
+    ],
+    "isTransfer": true,
+    "geofenceRadiusM": 250
+  },
+  {
+    "id": "SSAN",
+    "name": "South San Francisco",
+    "lat": 37.664462,
+    "lng": -122.444211,
+    "platforms": [
+      {
+        "stopId": "W20-1",
+        "code": "1",
+        "lat": 37.664437,
+        "lng": -122.444254
+      },
+      {
+        "stopId": "W20-2",
+        "code": "2",
+        "lat": 37.664497,
+        "lng": -122.444193
+      }
+    ],
+    "entrances": [
+      [
+        37.664097,
+        -122.444063
+      ],
+      [
+        37.664324,
+        -122.443837
+      ]
+    ],
+    "lines": [
+      "red",
+      "yellow"
+    ],
+    "isTransfer": true,
+    "geofenceRadiusM": 250
+  },
+  {
+    "id": "UCTY",
+    "name": "Union City",
+    "lat": 37.590735,
+    "lng": -122.017248,
+    "platforms": [
+      {
+        "stopId": "A80-1",
+        "code": "1",
+        "lat": 37.590714,
+        "lng": -122.017292
+      },
+      {
+        "stopId": "A80-2",
+        "code": "2",
+        "lat": 37.590765,
+        "lng": -122.01723
+      }
+    ],
+    "entrances": [
+      [
+        37.590605,
+        -122.017422
+      ]
+    ],
+    "lines": [
+      "bridgea",
+      "bridgeb",
+      "green",
+      "orange"
+    ],
+    "isTransfer": true,
+    "geofenceRadiusM": 250
+  },
+  {
+    "id": "WARM",
+    "name": "Warm Springs / South Fremont",
+    "lat": 37.502285,
+    "lng": -121.939395,
+    "platforms": [
+      {
+        "stopId": "S20-1",
+        "code": "1",
+        "lat": 37.502274,
+        "lng": -121.939459
+      },
+      {
+        "stopId": "S20-2",
+        "code": "2",
+        "lat": 37.502307,
+        "lng": -121.939358
+      }
+    ],
+    "entrances": [
+      [
+        37.502098,
+        -121.938886
+      ],
+      [
+        37.502246,
+        -121.938429
+      ]
+    ],
+    "lines": [
+      "bridgea",
+      "bridgeb",
+      "green",
+      "orange"
+    ],
+    "isTransfer": true,
+    "geofenceRadiusM": 250
+  },
+  {
+    "id": "WCRK",
+    "name": "Walnut Creek",
+    "lat": 37.905791,
+    "lng": -122.067327,
+    "platforms": [
+      {
+        "stopId": "C40-1",
+        "code": "1",
+        "lat": 37.90578,
+        "lng": -122.067302
+      },
+      {
+        "stopId": "C40-2",
+        "code": "2",
+        "lat": 37.905812,
+        "lng": -122.067379
+      }
+    ],
+    "entrances": [
+      [
+        37.905567,
+        -122.067623
+      ]
+    ],
+    "lines": [
+      "yellow"
+    ],
+    "isTransfer": false,
+    "geofenceRadiusM": 250
+  },
+  {
+    "id": "WDUB",
+    "name": "West Dublin / Pleasanton",
+    "lat": 37.699721,
+    "lng": -121.928277,
+    "platforms": [
+      {
+        "stopId": "L20-1",
+        "code": "1",
+        "lat": 37.699693,
+        "lng": -121.92828
+      },
+      {
+        "stopId": "L20-2",
+        "code": "2",
+        "lat": 37.69976,
+        "lng": -121.928301
+      }
+    ],
+    "entrances": [
+      [
+        37.699659,
+        -121.928316
+      ],
+      [
+        37.699919,
+        -121.927889
+      ]
+    ],
+    "lines": [
+      "blue"
+    ],
+    "isTransfer": false,
+    "geofenceRadiusM": 250
+  },
+  {
+    "id": "WOAK",
+    "name": "West Oakland",
+    "lat": 37.804888,
+    "lng": -122.295151,
+    "platforms": [
+      {
+        "stopId": "M10-1",
+        "code": "1",
+        "lat": 37.804923,
+        "lng": -122.295144
+      },
+      {
+        "stopId": "M10-2",
+        "code": "2",
+        "lat": 37.804862,
+        "lng": -122.295185
+      }
+    ],
+    "entrances": [
+      [
+        37.804891,
+        -122.295389
+      ],
+      [
+        37.805029,
+        -122.295302
+      ]
+    ],
+    "lines": [
+      "blue",
+      "green",
+      "red",
+      "yellow"
+    ],
+    "isTransfer": true,
+    "geofenceRadiusM": 250
+  }
+]

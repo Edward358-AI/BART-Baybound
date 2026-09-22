@@ -1,0 +1,24 @@
+{
+  "formatVersion": "1.0.0",
+  "feedVersion": "72",
+  "publisher": "Bay Area Rapid Transit",
+  "feedStartDate": "20260112",
+  "feedEndDate": "20260830",
+  "calendarStartDate": "20260810",
+  "calendarEndDate": "20270110",
+  "fetchedAt": "2026-09-22T07:07:08.491Z",
+  "sourceUrl": "https://www.bart.gov/dev/schedules/google_transit.zip",
+  "zipSha256": "affdc4d70cac01f71e54f049c754ba36824a885edcdef2ef8b024820c9e93080",
+  "counts": {
+    "stations": 50,
+    "platforms": 105,
+    "entrances": 132,
+    "lines": 8,
+    "services": 11,
+    "trips": 4417,
+    "stopTimes": 57188,
+    "shapePoints": 27893,
+    "fareOdPairs": 2500,
+    "transfers": 40
+  }
+}
