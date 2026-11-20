@@ -1,0 +1,233 @@
+import { serviceClockToEpochSec } from "@baybound/bart-math";
+import { describe, expect, it } from "vitest";
+
+import { loadConfig } from "../config";
+import { createBackendServer } from "../server";
+import { getStaticData } from "../static-data";
+import { findActiveTripOnCorridor, findActiveWeekday } from "../test-helpers";
+
+describe("REST /v1 routes", () => {
+  const staticData = getStaticData();
+  const serviceDate = findActiveWeekday(staticData);
+  const nowSec = 8 * 3600 + 30 * 60;
+  const baseEpochMs = serviceClockToEpochSec({ serviceDate, timeSec: nowSec }) * 1000;
+
+  it("serves stations, fares, departures (with ETD->tripId resolution), trips, trains, alerts, and sync lifecycle", async () => {
+    let currentMs = baseEpochMs;
+    const server = createBackendServer({
+      config: loadConfig({ PORT: "0", RAW_LOG_DIR: "off", SESSION_TTL_MS: "14400000" }),
+      staticData,
+      nowMs: () => currentMs,
+      enablePoller: false,
+    });
+
+    const boundPort = await server.start(0);
+    const baseUrl = `http://127.0.0.1:${boundPort}`;
+
+    try {
+      // Seed snapshot with a TripUpdate delay, ETD at EMBR, and one line alert + one elevator alert
+      const embrTrip = findActiveTripOnCorridor(
+        staticData,
+        serviceDate,
+        "EMBR",
+        "POWL",
+        nowSec + 180,
+      );
+      const delaySec = 120;
+      const expectedMins = Math.round((embrTrip.originDepSec + delaySec - nowSec) / 60);
+
+      server.snapshotStore.update((cur) => ({
+        ...cur,
+        version: 1,
+        updatedAtMs: currentMs - 4_000,
+        tripUpdatesUpdatedAtMs: currentMs - 4_000,
+        etdUpdatedAtMs: currentMs - 4_000,
+        alertsUpdatedAtMs: currentMs - 4_000,
+        overlay: {
+          updatedAtMs: currentMs - 4_000,
+          trips: {
+            [embrTrip.tripId]: {
+              tripId: embrTrip.tripId,
+              serviceDate,
+              delaySec,
+            },
+          },
+        },
+        etdByStation: {
+          EMBR: [
+            {
+              destinationStationId: embrTrip.terminusStationId,
+              destinationName: embrTrip.terminusStationId,
+              minutes: expectedMins,
+              isLeaving: expectedMins === 0,
+              platformCode: embrTrip.originPlatformCode,
+              lineId: embrTrip.lineId,
+            },
+          ],
+        },
+        alerts: [
+          {
+            id: "a-1",
+            source: "gtfs-rt",
+            header: "Delays on corridor",
+            description: "Expect 5 minute delays.",
+            affectedLineIds: [embrTrip.lineId],
+            affectedStationIds: [],
+            activePeriods: [],
+          },
+          {
+            id: "a-elev",
+            source: "elevator",
+            header: "ELEVATOR Advisory",
+            description: "EMBR elevator out",
+            affectedLineIds: [],
+            affectedStationIds: ["EMBR"],
+            activePeriods: [],
+          },
+        ],
+      }));
+
+      // 1. GET /v1/stations
+      const stnRes = await fetch(`${baseUrl}/v1/stations?transferOnly=true`);
+      expect(stnRes.status).toBe(200);
+      const stnBody = (await stnRes.json()) as {
+        stations: Array<{ id: string; isTransfer: boolean }>;
+      };
+      expect(stnBody.stations.length).toBeGreaterThan(0);
+      expect(stnBody.stations.every((s) => s.isTransfer)).toBe(true);
+
+      // 2. GET /v1/fare (+ 400 on unknown station)
+      const fareRes = await fetch(`${baseUrl}/v1/fare?orig=EMBR&dest=MCAR&category=clipper`);
+      expect(fareRes.status).toBe(200);
+      const fareBody = (await fareRes.json()) as {
+        fare: { cents: number; category: string };
+        allCategories: Record<string, number>;
+      };
+      expect(fareBody.fare.cents).toBeGreaterThan(0);
+      expect(fareBody.allCategories["senior"]).toBeLessThanOrEqual(fareBody.fare.cents);
+
+      const badFareRes = await fetch(`${baseUrl}/v1/fare?orig=NOPE&dest=MCAR`);
+      expect(badFareRes.status).toBe(400);
+
+      // 3. GET /v1/departures/:station
+      const depRes = await fetch(`${baseUrl}/v1/departures/EMBR`);
+      expect(depRes.status).toBe(200);
+      const depBody = (await depRes.json()) as {
+        departures: Array<{ resolved: { tripId: string } | null }>;
+        alerts: Array<{ id: string }>;
+        snapshot: { ageMs: number; stale: boolean };
+      };
+      expect(depBody.departures[0]?.resolved?.tripId).toBe(embrTrip.tripId);
+      expect(depBody.alerts.length).toBeGreaterThanOrEqual(1);
+      expect(depBody.snapshot.ageMs).toBe(4_000);
+      expect(depBody.snapshot.stale).toBe(false);
+
+      const missingStnRes = await fetch(`${baseUrl}/v1/departures/XXXX`);
+      expect(missingStnRes.status).toBe(404);
+
+      // 4. POST /v1/trip (+ validation + alert annotation)
+      const tripRes = await fetch(`${baseUrl}/v1/trip`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          origin: "ROCK",
+          destination: "EMBR",
+          mode: "departAt",
+          maxResults: 2,
+        }),
+      });
+      expect(tripRes.status).toBe(200);
+      const tripBody = (await tripRes.json()) as {
+        itineraries: Array<{
+          legs: Array<{ lineId: string }>;
+          warnings: Array<{ id: string }>;
+        }>;
+      };
+      expect(tripBody.itineraries.length).toBeGreaterThan(0);
+      if (tripBody.itineraries[0]!.legs.some((l) => l.lineId === embrTrip.lineId)) {
+        expect(tripBody.itineraries[0]!.warnings.some((w) => w.id === "a-1")).toBe(true);
+      }
+
+      const badTripRes = await fetch(`${baseUrl}/v1/trip`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ origin: "ROCK" }),
+      });
+      expect(badTripRes.status).toBe(400);
+
+      // 5. GET /v1/trains & GET /v1/trains/:tripId
+      const trainsRes = await fetch(`${baseUrl}/v1/trains`);
+      expect(trainsRes.status).toBe(200);
+      const trainsBody = (await trainsRes.json()) as {
+        trains: Array<{ tripId: string; approximate: boolean }>;
+        count: number;
+      };
+      expect(trainsBody.count).toBeGreaterThan(10);
+      const activeId = trainsBody.trains[0]!.tripId;
+
+      const singleTrainRes = await fetch(`${baseUrl}/v1/trains/${encodeURIComponent(activeId)}`);
+      expect(singleTrainRes.status).toBe(200);
+      const missingTrainRes = await fetch(`${baseUrl}/v1/trains/NO_SUCH_TRIP`);
+      expect(missingTrainRes.status).toBe(404);
+
+      // 6. GET /v1/alerts?source=elevator
+      const alertsRes = await fetch(`${baseUrl}/v1/alerts?source=elevator&stationId=EMBR`);
+      expect(alertsRes.status).toBe(200);
+      const alertsBody = (await alertsRes.json()) as { alerts: Array<{ id: string }> };
+      expect(alertsBody.alerts.map((a) => a.id)).toEqual(["a-elev"]);
+
+      // 7. Sync REST lifecycle: create -> join -> get -> plan -> TTL expiry
+      const createSyncRes = await fetch(`${baseUrl}/v1/sync`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ origin: "ROCK", destination: "EMBR", label: "Alice" }),
+      });
+      expect(createSyncRes.status).toBe(201);
+      const createSyncBody = (await createSyncRes.json()) as {
+        session: { code: string; status: string; riders: Array<{ id: string }> };
+        riderId: string;
+      };
+      const code = createSyncBody.session.code;
+      expect(code).toMatch(/^[A-Z0-9]{6}$/);
+      expect(createSyncBody.session.status).toBe("WAITING");
+
+      // Planning with < 2 riders fails cleanly
+      const earlyPlanRes = await fetch(`${baseUrl}/v1/sync/${code}/plan`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({}),
+      });
+      expect(earlyPlanRes.status).toBe(400);
+
+      const joinRes = await fetch(`${baseUrl}/v1/sync/${code}/join`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ origin: "19TH", label: "Bob" }),
+      });
+      expect(joinRes.status).toBe(200);
+
+      const planRes = await fetch(`${baseUrl}/v1/sync/${code}/plan`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({}),
+      });
+      expect(planRes.status).toBe(200);
+      const planBody = (await planRes.json()) as {
+        session: { status: string };
+        itinerary: { kind: string; sharedTripId: string } | null;
+      };
+      expect(planBody.session.status).toBe("SYNC_OK");
+      expect(planBody.itinerary?.kind).toBe("same-train");
+
+      const getSyncRes = await fetch(`${baseUrl}/v1/sync/${code}`);
+      expect(getSyncRes.status).toBe(200);
+
+      // Advance past 4h TTL -> session expires cleanly with 404
+      currentMs += 4 * 3600 * 1000 + 1000;
+      const expiredRes = await fetch(`${baseUrl}/v1/sync/${code}`);
+      expect(expiredRes.status).toBe(404);
+    } finally {
+      await server.close();
+    }
+  });
+});

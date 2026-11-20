@@ -1,0 +1,55 @@
+# @baybound/bart-math
+
+Pure, deterministic transit logic shared by `@baybound/backend` and future web/mobile clients. Every core function takes `(staticData, overlay, params) => result` with zero network calls, zero I/O, and zero hardcoded stations, lines, or transfer hubs.
+
+```ts
+import {
+  fares,
+  lines,
+  shapes,
+  stations,
+  timetable,
+  transfers,
+} from "@baybound/bart-data";
+import {
+  calculateFare,
+  deriveTrainPositions,
+  EMPTY_OVERLAY,
+  planSync,
+  planTrip,
+  replanSync,
+  resolveDepartures,
+  type BartStaticData,
+} from "@baybound/bart-math";
+
+const staticData: BartStaticData = {
+  stations,
+  lines,
+  timetable,
+  fares,
+  shapes,
+  transfers,
+};
+```
+
+## Modules & public API
+
+| File | Purpose | Key exports |
+| --- | --- | --- |
+| [`src/types.ts`](src/types.ts) | Core input/overlay contracts | `BartStaticData`, `ServiceClock`, `RealtimeOverlay`, `TripUpdateOverlay`, `StopTimeUpdate`, `EMPTY_OVERLAY`, `SyncPadding` |
+| [`src/time.ts`](src/time.ts) | GTFS service calendar & Pacific clock math | `DEFAULT_SYNC_PADDING`, `BART_TIMEZONE`, `SERVICE_DAY_CUTOFF_SEC`, `minutesBetween`, `isServiceActiveOnDate`, `toServiceClock`, `serviceClockToEpochSec`, `formatServiceTime`, `parseGtfsDate`, `formatGtfsDate`, `shiftGtfsDate`, `gtfsWeekdayIndex` |
+| [`src/index-data.ts`](src/index-data.ts) | Cached lookup index & delay propagation | `createTransitIndex`, `getTransitIndex`, `getTransferTimeSec`, `resolveTripSchedule`, `getActiveResolvedTrips`, `getProjectedStopDistances`, `DEFAULT_SAME_PLATFORM_TRANSFER_SEC`, `DEFAULT_CROSS_PLATFORM_TRANSFER_SEC` |
+| [`src/fares.ts`](src/fares.ts) | O-D fare lookup in integer cents | `calculateFare`, `calculateAllFares`, `formatCents`, `FareCategoryKey`, `FareResult` |
+| [`src/planner.ts`](src/planner.ts) | Forward & reverse RAPTOR trip planner | `planTrip`, `findEarliestArrival`, `findLatestDeparturePareto`, `reevaluateTripItinerary`, `assembleItinerary`, `buildTripLeg`, `PlanTripParams`, `TripItinerary`, `TripLeg`, `TripTransfer` |
+| [`src/positions.ts`](src/positions.ts) | Stateless live train position derivation | `deriveTrainPositions`, `deriveTrainPosition`, `TrainPosition`, `TrainStatus`, `DeriveTrainPositionsOptions` |
+| [`src/resolve.ts`](src/resolve.ts) | Live ETD estimate → `tripId` matching | `resolveDeparture`, `resolveDepartures`, `DEFAULT_MAX_RESOLVE_TIME_DIFF_SEC`, `EtdEstimate`, `ResolvedDeparture` |
+| [`src/sync.ts`](src/sync.ts) | Multiplayer Train Sync planning & re-planning | `planSync`, `replanSync`, `DEFAULT_HYSTERESIS_SEC`, `DEFAULT_TIME_SHIFT_TOLERANCE_SEC`, `DEFAULT_SYNC_SEARCH_WINDOW_SEC`, `SyncItinerary`, `ReplanSyncResult`, `SyncBreakReason` |
+
+## Invariants & design notes
+
+- **Service clock:** BART operates in `America/Los_Angeles`. Times before `03:00` local (`SERVICE_DAY_CUTOFF_SEC = 10800`) roll back to the previous GTFS `serviceDate` with `timeSec >= 86400`. `serviceClockToEpochSec` uses GTFS's local-noon-minus-12h rule so DST transitions stay exact.
+- **Stable `BartStaticData` reference:** `getTransitIndex(data)` caches precomputed platform/route/trip/shape tables in a `WeakMap<BartStaticData, TransitIndex>`. Pass a singleton `BartStaticData` instance and never mutate its contents after indexing.
+- **Delay propagation:** `resolveTripSchedule` carries each trip's latest known GTFS-RT stop delay forward across remaining stops, respects explicit timestamps, enforces monotonic stop times, and filters canceled trips and skipped stops.
+- **Approximate train positions:** BART publishes no GTFS-RT `VehiclePositions` feed, so every `TrainPosition` has `approximate: true` and interpolates along GTFS track shapes (`getProjectedStopDistances`), falling back to linear platform-to-platform interpolation for bus bridges or out-of-shape legs (such as late-night Yellow Line runs terminating at `MLBR` past `001A_shp`).
+- **Rush-hour bunching:** `resolveDepartures` solves a global 1-to-1 minimum-cost Hungarian assignment across all estimates at a station so closely spaced same-line trains never collide on one `tripId`, while treating platform changes as a soft penalty (`platformMatched: false`) during single-tracking.
+- **Train Sync & hysteresis:** `planSync` evaluates `"same-train"`, `"nexus-board"`, and `"nexus-meet"` candidates using admissible branch-and-bound pruning and per-rider normalized scoring. `replanSync` re-checks every leg and transfer margin (not just the meet time), using a default 180-second hysteresis threshold (`DEFAULT_HYSTERESIS_SEC`) so oscillating delays do not flap plans.

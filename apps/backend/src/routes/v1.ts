@@ -1,0 +1,579 @@
+import { meta } from "@baybound/bart-data";
+import {
+  calculateAllFares,
+  calculateFare,
+  DEFAULT_SYNC_PADDING,
+  deriveTrainPosition,
+  deriveTrainPositions,
+  getTransitIndex,
+  planSync,
+  planTrip,
+  resolveDepartures,
+  toServiceClock,
+  type BartStaticData,
+  type EtdEstimate,
+  type ServiceClock,
+} from "@baybound/bart-math";
+import { Router, type Response } from "express";
+import { z } from "zod";
+
+import { findAlertsForItinerary, findAlertsForStation } from "../alerts";
+import { buildSnapshotMeta } from "../stores/snapshot-store";
+import type { RealtimeSnapshot, SessionStore, SnapshotStore, SyncSession } from "../stores/types";
+import { generateShareCode } from "../stores/session-store";
+
+export interface V1RouterDeps {
+  staticData: BartStaticData;
+  snapshotStore: SnapshotStore;
+  sessionStore: SessionStore;
+  sessionTtlMs: number;
+  nowMs?: () => number;
+  onSessionPlanned?: (session: SyncSession, snapshot: RealtimeSnapshot) => void;
+}
+
+const paddingSchema = z
+  .object({
+    minMinutes: z.number().nonnegative(),
+    maxMinutes: z.number().positive(),
+  })
+  .refine((p) => p.minMinutes <= p.maxMinutes, {
+    message: "minMinutes must be <= maxMinutes",
+  });
+
+const stationsQuerySchema = z.object({
+  transferOnly: z.enum(["true", "false"]).optional(),
+});
+
+const fareQuerySchema = z.object({
+  orig: z.string().min(1),
+  dest: z.string().min(1),
+  category: z.string().min(1).optional(),
+});
+
+const tripBodySchema = z.object({
+  origin: z.string().min(1),
+  destination: z.string().min(1),
+  mode: z.enum(["departAt", "arriveBy"]).optional(),
+  serviceDate: z
+    .string()
+    .regex(/^\d{8}$/)
+    .optional(),
+  timeSec: z.number().int().nonnegative().optional(),
+  timestamp: z.union([z.string(), z.number()]).optional(),
+  maxTransfers: z.number().int().min(0).max(5).optional(),
+  maxResults: z.number().int().min(1).max(10).optional(),
+  searchWindowSec: z
+    .number()
+    .int()
+    .positive()
+    .max(24 * 3600)
+    .optional(),
+  fareCategory: z.string().min(1).optional(),
+  includeBus: z.boolean().optional(),
+});
+
+const trainsQuerySchema = z.object({
+  lineId: z.string().min(1).optional(),
+  includeBus: z.enum(["true", "false"]).optional(),
+});
+
+const alertsQuerySchema = z.object({
+  lineId: z.string().min(1).optional(),
+  stationId: z.string().min(1).optional(),
+  source: z.enum(["gtfs-rt", "elevator"]).optional(),
+});
+
+const createSyncSchema = z.object({
+  origin: z.string().min(1),
+  label: z.string().trim().min(1).max(60).optional(),
+  earliestDepartureSec: z.number().int().nonnegative().optional(),
+  destination: z.string().min(1).optional(),
+  nexusHint: z.string().min(1).optional(),
+  padding: paddingSchema.optional(),
+});
+
+const joinSyncSchema = z.object({
+  origin: z.string().min(1),
+  label: z.string().trim().min(1).max(60).optional(),
+  earliestDepartureSec: z.number().int().nonnegative().optional(),
+});
+
+const planSyncBodySchema = z
+  .object({
+    destination: z.string().min(1).optional(),
+    nexusHint: z.string().min(1).optional(),
+    padding: paddingSchema.optional(),
+    serviceDate: z
+      .string()
+      .regex(/^\d{8}$/)
+      .optional(),
+    timeSec: z.number().int().nonnegative().optional(),
+    maxTransfersPerRider: z.number().int().min(0).max(4).optional(),
+    searchWindowSec: z
+      .number()
+      .int()
+      .positive()
+      .max(12 * 3600)
+      .optional(),
+    fareCategory: z.string().min(1).optional(),
+    includeBus: z.boolean().optional(),
+  })
+  .optional();
+
+function sendValidationError(res: Response, error: z.ZodError): void {
+  res.status(400).json({
+    error: "Validation error",
+    details: error.flatten(),
+  });
+}
+
+function resolveClockInput(
+  nowMs: number,
+  serviceDate?: string,
+  timeSec?: number,
+  timestamp?: string | number,
+): ServiceClock {
+  if (serviceDate !== undefined && timeSec !== undefined) {
+    return { serviceDate, timeSec };
+  }
+  if (timestamp !== undefined) {
+    const dt = new Date(timestamp);
+    if (Number.isNaN(dt.getTime())) {
+      throw new Error(`Invalid timestamp "${String(timestamp)}"`);
+    }
+    return toServiceClock(dt);
+  }
+  const base = toServiceClock(new Date(nowMs));
+  return {
+    serviceDate: serviceDate ?? base.serviceDate,
+    timeSec: timeSec ?? base.timeSec,
+  };
+}
+
+export function createV1Router(deps: V1RouterDeps): Router {
+  const router = Router();
+  const { staticData, snapshotStore, sessionStore, sessionTtlMs } = deps;
+  const nowMs = deps.nowMs ?? Date.now;
+  const index = getTransitIndex(staticData);
+
+  // GET /v1/stations
+  router.get("/stations", (req, res) => {
+    const parsed = stationsQuerySchema.safeParse(req.query);
+    if (!parsed.success) {
+      sendValidationError(res, parsed.error);
+      return;
+    }
+    const transferOnly = parsed.data.transferOnly === "true";
+    const stations = transferOnly
+      ? staticData.stations.filter((s) => s.isTransfer)
+      : staticData.stations;
+    res.json({
+      stations,
+      lines: staticData.lines,
+      meta,
+    });
+  });
+
+  // GET /v1/fare?orig=EMBR&dest=MCAR&category=clipper
+  router.get("/fare", (req, res) => {
+    const parsed = fareQuerySchema.safeParse(req.query);
+    if (!parsed.success) {
+      sendValidationError(res, parsed.error);
+      return;
+    }
+    const orig = parsed.data.orig.trim().toUpperCase();
+    const dest = parsed.data.dest.trim().toUpperCase();
+    const category = parsed.data.category?.trim().toLowerCase() ?? "clipper";
+
+    try {
+      const fare = calculateFare(staticData.fares, orig, dest, category);
+      const allCategories = calculateAllFares(staticData.fares, orig, dest);
+      res.json({ fare, allCategories });
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : "Invalid fare query",
+      });
+    }
+  });
+
+  // GET /v1/departures/:station
+  router.get("/departures/:station", (req, res) => {
+    const stationId = String(req.params.station ?? "")
+      .trim()
+      .toUpperCase();
+    const station = index.stationById.get(stationId);
+    if (!station) {
+      res.status(404).json({ error: `Unknown station "${stationId}"` });
+      return;
+    }
+
+    const now = nowMs();
+    const snapshot = snapshotStore.get();
+    const rawList = snapshot.etdByStation[stationId] ?? [];
+    const estimates: EtdEstimate[] = rawList.map((r) => ({
+      minutes: r.minutes,
+      platformCode: r.platformCode,
+      destinationStationId: r.destinationStationId,
+      destinationName: r.destinationName,
+      lineId: r.lineId,
+      direction: r.direction,
+      delaySec: r.delaySec,
+    }));
+
+    const resolvedList = resolveDepartures(staticData, snapshot.overlay, {
+      stationId,
+      estimates,
+      now: new Date(now),
+    });
+
+    const departures = rawList.map((raw, idx) => ({
+      ...raw,
+      resolved: resolvedList[idx] ?? null,
+    }));
+
+    const alerts = findAlertsForStation(stationId, station.lines, snapshot.alerts);
+
+    res.json({
+      stationId: station.id,
+      stationName: station.name,
+      departures,
+      alerts,
+      snapshot: buildSnapshotMeta(snapshot, now),
+    });
+  });
+
+  // POST /v1/trip
+  router.post("/trip", (req, res) => {
+    const parsed = tripBodySchema.safeParse(req.body);
+    if (!parsed.success) {
+      sendValidationError(res, parsed.error);
+      return;
+    }
+
+    const body = parsed.data;
+    const origin = body.origin.trim().toUpperCase();
+    const destination = body.destination.trim().toUpperCase();
+    const now = nowMs();
+
+    let clock: ServiceClock;
+    try {
+      clock = resolveClockInput(now, body.serviceDate, body.timeSec, body.timestamp);
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : "Invalid clock input",
+      });
+      return;
+    }
+
+    const snapshot = snapshotStore.get();
+    try {
+      const itineraries = planTrip(staticData, snapshot.overlay, {
+        origin,
+        destination,
+        serviceDate: clock.serviceDate,
+        timeSec: clock.timeSec,
+        mode: body.mode,
+        maxTransfers: body.maxTransfers,
+        maxResults: body.maxResults,
+        searchWindowSec: body.searchWindowSec,
+        fareCategory: body.fareCategory,
+        includeBus: body.includeBus,
+      });
+
+      res.json({
+        itineraries: itineraries.map((itinerary) => ({
+          ...itinerary,
+          warnings: findAlertsForItinerary(itinerary, snapshot.alerts),
+        })),
+        snapshot: buildSnapshotMeta(snapshot, now),
+      });
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : "Invalid trip query",
+      });
+    }
+  });
+
+  // GET /v1/trains
+  router.get("/trains", (req, res) => {
+    const parsed = trainsQuerySchema.safeParse(req.query);
+    if (!parsed.success) {
+      sendValidationError(res, parsed.error);
+      return;
+    }
+    const now = nowMs();
+    const snapshot = snapshotStore.get();
+    const trains = deriveTrainPositions(staticData, snapshot.overlay, new Date(now), {
+      lineId: parsed.data.lineId,
+      includeBus: parsed.data.includeBus === "true",
+    });
+
+    res.json({
+      trains,
+      count: trains.length,
+      snapshot: buildSnapshotMeta(snapshot, now),
+    });
+  });
+
+  // GET /v1/trains/:tripId
+  router.get("/trains/:tripId", (req, res) => {
+    const tripId = String(req.params.tripId ?? "").trim();
+    const now = nowMs();
+    const snapshot = snapshotStore.get();
+    const train = deriveTrainPosition(staticData, snapshot.overlay, tripId, new Date(now));
+    if (!train) {
+      res.status(404).json({
+        error: `Active train "${tripId}" not found`,
+        snapshot: buildSnapshotMeta(snapshot, now),
+      });
+      return;
+    }
+    res.json({
+      train,
+      snapshot: buildSnapshotMeta(snapshot, now),
+    });
+  });
+
+  // GET /v1/alerts
+  router.get("/alerts", (req, res) => {
+    const parsed = alertsQuerySchema.safeParse(req.query);
+    if (!parsed.success) {
+      sendValidationError(res, parsed.error);
+      return;
+    }
+    const now = nowMs();
+    const snapshot = snapshotStore.get();
+    const lineFilter = parsed.data.lineId?.trim().toLowerCase();
+    const stationFilter = parsed.data.stationId?.trim().toUpperCase();
+    const sourceFilter = parsed.data.source;
+
+    const alerts = snapshot.alerts.filter((alert) => {
+      if (sourceFilter && alert.source !== sourceFilter) return false;
+      if (
+        lineFilter &&
+        alert.affectedLineIds.length > 0 &&
+        !alert.affectedLineIds.includes(lineFilter)
+      ) {
+        return false;
+      }
+      if (
+        stationFilter &&
+        alert.affectedStationIds.length > 0 &&
+        !alert.affectedStationIds.includes(stationFilter)
+      ) {
+        return false;
+      }
+      return true;
+    });
+
+    res.json({
+      alerts,
+      count: alerts.length,
+      snapshot: buildSnapshotMeta(snapshot, now),
+    });
+  });
+
+  // POST /v1/sync
+  router.post("/sync", (req, res) => {
+    const parsed = createSyncSchema.safeParse(req.body);
+    if (!parsed.success) {
+      sendValidationError(res, parsed.error);
+      return;
+    }
+
+    const body = parsed.data;
+    const origin = body.origin.trim().toUpperCase();
+    const destination = body.destination?.trim().toUpperCase();
+    const nexusHint = body.nexusHint?.trim().toUpperCase();
+
+    if (!index.stationById.has(origin)) {
+      res.status(400).json({ error: `Unknown origin station "${origin}"` });
+      return;
+    }
+    if (destination !== undefined && !index.stationById.has(destination)) {
+      res.status(400).json({ error: `Unknown destination station "${destination}"` });
+      return;
+    }
+    if (nexusHint !== undefined && !index.stationById.has(nexusHint)) {
+      res.status(400).json({ error: `Unknown nexusHint station "${nexusHint}"` });
+      return;
+    }
+
+    const now = nowMs();
+    const code = generateShareCode((c) => sessionStore.get(c, now) !== null);
+    const riderId = "rider-1";
+    const session: SyncSession = {
+      code,
+      createdAtMs: now,
+      updatedAtMs: now,
+      expiresAtMs: now + sessionTtlMs,
+      riders: [
+        {
+          id: riderId,
+          label: body.label ?? "Rider 1",
+          origin,
+          earliestDepartureSec: body.earliestDepartureSec,
+          joinedAtMs: now,
+        },
+      ],
+      destination,
+      nexusHint,
+      padding: body.padding ?? { ...DEFAULT_SYNC_PADDING },
+      status: "WAITING",
+      itinerary: null,
+      lastSnapshotVersion: snapshotStore.get().version,
+      lastBreakReasons: [],
+    };
+
+    const created = sessionStore.create(session);
+    res.status(201).json({
+      session: created,
+      riderId,
+      snapshot: buildSnapshotMeta(snapshotStore.get(), now),
+    });
+  });
+
+  // POST /v1/sync/:code/join
+  router.post("/sync/:code/join", (req, res) => {
+    const parsed = joinSyncSchema.safeParse(req.body);
+    if (!parsed.success) {
+      sendValidationError(res, parsed.error);
+      return;
+    }
+
+    const now = nowMs();
+    const code = String(req.params.code ?? "")
+      .trim()
+      .toUpperCase();
+    const session = sessionStore.get(code, now);
+    if (!session) {
+      res.status(404).json({ error: `Sync session "${code}" not found or expired` });
+      return;
+    }
+
+    const origin = parsed.data.origin.trim().toUpperCase();
+    if (!index.stationById.has(origin)) {
+      res.status(400).json({ error: `Unknown origin station "${origin}"` });
+      return;
+    }
+
+    const riderNum = session.riders.length + 1;
+    const riderId = `rider-${riderNum}`;
+    const updated: SyncSession = {
+      ...session,
+      updatedAtMs: now,
+      riders: [
+        ...session.riders,
+        {
+          id: riderId,
+          label: parsed.data.label ?? `Rider ${riderNum}`,
+          origin,
+          earliestDepartureSec: parsed.data.earliestDepartureSec,
+          joinedAtMs: now,
+        },
+      ],
+    };
+
+    const saved = sessionStore.save(updated);
+    res.json({
+      session: saved,
+      riderId,
+      snapshot: buildSnapshotMeta(snapshotStore.get(), now),
+    });
+  });
+
+  // GET /v1/sync/:code
+  router.get("/sync/:code", (req, res) => {
+    const now = nowMs();
+    const code = String(req.params.code ?? "")
+      .trim()
+      .toUpperCase();
+    const session = sessionStore.get(code, now);
+    if (!session) {
+      res.status(404).json({ error: `Sync session "${code}" not found or expired` });
+      return;
+    }
+    res.json({
+      session,
+      snapshot: buildSnapshotMeta(snapshotStore.get(), now),
+    });
+  });
+
+  // POST /v1/sync/:code/plan
+  router.post("/sync/:code/plan", (req, res) => {
+    const parsed = planSyncBodySchema.safeParse(req.body);
+    if (!parsed.success) {
+      sendValidationError(res, parsed.error);
+      return;
+    }
+
+    const now = nowMs();
+    const code = String(req.params.code ?? "")
+      .trim()
+      .toUpperCase();
+    const session = sessionStore.get(code, now);
+    if (!session) {
+      res.status(404).json({ error: `Sync session "${code}" not found or expired` });
+      return;
+    }
+    if (session.riders.length < 2) {
+      res.status(400).json({ error: "At least 2 riders must join before planning sync" });
+      return;
+    }
+
+    const body = parsed.data ?? {};
+    const destination =
+      body.destination !== undefined ? body.destination.trim().toUpperCase() : session.destination;
+    const nexusHint =
+      body.nexusHint !== undefined ? body.nexusHint.trim().toUpperCase() : session.nexusHint;
+    const padding = body.padding ?? session.padding;
+
+    const clock = resolveClockInput(now, body.serviceDate, body.timeSec);
+    const snapshot = snapshotStore.get();
+
+    try {
+      const itinerary = planSync(staticData, snapshot.overlay, {
+        riders: session.riders.map((r) => ({
+          id: r.id,
+          origin: r.origin,
+          earliestDepartureSec: r.earliestDepartureSec,
+        })),
+        destination,
+        nexusHint,
+        serviceDate: clock.serviceDate,
+        timeSec: clock.timeSec,
+        padding,
+        maxTransfersPerRider: body.maxTransfersPerRider,
+        searchWindowSec: body.searchWindowSec,
+        fareCategory: body.fareCategory,
+        includeBus: body.includeBus,
+      });
+
+      const updated: SyncSession = {
+        ...session,
+        updatedAtMs: now,
+        destination,
+        nexusHint,
+        padding,
+        itinerary,
+        status: itinerary ? "SYNC_OK" : "BROKEN",
+        lastSnapshotVersion: snapshot.version,
+        lastBreakReasons: [],
+      };
+      const saved = sessionStore.save(updated);
+      deps.onSessionPlanned?.(saved, snapshot);
+
+      res.json({
+        session: saved,
+        itinerary,
+        snapshot: buildSnapshotMeta(snapshot, now),
+      });
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : "Invalid sync plan request",
+      });
+    }
+  });
+
+  return router;
+}

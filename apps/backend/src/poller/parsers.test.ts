@@ -1,0 +1,190 @@
+import { serviceClockToEpochSec } from "@baybound/bart-math";
+import { transit_realtime } from "gtfs-realtime-bindings";
+import { describe, expect, it } from "vitest";
+
+import { getStaticData } from "../static-data";
+import { findActiveTripOnCorridor, findActiveWeekday } from "../test-helpers";
+import {
+  parseAlertsProtobuf,
+  parseLegacyElevatorsJson,
+  parseLegacyEtdJson,
+  parseTripUpdatesProtobuf,
+} from "./parsers";
+
+describe("GTFS-RT & BART legacy parsers", () => {
+  const staticData = getStaticData();
+  const serviceDate = findActiveWeekday(staticData);
+
+  it("decodes TripUpdates protobuf including delays, explicit post-midnight times, skips, and cancellations", () => {
+    const sample = findActiveTripOnCorridor(staticData, serviceDate, "ROCK", "EMBR", 8 * 3600);
+    const originEpochSec = serviceClockToEpochSec({ serviceDate, timeSec: 0 });
+    const postMidnightClockSec = 25 * 3600 + 120; // 25:02:00
+
+    const bytes = transit_realtime.FeedMessage.encode(
+      transit_realtime.FeedMessage.create({
+        header: { gtfsRealtimeVersion: "2.0", timestamp: Math.floor(originEpochSec + 30_000) },
+        entity: [
+          {
+            id: "e1",
+            tripUpdate: {
+              trip: { tripId: sample.tripId, startDate: serviceDate },
+              delay: 180,
+              stopTimeUpdate: [
+                {
+                  stopSequence: 1,
+                  arrival: { delay: 120 },
+                  departure: { time: originEpochSec + postMidnightClockSec },
+                },
+                {
+                  stopId: "M16-1",
+                  scheduleRelationship:
+                    transit_realtime.TripUpdate.StopTimeUpdate.ScheduleRelationship.SKIPPED,
+                },
+              ],
+            },
+          },
+          {
+            id: "e2",
+            tripUpdate: {
+              trip: {
+                tripId: "CANCELED_TRIP",
+                startDate: serviceDate,
+                scheduleRelationship: transit_realtime.TripDescriptor.ScheduleRelationship.CANCELED,
+              },
+            },
+          },
+        ],
+      }),
+    ).finish();
+
+    const receivedAtMs = (originEpochSec + 8 * 3600) * 1000;
+    const overlay = parseTripUpdatesProtobuf(bytes, staticData, receivedAtMs);
+
+    expect(overlay.updatedAtMs).toBe(receivedAtMs);
+    expect(overlay.trips["CANCELED_TRIP"]?.canceled).toBe(true);
+
+    const parsedTrip = overlay.trips[sample.tripId]!;
+    expect(parsedTrip.delaySec).toBe(180);
+    expect(parsedTrip.stopTimeUpdates).toHaveLength(2);
+    expect(parsedTrip.stopTimeUpdates![0]!.stopIndex).toBe(0);
+    expect(parsedTrip.stopTimeUpdates![0]!.arrivalDelaySec).toBe(120);
+    expect(parsedTrip.stopTimeUpdates![0]!.departureTimeSec).toBe(postMidnightClockSec);
+    expect(parsedTrip.stopTimeUpdates![1]!.stopId).toBe("M16-1");
+    expect(parsedTrip.stopTimeUpdates![1]!.skipped).toBe(true);
+  });
+
+  it("decodes ServiceAlerts protobuf and maps informedEntity routes and stops", () => {
+    const bytes = transit_realtime.FeedMessage.encode(
+      transit_realtime.FeedMessage.create({
+        header: { gtfsRealtimeVersion: "2.0", timestamp: 1_795_000_000 },
+        entity: [
+          {
+            id: "alert-1",
+            alert: {
+              cause: transit_realtime.Alert.Cause.TECHNICAL_PROBLEM,
+              effect: transit_realtime.Alert.Effect.SIGNIFICANT_DELAYS,
+              activePeriod: [{ start: 1_795_000_000, end: 1_795_003_600 }],
+              informedEntity: [{ routeId: "1" }, { stopId: "M16-1" }],
+              headerText: {
+                translation: [{ language: "en", text: "10-min delay through Transbay Tube" }],
+              },
+              descriptionText: {
+                translation: [{ language: "en", text: "Single tracking near Embarcadero." }],
+              },
+            },
+          },
+        ],
+      }),
+    ).finish();
+
+    const alerts = parseAlertsProtobuf(bytes, staticData);
+    expect(alerts).toHaveLength(1);
+    expect(alerts[0]).toMatchObject({
+      id: "alert-1",
+      source: "gtfs-rt",
+      header: "10-min delay through Transbay Tube",
+      description: "Single tracking near Embarcadero.",
+      cause: "TECHNICAL_PROBLEM",
+      effect: "SIGNIFICANT_DELAYS",
+      affectedLineIds: ["yellow"],
+      affectedStationIds: ["EMBR"],
+    });
+  });
+
+  it("parses legacy ETD JSON (object and array forms, Leaving -> 0) and elevator advisories", () => {
+    const etdPayload = {
+      root: {
+        station: {
+          abbr: "EMBR",
+          etd: [
+            {
+              destination: "Antioch",
+              abbreviation: "ANTC",
+              estimate: {
+                minutes: "Leaving",
+                platform: "2",
+                direction: "North",
+                color: "YELLOW",
+                hexcolor: "#ffff33",
+                length: "10",
+                delay: "0",
+                bikeflag: "1",
+              },
+            },
+            {
+              destination: "Daly City",
+              abbreviation: "DALY",
+              estimate: [
+                {
+                  minutes: "6",
+                  platform: "1",
+                  direction: "South",
+                  color: "BLUE",
+                  delay: "120",
+                },
+              ],
+            },
+          ],
+        },
+      },
+    };
+
+    const byStn = parseLegacyEtdJson(etdPayload);
+    expect(byStn["EMBR"]).toHaveLength(2);
+    expect(byStn["EMBR"]![0]).toMatchObject({
+      destinationStationId: "ANTC",
+      minutes: 0,
+      isLeaving: true,
+      platformCode: "2",
+      lineId: "yellow",
+      bikeFlag: true,
+    });
+    expect(byStn["EMBR"]![1]).toMatchObject({
+      destinationStationId: "DALY",
+      minutes: 6,
+      isLeaving: false,
+      lineId: "blue",
+      delaySec: 120,
+    });
+
+    const elevPayload = {
+      root: {
+        bsa: {
+          "@id": "elev-42",
+          type: "ELEVATOR",
+          station: "EMBR",
+          description: {
+            "#cdata-section": "Embarcadero street-to-concourse elevator out of service.",
+          },
+        },
+      },
+    };
+    const elevAlerts = parseLegacyElevatorsJson(elevPayload, staticData);
+    expect(elevAlerts).toHaveLength(1);
+    expect(elevAlerts[0]).toMatchObject({
+      id: "elev-42",
+      source: "elevator",
+      affectedStationIds: ["EMBR"],
+    });
+  });
+});

@@ -1,0 +1,73 @@
+import { existsSync } from "node:fs";
+import path from "node:path";
+
+export interface BackendConfig {
+  port: number;
+  bartApiKey: string;
+  corsOrigin: boolean | string[];
+  logDir: string | null;
+  tripUpdatesUrl: string;
+  alertsUrl: string;
+  legacyApiBaseUrl: string;
+  fastPollMs: number;
+  slowPollMs: number;
+  sessionTtlMs: number;
+}
+
+function tryLoadEnvFiles(): void {
+  if (typeof process.loadEnvFile !== "function") {
+    return;
+  }
+  const candidates = [
+    path.resolve(process.cwd(), ".env"),
+    path.resolve(process.cwd(), "../../.env"),
+  ];
+  for (const candidate of candidates) {
+    if (existsSync(candidate)) {
+      try {
+        process.loadEnvFile(candidate);
+      } catch {
+        // Ignore malformed or unreadable .env files; explicit env vars remain authoritative.
+      }
+      break;
+    }
+  }
+}
+
+function parsePositiveInt(value: string | undefined, fallback: number): number {
+  if (value === undefined || value === "") return fallback;
+  const parsed = Number(value);
+  return Number.isFinite(parsed) && parsed > 0 ? Math.floor(parsed) : fallback;
+}
+
+/** Load backend configuration from environment variables (and `.env` if present). */
+export function loadConfig(env: NodeJS.ProcessEnv = process.env): BackendConfig {
+  if (env === process.env) {
+    tryLoadEnvFiles();
+  }
+
+  const rawCors = env.CORS_ORIGIN?.trim();
+  const corsOrigin = rawCors
+    ? rawCors
+        .split(",")
+        .map((s) => s.trim())
+        .filter((s) => s.length > 0)
+    : true;
+
+  const rawLogDir = env.RAW_LOG_DIR?.trim();
+  const logDir = rawLogDir === "off" ? null : path.resolve(rawLogDir || "logs");
+
+  return {
+    port: parsePositiveInt(env.PORT, 4000),
+    bartApiKey: env.BART_API_KEY?.trim() || "MW9S-E7SL-26DU-VV8V",
+    corsOrigin,
+    logDir,
+    tripUpdatesUrl:
+      env.BART_TRIP_UPDATES_URL?.trim() || "https://api.bart.gov/gtfsrt/tripupdate.aspx",
+    alertsUrl: env.BART_ALERTS_URL?.trim() || "https://api.bart.gov/gtfsrt/alerts.aspx",
+    legacyApiBaseUrl: env.BART_LEGACY_API_URL?.trim() || "https://api.bart.gov/api",
+    fastPollMs: parsePositiveInt(env.FAST_POLL_MS, 10_000),
+    slowPollMs: parsePositiveInt(env.SLOW_POLL_MS, 60_000),
+    sessionTtlMs: parsePositiveInt(env.SESSION_TTL_MS, 4 * 3600 * 1000),
+  };
+}

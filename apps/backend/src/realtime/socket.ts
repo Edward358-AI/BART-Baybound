@@ -1,0 +1,206 @@
+import type { Server as HttpServer } from "node:http";
+
+import { deriveTrainPosition, replanSync, type BartStaticData } from "@baybound/bart-math";
+import { Server as SocketIOServer } from "socket.io";
+
+import type { BackendConfig } from "../config";
+import { buildSnapshotMeta } from "../stores/snapshot-store";
+import type { RealtimeSnapshot, SessionStore, SnapshotStore, SyncSession } from "../stores/types";
+
+export interface AttachRealtimeDeps {
+  staticData: BartStaticData;
+  snapshotStore: SnapshotStore;
+  sessionStore: SessionStore;
+  corsOrigin?: BackendConfig["corsOrigin"];
+  nowMs?: () => number;
+}
+
+export interface RealtimeHandle {
+  io: SocketIOServer;
+  broadcastPlanned: (session: SyncSession, snapshot: RealtimeSnapshot) => void;
+  dispose: () => Promise<void>;
+}
+
+const SYNC_ROOM_PREFIX = "sync:";
+const TRAIN_ROOM_PREFIX = "train:";
+
+export function syncRoomName(code: string): string {
+  return `${SYNC_ROOM_PREFIX}${code.trim().toUpperCase()}`;
+}
+
+export function trainRoomName(tripId: string): string {
+  return `${TRAIN_ROOM_PREFIX}${tripId.trim()}`;
+}
+
+export function attachRealtime(httpServer: HttpServer, deps: AttachRealtimeDeps): RealtimeHandle {
+  const { staticData, snapshotStore, sessionStore } = deps;
+  const nowMs = deps.nowMs ?? Date.now;
+
+  const io = new SocketIOServer(httpServer, {
+    cors: { origin: deps.corsOrigin ?? true },
+  });
+
+  io.on("connection", (socket) => {
+    socket.on(
+      "sync:subscribe",
+      (payload: { code?: unknown } | undefined, ack?: (res: unknown) => void) => {
+        const rawCode = typeof payload?.code === "string" ? payload.code.trim().toUpperCase() : "";
+        if (!rawCode) {
+          socket.emit("sync:error", { code: rawCode, error: "Invalid sync code" });
+          ack?.({ ok: false, error: "Invalid sync code" });
+          return;
+        }
+
+        const now = nowMs();
+        const session = sessionStore.get(rawCode, now);
+        if (!session) {
+          socket.emit("sync:error", {
+            code: rawCode,
+            error: "Session not found or expired",
+          });
+          ack?.({ ok: false, error: "Session not found or expired" });
+          return;
+        }
+
+        void socket.join(syncRoomName(rawCode));
+        const snapshotMeta = buildSnapshotMeta(snapshotStore.get(), now);
+        socket.emit("sync:state", { session, snapshot: snapshotMeta });
+        ack?.({ ok: true, session, snapshot: snapshotMeta });
+      },
+    );
+
+    socket.on("sync:unsubscribe", (payload: { code?: unknown } | undefined) => {
+      const rawCode = typeof payload?.code === "string" ? payload.code.trim().toUpperCase() : "";
+      if (rawCode) {
+        void socket.leave(syncRoomName(rawCode));
+      }
+    });
+
+    socket.on(
+      "train:subscribe",
+      (payload: { tripId?: unknown } | undefined, ack?: (res: unknown) => void) => {
+        const tripId = typeof payload?.tripId === "string" ? payload.tripId.trim() : "";
+        if (!tripId) {
+          ack?.({ ok: false, error: "Invalid tripId" });
+          return;
+        }
+
+        void socket.join(trainRoomName(tripId));
+        const now = nowMs();
+        const snapshot = snapshotStore.get();
+        const train = deriveTrainPosition(staticData, snapshot.overlay, tripId, new Date(now));
+        const snapshotMeta = buildSnapshotMeta(snapshot, now);
+        socket.emit("train:position", { tripId, train, snapshot: snapshotMeta });
+        ack?.({ ok: true, train, snapshot: snapshotMeta });
+      },
+    );
+
+    socket.on("train:unsubscribe", (payload: { tripId?: unknown } | undefined) => {
+      const tripId = typeof payload?.tripId === "string" ? payload.tripId.trim() : "";
+      if (tripId) {
+        void socket.leave(trainRoomName(tripId));
+      }
+    });
+  });
+
+  const broadcastPlanned = (session: SyncSession, snapshot: RealtimeSnapshot): void => {
+    const now = nowMs();
+    io.to(syncRoomName(session.code)).emit("sync:update", {
+      event: "PLANNED",
+      code: session.code,
+      session,
+      itinerary: session.itinerary,
+      snapshot: buildSnapshotMeta(snapshot, now),
+    });
+  };
+
+  const unsubscribe = snapshotStore.subscribe((snapshot) => {
+    const now = nowMs();
+    const snapshotMeta = buildSnapshotMeta(snapshot, now);
+
+    // 1. Re-evaluate every active sync session with a planned itinerary
+    for (const session of sessionStore.listActive(now)) {
+      if (!session.itinerary || session.lastSnapshotVersion === snapshot.version) {
+        continue;
+      }
+
+      const result = replanSync(staticData, snapshot.overlay, session.itinerary);
+      const room = syncRoomName(session.code);
+
+      if (result.status === "SYNC_OK") {
+        sessionStore.save({
+          ...session,
+          updatedAtMs: now,
+          status: "SYNC_OK",
+          itinerary: result.itinerary,
+          lastSnapshotVersion: snapshot.version,
+          lastBreakReasons: [],
+        });
+      } else if (result.status === "ADJUSTED") {
+        const saved = sessionStore.save({
+          ...session,
+          updatedAtMs: now,
+          status: "ADJUSTED",
+          itinerary: result.itinerary,
+          lastSnapshotVersion: snapshot.version,
+          lastBreakReasons: [],
+        });
+        io.to(room).emit("sync:update", {
+          event: "ADJUSTED",
+          code: saved.code,
+          session: saved,
+          itinerary: result.itinerary,
+          planChanged: result.planChanged,
+          maxTimeShiftSec: result.maxTimeShiftSec,
+          scoreImprovementSec: result.scoreImprovementSec,
+          snapshot: snapshotMeta,
+        });
+      } else {
+        const saved = sessionStore.save({
+          ...session,
+          updatedAtMs: now,
+          status: "BROKEN",
+          itinerary: result.newItinerary,
+          lastSnapshotVersion: snapshot.version,
+          lastBreakReasons: result.reasons,
+        });
+        io.to(room).emit("sync:update", {
+          event: "BROKEN",
+          code: saved.code,
+          session: saved,
+          itinerary: result.newItinerary,
+          brokenItinerary: result.brokenItinerary,
+          reasons: result.reasons,
+          snapshot: snapshotMeta,
+        });
+      }
+    }
+
+    // 2. Push updated positions for any subscribed trains
+    for (const roomName of io.sockets.adapter.rooms.keys()) {
+      if (!roomName.startsWith(TRAIN_ROOM_PREFIX)) continue;
+      const tripId = roomName.slice(TRAIN_ROOM_PREFIX.length);
+      const train = deriveTrainPosition(staticData, snapshot.overlay, tripId, new Date(now));
+      io.to(roomName).emit("train:position", {
+        tripId,
+        train,
+        snapshot: snapshotMeta,
+      });
+    }
+  });
+
+  const dispose = async (): Promise<void> => {
+    unsubscribe();
+    await new Promise<void>((resolve) => {
+      void io.close(() => {
+        resolve();
+      });
+    });
+  };
+
+  return {
+    io,
+    broadcastPlanned,
+    dispose,
+  };
+}

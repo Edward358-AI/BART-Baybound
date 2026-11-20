@@ -1,0 +1,10 @@
+node_modules/
+dist/
+.turbo/
+.next/
+.expo/
+coverage/
+logs/
+pnpm-lock.yaml
+packages/bart-data/generated/
+docs/archive/

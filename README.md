@@ -18,13 +18,13 @@ Baybound is not affiliated with or endorsed by BART.
 
 ```
 apps/
-  backend/        Node.js API + realtime engine (Express, socket.io); single process, no external services
+  backend/        Node.js API + realtime engine (Express, socket.io); single process, no external services (see apps/backend/README.md)
   web/            Next.js web portal                          (Phase 2)
   mobile/         React Native (Expo) app                     (Phase 3)
 packages/
   bart-config/    Shared tsconfig, ESLint, and Prettier configuration
-  bart-data/      GTFS pipeline + generated static BART data (stations, lines, timetable, fares)
-  bart-math/      Pure transit logic: fares, trip planner, train positions, sync algorithm
+  bart-data/      GTFS pipeline + generated static BART data (see packages/bart-data/README.md)
+  bart-math/      Pure transit logic: fares, trip planner, train positions, sync (see packages/bart-math/README.md)
 ```
 
 All transit math lives in `@baybound/bart-math` as pure, deterministic functions
@@ -74,7 +74,7 @@ APIs directly.
 ## Roadmap
 
 - [x] **Phase 0** — monorepo scaffold (Turborepo, shared configs, CI)
-- [ ] **Phase 1** — `bart-data` pipeline ✅, `bart-math` core, backend polling engine + sync sessions
+- [x] **Phase 1** — `bart-data` pipeline ✅, `bart-math` core ✅, `apps/backend` polling engine + REST + `socket.io` sync ✅ *(initial; live BART feed check pending)*
 - [ ] **Phase 2** — web portal (trip planner, fares, live map, manual sync)
 - [ ] **Phase 3** — mobile app (background geofencing, automated sync, push)
 - [ ] **Phase 4** — optimization (field tuning, learned data from logged feeds)

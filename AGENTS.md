@@ -13,9 +13,10 @@ TypeScript. One maintainer works on it with AI coding agents.
 
 ## Where things stand
 
-See **PLAN.md §1 (Status)** for the current state. In short: Phases 0 and 1a are done. The next
-step is to refresh the GTFS data (this needs the maintainer's go-ahead) and then build Phase 1b
-(`bart-math`). After that come the backend (1c) and the web portal (Phase 2).
+See **PLAN.md §1 (Status)** for the current state. In short: Phases 0, 1a (`bart-data`), 1b
+(`bart-math`), and the initial offline-tested implementation of 1c (`apps/backend`) are done.
+Next up: aligning on Phase 2 layout & Train Sync UX (`bart-ui` + `apps/web`), plus refreshing
+the GTFS data and verifying live BART feeds once the maintainer gives the go-ahead.
 
 ## Repo map
 
@@ -23,8 +24,8 @@ step is to refresh the GTFS data (this needs the maintainer's go-ahead) and then
 | --- | --- |
 | `packages/bart-config` | Shared tsconfig (strict), ESLint flat config, Prettier |
 | `packages/bart-data` | GTFS refresh pipeline (`src/pipeline/`), Zod schemas (`src/schemas.ts`), checked-in dataset (`generated/`). See its [README](packages/bart-data/README.md) |
-| `packages/bart-math` | Pure transit logic. **Phase 1b target, currently a stub** |
-| `apps/backend` | Express app with only `/health` so far. Phase 1c target |
+| `packages/bart-math` | Pure transit logic (fares, RAPTOR trip planner, train positions, ETD resolution, Train Sync). See its [README](packages/bart-math/README.md) |
+| `apps/backend` | Express 5 + `socket.io` API, 10s/60s BART poller, raw NDJSON logger, in-memory stores. See its [README](apps/backend/README.md) |
 | `docs/PLAN.md` | The plan (canonical) |
 | `docs/plan.html` | The maintainer's published plan page; must render the same content as PLAN.md |
 | `docs/archive/` | Superseded documents, kept verbatim for history |
@@ -57,11 +58,19 @@ pnpm --filter @baybound/bart-data refresh -- --from-file path/to/google_transit.
 6. **`pnpm check` must be green before committing.** It's a solo project: commit straight to
    `main` and push. Commit subjects follow the pattern `Phase 1b: <what>`. Don't commit `.env`
    (it holds the real `BART_API_KEY`).
-7. **Keep the docs current.** When you finish a phase or make a decision, update PLAN.md (§1
-   status, the relevant section, and §12 decision log) and `docs/plan.html` in the same
-   commit. Claude sessions running as the maintainer should also republish `docs/plan.html`
-   to the existing plan artifact (its URL is in the maintainer's local Claude memory) rather
-   than creating a new one.
+7. **Keep all context and documentation current.** Whenever you finish a phase, make a
+   major feature change, add/modify APIs or socket events, fix a non-trivial bug, or refactor
+   architecture/files, update **every affected doc in the same commit** so a cold-start agent
+   can pick up seamlessly:
+   - `docs/PLAN.md` (§1 status, the relevant section, and §12 decision log) and
+     `docs/plan.html` (must render the exact same content). Claude sessions running as the
+     maintainer should also republish `docs/plan.html` to the existing plan artifact (its URL
+     is in the maintainer's local Claude memory) rather than creating a new one.
+   - `AGENTS.md` (status summary, repo map, commands, environment gotchas) and `README.md`
+     (layout, roadmap, commands).
+   - Relevant package/app READMEs (`packages/bart-data/README.md`,
+     `packages/bart-math/README.md`, `apps/backend/README.md`) and `.env.example` whenever
+     public exports, REST endpoints, WebSocket events, or env vars change.
 8. **Ask the maintainer for product, design, and scope decisions** rather than guessing. That
    includes the open sync-flow UX, the logo, hosting choices, and timeline changes.
 
@@ -82,7 +91,12 @@ pnpm --filter @baybound/bart-data refresh -- --from-file path/to/google_transit.
 
 - The dev machine runs **Windows 10 + PowerShell**, Node 24, and pnpm 10. Git warns that CRLF
   will replace LF; that's harmless.
+- If `turbo` fails on Windows with `Unable to find package manager binary` due to a malformed
+  system `PATH` entry ahead of npm's global bin, prepend `$env:APPDATA\npm` first:
+  `$env:PATH = "$env:APPDATA\npm;$env:PATH"; pnpm check`.
+- `.prettierignore` excludes `packages/bart-data/generated/` and `logs/` so `pnpm format`
+  never rewrites generated dataset files.
 - Windows PowerShell 5.1's `Set-Content`/`Out-File` add a UTF-8 BOM. Don't rewrite JSON or
   `package.json` files with them; use the editor tools or a BOM-free writer.
 - `.env` (gitignored) holds the maintainer's registered `BART_API_KEY`. `.env.example` has the
-  public demo key.
+  public demo key and optional backend config vars.

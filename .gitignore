@@ -18,3 +18,4 @@ coverage/
 .DS_Store
 npm-debug.log*
 pnpm-debug.log*
+logs/

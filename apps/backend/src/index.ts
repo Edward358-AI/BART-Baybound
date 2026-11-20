@@ -1,7 +1,28 @@
-import { createApp } from "./app";
+import { loadConfig } from "./config";
+import { createBackendServer } from "./server";
 
-const port = Number(process.env.PORT ?? 4000);
+async function main(): Promise<void> {
+  const config = loadConfig();
+  const server = createBackendServer({
+    config,
+    enablePoller: true,
+  });
 
-createApp().listen(port, () => {
-  console.log(`baybound-backend listening on http://localhost:${port}`);
-});
+  const boundPort = await server.start(config.port);
+  console.log(`baybound-backend listening on http://localhost:${boundPort}`);
+
+  const shutdown = async (signal: string) => {
+    console.log(`Received ${signal}, shutting down...`);
+    await server.close();
+    process.exit(0);
+  };
+
+  process.on("SIGINT", () => {
+    void shutdown("SIGINT");
+  });
+  process.on("SIGTERM", () => {
+    void shutdown("SIGTERM");
+  });
+}
+
+void main();

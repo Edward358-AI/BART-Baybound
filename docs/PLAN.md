@@ -19,23 +19,22 @@ meet at a transfer station, and re-plans live as delays happen.
 | Phase 0: monorepo scaffold | ✅ done | `dec7651` · 2026-08-10 |
 | Node 24 toolchain | ✅ done | `0aff20b` · 2026-08-27 |
 | Phase 1a: GTFS data pipeline (`bart-data`) | ✅ done | `97a3bb6` · 2026-09-22 |
-| Phase 1b: transit logic (`bart-math`) | ✅ done | 2026-11-19 |
-| Phase 1c: backend engine (`apps/backend`) | ⏭ **next**, not started | — |
-| Phase 2: web portal (`apps/web`) | not started | — |
+| Phase 1b: transit logic (`bart-math`) | ✅ done | `05a217a` · 2026-11-19 |
+| Phase 1c: backend engine (`apps/backend`) | ✅ done (initial; live BART feed check pending) | 2026-11-19 |
+| Phase 2: web portal (`apps/web`) | ⏭ **next**, not started | — |
 | Brand kit / logo | maintainer designing logo; `bart-ui` package not scaffolded | — |
-| Sync-flow UX sketch | open (maintainer) | — |
+| Sync-flow UX sketch | ⏭ **next** (open, maintainer) | — |
 
 CI is green on every commit. No work happened between 2026-09-22 and 2026-11-19, so the
 September/October timeline below was missed and has been revised.
 
 ### Next actions, in order
 
-1. **Refresh the GTFS data** (`pnpm refresh-data`), with the maintainer's go-ahead, because
-   it downloads from BART. The checked-in feed v72 only covers service through **2027-01-10**,
-   and BART may already have published a newer feed. Run this before writing trip-specific
-   backend/E2E fixtures against live schedules.
-2. **Phase 1c**: poller, in-memory stores, REST + socket.io (see §7).
-3. **Phase 2**: web portal (see §8).
+1. **Refresh the GTFS data** (`pnpm refresh-data`) and verify live BART GTFS-RT / legacy feed
+   endpoints against `apps/backend`, with the maintainer's go-ahead, because both contact
+   BART's servers. The checked-in feed v72 covers service through **2027-01-10**.
+2. **Design & Sync-flow UX alignment** (`bart-ui` + `apps/web` layout and Train Sync UX, see §8).
+3. **Phase 2**: web portal (`apps/web`, see §8).
 
 ## 2. Timeline (revised 2026-11-19)
 
@@ -166,35 +165,37 @@ with a freeze around 2026-10-15. It was missed because no work happened that aut
 These are all pure functions, unit-tested against the checked-in dataset plus synthetic delay
 overlays. **Never hard-code stations or transfer points;** derive them from data. Implemented in
 `packages/bart-math/src/` across `types.ts`, `time.ts`, `index-data.ts`, `fares.ts`,
-`planner.ts`, `positions.ts`, `resolve.ts`, and `sync.ts`.
+`planner.ts`, `positions.ts`, `resolve.ts`, and `sync.ts`. Full module/API reference is in
+[`packages/bart-math/README.md`](../packages/bart-math/README.md).
 
-1. **Fares:** `calculateFare(orig, dest, category)`, a lookup in `fares.od` → `fares.fares`.
-   A manual spot-check script (not run in CI) can compare samples against
-   `sched.aspx?cmd=fare`.
-2. **Trip planner:** timetable routing with transfers, in `departAt` and `arriveBy` modes.
-   Transfer stations (MacArthur, 19th St, Bay Fair, Balboa Park, Coliseum…) come from the
-   data. It always plans on **timetable + realtime delay overlay**, never the raw schedule.
-   Transfers use the platform-level rules in `transfers.json`.
-3. **Train positions (stateless tracking):** `deriveTrainPositions(timetable, overlay, now)`.
-   Positions are never stored; they're recomputed from (timetable + overlay + clock). The
-   full active set is derived on every snapshot. Between two stations, position is the
-   elapsed fraction of the travel time, placed along the GTFS shape, so it is approximate
-   by nature. A trip's `trip_id` is the train's identity for riders.
-4. **Arrival resolution:** `resolveDeparture(station, platform, etdEstimate) → tripId`. This
-   matches each live ETD estimate (destination, minutes, platform; no trip id) to the TripUpdate
-   or scheduled trip it belongs to. It's what turns "the train in 15 min on platform 1" into
-   a specific train. The main test target is **bunching**: two same-line trains a few minutes
-   apart at rush hour.
+1. **Fares:** `calculateFare(fares, orig, dest, category)`, a lookup in `fares.od` → `fares.fares`
+   (plus `calculateAllFares` and `formatCents`). A manual spot-check script (not run in CI) can
+   compare samples against `sched.aspx?cmd=fare`.
+2. **Trip planner:** `planTrip(data, overlay, params)` — timetable routing with transfers, in
+   `departAt` and `arriveBy` modes. Transfer stations (MacArthur, 19th St, Bay Fair, Balboa Park,
+   Coliseum…) come from the data. It always plans on **timetable + realtime delay overlay**,
+   never the raw schedule. Transfers use the platform-level rules in `transfers.json`.
+3. **Train positions (stateless tracking):** `deriveTrainPositions(data, overlay, now)` and
+   `deriveTrainPosition(data, overlay, tripId, now)`. Positions are never stored; they're
+   recomputed from (timetable + overlay + clock). The full active set is derived on every
+   snapshot. Between two stations, position is the elapsed fraction of the travel time, placed
+   along the GTFS shape (with a 500m linear fallback for bus bridges and out-of-shape legs), so
+   it is approximate by nature. A trip's `trip_id` is the train's identity for riders.
+4. **Arrival resolution:** `resolveDeparture(data, overlay, params)` and
+   `resolveDepartures(data, overlay, params)`. Matches each live ETD estimate (destination,
+   minutes, platform; no trip id) to the TripUpdate or scheduled trip it belongs to using 1-to-1
+   Hungarian matching. It's what turns "the train in 15 min on platform 1" into a specific train.
+   The main test target is **bunching**: two same-line trains a few minutes apart at rush hour.
 5. **Train Sync:**
-   `planSync({ riders: [{ origin }…], nexusHint?, padding: { minMin: 5, maxMin: 8 } }, data, overlay)`
-   → `SyncItinerary`.
+   `planSync(data, overlay, { riders: [{ id, origin }…], destination?, nexusHint?, serviceDate, timeSec, padding })`
+   → `SyncItinerary | null`.
    - Candidates are every reachable transfer nexus **plus the same-train case** (rider B
      boards the train rider A is already on).
    - For each candidate, work backwards from the nexus to find departures from each rider's
      origin that arrive inside the padding window. Score by total wait plus arrival spread.
    - Output per-rider instructions: depart time, line and train identity, transfer steps,
      and meeting point.
-   - `replanSync(itinerary, newOverlay)` → `SYNC_OK | ADJUSTED | BROKEN(newItinerary)`.
+   - `replanSync(data, newOverlay, itinerary)` → `SYNC_OK | ADJUSTED | BROKEN(newItinerary)`.
      It **re-checks every leg's transfer margin**, not just the meet time. Use
      **hysteresis** so the plan doesn't flap: keep the current itinerary unless it becomes
      infeasible or a rival beats it by a real margin (about 3 minutes or more).
@@ -214,7 +215,8 @@ weekday evenings") belong to Phase 4, built from logged data.
 
 ## 7. Phase 1c — `apps/backend`
 
-Express + TypeScript + socket.io, with Zod validation on every input.
+Express + TypeScript + socket.io, with Zod validation on every input. Full API & wire protocol
+reference is in [`apps/backend/README.md`](../apps/backend/README.md).
 
 - **Cleanup first:** done on 2026-11-19. `docker-compose.yml`, `DATABASE_URL`, and `REDIS_URL`
   were removed. Don't add Drizzle, Postgres, or `ioredis`.
@@ -321,7 +323,16 @@ Next.js App Router, consuming `bart-math`, `bart-data`, and `bart-ui`.
 Newest first. Record new decisions here when they're made.
 
 **2026-11-19**
-- Phase 1b (`bart-math`) implemented: uniform `(staticData, overlay, params) → result` API
+- Added package/API handoff docs (`packages/bart-math/README.md`, `apps/backend/README.md`),
+  `.prettierignore` (protecting `generated/`), expanded `.env.example`, and strengthened
+  `AGENTS.md` to require updating all context/documentation on any major change or refactor.
+- Phase 1c (`apps/backend`) initial implementation built and offline-tested: in-memory
+  `SnapshotStore` and `SessionStore` behind interfaces; raw NDJSON feed logging prior to
+  decode; GTFS-RT protobuf + legacy ETD/elevator parsers; jittered exponential backoff
+  preserving stale snapshots with growing `ageMs` on outage; Zod-validated `/v1` REST API;
+  and `socket.io` `sync:<code>` and `train:<tripId>` rooms with automatic `replanSync`
+  watching on snapshot updates. Live BART feed verification awaits maintainer go-ahead.
+- Phase 1b (`bart-math`) implemented (`05a217a`): uniform `(staticData, overlay, params) → result` API
   over shared `types.ts` / `time.ts` / `index-data.ts` (`WeakMap` index + delay propagation);
   forward/reverse RAPTOR trip planner respecting platform-level transfer rules; monotonic GTFS
   shape projection with a 500m linear fallback for out-of-shape legs (e.g. late-night Yellow

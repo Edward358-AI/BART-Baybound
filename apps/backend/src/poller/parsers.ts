@@ -1,0 +1,358 @@
+import {
+  getTransitIndex,
+  serviceClockToEpochSec,
+  toServiceClock,
+  type BartStaticData,
+  type RealtimeOverlay,
+  type StopTimeUpdate,
+  type TripUpdateOverlay,
+} from "@baybound/bart-math";
+import { transit_realtime } from "gtfs-realtime-bindings";
+
+import type { RawEtdEstimate, ServiceAlert } from "../stores/types";
+
+function toFiniteNumber(value: unknown): number | undefined {
+  if (typeof value === "number") {
+    return Number.isFinite(value) ? value : undefined;
+  }
+  if (
+    value !== null &&
+    typeof value === "object" &&
+    "toNumber" in value &&
+    typeof (value as { toNumber?: unknown }).toNumber === "function"
+  ) {
+    const num = (value as { toNumber(): number }).toNumber();
+    return Number.isFinite(num) ? num : undefined;
+  }
+  return undefined;
+}
+
+function asArray<T>(value: T | T[] | null | undefined): T[] {
+  if (value === null || value === undefined) return [];
+  return Array.isArray(value) ? value : [value];
+}
+
+function asRecord(value: unknown): Record<string, unknown> | null {
+  return value !== null && typeof value === "object" && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : null;
+}
+
+function extractText(value: unknown): string {
+  if (typeof value === "string") return value.trim();
+  const rec = asRecord(value);
+  if (rec && typeof rec["#cdata-section"] === "string") {
+    return rec["#cdata-section"].trim();
+  }
+  return "";
+}
+
+function extractTranslatedString(
+  ts: transit_realtime.ITranslatedString | null | undefined,
+): string {
+  const translations = ts?.translation;
+  if (!translations || translations.length === 0) return "";
+  const english = translations.find((t) => t.language?.toLowerCase().startsWith("en") && t.text);
+  return (english?.text ?? translations[0]?.text ?? "").trim();
+}
+
+/** Decode a GTFS-RT `TripUpdates` protobuf payload into a `RealtimeOverlay`. */
+export function parseTripUpdatesProtobuf(
+  bytes: Uint8Array,
+  staticData: BartStaticData,
+  receivedAtMs: number,
+): RealtimeOverlay {
+  const feed = transit_realtime.FeedMessage.decode(bytes);
+  const index = getTransitIndex(staticData);
+  const fallbackServiceDate = toServiceClock(new Date(receivedAtMs)).serviceDate;
+  const serviceMidnightCache = new Map<string, number>();
+
+  const getServiceOriginSec = (serviceDate: string): number => {
+    let origin = serviceMidnightCache.get(serviceDate);
+    if (origin === undefined) {
+      origin = serviceClockToEpochSec({ serviceDate, timeSec: 0 });
+      serviceMidnightCache.set(serviceDate, origin);
+    }
+    return origin;
+  };
+
+  const trips: Record<string, TripUpdateOverlay> = {};
+  const canceledEnum = transit_realtime.TripDescriptor.ScheduleRelationship.CANCELED;
+  const skippedEnum = transit_realtime.TripUpdate.StopTimeUpdate.ScheduleRelationship.SKIPPED;
+
+  for (const entity of feed.entity) {
+    const tu = entity.tripUpdate;
+    if (!tu) continue;
+    const tripId = tu.trip?.tripId;
+    if (!tripId) continue;
+
+    const rawStartDate = tu.trip?.startDate;
+    const serviceDate =
+      rawStartDate && /^\d{8}$/.test(rawStartDate) ? rawStartDate : fallbackServiceDate;
+    const originEpochSec = getServiceOriginSec(serviceDate);
+
+    const canceled = tu.trip?.scheduleRelationship === canceledEnum;
+    const tripDelaySec = toFiniteNumber(tu.delay);
+    const staticTrip = index.tripById.get(tripId);
+
+    const stopTimeUpdates: StopTimeUpdate[] = [];
+    for (const stu of tu.stopTimeUpdate ?? []) {
+      const update: StopTimeUpdate = {};
+
+      // Prefer GTFS stop_sequence when it maps cleanly inside the static trip;
+      // fall back to stopId when sequence is absent.
+      const stopSeq = toFiniteNumber(stu.stopSequence);
+      if (stopSeq !== undefined && staticTrip) {
+        if (stopSeq >= 1 && stopSeq <= staticTrip.stopTimes.length) {
+          // GTFS stop_sequence is typically 1-based; verify against stopId if present.
+          const oneBasedIdx = stopSeq - 1;
+          const zeroBasedIdx = stopSeq;
+          const oneBasedStopId =
+            index.platformByIndex[staticTrip.stopTimes[oneBasedIdx]![0]]?.stopId;
+          const zeroBasedStopId =
+            zeroBasedIdx < staticTrip.stopTimes.length
+              ? index.platformByIndex[staticTrip.stopTimes[zeroBasedIdx]![0]]?.stopId
+              : undefined;
+
+          if (stu.stopId) {
+            if (oneBasedStopId === stu.stopId) {
+              update.stopIndex = oneBasedIdx;
+            } else if (zeroBasedStopId === stu.stopId) {
+              update.stopIndex = zeroBasedIdx;
+            }
+          } else {
+            update.stopIndex = oneBasedIdx;
+          }
+        }
+      }
+
+      if (stu.stopId) {
+        update.stopId = stu.stopId;
+      }
+
+      const arrDelay = toFiniteNumber(stu.arrival?.delay);
+      const arrEpoch = toFiniteNumber(stu.arrival?.time);
+      if (arrDelay !== undefined) update.arrivalDelaySec = arrDelay;
+      if (arrEpoch !== undefined) {
+        update.arrivalTimeSec = Math.round(arrEpoch - originEpochSec);
+      }
+
+      const depDelay = toFiniteNumber(stu.departure?.delay);
+      const depEpoch = toFiniteNumber(stu.departure?.time);
+      if (depDelay !== undefined) update.departureDelaySec = depDelay;
+      if (depEpoch !== undefined) {
+        update.departureTimeSec = Math.round(depEpoch - originEpochSec);
+      }
+
+      if (stu.scheduleRelationship === skippedEnum) {
+        update.skipped = true;
+      }
+
+      if (
+        update.stopIndex !== undefined ||
+        update.stopId !== undefined ||
+        update.arrivalDelaySec !== undefined ||
+        update.arrivalTimeSec !== undefined ||
+        update.departureDelaySec !== undefined ||
+        update.departureTimeSec !== undefined ||
+        update.skipped !== undefined
+      ) {
+        stopTimeUpdates.push(update);
+      }
+    }
+
+    const overlayTrip: TripUpdateOverlay = {
+      tripId,
+      serviceDate,
+    };
+    if (canceled) overlayTrip.canceled = true;
+    if (tripDelaySec !== undefined) overlayTrip.delaySec = tripDelaySec;
+    if (stopTimeUpdates.length > 0) overlayTrip.stopTimeUpdates = stopTimeUpdates;
+
+    trips[tripId] = overlayTrip;
+  }
+
+  return { updatedAtMs: receivedAtMs, trips };
+}
+
+/** Decode a GTFS-RT `ServiceAlerts` protobuf payload and resolve affected lines/stations. */
+export function parseAlertsProtobuf(bytes: Uint8Array, staticData: BartStaticData): ServiceAlert[] {
+  const feed = transit_realtime.FeedMessage.decode(bytes);
+  const index = getTransitIndex(staticData);
+  const alerts: ServiceAlert[] = [];
+
+  for (let idx = 0; idx < feed.entity.length; idx++) {
+    const entity = feed.entity[idx]!;
+    const raw = entity.alert;
+    if (!raw) continue;
+
+    const lineIds = new Set<string>();
+    const stationIds = new Set<string>();
+
+    for (const ie of raw.informedEntity ?? []) {
+      const routeId = ie.routeId ?? ie.trip?.routeId;
+      if (routeId) {
+        const route = index.routeById.get(routeId);
+        if (route) lineIds.add(route.lineId);
+      }
+      if (ie.stopId) {
+        const plat = index.platformByStopId.get(ie.stopId);
+        if (plat) {
+          stationIds.add(plat.stationId);
+        } else if (index.stationById.has(ie.stopId)) {
+          stationIds.add(ie.stopId);
+        }
+      }
+    }
+
+    const activePeriods: Array<{ startEpochSec?: number; endEpochSec?: number }> = [];
+    for (const period of raw.activePeriod ?? []) {
+      const startEpochSec = toFiniteNumber(period.start);
+      const endEpochSec = toFiniteNumber(period.end);
+      activePeriods.push({ startEpochSec, endEpochSec });
+    }
+
+    const cause =
+      typeof raw.cause === "number" ? transit_realtime.Alert.Cause[raw.cause] : undefined;
+    const effect =
+      typeof raw.effect === "number" ? transit_realtime.Alert.Effect[raw.effect] : undefined;
+
+    alerts.push({
+      id: entity.id || `gtfsrt-alert-${idx}`,
+      source: "gtfs-rt",
+      header: extractTranslatedString(raw.headerText),
+      description: extractTranslatedString(raw.descriptionText),
+      cause,
+      effect,
+      url: extractTranslatedString(raw.url) || undefined,
+      activePeriods,
+      affectedLineIds: [...lineIds].sort(),
+      affectedStationIds: [...stationIds].sort(),
+    });
+  }
+
+  return alerts;
+}
+
+/** Parse BART legacy `etd.aspx?cmd=etd&orig=ALL&json=y` payload per station. */
+export function parseLegacyEtdJson(payload: unknown): Record<string, RawEtdEstimate[]> {
+  const top = asRecord(payload);
+  const root = asRecord(top?.["root"]);
+  if (!root) {
+    throw new Error("Invalid BART ETD payload: missing root");
+  }
+
+  const byStation: Record<string, RawEtdEstimate[]> = {};
+  const stations = asArray(root["station"] as unknown);
+
+  for (const stnRaw of stations) {
+    const stn = asRecord(stnRaw);
+    if (!stn) continue;
+    const abbr = typeof stn["abbr"] === "string" ? stn["abbr"].trim().toUpperCase() : "";
+    if (!abbr) continue;
+
+    const estimatesOut: RawEtdEstimate[] = [];
+    for (const etdRaw of asArray(stn["etd"] as unknown)) {
+      const etd = asRecord(etdRaw);
+      if (!etd) continue;
+      const destName = typeof etd["destination"] === "string" ? etd["destination"].trim() : "";
+      const destAbbr =
+        typeof etd["abbreviation"] === "string"
+          ? etd["abbreviation"].trim().toUpperCase()
+          : undefined;
+
+      for (const estRaw of asArray(etd["estimate"] as unknown)) {
+        const est = asRecord(estRaw);
+        if (!est) continue;
+
+        const minStr = String(est["minutes"] ?? "").trim();
+        const isLeaving = minStr.toLowerCase() === "leaving";
+        const minutes = isLeaving ? 0 : Number.parseInt(minStr, 10);
+        if (!Number.isFinite(minutes) || minutes < 0) continue;
+
+        const platformCode = String(est["platform"] ?? "").trim();
+        if (!platformCode) continue;
+
+        const colorRaw = typeof est["color"] === "string" ? est["color"].trim().toLowerCase() : "";
+        const hexColor = typeof est["hexcolor"] === "string" ? est["hexcolor"].trim() : undefined;
+        const direction =
+          typeof est["direction"] === "string" ? est["direction"].trim() : undefined;
+        const lengthVal = Number.parseInt(String(est["length"] ?? ""), 10);
+        const delayVal = Number.parseInt(String(est["delay"] ?? ""), 10);
+        const bikeFlagStr = String(est["bikeflag"] ?? "").trim();
+
+        estimatesOut.push({
+          destinationStationId: destAbbr || undefined,
+          destinationName: destName || destAbbr || "Unknown",
+          minutes,
+          isLeaving,
+          platformCode,
+          direction: direction || undefined,
+          lineId: colorRaw || undefined,
+          hexColor: hexColor || undefined,
+          length: Number.isFinite(lengthVal) ? lengthVal : undefined,
+          bikeFlag: bikeFlagStr === "1" ? true : bikeFlagStr === "0" ? false : undefined,
+          delaySec: Number.isFinite(delayVal) ? delayVal : undefined,
+        });
+      }
+    }
+    byStation[abbr] = estimatesOut;
+  }
+
+  return byStation;
+}
+
+/** Parse BART legacy `bsa.aspx?cmd=elev&json=y` elevator advisories. */
+export function parseLegacyElevatorsJson(
+  payload: unknown,
+  staticData: BartStaticData,
+): ServiceAlert[] {
+  const top = asRecord(payload);
+  const root = asRecord(top?.["root"]);
+  if (!root) {
+    throw new Error("Invalid BART elevator payload: missing root");
+  }
+
+  const index = getTransitIndex(staticData);
+  const alerts: ServiceAlert[] = [];
+  const bsas = asArray(root["bsa"] as unknown);
+
+  for (let idx = 0; idx < bsas.length; idx++) {
+    const bsa = asRecord(bsas[idx]);
+    if (!bsa) continue;
+
+    const description = extractText(bsa["description"]);
+    if (!description) continue;
+
+    const stationField =
+      typeof bsa["station"] === "string" ? bsa["station"].trim().toUpperCase() : "";
+    const affectedStationIds = new Set<string>();
+    if (stationField && index.stationById.has(stationField)) {
+      affectedStationIds.add(stationField);
+    }
+
+    // Also match station names or 4-letter codes mentioned inside the advisory text
+    const descLower = description.toLowerCase();
+    for (const stn of staticData.stations) {
+      if (descLower.includes(stn.name.toLowerCase()) || description.includes(stn.id)) {
+        affectedStationIds.add(stn.id);
+      }
+    }
+
+    // Legacy API returns "No delays reported" or "Attention passengers: ..."; keep non-empty advisories
+    const idRaw = typeof bsa["@id"] === "string" ? bsa["@id"].trim() : `elev-${idx}`;
+    const typeRaw = typeof bsa["type"] === "string" ? bsa["type"].trim() : "ELEVATOR";
+
+    alerts.push({
+      id: idRaw,
+      source: "elevator",
+      header: `${typeRaw} Advisory`,
+      description,
+      affectedLineIds: [],
+      affectedStationIds: [...affectedStationIds].sort(),
+      activePeriods: [],
+    });
+  }
+
+  return alerts;
+}

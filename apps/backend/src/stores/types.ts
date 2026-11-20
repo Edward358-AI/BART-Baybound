@@ -1,0 +1,100 @@
+import type { StationId } from "@baybound/bart-data";
+import type {
+  RealtimeOverlay,
+  SyncBreakReason,
+  SyncItinerary,
+  SyncPadding,
+} from "@baybound/bart-math";
+
+export type FeedKind = "tripUpdates" | "etd" | "alerts" | "elevators";
+
+export interface RawEtdEstimate {
+  destinationStationId?: string;
+  destinationName: string;
+  minutes: number;
+  isLeaving: boolean;
+  platformCode: string;
+  direction?: string;
+  lineId?: string;
+  hexColor?: string;
+  length?: number;
+  bikeFlag?: boolean;
+  delaySec?: number;
+}
+
+export interface ServiceAlert {
+  id: string;
+  source: "gtfs-rt" | "elevator";
+  header: string;
+  description: string;
+  cause?: string;
+  effect?: string;
+  url?: string;
+  activePeriods: Array<{ startEpochSec?: number; endEpochSec?: number }>;
+  affectedLineIds: string[];
+  affectedStationIds: string[];
+}
+
+export interface FeedError {
+  atMs: number;
+  message: string;
+}
+
+export interface RealtimeSnapshot {
+  version: number;
+  updatedAtMs: number | null;
+  tripUpdatesUpdatedAtMs: number | null;
+  etdUpdatedAtMs: number | null;
+  alertsUpdatedAtMs: number | null;
+  overlay: RealtimeOverlay;
+  etdByStation: Record<string, RawEtdEstimate[]>;
+  alerts: ServiceAlert[];
+  lastErrors: Partial<Record<FeedKind, FeedError>>;
+}
+
+export interface SnapshotMeta {
+  version: number;
+  updatedAtMs: number | null;
+  ageMs: number | null;
+  stale: boolean;
+}
+
+export interface SnapshotStore {
+  get(): RealtimeSnapshot;
+  update(fn: (current: RealtimeSnapshot) => RealtimeSnapshot): RealtimeSnapshot;
+  subscribe(listener: (snapshot: RealtimeSnapshot) => void): () => void;
+}
+
+export interface SyncSessionRider {
+  id: string;
+  label: string;
+  origin: StationId;
+  earliestDepartureSec?: number;
+  joinedAtMs: number;
+}
+
+export type SyncSessionStatus = "WAITING" | "SYNC_OK" | "ADJUSTED" | "BROKEN";
+
+export interface SyncSession {
+  code: string;
+  createdAtMs: number;
+  updatedAtMs: number;
+  expiresAtMs: number;
+  riders: SyncSessionRider[];
+  destination?: StationId;
+  nexusHint?: StationId;
+  padding: SyncPadding;
+  status: SyncSessionStatus;
+  itinerary: SyncItinerary | null;
+  lastSnapshotVersion: number;
+  lastBreakReasons: SyncBreakReason[];
+}
+
+export interface SessionStore {
+  create(session: SyncSession): SyncSession;
+  get(code: string, nowMs?: number): SyncSession | null;
+  save(session: SyncSession): SyncSession;
+  delete(code: string): boolean;
+  listActive(nowMs?: number): SyncSession[];
+  pruneExpired(nowMs?: number): number;
+}

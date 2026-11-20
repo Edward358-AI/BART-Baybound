@@ -1,14 +1,50 @@
-import express from "express";
+import type { BartStaticData } from "@baybound/bart-math";
+import cors from "cors";
+import express, { type Express } from "express";
 
+import type { BackendConfig } from "./config";
 import { buildHealthPayload } from "./health";
+import { createV1Router } from "./routes/v1";
+import { getStaticData } from "./static-data";
+import { InMemorySessionStore } from "./stores/session-store";
+import { InMemorySnapshotStore } from "./stores/snapshot-store";
+import type { RealtimeSnapshot, SessionStore, SnapshotStore, SyncSession } from "./stores/types";
 
-export function createApp() {
+export interface CreateAppOptions {
+  staticData?: BartStaticData;
+  snapshotStore?: SnapshotStore;
+  sessionStore?: SessionStore;
+  sessionTtlMs?: number;
+  corsOrigin?: BackendConfig["corsOrigin"];
+  nowMs?: () => number;
+  onSessionPlanned?: (session: SyncSession, snapshot: RealtimeSnapshot) => void;
+}
+
+export function createApp(options: CreateAppOptions = {}): Express {
   const app = express();
+  app.use(cors({ origin: options.corsOrigin ?? true }));
   app.use(express.json());
 
   app.get("/health", (_req, res) => {
     res.json(buildHealthPayload());
   });
+
+  const staticData = options.staticData ?? getStaticData();
+  const snapshotStore = options.snapshotStore ?? new InMemorySnapshotStore();
+  const sessionStore = options.sessionStore ?? new InMemorySessionStore();
+  const sessionTtlMs = options.sessionTtlMs ?? 4 * 3600 * 1000;
+
+  app.use(
+    "/v1",
+    createV1Router({
+      staticData,
+      snapshotStore,
+      sessionStore,
+      sessionTtlMs,
+      nowMs: options.nowMs,
+      onSessionPlanned: options.onSessionPlanned,
+    }),
+  );
 
   return app;
 }
