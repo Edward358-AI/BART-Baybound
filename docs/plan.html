@@ -1,0 +1,441 @@
+<!-- Published plan page. Must render the same content as docs/PLAN.md (canonical); update both together. -->
+<title>Baybound Implementation Plan</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400..800&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #FAFBFC;
+    --ink: #1B2630;
+    --muted: #5A6B7A;
+    --accent: #0A6EBD;
+    --line: #D8E0E6;
+    --surface: #F0F4F7;
+    --code-bg: #EFF3F6;
+    --done: #2E8B57;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #10161C;
+      --ink: #E4EAEF;
+      --muted: #8FA0AE;
+      --accent: #4FA8E8;
+      --line: #2A3642;
+      --surface: #1A232C;
+      --code-bg: #161F27;
+      --done: #57B77F;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #10161C;
+    --ink: #E4EAEF;
+    --muted: #8FA0AE;
+    --accent: #4FA8E8;
+    --line: #2A3642;
+    --surface: #1A232C;
+    --code-bg: #161F27;
+    --done: #57B77F;
+  }
+
+  body {
+    background: var(--bg);
+    color: var(--ink);
+    font-family: Manrope, "Segoe UI", "Helvetica Neue", Helvetica, Arial, sans-serif;
+    font-size: 16.5px;
+    line-height: 1.65;
+    margin: 0;
+    padding: 3rem 1rem 5rem;
+  }
+  .page { max-width: 72ch; margin: 0 auto; }
+  h1 {
+    font-size: 2.1rem;
+    font-weight: 800;
+    letter-spacing: -0.015em;
+    line-height: 1.15;
+    margin: 0.35rem 0 0.75rem;
+    text-wrap: balance;
+  }
+  h2 {
+    font-size: 1.35rem;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    margin: 2.75rem 0 0.85rem;
+    padding-top: 1.5rem;
+    border-top: 1px solid var(--line);
+    text-wrap: balance;
+  }
+  h3 {
+    font-size: 1.08rem;
+    font-weight: 700;
+    margin: 2rem 0 0.6rem;
+    text-wrap: balance;
+  }
+  p { margin: 0 0 1rem; }
+  ul, ol { margin: 0 0 1rem; padding-left: 1.4rem; }
+  li { margin-bottom: 0.4rem; }
+  li > ul, li > ol { margin-top: 0.4rem; }
+  strong { font-weight: 700; }
+  a { color: var(--accent); }
+  a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 2px; }
+
+  .eyebrow {
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--accent);
+  }
+  .meta { color: var(--muted); font-size: 0.92rem; margin-bottom: 1.75rem; }
+  .meta code { font-size: 0.85rem; }
+
+  .status-strip {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem 1.5rem;
+    font-size: 0.82rem;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    padding: 0.7rem 1rem;
+    margin-bottom: 2rem;
+  }
+  .status-strip span { color: var(--muted); }
+  .status-strip strong { color: var(--ink); font-weight: 600; }
+
+  .route { list-style: none; margin: 0 0 2.5rem; padding: 0; }
+  .route li { position: relative; padding: 0 0 1.1rem 2rem; margin: 0; }
+  .route li::before {
+    content: "";
+    position: absolute;
+    left: 7px;
+    top: 16px;
+    bottom: -4px;
+    width: 2px;
+    background: var(--line);
+  }
+  .route li:last-child::before { display: none; }
+  .stop-dot {
+    position: absolute;
+    left: 0;
+    top: 4px;
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    border: 2.5px solid var(--muted);
+    background: var(--bg);
+  }
+  .route .done .stop-dot { border-color: var(--done); background: var(--done); }
+  .route .next .stop-dot { border-color: var(--accent); }
+  .stop-label { font-size: 0.92rem; font-weight: 600; letter-spacing: 0.01em; }
+  .route .done .stop-label { color: var(--done); }
+  .route .next .stop-label { color: var(--accent); }
+  .stop-desc { display: block; color: var(--muted); font-size: 0.88rem; font-weight: 400; }
+
+  .table-wrap { overflow-x: auto; margin: 1rem 0 1.5rem; }
+  table { border-collapse: collapse; width: 100%; font-size: 0.9rem; }
+  th, td { text-align: left; padding: 0.45rem 0.75rem 0.45rem 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { font-weight: 700; font-size: 0.78rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+  td { font-variant-numeric: tabular-nums; }
+  .state-done { color: var(--done); font-weight: 600; }
+  .state-next { color: var(--accent); font-weight: 600; }
+
+  blockquote {
+    margin: 1.25rem 0;
+    padding: 0.75rem 1.1rem;
+    border-left: 3px solid var(--accent);
+    background: var(--surface);
+    font-style: italic;
+  }
+  blockquote p { margin: 0; }
+
+  code {
+    font-family: Consolas, "SF Mono", Menlo, monospace;
+    font-size: 0.86em;
+    background: var(--code-bg);
+    border: 1px solid var(--line);
+    border-radius: 3px;
+    padding: 0.08em 0.35em;
+  }
+  pre {
+    background: var(--code-bg);
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    padding: 1rem 1.2rem;
+    overflow-x: auto;
+    line-height: 1.5;
+    margin: 1.25rem 0;
+  }
+  pre code { background: none; border: none; padding: 0; font-size: 0.82rem; }
+
+  .callout {
+    border: 1px solid var(--accent);
+    border-radius: 6px;
+    padding: 1rem 1.2rem;
+    margin: 1.25rem 0 1.75rem;
+  }
+  .callout .label {
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--accent);
+    margin-bottom: 0.5rem;
+  }
+  .callout p:last-child, .callout ol:last-child, .callout ul:last-child { margin-bottom: 0; }
+  .history { color: var(--muted); font-size: 0.92rem; }
+
+  .log-date {
+    font-size: 0.78rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin: 1.5rem 0 0.4rem;
+    font-variant-numeric: tabular-nums;
+  }
+</style>
+
+<div class="page">
+  <header>
+    <div class="eyebrow">BART-Baybound · Plan of Record</div>
+    <h1>Baybound Implementation Plan</h1>
+    <p class="meta">
+      Last updated November 19, 2026 · Canonical copy lives in the repo at <code>docs/PLAN.md</code>;
+      this page renders the same content from <code>docs/plan.html</code>.
+      The original August 10 plan is archived verbatim in <code>docs/archive/</code>.
+    </p>
+    <div class="status-strip">
+      <span><strong>Done:</strong> Phase 0, Phase 1a (<code>97a3bb6</code>)</span>
+      <span><strong>Next:</strong> refresh GTFS data, then Phase 1b</span>
+      <span><strong>Target:</strong> web app live by Jan 10, 2027</span>
+    </div>
+
+    <ul class="route">
+      <li class="done">
+        <span class="stop-dot"></span>
+        <span class="stop-label">Phase 0 — Scaffold</span>
+        <span class="stop-desc">Turborepo, shared configs, CI · Aug 10, 2026</span>
+      </li>
+      <li class="next">
+        <span class="stop-dot"></span>
+        <span class="stop-label">Phase 1 — Core packages &amp; backend</span>
+        <span class="stop-desc">1a data pipeline done Sept 22 · 1b bart-math next · 1c backend</span>
+      </li>
+      <li>
+        <span class="stop-dot"></span>
+        <span class="stop-label">Phase 2 — Web portal</span>
+        <span class="stop-desc">Next.js: planner, fares, live map, alerts, manual Train Sync · by Jan 10, 2027</span>
+      </li>
+      <li>
+        <span class="stop-dot"></span>
+        <span class="stop-label">Phase 3 — Mobile app</span>
+        <span class="stop-desc">Expo: geofencing, automated sync, push · spring 2027</span>
+      </li>
+      <li>
+        <span class="stop-dot"></span>
+        <span class="stop-label">Phase 4 — Optimization</span>
+        <span class="stop-desc">Field tuning, battery, learned-data layer</span>
+      </li>
+    </ul>
+  </header>
+
+  <p>Baybound is an unofficial BART (Bay Area Rapid Transit) utility app: trip planning, fares, timetables, live departures, a live train map, service alerts, and the flagship <strong>Train Sync</strong>. Train Sync coordinates two riders from different origins so they end up on the same train, or meet at a transfer station, and re-plans live as delays happen.</p>
+
+  <h2>1. Status</h2>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Workstream</th><th>State</th><th>Commit / date</th></tr></thead>
+      <tbody>
+        <tr><td>Phase 0: monorepo scaffold</td><td class="state-done">Done</td><td><code>dec7651</code> · Aug 10, 2026</td></tr>
+        <tr><td>Node 24 toolchain</td><td class="state-done">Done</td><td><code>0aff20b</code> · Aug 27, 2026</td></tr>
+        <tr><td>Phase 1a: GTFS data pipeline (<code>bart-data</code>)</td><td class="state-done">Done</td><td><code>97a3bb6</code> · Sept 22, 2026</td></tr>
+        <tr><td>Phase 1b: transit logic (<code>bart-math</code>)</td><td class="state-next">Next, not started</td><td>—</td></tr>
+        <tr><td>Phase 1c: backend engine</td><td>Not started</td><td>—</td></tr>
+        <tr><td>Phase 2: web portal</td><td>Not started</td><td>—</td></tr>
+        <tr><td>Brand kit / logo</td><td>Logo in progress (you); <code>bart-ui</code> not scaffolded</td><td>—</td></tr>
+        <tr><td>Sync-flow UX sketch</td><td>Open (you)</td><td>—</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p>CI is green on every commit. No work happened between September 22 and November 19, 2026, so the September/October timeline was missed and has been revised below.</p>
+
+  <div class="callout">
+    <div class="label">Next actions, in order</div>
+    <ol>
+      <li><strong>Refresh the GTFS data</strong> (<code>pnpm refresh-data</code>), once you give the go-ahead, because it downloads from BART. The checked-in feed v72 only covers service through <strong>January 10, 2027</strong>, and BART may already have published a newer feed. Do this before writing <code>bart-math</code> tests that depend on specific trips.</li>
+      <li><strong>Phase 1b</strong> in this order: fares → trip planner → train positions → <code>resolveDeparture</code> → <code>planSync</code> / <code>replanSync</code>.</li>
+      <li><strong>Phase 1c</strong>: poller, in-memory stores, REST + socket.io.</li>
+      <li><strong>Phase 2</strong>: web portal.</li>
+    </ol>
+  </div>
+
+  <h2>2. Timeline (revised Nov 19, 2026)</h2>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Window</th><th>Goal</th></tr></thead>
+      <tbody>
+        <tr><td>Late Nov – mid Dec 2026</td><td>Phase 1b: <code>bart-math</code> complete with tests</td></tr>
+        <tr><td>Mid Dec 2026 – early Jan 2027</td><td>Phase 1c backend + Phase 2 web portal (winter break is the main build window)</td></tr>
+        <tr><td><strong>By Jan 10, 2027</strong></td><td>Web app deployed, on refreshed GTFS data (the current dataset expires that day)</td></tr>
+        <tr><td>Spring 2027</td><td>Phase 3 mobile app</td></tr>
+        <tr><td>Later</td><td>Phase 4 optimization</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p>"Done" for the web milestone means a deployed web app with every base function (timetables, trip planner, fares, live departures, map, alerts) plus manual Train Sync working end to end.</p>
+  <p class="history">History: the first target, set August 27, was the web app deployed by the end of September with a freeze around October 15. It was missed because no work happened that autumn.</p>
+
+  <h2>3. Product scope</h2>
+  <ul>
+    <li><strong>Feature parity with the official BART app, except parking payments:</strong> timetables, trip planner, fare calculator, live departures, service advisories, elevator/escalator status, station details, and a system map.</li>
+    <li><strong>Live train tracking:</strong> where a train is right now, when it arrives, and following a specific train.</li>
+    <li><strong>Train Sync</strong> (flagship): two riders, two origins, one train or one meeting point, re-planned live as delays happen. On the web it uses manual input (each rider enters their station). On mobile it becomes automatic (geofencing, boarding detection, push).</li>
+    <li><strong>Web vs. mobile:</strong> browsers can't do background GPS, boarding detection, lock-screen push, or offline dead reckoning, so those are mobile-only by design. The web app is a complete product in its own right, not a cut-down one.</li>
+  </ul>
+  <p>Required disclaimer (exact copy, shown on first launch of web and mobile before use, stored once as a constant):</p>
+  <blockquote>
+    <p>"This app uses live BART API data to calculate the math for your commute. While we update every 10 seconds, transit is unpredictable. Always trust the physical platform signs, and when in doubt, cross-reference with official BART channels."</p>
+  </blockquote>
+
+  <h3>Branding and legal</h3>
+  <ul>
+    <li><strong>BART's logo, trademarks, and copyrighted system-map graphic are never used in any form.</strong> The map is our own design, drawn from GTFS shapes. The app presents as unofficial: "not affiliated with or endorsed by BART" in the footer and store listings.</li>
+    <li><strong>Privacy policy and Terms of Service are required before public launch</strong> (exit criterion for Phase 2).</li>
+    <li><strong>The server holds zero personal data.</strong> There are no accounts. Saved home/work stations, favorites, and preferences live only on the device. Sync sessions are anonymous share codes that expire.</li>
+  </ul>
+
+  <h2>4. Architecture</h2>
+  <pre><code>/ (BART-Baybound)                  Turborepo + pnpm workspaces, TypeScript strict, Node 24
+├── .github/workflows/ci.yml       pnpm install → turbo lint typecheck test build
+├── docs/                          PLAN.md, plan.html (this page), archive/
+├── apps/
+│   ├── backend/                   Express + socket.io; single process, no external services
+│   ├── web/                       Phase 2 (Next.js App Router), not yet created
+│   └── mobile/                    Phase 3 (Expo), not yet created
+└── packages/
+    ├── bart-config/               shared tsconfig, ESLint flat config, Prettier
+    ├── bart-data/                 GTFS refresh pipeline + checked-in generated dataset   ✓
+    ├── bart-math/                 pure transit logic (Phase 1b)
+    └── bart-ui/                   brand tokens + copy, incl. the disclaimer (not yet created)</code></pre>
+  <ol>
+    <li><strong>All transit logic lives in <code>bart-math</code> as pure, deterministic functions:</strong> <code>(staticData, realtimeSnapshot, params) → result</code>. Backend, web, and mobile share one implementation, and tests run on fixtures with no network. Mobile later reuses <code>bart-math</code> and <code>bart-data</code> unchanged.</li>
+    <li><strong>The backend has zero infrastructure:</strong> one Node process with an in-process poller. Its only state is the realtime snapshot (in memory), anonymous sync sessions (in memory, with time-to-live), and append-only log files. There is no Redis, no Postgres, and no Docker. Storage sits behind small interfaces (<code>SnapshotStore</code>, <code>SessionStore</code>), so Redis can be dropped in if scale ever requires more than one instance.</li>
+    <li><strong>BART's scale makes "advanced" things cheap.</strong> About 50 stations, 40–60 active trains, and roughly 4,400 trips a day mean that re-deriving every train position, re-checking every transfer, and re-planning every sync session every 10 seconds are small loops.</li>
+    <li><strong>Clients never call BART directly.</strong> The server polls once every 10 seconds no matter how many users there are.</li>
+  </ol>
+
+  <h2>5. Data sources and the bart-data dataset</h2>
+  <h3>Sources</h3>
+  <ul>
+    <li><strong>GTFS static:</strong> <code>https://www.bart.gov/dev/schedules/google_transit.zip</code>. This is the source of truth for stations, platforms, timetable, fares, shapes, and transfers. It's ingested by <code>pnpm refresh-data</code>.</li>
+    <li><strong>GTFS-RT:</strong> <code>https://api.bart.gov/gtfsrt/tripupdate.aspx</code> (TripUpdates) and <code>.../alerts.aspx</code> (service alerts). Both are protobuf. <strong>BART publishes no VehiclePositions feed</strong>, so train positions are derived. Verify the feed inventory when Phase 1c starts.</li>
+    <li><strong>Legacy API:</strong> <code>https://api.bart.gov/api/</code>. It provides <code>etd.aspx</code> (live departures, with platform numbers), <code>sched.aspx?cmd=fare</code> (manual fare spot checks only), and the elevator advisories (<code>bsa.aspx</code>, <code>cmd=elev</code>; verify in Phase 1c). It needs <code>BART_API_KEY</code> from the gitignored <code>.env</code>.</li>
+    <li><strong>Polling etiquette:</strong> TripUpdates and ETD every 10 seconds, alerts every 60 seconds. Use jittered exponential backoff on failure. Always serve the last good snapshot along with its age rather than an error.</li>
+  </ul>
+  <h3>Dataset facts (feed v72, generated Sept 22, 2026)</h3>
+  <ul>
+    <li><strong>50 stations</strong>, keyed by BART's four-letter abbreviation (e.g. <code>EMBR</code>, <code>MCAR</code>).</li>
+    <li><strong>Stops are platform-level:</strong> 105 platforms, each with a GTFS <code>stop_id</code> (e.g. <code>A10-1</code>) and a rider-facing platform code. No hand-curated mapping is needed. Live ETD platform numbers still override it during single-tracking and maintenance.</li>
+    <li><strong>132 station entrance coordinates</strong> are included (useful for mobile geofencing later).</li>
+    <li><strong>8 lines:</strong> six rail lines (Yellow <code>#FFFF33</code>, Orange <code>#FF9933</code>, Green <code>#339933</code>, Red <code>#FF0000</code>, Blue <code>#0099CC</code>, and the Grey OAK airport connector <code>#B0BEC7</code>, which has no realtime) plus two bus-bridge routes. These colors are the app's line palette.</li>
+    <li><strong>Timetable:</strong> 11 service calendars and 4,417 trips (57,188 stop times), in seconds since midnight of the service day (post-midnight values allowed). Service runs through <strong>Jan 10, 2027</strong>. The calendars are authoritative over <code>feed_info</code>'s stale end date.</li>
+    <li><strong>Fares:</strong> a complete 50×50 origin–destination matrix in integer cents, with prices for each rider category straight from the feed (Clipper base, Youth, Senior/Disabled, Clipper START). There is no hand-coded discount math.</li>
+    <li><strong>Shapes</strong> (track geometry with distance markers) and <strong>40 platform-level transfer rules</strong>.</li>
+  </ul>
+
+  <h2>6. Phase 1b — bart-math</h2>
+  <p>These are all pure functions, unit-tested against the checked-in dataset plus synthetic delay overlays. Never hard-code stations or transfer points; derive them from data.</p>
+  <ol>
+    <li><strong>Fares:</strong> <code>calculateFare(orig, dest, category)</code>, a lookup in the fare matrix. A manual spot-check script (not run in CI) can compare samples against BART's fare endpoint.</li>
+    <li><strong>Trip planner:</strong> timetable routing with transfers, in <code>departAt</code> and <code>arriveBy</code> modes. Transfer stations (MacArthur, 19th St, Bay Fair, Balboa Park, Coliseum…) come from the data. It always plans on timetable + realtime delay overlay, never the raw schedule.</li>
+    <li><strong>Train positions (stateless tracking):</strong> <code>deriveTrainPositions(timetable, overlay, now)</code>. Positions are never stored; they're recomputed from timetable + overlay + clock, and the full active set is derived on every snapshot. Between stations, position is the elapsed fraction of the travel time along the GTFS shape, so it's approximate. <code>trip_id</code> is the train's identity for riders.</li>
+    <li><strong>Arrival resolution:</strong> <code>resolveDeparture(station, platform, etdEstimate) → tripId</code>. This matches each live ETD estimate (destination, minutes, platform; no trip id) to the TripUpdate or scheduled trip it belongs to. It's what turns "the train in 15 min on platform 1" into a specific train. The main test target is bunching: two same-line trains a few minutes apart at rush hour.</li>
+    <li><strong>Train Sync:</strong> <code>planSync(riders, padding 5–8 min, data, overlay) → SyncItinerary</code>.
+      <ul>
+        <li>Candidates are every reachable transfer nexus plus the same-train case (rider B boards the train rider A is already on).</li>
+        <li>For each candidate, work backwards from the nexus to find departures from each rider's origin that arrive inside the padding window. Score by total wait plus arrival spread.</li>
+        <li><code>replanSync(itinerary, newOverlay)</code> → <code>SYNC_OK | ADJUSTED | BROKEN(newItinerary)</code>. It re-checks every leg's transfer margin, not just the meet time. Use <strong>hysteresis</strong> so the plan doesn't flap: keep the current itinerary unless it becomes infeasible or a rival beats it by about 3 minutes or more.</li>
+        <li>Required tests: same train, meeting at a transfer station, a delay causing <code>ADJUSTED</code>, a missed connection causing <code>BROKEN</code> and a replan, and oscillating delays that must not cause flapping. The motivating real case: an Orange train scheduled 1 minute ahead of a Blue train at Bay Fair arrived 5–6 minutes behind it.</li>
+      </ul>
+    </li>
+  </ol>
+  <h3>Schedule realism</h3>
+  <p>The static timetable is a skeleton, not the truth. Near-term truth is BART's GTFS-RT per-stop predictions, which also match the platform signs. A trip's last known delay carries forward through its remaining stops. <strong>BART's predictions are the primary source</strong>; learned corrections (median run times, dwell times, transfer-reliability scores) belong to Phase 4, built from logged data.</p>
+
+  <h2>7. Phase 1c — backend</h2>
+  <ul>
+    <li><strong>Cleanup:</strong> done Nov 19. <code>docker-compose.yml</code>, <code>DATABASE_URL</code>, and <code>REDIS_URL</code> were removed. No Drizzle, Postgres, or Redis.</li>
+    <li><strong>Poller</strong> (runs in-process): fetches TripUpdates and ETD every 10 seconds and alerts every 60 seconds, then writes a versioned snapshot with <code>updatedAt</code> to the in-memory <code>SnapshotStore</code>.</li>
+    <li><strong>Raw logging from day one:</strong> every raw response is appended to log files before processing, for spotting patterns later and for Phase 4.</li>
+    <li><strong>Alerts annotate; TripUpdates actuate.</strong> Alerts are mapped to lines and stations via <code>informed_entity</code>, shown prominently, and flagged on affected trip plans. Rerouting only ever uses TripUpdates.</li>
+    <li><strong>REST (<code>/v1</code>):</strong> stations, fare, departures, trip, trains, trains/:tripId, and alerts. Every realtime response includes the snapshot's age.</li>
+    <li><strong>Sync sessions</strong> (in memory, 6-character code, about a 4-hour time-to-live): create, join, get, plan. One socket.io room per code. When the snapshot changes, a watcher re-runs <code>replanSync</code> and broadcasts <code>ADJUSTED</code> / <code>BROKEN</code>.</li>
+    <li><strong>Accepted tradeoff:</strong> a restart drops active sync sessions.</li>
+  </ul>
+
+  <h2>8. Phase 2 — web portal</h2>
+  <ul>
+    <li><strong>Features:</strong> trip planner and fares; timetables; live departures; live train map (MapLibre + GTFS shapes, our own style); alerts banner, line badges, and station pages; Train Sync in manual mode; first-visit disclaimer modal; saved stations stored locally.</li>
+    <li><strong>Design direction</strong> (yours):
+      <ul>
+        <li><strong>References:</strong> vercel.com, replit.com, x.company, and the BART system-map tote.</li>
+        <li><strong>Look:</strong> dark-first, monochrome base, color used sparingly. Large headlines at regular weight with tight letter-spacing. One font family, 6px corner radii, hairline borders.</li>
+        <li><strong>Type:</strong> Manrope via <code>next/font/google</code>, with tabular figures for every time.</li>
+        <li><strong>Color:</strong> line colors are the only accent color, and each always means its own line. Sync states get their own separate color set.</li>
+        <li><strong>Motif:</strong> thin route strokes and station dots, used as structure.</li>
+        <li><strong>Banned:</strong> gradients, glassmorphism, grids of icon cards.</li>
+      </ul>
+    </li>
+    <li><strong>Brand kit</strong> (<code>bart-ui</code>): logo system (wordmark plus app icon in dark, light, and single-color versions, clearly distinct from BART's roundel), type roles, color tokens, motif, and a terse signage-style voice ("Board in 4 min"). You're designing the logo.</li>
+    <li><strong>Open:</strong> the sync-flow sketch. It has to settle create vs. join (code or link), what each rider sees while waiting, what the itinerary card contains, and how <code>ADJUSTED</code> / <code>BROKEN</code> appear without alarm or spam.</li>
+    <li><strong>Deploy:</strong> hosts not decided (candidates: Vercel for web, Render or Fly for the backend). The privacy policy and ToS must exist before public launch.</li>
+  </ul>
+
+  <h2>9. Phase 3 — mobile, and Phase 4</h2>
+  <ul>
+    <li><strong>Phase 3 (Expo):</strong> needs an EAS dev build. It's a background-task state machine that moves through these steps: geofences → boarding detection → automated sync with push → a locally scheduled alert about 90 seconds before arrival (so it still fires under Android's Doze mode) → "Tube Mode" offline dead reckoning. It shows the disclaimer before any permission prompt. Testing requires riding BART in person.</li>
+    <li><strong>Phase 4:</strong> tune the boarding-detection heuristics and geofence radii from field data; profile battery use; refine geofences at tricky stations; add the learned-data layer from the raw logs. No accounts.</li>
+  </ul>
+
+  <h2>10. Verification</h2>
+  <ol>
+    <li><code>pnpm check</code> green locally and in CI.</li>
+    <li><code>bart-math</code> suites cover fares, planner fixtures (same line and cross-line), positions, <code>resolveDeparture</code> bunching, and the sync scenarios.</li>
+    <li>The backend starts with no external services. Curl stations, fare, departures/EMBR, and trains; the snapshot age stays under about 15 seconds.</li>
+    <li>Two socket.io clients create and join a session and both receive the itinerary. A simulated delay produces an <code>ADJUSTED</code> broadcast.</li>
+    <li>Cut the poller's network access: the API serves the last good snapshot with a growing age instead of an error.</li>
+  </ol>
+
+  <h2>11. Risks and notes</h2>
+  <ul>
+    <li><strong>There's no VehiclePositions feed</strong>, so positions are estimates and the UI says "approximate".</li>
+    <li><strong>The bundled timetable expires Jan 10, 2027.</strong> Refresh whenever BART publishes a new feed.</li>
+    <li><strong>Mobile needs</strong> EAS dev builds and a paid Apple developer account (for iOS push).</li>
+    <li><strong>GPL-3.0 and the iOS App Store</strong> have historically conflicted. You can dual-license the mobile app as sole copyright holder; flag this before submission.</li>
+    <li><strong>Expected launch audience:</strong> r/bart first, then r/bayarea, with the mobile app. Server-side polling means a traffic spike loads our server, not BART's.</li>
+  </ul>
+
+  <h2>12. Decision log</h2>
+  <div class="log-date">Nov 19, 2026</div>
+  <ul>
+    <li>The repo became the durable home for all planning: <code>docs/PLAN.md</code>, this page's source <code>docs/plan.html</code>, <code>AGENTS.md</code>, and the archived original plan. The plan was consolidated from "original text plus dated amendments" into one current document.</li>
+    <li>Timeline revised: target is the web app deployed by Jan 10, 2027, which is also when the current data expires.</li>
+    <li>Phase 1c cleanup done early: <code>docker-compose.yml</code>, <code>DATABASE_URL</code>, and <code>REDIS_URL</code> removed.</li>
+  </ul>
+  <div class="log-date">Sept 22, 2026 — Phase 1a</div>
+  <ul>
+    <li>You approved the GTFS download. The pipeline lives in <code>packages/bart-data/src/pipeline/</code>, next to its schemas.</li>
+    <li>GTFS stops turned out to be platform-level, so the planned <code>platforms.json</code> was dropped. Fares are stored in cents for each rider category, taken straight from the feed.</li>
+  </ul>
+  <div class="log-date">Aug 27, 2026</div>
+  <ul>
+    <li>Node 24 everywhere. No Docker (it can't be installed on the dev machine). Redis and Postgres removed; in-memory stores are the production design.</li>
+    <li>Accounts cut entirely; personal data stays on the device. "Named friends" was dropped along with accounts.</li>
+    <li>Tracking model: stateless derivation, <code>trip_id</code> as train identity, <code>resolveDeparture</code>. Data strategy: BART's predictions are primary, raw snapshots are logged from day one. Alerts annotate; TripUpdates actuate.</li>
+    <li>Scope: parity with the official app except parking. No BART trademarks. Privacy policy and ToS before launch. Design direction and Manrope chosen. The brand kit became an early, parallel workstream. Mobile follows the web app.</li>
+  </ul>
+  <div class="log-date">Aug 10, 2026</div>
+  <ul>
+    <li>Node.js + TypeScript backend. Anonymous share-code sync. Milestone 1 = Phase 0 + Phase 1.</li>
+  </ul>
+</div>

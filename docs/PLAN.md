@@ -1,0 +1,360 @@
+# Baybound — Project Plan
+
+**Last updated:** 2026-11-19 · **Canonical:** this file is the source of truth for scope, architecture,
+status, and decisions. The maintainer's published plan page renders the same content from
+[`docs/plan.html`](plan.html); keep the two in sync. The original 2026-08-10 plan is preserved
+verbatim in [`docs/archive/`](archive/original-plan-2026-08-10.md).
+
+Baybound is an unofficial BART (Bay Area Rapid Transit) utility app: trip planning, fares,
+timetables, live departures, a live train map, service alerts, and the flagship **Train Sync**.
+Train Sync coordinates two riders from different origins so they end up on the same train, or
+meet at a transfer station, and re-plans live as delays happen.
+
+---
+
+## 1. Status
+
+| Workstream | State | Commit / date |
+| --- | --- | --- |
+| Phase 0: monorepo scaffold | ✅ done | `dec7651` · 2026-08-10 |
+| Node 24 toolchain | ✅ done | `0aff20b` · 2026-08-27 |
+| Phase 1a: GTFS data pipeline (`bart-data`) | ✅ done | `97a3bb6` · 2026-09-22 |
+| Phase 1b: transit logic (`bart-math`) | ⏭ **next**, not started | — |
+| Phase 1c: backend engine (`apps/backend`) | not started | — |
+| Phase 2: web portal (`apps/web`) | not started | — |
+| Brand kit / logo | maintainer designing logo; `bart-ui` package not scaffolded | — |
+| Sync-flow UX sketch | open (maintainer) | — |
+
+CI is green on every commit. No work happened between 2026-09-22 and 2026-11-19, so the
+September/October timeline below was missed and has been revised.
+
+### Next actions, in order
+
+1. **Refresh the GTFS data** (`pnpm refresh-data`), with the maintainer's go-ahead, because
+   it downloads from BART. The checked-in feed v72 only covers service through **2027-01-10**,
+   and BART may already have published a newer feed. Do this before writing `bart-math`
+   tests that depend on specific trips.
+2. **Phase 1b** in this order: fares → trip planner → train positions → `resolveDeparture` →
+   `planSync` / `replanSync` (see §6).
+3. **Phase 1c**: poller, in-memory stores, REST + socket.io (see §7).
+4. **Phase 2**: web portal (see §8).
+
+## 2. Timeline (revised 2026-11-19)
+
+| Window | Goal |
+| --- | --- |
+| Late Nov – mid Dec 2026 | Phase 1b: `bart-math` complete with tests |
+| Mid Dec 2026 – early Jan 2027 | Phase 1c backend + Phase 2 web portal (winter break is the main build window) |
+| **By 2027-01-10** | Web app deployed, on refreshed GTFS data (the current dataset expires that day) |
+| Spring 2027 | Phase 3 mobile app |
+| Later | Phase 4 optimization |
+
+"Done" for the web milestone means a deployed web app with every base function (timetables,
+trip planner, fares, live departures, map, alerts) plus manual Train Sync working end to end.
+
+*History:* the first target, set 2026-08-27, was the web app deployed by the end of September
+with a freeze around 2026-10-15. It was missed because no work happened that autumn.
+
+## 3. Product scope
+
+- **Feature parity with the official BART app, except parking payments:** timetables, trip
+  planner, fare calculator, live departures, service advisories, elevator/escalator status,
+  station details, and a system map.
+- **Live train tracking:** where a train is right now, when it arrives, and following a specific
+  train (see §6.3–6.4).
+- **Train Sync** (flagship): two riders, two origins, one train or one meeting point,
+  re-planned live as delays happen. On the web it uses manual input (each rider enters their
+  station). On mobile it becomes automatic (geofencing, boarding detection, push).
+- **Web vs. mobile:** browsers can't do background GPS, boarding detection, lock-screen push,
+  or offline dead reckoning, so those are mobile-only by design. The web app is a complete
+  product in its own right, not a cut-down one.
+- **Required disclaimer** (exact copy, shown on first launch of web and mobile before use,
+  stored once as a constant):
+
+  > "This app uses live BART API data to calculate the math for your commute. While we update
+  > every 10 seconds, transit is unpredictable. Always trust the physical platform signs, and
+  > when in doubt, cross-reference with official BART channels."
+
+### Branding and legal
+
+- **BART's logo, trademarks, and copyrighted system-map graphic are never used in any form.**
+  The map is our own design, drawn from GTFS shapes. The app presents as unofficial: "not
+  affiliated with or endorsed by BART" in the footer and store listings.
+- **Privacy policy and Terms of Service are required before public launch** (exit criterion
+  for Phase 2).
+- **The server holds zero personal data.** There are no accounts. Saved home/work stations,
+  favorites, and preferences live only on the device (localStorage on web, AsyncStorage on
+  mobile). Sync sessions are anonymous share codes that expire.
+
+## 4. Architecture
+
+```
+/ (BART-Baybound)                  Turborepo + pnpm workspaces, TypeScript strict, Node 24
+├── .github/workflows/ci.yml       pnpm install → turbo lint typecheck test build
+├── docs/                          PLAN.md (this file), plan.html, archive/
+├── apps/
+│   ├── backend/                   Express + socket.io; single process, no external services
+│   ├── web/                       Phase 2 (Next.js App Router), not yet created
+│   └── mobile/                    Phase 3 (Expo), not yet created
+└── packages/
+    ├── bart-config/               shared tsconfig, ESLint flat config, Prettier
+    ├── bart-data/                 GTFS refresh pipeline + checked-in generated dataset   ✅
+    ├── bart-math/                 pure transit logic (Phase 1b)
+    └── bart-ui/                   brand tokens + copy, incl. the disclaimer (not yet created)
+```
+
+**Principles**
+
+1. **All transit logic lives in `bart-math` as pure, deterministic functions:**
+   `(staticData, realtimeSnapshot, params) → result`. Backend, web, and mobile share one
+   implementation, and tests run on fixtures with no network. Mobile later reuses
+   `bart-math` and `bart-data` unchanged.
+2. **The backend has zero infrastructure:** one Node process with an in-process poller. Its
+   only state is the realtime snapshot (in memory), anonymous sync sessions (in memory, with
+   time-to-live), and append-only log files. There is no Redis, no Postgres, and no Docker.
+   Storage sits behind small interfaces (`SnapshotStore`, `SessionStore`), so Redis can be
+   dropped in if scale ever requires more than one instance.
+3. **BART's scale makes "advanced" things cheap.** About 50 stations, 40–60 active trains,
+   and roughly 4,400 trips a day mean that re-deriving every train position, re-checking
+   every transfer, and re-planning every sync session every 10 seconds are small loops.
+   Prefer simple exhaustive computation over clever caching.
+4. **Clients never call BART directly.** The server polls once every 10 seconds no matter how
+   many users there are.
+
+## 5. Data sources and the `bart-data` dataset
+
+### Sources
+
+- **GTFS static:** `https://www.bart.gov/dev/schedules/google_transit.zip`. This is the source
+  of truth for stations, platforms, timetable, fares, shapes, and transfers. It's ingested by
+  `pnpm refresh-data`.
+- **GTFS-RT:** `https://api.bart.gov/gtfsrt/tripupdate.aspx` (TripUpdates) and `.../alerts.aspx`
+  (service alerts). Both are protobuf; decode with `gtfs-realtime-bindings`. **BART publishes no
+  VehiclePositions feed**, so train positions are derived (§6.3). Verify the feed inventory
+  when Phase 1c starts.
+- **Legacy API:** `https://api.bart.gov/api/`, with `&json=y` for JSON. It provides `etd.aspx`
+  (live departures per station, with platform numbers), `sched.aspx?cmd=fare` (fares, used for
+  manual spot checks only), and the elevator advisories (`bsa.aspx`, `cmd=elev`; verify in
+  Phase 1c). It needs `BART_API_KEY` from the gitignored `.env`; the public demo key in
+  `.env.example` works for development.
+- **Polling etiquette:** TripUpdates and ETD every 10 seconds, alerts every 60 seconds.
+  Use jittered exponential backoff on failure. Always serve the last good snapshot along with
+  its age rather than an error.
+
+### Dataset facts (feed v72, generated 2026-09-22)
+
+- **50 stations**, keyed by BART's four-letter abbreviation (e.g. `EMBR`, `MCAR`).
+- **Stops are platform-level:** 105 platforms, each with a GTFS `stop_id` (e.g. `A10-1`) and a
+  rider-facing `platform_code`. The platform mapping comes straight from GTFS, so no
+  hand-curated file is needed. Live ETD platform numbers still override it during
+  single-tracking and maintenance.
+- **132 station entrance coordinates** are included (useful for mobile geofencing later).
+- **8 lines:** six rail lines (Yellow `#FFFF33`, Orange `#FF9933`, Green `#339933`, Red
+  `#FF0000`, Blue `#0099CC`, and the Grey OAK airport connector `#B0BEC7`, which has no
+  realtime) plus two bus-bridge routes currently in the feed. Colors and text colors come
+  from GTFS `route_color` and are the app's line palette.
+- **Timetable:** 11 service calendars and 4,417 trips (57,188 stop times). Times are seconds
+  since midnight of the service day, and can exceed 86,400 for post-midnight trips. Service
+  calendars run 2026-08-10 → **2027-01-10**. `feed_info`'s published end date is stale;
+  the calendars are authoritative.
+- **Fares:** a complete 50×50 origin–destination matrix in **integer cents**, with prices for
+  each rider category straight from the feed (`clipper` base, `youth`, `senior`, `start`).
+  There is no hand-coded discount math, and the feed has no paper-ticket surcharge.
+- **Shapes** (track geometry with distance markers) and **40 platform-level transfer rules**.
+- Format details are in [`packages/bart-data/README.md`](../packages/bart-data/README.md).
+
+## 6. Phase 1b — `bart-math`
+
+These are all pure functions, unit-tested against the checked-in dataset plus synthetic delay
+overlays. **Never hard-code stations or transfer points;** derive them from data. Currently
+the package contains only `DEFAULT_SYNC_PADDING` and `minutesBetween`.
+
+1. **Fares:** `calculateFare(orig, dest, category)`, a lookup in `fares.od` → `fares.fares`.
+   A manual spot-check script (not run in CI) can compare samples against
+   `sched.aspx?cmd=fare`.
+2. **Trip planner:** timetable routing with transfers, in `departAt` and `arriveBy` modes.
+   Transfer stations (MacArthur, 19th St, Bay Fair, Balboa Park, Coliseum…) come from the
+   data. It always plans on **timetable + realtime delay overlay**, never the raw schedule.
+   Transfers use the platform-level rules in `transfers.json`.
+3. **Train positions (stateless tracking):** `deriveTrainPositions(timetable, overlay, now)`.
+   Positions are never stored; they're recomputed from (timetable + overlay + clock). The
+   full active set is derived on every snapshot. Between two stations, position is the
+   elapsed fraction of the travel time, placed along the GTFS shape, so it is approximate
+   by nature. A trip's `trip_id` is the train's identity for riders.
+4. **Arrival resolution:** `resolveDeparture(station, platform, etdEstimate) → tripId`. This
+   matches each live ETD estimate (destination, minutes, platform; no trip id) to the TripUpdate
+   or scheduled trip it belongs to. It's what turns "the train in 15 min on platform 1" into
+   a specific train. The main test target is **bunching**: two same-line trains a few minutes
+   apart at rush hour.
+5. **Train Sync:**
+   `planSync({ riders: [{ origin }…], nexusHint?, padding: { minMin: 5, maxMin: 8 } }, data, overlay)`
+   → `SyncItinerary`.
+   - Candidates are every reachable transfer nexus **plus the same-train case** (rider B
+     boards the train rider A is already on).
+   - For each candidate, work backwards from the nexus to find departures from each rider's
+     origin that arrive inside the padding window. Score by total wait plus arrival spread.
+   - Output per-rider instructions: depart time, line and train identity, transfer steps,
+     and meeting point.
+   - `replanSync(itinerary, newOverlay)` → `SYNC_OK | ADJUSTED | BROKEN(newItinerary)`.
+     It **re-checks every leg's transfer margin**, not just the meet time. Use
+     **hysteresis** so the plan doesn't flap: keep the current itinerary unless it becomes
+     infeasible or a rival beats it by a real margin (about 3 minutes or more).
+   - Required test scenarios: same train; meeting at a transfer station; a delay causing
+     `ADJUSTED`; a missed connection causing `BROKEN` and a replan; oscillating delays that
+     must not cause flapping. The motivating real case: an Orange (Richmond) train scheduled
+     1 minute ahead of a Blue (Daly City) train at Bay Fair arrived 5–6 minutes behind it.
+
+### Schedule realism
+
+The static timetable is a skeleton, not the truth. Near-term truth is BART's GTFS-RT per-stop
+predictions, which also match the platform signs. A trip's last known delay carries forward
+through its remaining stops. Beyond the realtime horizon, trips follow the static schedule.
+**BART's predictions are the primary source.** Learned corrections (median run times, dwell
+times, and transfer-reliability scores such as "this 3-minute Bay Fair transfer fails X% of
+weekday evenings") belong to Phase 4, built from logged data.
+
+## 7. Phase 1c — `apps/backend`
+
+Express + TypeScript + socket.io, with Zod validation on every input.
+
+- **Cleanup first:** done on 2026-11-19. `docker-compose.yml`, `DATABASE_URL`, and `REDIS_URL`
+  were removed. Don't add Drizzle, Postgres, or `ioredis`.
+- **Poller** (runs in-process): fetches TripUpdates and ETD every 10 seconds and alerts every
+  60 seconds, normalizes them, and writes a versioned snapshot with `updatedAt` to
+  `SnapshotStore` (in memory).
+- **Raw logging from day one:** every raw response (TripUpdates, ETD, alerts) is appended to
+  log files before any processing. The logs are for spotting patterns later and for building
+  Phase 4's learned corrections.
+- **Alerts annotate; TripUpdates actuate.** Alerts are mapped to specific lines and stations via
+  `informed_entity`, shown prominently, and any trip plan touching an affected line gets a
+  warning. Automatic rerouting only ever uses TripUpdates; free-text advisories are never
+  parsed into routing.
+- **REST (`/v1`):** `GET /stations`, `GET /fare?orig&dest&category`,
+  `GET /departures/:station`, `POST /trip`, `GET /trains`, `GET /trains/:tripId`, and
+  `GET /alerts`. Every realtime response includes the snapshot's age.
+- **Sync sessions** (`SessionStore` in memory, 6-character share code, about a 4-hour
+  time-to-live): `POST /sync`, `POST /sync/:code/join`, `GET /sync/:code`,
+  `POST /sync/:code/plan`.
+- **Realtime:** one socket.io room per sync code. When the snapshot version changes, a watcher
+  re-runs `replanSync` for every active session and broadcasts `ADJUSTED` / `BROKEN`. Clients
+  can also subscribe to follow a single train (`tripId`).
+- **Accepted tradeoff:** a restart drops active sync sessions. They're short-lived anyway;
+  a periodic JSON dump can be added later if it matters.
+
+## 8. Phase 2 — `apps/web`
+
+Next.js App Router, consuming `bart-math`, `bart-data`, and `bart-ui`.
+
+- **Features:** trip planner and fare calculator; timetables; live departures; live train map
+  (MapLibre + GTFS shapes, our own diagrammatic style); alerts banner, line badges, and station
+  pages; Train Sync in manual mode (create or join by code, live socket.io updates); a
+  first-visit disclaimer modal (flag in localStorage); saved stations stored locally.
+- **Design direction** (set by the maintainer):
+  - **References:** vercel.com, replit.com, x.company, and a BART system-map tote bag (black
+    canvas, thin route lines, tiny white labels).
+  - **Look:** dark-first (near-black background, off-white text) on a monochrome base, with
+    color used sparingly. Large headlines at *regular* weight with tight negative
+    letter-spacing ("large but quiet"). One font family throughout, 6px corner radii,
+    hairline borders, generous whitespace.
+  - **Type:** Manrope via `next/font/google` (self-hosted at build). Tabular figures for every
+    time and countdown.
+  - **Color:** line colors from `bart-data` are the *only* accent color, and each always means
+    its own line. Sync states (`SYNC_OK` / `ADJUSTED` / `BROKEN`) get their **own separate**
+    color set, so a "broken" red is never confused with the Red Line.
+  - **Motif:** thin route strokes and station dots used as structure, diagrammatic rather than
+    decorative.
+  - **Banned:** gradients, glassmorphism, grids of icon cards.
+- **Brand kit** (`bart-ui`): logo system (wordmark plus app icon in dark, light, and
+  single-color versions, clearly distinct from BART's roundel), type roles, color tokens,
+  motif, and a terse signage-style writing voice ("Board in 4 min"). The maintainer is
+  designing the logo.
+- **Open:** the sync-flow UX sketch. It has to settle create vs. join (typed code or
+  shareable link), what each rider sees while waiting, what the itinerary card contains,
+  and how `ADJUSTED` / `BROKEN` updates appear without alarming or spamming riders.
+- **Deploy:** hosts not decided (candidates: Vercel for web; Render or Fly for the backend).
+  Both the privacy policy and Terms of Service must exist before public launch.
+- Playwright smoke tests.
+
+## 9. Phase 3 — mobile (Expo) and Phase 4
+
+- **Phase 3:** needs an EAS dev build, because background location doesn't work in Expo Go.
+  It's a background-task state machine that moves through these steps: circular geofences →
+  boarding detection (ETD departure plus GPS velocity and bearing along the track) →
+  automated sync with push notifications → a locally scheduled alert about 90 seconds before
+  arrival (so it still fires when Android's Doze mode is active) → "Tube Mode" (offline dead
+  reckoning from cached ETAs plus clock and accelerometer). It shows the first-launch
+  disclaimer before any permission prompt. Testing requires riding BART in person.
+- **Phase 4:** tune the boarding-detection heuristics and geofence radii from field data;
+  profile battery use; refine geofences with point-in-polygon checks at tricky stations; add
+  the learned-data layer from the raw logs. **No accounts.**
+
+## 10. Verification
+
+1. `pnpm check` (lint, typecheck, test, build) is green locally and in CI.
+2. `bart-math` suites cover: fares against known published fares; planner fixtures (same line,
+   and cross-line with a transfer); positions; `resolveDeparture` bunching; and the sync
+   scenarios listed in §6.
+3. The backend starts with **no external services**. `curl` `/v1/stations`, `/v1/fare`,
+   `/v1/departures/EMBR`, and `/v1/trains`, and confirm the snapshot age stays under about
+   15 seconds.
+4. Two socket.io clients: create a session, join it by code, plan, and both receive the
+   itinerary. Simulate a delay overlay and confirm an `ADJUSTED` broadcast.
+5. Cut the poller's network access: the API serves the last good snapshot with a growing age
+   instead of an error.
+
+## 11. Risks and notes
+
+- **There's no VehiclePositions feed**, so train positions are estimates and the UI should say
+  "approximate". The disclaimer covers this.
+- **The bundled timetable expires 2027-01-10.** Refresh whenever BART publishes a new feed
+  (compare `meta.feedVersion`).
+- **Mobile requires** EAS dev builds and a paid Apple developer account (needed for iOS push).
+- **GPL-3.0 and the iOS App Store** have historically conflicted. As sole copyright holder,
+  the maintainer can dual-license the mobile app if needed; flag this before App Store
+  submission.
+- **Expected launch audience:** r/bart first, then r/bayarea, with the mobile app.
+  Server-side polling means a traffic spike loads our server, not BART's.
+
+---
+
+## 12. Decision log
+
+Newest first. Record new decisions here when they're made.
+
+**2026-11-19**
+- The repo became the durable home for all planning: this file, `docs/plan.html` (source of the
+  published plan page), `AGENTS.md`, and the archived original plan. The plan was consolidated
+  from "original text plus dated amendments" into this single current document.
+- Timeline revised (§2): target is the web app deployed by 2027-01-10, which is also when the
+  current GTFS data expires.
+- Phase 1c cleanup done early: `docker-compose.yml`, `DATABASE_URL`, and `REDIS_URL` removed.
+
+**2026-09-22 (Phase 1a)**
+- The maintainer approved downloading the GTFS feed. The pipeline lives in
+  `packages/bart-data/src/pipeline/` (next to its Zod schemas) rather than in a root
+  `scripts/` folder.
+- GTFS stops turned out to be platform-level, so the planned hand-curated `platforms.json`
+  was dropped.
+- Fares are taken per rider category straight from the feed and stored in integer cents.
+  Bulk files (`timetable.json`, `shapes.json`) are minified; the rest are indented for review.
+
+**2026-08-27**
+- Node 24 everywhere (engines, CI, `@types/node`, tsup target).
+- Docker can't be installed on the dev machine (Windows 10 21H2), so the backend uses no
+  Docker. **Redis removed** (in-memory stores are the production implementation).
+  **Postgres removed.**
+- **Accounts cut entirely.** Personal data stays on the device only. "Named friends" was
+  dropped along with accounts; sharing a code is the permanent pairing model.
+- Tracking model: stateless position derivation, `trip_id` as train identity, and
+  `resolveDeparture` to match ETD to trips.
+- Data strategy: BART's predictions are the primary source, raw snapshots are logged from day
+  one, and learned corrections wait for Phase 4. Alerts annotate; TripUpdates actuate.
+- Scope: parity with the official app except parking payments. No BART logo, trademarks, or
+  map graphic. Privacy policy and ToS are required before launch.
+- Design direction and Manrope chosen (§8). The brand kit was made an early, parallel
+  workstream.
+- Mobile follows the web app. `bart-math` and `bart-data` carry over unchanged.
+
+**2026-08-10**
+- Node.js + TypeScript backend (so `bart-math` is shared across all apps). Sync pairing uses
+  anonymous share codes. Milestone 1 = Phase 0 + Phase 1.
