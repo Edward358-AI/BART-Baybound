@@ -1,0 +1,320 @@
+import { describe, expect, it } from "vitest";
+
+import { planSync, replanSync } from "./sync";
+import {
+  createSyntheticData,
+  findActiveServiceDate,
+  getRealBartStaticData,
+  SYNTHETIC_WEEKDAY,
+} from "./test-fixtures";
+import { EMPTY_OVERLAY, type RealtimeOverlay } from "./types";
+
+describe("planSync & replanSync (synthetic fixtures — all required scenarios)", () => {
+  it("1. plans same-train sync for riders along a shared corridor", () => {
+    const data = createSyntheticData();
+
+    // Rider A at ROCK and Rider B at 19TH heading to EMBR -> same Yellow South train Y-S-04
+    const withDest = planSync(data, EMPTY_OVERLAY, {
+      riders: [
+        { id: "A", origin: "ROCK" },
+        { id: "B", origin: "19TH" },
+      ],
+      destination: "EMBR",
+      serviceDate: SYNTHETIC_WEEKDAY,
+      timeSec: 28800, // 08:00
+    });
+    expect(withDest).not.toBeNull();
+    expect(withDest!.kind).toBe("same-train");
+    expect(withDest!.sharedTripId).toBe("Y-S-04");
+    expect(withDest!.arrivalSpreadSec).toBe(0);
+    expect(withDest!.withinPadding).toBe(true);
+    expect(withDest!.riders[0]!.legs[0]!.tripId).toBe("Y-S-04");
+    expect(withDest!.riders[1]!.legs[0]!.tripId).toBe("Y-S-04");
+
+    // Without explicit destination: Rider B still boards Rider A's train at 19TH
+    const noDest = planSync(data, EMPTY_OVERLAY, {
+      riders: [
+        { id: "A", origin: "ROCK" },
+        { id: "B", origin: "19TH" },
+      ],
+      serviceDate: SYNTHETIC_WEEKDAY,
+      timeSec: 28800,
+    });
+    expect(noDest).not.toBeNull();
+    expect(noDest!.kind).toBe("same-train");
+    expect(noDest!.meetStationId).toBe("19TH");
+    expect(noDest!.sharedTripId).toBe("Y-S-04");
+    expect(noDest!.riders[0]!.instructions.length).toBeGreaterThanOrEqual(1);
+    expect(noDest!.riders[1]!.instructions[0]).toContain("19TH");
+  });
+
+  it("2. plans meeting at a transfer station within the 5–8 minute padding window", () => {
+    const data = createSyntheticData();
+
+    // Rider A at RICH (Orange South O-S-04 reaches BAYF at 29760 = 08:16)
+    // Rider B at DUBL (Blue West B-W-04 reaches BAYF at 30120 = 08:22)
+    // Both board B-W-04 together at BAYF (6 min buffer inside 5–8 min) to EMBR (08:46)
+    const sync = planSync(data, EMPTY_OVERLAY, {
+      riders: [
+        { id: "A", origin: "RICH" },
+        { id: "B", origin: "DUBL" },
+      ],
+      destination: "EMBR",
+      serviceDate: SYNTHETIC_WEEKDAY,
+      timeSec: 28800,
+    });
+    expect(sync).not.toBeNull();
+    expect(sync!.kind).toBe("nexus-board");
+    expect(sync!.meetStationId).toBe("BAYF");
+    expect(sync!.sharedTripId).toBe("B-W-04");
+    expect(sync!.withinPadding).toBe(true);
+    expect(sync!.riders[0]!.meetWaitSec).toBe(360); // 6 min
+    expect(sync!.riders[0]!.finalArrivalSec).toBe(sync!.riders[1]!.finalArrivalSec);
+
+    // Without destination using nexusHint: "BAYF"
+    const hinted = planSync(data, EMPTY_OVERLAY, {
+      riders: [
+        { id: "A", origin: "RICH" },
+        { id: "B", origin: "DUBL" },
+      ],
+      nexusHint: "BAYF",
+      serviceDate: SYNTHETIC_WEEKDAY,
+      timeSec: 28800,
+    });
+    expect(hinted).not.toBeNull();
+    expect(hinted!.meetStationId).toBe("BAYF");
+    expect(hinted!.sharedTripId).toBe("B-W-04");
+  });
+
+  it("3. reports SYNC_OK for tiny shifts and ADJUSTED (preserving plan) for moderate delays", () => {
+    const data = createSyntheticData();
+    const initial = planSync(data, EMPTY_OVERLAY, {
+      riders: [
+        { id: "A", origin: "RICH" },
+        { id: "B", origin: "DUBL" },
+      ],
+      destination: "EMBR",
+      serviceDate: SYNTHETIC_WEEKDAY,
+      timeSec: 28800,
+    })!;
+
+    // 10-second shift stays SYNC_OK (under 30s tolerance)
+    const tinyDelay = replanSync(
+      data,
+      { trips: { "O-S-04": { tripId: "O-S-04", delaySec: 10 } } },
+      initial,
+    );
+    expect(tinyDelay.status).toBe("SYNC_OK");
+
+    // 2-minute (120s) delay on Orange South leaves 4 min margin at BAYF (>= 0s transfer rule) -> ADJUSTED
+    const moderateDelay = replanSync(
+      data,
+      { trips: { "O-S-04": { tripId: "O-S-04", delaySec: 120 } } },
+      initial,
+    );
+    expect(moderateDelay.status).toBe("ADJUSTED");
+    if (moderateDelay.status === "ADJUSTED") {
+      expect(moderateDelay.planChanged).toBe(false);
+      expect(moderateDelay.itinerary.sharedTripId).toBe("B-W-04");
+      expect(moderateDelay.itinerary.riders[0]!.meetWaitSec).toBe(240);
+      expect(moderateDelay.maxTimeShiftSec).toBe(120);
+    }
+  });
+
+  it("4a. handles the motivating Bay Fair case: Orange train scheduled 1 min ahead falls 5 min behind Blue -> BROKEN + replan", () => {
+    const data = createSyntheticData();
+    // Adjust O-S-04 in fixture so it arrives BAYF at 30060 (1 min ahead of B-W-04 at 30120)
+    const os04 = data.timetable.trips.find((t) => t.id === "O-S-04")!;
+    os04.stopTimes[2] = [os04.stopTimes[2]![0], 30060, 30060];
+    os04.stopTimes[3] = [os04.stopTimes[3]![0], 30960, 30960];
+
+    const initial = planSync(data, EMPTY_OVERLAY, {
+      riders: [
+        { id: "A", origin: "RICH" },
+        { id: "B", origin: "DUBL" },
+      ],
+      destination: "EMBR",
+      nexusHint: "BAYF",
+      padding: { minMinutes: 1, maxMinutes: 8 },
+      serviceDate: SYNTHETIC_WEEKDAY,
+      timeSec: 28800,
+    })!;
+    expect(initial.sharedTripId).toBe("B-W-04");
+    expect(initial.riders[0]!.meetWaitSec).toBe(60);
+
+    // Orange train gets delayed +360s (6 min), arriving BAYF at 30420 — 5 minutes BEHIND Blue (30120)
+    const broken = replanSync(
+      data,
+      { trips: { "O-S-04": { tripId: "O-S-04", delaySec: 360 } } },
+      initial,
+    );
+    expect(broken.status).toBe("BROKEN");
+    if (broken.status === "BROKEN") {
+      expect(broken.reasons[0]!.kind).toBe("MISSED_MEET_TRAIN");
+      expect(broken.reasons[0]!.stationId).toBe("BAYF");
+      expect(broken.reasons[0]!.marginSec).toBe(-300);
+      expect(broken.newItinerary).not.toBeNull();
+      expect(broken.newItinerary!.sharedTripId).toBe("B-W-05"); // Next Blue train (08:37 = 31020)
+      expect(broken.newItinerary!.meetStationId).toBe("BAYF");
+      expect(broken.newItinerary!.riders[0]!.transfers[0]!.marginSec).toBeGreaterThanOrEqual(0);
+    }
+  });
+
+  it("4b. re-checks every internal leg transfer margin (not just meet time) and detects cancellations", () => {
+    const data = createSyntheticData();
+    // Rider A: RICH -> MCAR (O-S-04, arr 29400) -> WOAK (Y-S-04, dep MCAR 29040 misses, dep Y-S-05 29940 -> WOAK 30540)
+    // Rider B: DUBL -> WOAK (B-W-04, dep 31080)
+    // Force a 2-leg approach for Rider A via MCAR by meeting at WOAK on B-W-04:
+    const atWoak = planSync(data, EMPTY_OVERLAY, {
+      riders: [
+        { id: "A", origin: "RICH" },
+        { id: "B", origin: "DUBL" },
+      ],
+      destination: "EMBR",
+      nexusHint: "WOAK",
+      padding: { minMinutes: 5, maxMinutes: 12 },
+      serviceDate: SYNTHETIC_WEEKDAY,
+      timeSec: 28800,
+    })!;
+    expect(atWoak.meetStationId).toBe("WOAK");
+    expect(atWoak.riders[0]!.approachLegs).toHaveLength(2); // RICH->MCAR, MCAR->WOAK
+    const internalXfer = atWoak.riders[0]!.approachTransfers[0]!;
+    expect(internalXfer.stationId).toBe("MCAR");
+
+    // Delay Rider A's FIRST leg (O-S-04) so it misses Y-S-05 at MCAR (dep 29940),
+    // even though B-W-04's meet time at WOAK (31080) hasn't changed!
+    const brokenInternal = replanSync(
+      data,
+      { trips: { "O-S-04": { tripId: "O-S-04", delaySec: 600 } } },
+      atWoak,
+    );
+    expect(brokenInternal.status).toBe("BROKEN");
+    if (brokenInternal.status === "BROKEN") {
+      expect(brokenInternal.reasons.some((r) => r.kind === "MISSED_TRANSFER")).toBe(true);
+      expect(brokenInternal.newItinerary).not.toBeNull();
+    }
+
+    // Canceling the shared train also breaks sync cleanly and finds a replacement
+    const canceled = replanSync(
+      data,
+      { trips: { "B-W-04": { tripId: "B-W-04", canceled: true } } },
+      atWoak,
+    );
+    expect(canceled.status).toBe("BROKEN");
+    if (canceled.status === "BROKEN") {
+      expect(canceled.reasons.some((r) => r.kind === "TRIP_CANCELED")).toBe(true);
+      expect(canceled.newItinerary?.sharedTripId).toBe("B-W-05");
+    }
+  });
+
+  it("5. suppresses flapping under oscillating delays via hysteresis (only switches on >= 3 min gain)", () => {
+    const data = createSyntheticData();
+    // Add B-W-ALT alongside B-W-04 before indexing: slightly slower at baseline (+60s at EMBR)
+    // so B-W-04 wins cleanly on EMPTY_OVERLAY, while small oscillating delays (< 180s)
+    // temporarily make B-W-ALT look marginally better without tripping the 180s hysteresis gate.
+    const bw04 = data.timetable.trips.find((t) => t.id === "B-W-04")!;
+    data.timetable.trips.push({
+      ...bw04,
+      id: "B-W-ALT",
+      stopTimes: bw04.stopTimes.map(([pi, a, d], idx) =>
+        idx === 0 ? [pi, a + 60, d + 60] : idx === 1 ? [pi, a + 80, d + 80] : [pi, a + 60, d + 60],
+      ),
+    });
+
+    const baseline = planSync(data, EMPTY_OVERLAY, {
+      riders: [
+        { id: "A", origin: "RICH" },
+        { id: "B", origin: "DUBL" },
+      ],
+      destination: "EMBR",
+      serviceDate: SYNTHETIC_WEEKDAY,
+      timeSec: 28800,
+    })!;
+    expect(baseline.sharedTripId).toBe("B-W-04");
+
+    const oscillations: RealtimeOverlay[] = [
+      { trips: { "B-W-04": { tripId: "B-W-04", delaySec: 90 } } },
+      { trips: { "B-W-04": { tripId: "B-W-04", delaySec: 120 } } },
+      { trips: { "B-W-04": { tripId: "B-W-04", delaySec: 20 } } },
+      { trips: { "B-W-04": { tripId: "B-W-04", delaySec: 110 } } },
+      { trips: { "B-W-04": { tripId: "B-W-04", delaySec: 0 } } },
+    ];
+
+    const noHystChanges = oscillations.filter((ov) => {
+      const res = replanSync(data, ov, baseline, { hysteresisSec: 0 });
+      return res.status === "ADJUSTED" && res.planChanged;
+    });
+    // Confirm a rival really IS marginally better during the oscillation without hysteresis
+    expect(noHystChanges.length).toBeGreaterThan(0);
+
+    // Default 180s hysteresis suppresses flapping across the full oscillating sequence
+    let current = baseline;
+    for (const ov of oscillations) {
+      const res = replanSync(data, ov, current);
+      expect(res.status).not.toBe("BROKEN");
+      if (res.status === "ADJUSTED") {
+        expect(res.planChanged).toBe(false);
+        expect(res.itinerary.sharedTripId).toBe(baseline.sharedTripId);
+        current = res.itinerary;
+      } else if (res.status === "SYNC_OK") {
+        current = res.itinerary;
+      }
+    }
+
+    // A major 5-minute (300s) delay exceeds the 3-minute hysteresis threshold -> switches cleanly
+    const largeDelay = replanSync(
+      data,
+      { trips: { "B-W-04": { tripId: "B-W-04", delaySec: 300 } } },
+      baseline,
+    );
+    expect(largeDelay.status).toBe("ADJUSTED");
+    if (largeDelay.status === "ADJUSTED") {
+      expect(largeDelay.planChanged).toBe(true);
+      expect(largeDelay.itinerary.sharedTripId).toBe("B-W-ALT");
+      expect(largeDelay.scoreImprovementSec).toBeGreaterThanOrEqual(180);
+    }
+  });
+});
+
+describe("planSync & replanSync (real BART dataset invariants)", () => {
+  const realData = getRealBartStaticData();
+  const serviceDate = findActiveServiceDate(realData);
+
+  it("plans valid same-train and cross-branch syncs on real BART timetable", () => {
+    // 1. Same-train Yellow line riders (Rockridge + 19th St -> Embarcadero)
+    const sameTrain = planSync(realData, EMPTY_OVERLAY, {
+      riders: [
+        { id: "A", origin: "ROCK" },
+        { id: "B", origin: "19TH" },
+      ],
+      destination: "EMBR",
+      serviceDate,
+      timeSec: 8 * 3600 + 30 * 60,
+    });
+    expect(sameTrain).not.toBeNull();
+    expect(sameTrain!.kind).toBe("same-train");
+    expect(sameTrain!.sharedTripId).toBeTruthy();
+    expect(sameTrain!.riders[0]!.legs[0]!.tripId).toBe(sameTrain!.riders[1]!.legs[0]!.tripId);
+    expect(replanSync(realData, EMPTY_OVERLAY, sameTrain!).status).toBe("SYNC_OK");
+
+    // 2. Cross-branch riders (Richmond + Dublin/Pleasanton -> Embarcadero)
+    const crossBranch = planSync(realData, EMPTY_OVERLAY, {
+      riders: [
+        { id: "A", origin: "RICH" },
+        { id: "B", origin: "DUBL" },
+      ],
+      destination: "EMBR",
+      serviceDate,
+      timeSec: 8 * 3600 + 30 * 60,
+    });
+    expect(crossBranch).not.toBeNull();
+    expect(crossBranch!.sharedTripId).toBeTruthy();
+    for (const r of crossBranch!.riders) {
+      expect(r.legs.length).toBeGreaterThanOrEqual(1);
+      for (const xfer of r.transfers) {
+        expect(xfer.marginSec).toBeGreaterThanOrEqual(0);
+      }
+    }
+    expect(replanSync(realData, EMPTY_OVERLAY, crossBranch!).status).toBe("SYNC_OK");
+  });
+});

@@ -19,8 +19,8 @@ meet at a transfer station, and re-plans live as delays happen.
 | Phase 0: monorepo scaffold | ✅ done | `dec7651` · 2026-08-10 |
 | Node 24 toolchain | ✅ done | `0aff20b` · 2026-08-27 |
 | Phase 1a: GTFS data pipeline (`bart-data`) | ✅ done | `97a3bb6` · 2026-09-22 |
-| Phase 1b: transit logic (`bart-math`) | ⏭ **next**, not started | — |
-| Phase 1c: backend engine (`apps/backend`) | not started | — |
+| Phase 1b: transit logic (`bart-math`) | ✅ done | 2026-11-19 |
+| Phase 1c: backend engine (`apps/backend`) | ⏭ **next**, not started | — |
 | Phase 2: web portal (`apps/web`) | not started | — |
 | Brand kit / logo | maintainer designing logo; `bart-ui` package not scaffolded | — |
 | Sync-flow UX sketch | open (maintainer) | — |
@@ -32,12 +32,10 @@ September/October timeline below was missed and has been revised.
 
 1. **Refresh the GTFS data** (`pnpm refresh-data`), with the maintainer's go-ahead, because
    it downloads from BART. The checked-in feed v72 only covers service through **2027-01-10**,
-   and BART may already have published a newer feed. Do this before writing `bart-math`
-   tests that depend on specific trips.
-2. **Phase 1b** in this order: fares → trip planner → train positions → `resolveDeparture` →
-   `planSync` / `replanSync` (see §6).
-3. **Phase 1c**: poller, in-memory stores, REST + socket.io (see §7).
-4. **Phase 2**: web portal (see §8).
+   and BART may already have published a newer feed. Run this before writing trip-specific
+   backend/E2E fixtures against live schedules.
+2. **Phase 1c**: poller, in-memory stores, REST + socket.io (see §7).
+3. **Phase 2**: web portal (see §8).
 
 ## 2. Timeline (revised 2026-11-19)
 
@@ -166,8 +164,9 @@ with a freeze around 2026-10-15. It was missed because no work happened that aut
 ## 6. Phase 1b — `bart-math`
 
 These are all pure functions, unit-tested against the checked-in dataset plus synthetic delay
-overlays. **Never hard-code stations or transfer points;** derive them from data. Currently
-the package contains only `DEFAULT_SYNC_PADDING` and `minutesBetween`.
+overlays. **Never hard-code stations or transfer points;** derive them from data. Implemented in
+`packages/bart-math/src/` across `types.ts`, `time.ts`, `index-data.ts`, `fares.ts`,
+`planner.ts`, `positions.ts`, `resolve.ts`, and `sync.ts`.
 
 1. **Fares:** `calculateFare(orig, dest, category)`, a lookup in `fares.od` → `fares.fares`.
    A manual spot-check script (not run in CI) can compare samples against
@@ -322,6 +321,13 @@ Next.js App Router, consuming `bart-math`, `bart-data`, and `bart-ui`.
 Newest first. Record new decisions here when they're made.
 
 **2026-11-19**
+- Phase 1b (`bart-math`) implemented: uniform `(staticData, overlay, params) → result` API
+  over shared `types.ts` / `time.ts` / `index-data.ts` (`WeakMap` index + delay propagation);
+  forward/reverse RAPTOR trip planner respecting platform-level transfer rules; monotonic GTFS
+  shape projection with a 500m linear fallback for out-of-shape legs (e.g. late-night Yellow
+  to Millbrae); Hungarian 1-to-1 matching in `resolveDepartures` for rush-hour bunching;
+  per-rider normalized `planSync` / `replanSync` with 3-minute hysteresis and branch-and-bound
+  pruning.
 - The repo became the durable home for all planning: this file, `docs/plan.html` (source of the
   published plan page), `AGENTS.md`, and the archived original plan. The plan was consolidated
   from "original text plus dated amendments" into this single current document.

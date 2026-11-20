@@ -1,0 +1,162 @@
+import { describe, expect, it } from "vitest";
+
+import { deriveTrainPosition, deriveTrainPositions } from "./positions";
+import {
+  createSyntheticData,
+  findActiveServiceDate,
+  getRealBartStaticData,
+  SYNTHETIC_WEEKDAY,
+} from "./test-fixtures";
+import { EMPTY_OVERLAY } from "./types";
+
+describe("deriveTrainPositions (synthetic fixtures)", () => {
+  const data = createSyntheticData();
+
+  it("returns AT_STATION at stop times and omits inactive or canceled trips", () => {
+    // Y-S-04 leaves ROCK at 28800 (08:00), reaches EMBR at 30120, DALY at 30900
+    const before = deriveTrainPosition(data, EMPTY_OVERLAY, "Y-S-04", {
+      serviceDate: SYNTHETIC_WEEKDAY,
+      timeSec: 28799,
+    });
+    expect(before).toBeNull();
+
+    const atRock = deriveTrainPosition(data, EMPTY_OVERLAY, "Y-S-04", {
+      serviceDate: SYNTHETIC_WEEKDAY,
+      timeSec: 28800,
+    });
+    expect(atRock).not.toBeNull();
+    expect(atRock!.status).toBe("AT_STATION");
+    expect(atRock!.nextStationId).toBe("ROCK");
+    expect(atRock!.progress).toBe(0);
+    expect(atRock!.approximate).toBe(true);
+
+    const after = deriveTrainPosition(data, EMPTY_OVERLAY, "Y-S-04", {
+      serviceDate: SYNTHETIC_WEEKDAY,
+      timeSec: 30901,
+    });
+    expect(after).toBeNull();
+
+    const canceledOverlay = {
+      trips: { "Y-S-04": { tripId: "Y-S-04", canceled: true } },
+    };
+    expect(
+      deriveTrainPosition(data, canceledOverlay, "Y-S-04", {
+        serviceDate: SYNTHETIC_WEEKDAY,
+        timeSec: 29000,
+      }),
+    ).toBeNull();
+  });
+
+  it("interpolates IN_TRANSIT trains along the curved GTFS shape and reflects delays", () => {
+    // B-W-04 leaves BAYF at 30120 (28800+1320) and reaches WOAK at 31080 (28800+2280).
+    // Shape shp_11 bends through (37.78, -122.22) halfway between BAYF (37.697, -122.1265) and WOAK (37.8049, -122.2951).
+    // Straight-line midpoint would be (37.75095, -122.2108); the curved shape passes north of 37.77!
+    const midClock = { serviceDate: SYNTHETIC_WEEKDAY, timeSec: 30600 }; // exact 50% between 30120 and 31080
+    const onTime = deriveTrainPosition(data, EMPTY_OVERLAY, "B-W-04", midClock)!;
+    expect(onTime.status).toBe("IN_TRANSIT");
+    expect(onTime.previousStationId).toBe("BAYF");
+    expect(onTime.nextStationId).toBe("WOAK");
+    expect(onTime.progress).toBeCloseTo(0.5, 5);
+    expect(onTime.lat).toBeGreaterThan(37.76);
+    expect(onTime.bearingDeg).toBeGreaterThanOrEqual(0);
+    expect(onTime.bearingDeg).toBeLessThan(360);
+
+    // Apply a 300s (5-minute) delay: at 30600, train is only 180s past delayed BAYF departure (30420)
+    const delayed = deriveTrainPosition(
+      data,
+      { trips: { "B-W-04": { tripId: "B-W-04", delaySec: 300 } } },
+      "B-W-04",
+      midClock,
+    )!;
+    expect(delayed.progress).toBeCloseTo(180 / 960, 5);
+    expect(delayed.delaySec).toBe(300);
+    expect(delayed.realtime).toBe(true);
+    expect(delayed.lat).toBeLessThan(onTime.lat);
+  });
+
+  it("filters active trains by lineId", () => {
+    const all = deriveTrainPositions(data, EMPTY_OVERLAY, {
+      serviceDate: SYNTHETIC_WEEKDAY,
+      timeSec: 30600,
+    });
+    const yellowOnly = deriveTrainPositions(
+      data,
+      EMPTY_OVERLAY,
+      { serviceDate: SYNTHETIC_WEEKDAY, timeSec: 30600 },
+      { lineId: "yellow" },
+    );
+    expect(all.length).toBeGreaterThan(yellowOnly.length);
+    expect(yellowOnly.length).toBeGreaterThan(0);
+    expect(yellowOnly.every((t) => t.lineId === "yellow")).toBe(true);
+  });
+});
+
+describe("deriveTrainPositions (real BART dataset invariants)", () => {
+  const realData = getRealBartStaticData();
+  const serviceDate = findActiveServiceDate(realData);
+
+  it("derives valid Bay Area positions during weekday morning peak", () => {
+    const trains = deriveTrainPositions(realData, EMPTY_OVERLAY, {
+      serviceDate,
+      timeSec: 8 * 3600 + 30 * 60,
+    });
+    expect(trains.length).toBeGreaterThanOrEqual(20);
+    expect(trains.length).toBeLessThanOrEqual(120);
+
+    for (const train of trains) {
+      expect(Number.isFinite(train.lat)).toBe(true);
+      expect(Number.isFinite(train.lng)).toBe(true);
+      expect(train.lat).toBeGreaterThan(37.3);
+      expect(train.lat).toBeLessThan(38.1);
+      expect(train.lng).toBeGreaterThan(-122.6);
+      expect(train.lng).toBeLessThan(-121.6);
+      expect(train.bearingDeg).toBeGreaterThanOrEqual(0);
+      expect(train.bearingDeg).toBeLessThan(360);
+      expect(train.progress).toBeGreaterThanOrEqual(0);
+      expect(train.progress).toBeLessThanOrEqual(1);
+      expect(train.approximate).toBe(true);
+    }
+  });
+
+  it("handles trips extending past their GTFS shape (Yellow -> MLBR) via linear fallback", () => {
+    // Dynamically locate a route "1" trip whose last stop is MLBR (where 001A_shp ends at SFIA)
+    const mlbrPlatIndices = new Set(
+      realData.stations
+        .find((s) => s.id === "MLBR")!
+        .platforms.map((p) => realData.timetable.platforms.indexOf(p.stopId)),
+    );
+    const activeCalIds = new Set(Object.keys(realData.timetable.services));
+    const lateYellow = realData.timetable.trips.find(
+      (t) =>
+        t.routeId === "1" &&
+        activeCalIds.has(t.serviceId) &&
+        mlbrPlatIndices.has(t.stopTimes[t.stopTimes.length - 1]![0]),
+    );
+    expect(lateYellow).toBeDefined();
+
+    // Find a date where that specific trip runs
+    let validDate = serviceDate;
+    const cal = realData.timetable.services[lateYellow!.serviceId]!;
+    if (!cal.days[2]) {
+      // Fall back to Saturday/Sunday if needed
+      validDate = findActiveServiceDate(realData, cal.days[5] ? 5 : 6);
+    }
+
+    const lastIdx = lateYellow!.stopTimes.length - 1;
+    const depPrev = lateYellow!.stopTimes[lastIdx - 1]![2];
+    const arrMlbr = lateYellow!.stopTimes[lastIdx]![1];
+    const midTime = Math.floor((depPrev + arrMlbr) / 2);
+
+    const pos = deriveTrainPosition(realData, EMPTY_OVERLAY, lateYellow!.id, {
+      serviceDate: validDate,
+      timeSec: midTime,
+    });
+    expect(pos).not.toBeNull();
+    expect(pos!.nextStationId).toBe("MLBR");
+    expect(pos!.status).toBe("IN_TRANSIT");
+    expect(Number.isFinite(pos!.lat)).toBe(true);
+    expect(Number.isFinite(pos!.lng)).toBe(true);
+    expect(pos!.progress).toBeGreaterThan(0);
+    expect(pos!.progress).toBeLessThan(1);
+  });
+});

@@ -205,8 +205,8 @@
       The original August 10 plan is archived verbatim in <code>docs/archive/</code>.
     </p>
     <div class="status-strip">
-      <span><strong>Done:</strong> Phase 0, Phase 1a (<code>97a3bb6</code>)</span>
-      <span><strong>Next:</strong> refresh GTFS data, then Phase 1b</span>
+      <span><strong>Done:</strong> Phase 0, Phase 1a (<code>97a3bb6</code>), Phase 1b</span>
+      <span><strong>Next:</strong> refresh GTFS data, then Phase 1c backend</span>
       <span><strong>Target:</strong> web app live by Jan 10, 2027</span>
     </div>
 
@@ -219,7 +219,7 @@
       <li class="next">
         <span class="stop-dot"></span>
         <span class="stop-label">Phase 1 — Core packages &amp; backend</span>
-        <span class="stop-desc">1a data pipeline done Sept 22 · 1b bart-math next · 1c backend</span>
+        <span class="stop-desc">1a data pipeline done Sept 22 · 1b bart-math done Nov 19 · 1c backend next</span>
       </li>
       <li>
         <span class="stop-dot"></span>
@@ -249,8 +249,8 @@
         <tr><td>Phase 0: monorepo scaffold</td><td class="state-done">Done</td><td><code>dec7651</code> · Aug 10, 2026</td></tr>
         <tr><td>Node 24 toolchain</td><td class="state-done">Done</td><td><code>0aff20b</code> · Aug 27, 2026</td></tr>
         <tr><td>Phase 1a: GTFS data pipeline (<code>bart-data</code>)</td><td class="state-done">Done</td><td><code>97a3bb6</code> · Sept 22, 2026</td></tr>
-        <tr><td>Phase 1b: transit logic (<code>bart-math</code>)</td><td class="state-next">Next, not started</td><td>—</td></tr>
-        <tr><td>Phase 1c: backend engine</td><td>Not started</td><td>—</td></tr>
+        <tr><td>Phase 1b: transit logic (<code>bart-math</code>)</td><td class="state-done">Done</td><td>Nov 19, 2026</td></tr>
+        <tr><td>Phase 1c: backend engine</td><td class="state-next">Next, not started</td><td>—</td></tr>
         <tr><td>Phase 2: web portal</td><td>Not started</td><td>—</td></tr>
         <tr><td>Brand kit / logo</td><td>Logo in progress (you); <code>bart-ui</code> not scaffolded</td><td>—</td></tr>
         <tr><td>Sync-flow UX sketch</td><td>Open (you)</td><td>—</td></tr>
@@ -262,8 +262,7 @@
   <div class="callout">
     <div class="label">Next actions, in order</div>
     <ol>
-      <li><strong>Refresh the GTFS data</strong> (<code>pnpm refresh-data</code>), once you give the go-ahead, because it downloads from BART. The checked-in feed v72 only covers service through <strong>January 10, 2027</strong>, and BART may already have published a newer feed. Do this before writing <code>bart-math</code> tests that depend on specific trips.</li>
-      <li><strong>Phase 1b</strong> in this order: fares → trip planner → train positions → <code>resolveDeparture</code> → <code>planSync</code> / <code>replanSync</code>.</li>
+      <li><strong>Refresh the GTFS data</strong> (<code>pnpm refresh-data</code>), once you give the go-ahead, because it downloads from BART. The checked-in feed v72 only covers service through <strong>January 10, 2027</strong>, and BART may already have published a newer feed. Run this before writing trip-specific backend/E2E fixtures against live schedules.</li>
       <li><strong>Phase 1c</strong>: poller, in-memory stores, REST + socket.io.</li>
       <li><strong>Phase 2</strong>: web portal.</li>
     </ol>
@@ -344,7 +343,7 @@
   </ul>
 
   <h2>6. Phase 1b — bart-math</h2>
-  <p>These are all pure functions, unit-tested against the checked-in dataset plus synthetic delay overlays. Never hard-code stations or transfer points; derive them from data.</p>
+  <p>These are all pure functions, unit-tested against the checked-in dataset plus synthetic delay overlays. Never hard-code stations or transfer points; derive them from data. Implemented in <code>packages/bart-math/src/</code> across <code>types.ts</code>, <code>time.ts</code>, <code>index-data.ts</code>, <code>fares.ts</code>, <code>planner.ts</code>, <code>positions.ts</code>, <code>resolve.ts</code>, and <code>sync.ts</code>.</p>
   <ol>
     <li><strong>Fares:</strong> <code>calculateFare(orig, dest, category)</code>, a lookup in the fare matrix. A manual spot-check script (not run in CI) can compare samples against BART's fare endpoint.</li>
     <li><strong>Trip planner:</strong> timetable routing with transfers, in <code>departAt</code> and <code>arriveBy</code> modes. Transfer stations (MacArthur, 19th St, Bay Fair, Balboa Park, Coliseum…) come from the data. It always plans on timetable + realtime delay overlay, never the raw schedule.</li>
@@ -418,6 +417,7 @@
   <h2>12. Decision log</h2>
   <div class="log-date">Nov 19, 2026</div>
   <ul>
+    <li>Phase 1b (<code>bart-math</code>) implemented: uniform <code>(staticData, overlay, params) → result</code> API over shared <code>types.ts</code> / <code>time.ts</code> / <code>index-data.ts</code>; forward/reverse RAPTOR trip planner respecting platform-level transfer rules; monotonic GTFS shape projection with a 500m linear fallback for out-of-shape legs (e.g. late-night Yellow to Millbrae); Hungarian 1-to-1 matching in <code>resolveDepartures</code> for rush-hour bunching; per-rider normalized <code>planSync</code> / <code>replanSync</code> with 3-minute hysteresis and branch-and-bound pruning.</li>
     <li>The repo became the durable home for all planning: <code>docs/PLAN.md</code>, this page's source <code>docs/plan.html</code>, <code>AGENTS.md</code>, and the archived original plan. The plan was consolidated from "original text plus dated amendments" into one current document.</li>
     <li>Timeline revised: target is the web app deployed by Jan 10, 2027, which is also when the current data expires.</li>
     <li>Phase 1c cleanup done early: <code>docker-compose.yml</code>, <code>DATABASE_URL</code>, and <code>REDIS_URL</code> removed.</li>
