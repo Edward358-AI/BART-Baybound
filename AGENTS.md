@@ -31,7 +31,7 @@ feeds once the maintainer gives the go-ahead.
 | `docs/PLAN.md` | The plan (canonical) |
 | `docs/plan.html` | The maintainer's published plan page; must render the same content as PLAN.md |
 | `docs/DESIGN.md` | Web design spec: tokens, motion, components, page layouts, copy. Build UI to this; there is no Figma |
-| `docs/design/` | Locked logo master (`baybound-mark.png`) |
+| `docs/design/` | Locked logo vector masters (`baybound-mark.svg` transparent, `baybound-app-icon.svg` on `#090B0E`). Shipped/optimized copies go in `bart-ui/assets/` |
 | `docs/archive/` | Superseded documents, kept verbatim for history |
 
 ## Commands

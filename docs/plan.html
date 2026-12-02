@@ -253,7 +253,7 @@
         <tr><td>Phase 1c: backend engine</td><td class="state-done">Done (initial; live feed check pending)</td><td>Nov 19, 2026</td></tr>
         <tr><td>Phase 2: web portal</td><td class="state-next">Next, not started</td><td>—</td></tr>
         <tr><td>Design spec (<code>docs/DESIGN.md</code>)</td><td class="state-done">Drafted; you're reviewing its open questions (§16 there)</td><td>Dec 2, 2026</td></tr>
-        <tr><td>Brand kit / logo</td><td>Logo locked (<code>docs/design/baybound-mark.png</code>); <code>bart-ui</code> not scaffolded</td><td>Dec 2, 2026</td></tr>
+        <tr><td>Brand kit / logo</td><td>Logo locked (SVG masters in <code>docs/design/</code>); <code>bart-ui</code> not scaffolded</td><td>Dec 2, 2026</td></tr>
         <tr><td>Sync-flow UX sketch</td><td class="state-next">Proposed in <code>docs/DESIGN.md</code> §11.2; awaiting your sign-off</td><td>Dec 2, 2026</td></tr>
       </tbody>
     </table>
@@ -380,9 +380,10 @@
     <li><strong>Design direction</strong> (yours). The full spec, covering tokens, motion, components, page layouts, and copy, is <code>docs/DESIGN.md</code>:
       <ul>
         <li><strong>References:</strong> vercel.com, tailscale.com, x.company (added or reaffirmed Dec 2), replit.com, and the BART system-map tote.</li>
-        <li><strong>Look:</strong> dark only in v1 (true black, off-white text), monochrome base, color used sparingly. Large headlines at regular weight with tight letter-spacing. One font family, hairline borders. Radii follow a hierarchy with a 6px base: 6px controls, 12px cards, 20px containers, pill buttons.</li>
+        <li><strong>Look:</strong> dark by default (true black, off-white text), with a light theme the rider can pick (Dark, Light, or Match system). Monochrome base, color used sparingly. Large headlines at regular weight with tight letter-spacing. One font family, hairline borders. Radii follow a hierarchy with a 6px base: 6px controls, 12px cards, 20px containers, pill buttons.</li>
         <li><strong>Motion:</strong> one orchestrated home-page opening (the network draws itself), plus motion that shows what changed in live data. Reduced motion respected.</li>
-        <li><strong>Logo:</strong> locked Dec 2 (<code>docs/design/baybound-mark.png</code>). Its blue and yellow appear only inside the mark.</li>
+        <li><strong>Logo:</strong> locked Dec 2 (SVG masters in <code>docs/design/</code>). Its blue and yellow are the exact Blue and Yellow line colors, so they appear only inside the mark.</li>
+        <li><strong>Home copy:</strong> "Stop guessing your BART commute. Ride smarter with Baybound." The four promises are live arrival math, individual train tracking, delay-proof stop alarms, and multi-station train syncing.</li>
         <li><strong>Type:</strong> Manrope via <code>next/font/google</code>, with tabular figures for every time.</li>
         <li><strong>Color:</strong> line colors are the only accent color, and each always means its own line. Sync states get their own separate color set.</li>
         <li><strong>Motif:</strong> thin route strokes and station dots, used as structure.</li>
@@ -422,8 +423,11 @@
   <div class="log-date">Dec 2, 2026</div>
   <ul>
     <li>Figma dropped: design happens in code against <code>docs/DESIGN.md</code>, and review uses Playwright screenshots.</li>
-    <li>The design spec was written. It covers dark only in v1, references (Vercel, Tailscale, x.company), a radius hierarchy, motion rules, the sync flow proposal, and page layouts.</li>
-    <li>Logo locked (<code>docs/design/baybound-mark.png</code>): a train front drawn in blue and yellow strokes on <code>#090B0E</code>. The lowercase wordmark is "baybound".</li>
+    <li>The design spec was written. It covers references (Vercel, Tailscale, x.company), a radius hierarchy, motion rules, the sync flow proposal, and page layouts.</li>
+    <li>Dark is the default theme. A light theme is available through a header menu (Dark, Light, Match system), stored on the device. In the light theme, line strokes get a 1px grey casing because Yellow, Orange, and Grey fail 3:1 on white.</li>
+    <li>Logo locked. Your SVG masters are <code>docs/design/baybound-mark.svg</code> and <code>baybound-app-icon.svg</code>: a train front in <code>#0099CC</code> and <code>#FFFF33</code> strokes on <code>#090B0E</code>. The lowercase wordmark is "baybound".</li>
+    <li>Home headline set by you: "Stop guessing your BART commute. Ride smarter with Baybound." The four promises (live arrival math, individual train tracking, delay-proof stop alarms, multi-station train syncing) become the home feature tabs.</li>
+    <li>Proposed (pending sign-off): a web stop alarm that only works while the tab is open. It needs <code>upcomingStops</code> added to the train payload.</li>
     <li>Line colors never carry text (BART's <code>textColor</code> pairs fail WCAG AA). Sync signals use non-line hues plus shapes: attention <code>#B4A1FF</code> ▲, critical <code>#FF6BB5</code> ■.</li>
   </ul>
   <div class="log-date">Nov 19, 2026</div>

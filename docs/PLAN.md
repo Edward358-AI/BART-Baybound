@@ -23,7 +23,7 @@ meet at a transfer station, and re-plans live as delays happen.
 | Phase 1c: backend engine (`apps/backend`) | ✅ done (initial; live BART feed check pending) | 2026-11-19 |
 | Phase 2: web portal (`apps/web`) | ⏭ **next**, not started | — |
 | Design spec ([`docs/DESIGN.md`](DESIGN.md)) | ✅ drafted; maintainer reviewing open questions (§16 there) | 2026-12-02 |
-| Brand kit / logo | logo locked ([`docs/design/baybound-mark.png`](design/baybound-mark.png)); `bart-ui` package not scaffolded | 2026-12-02 |
+| Brand kit / logo | logo locked (SVG masters in [`docs/design/`](design/)); `bart-ui` package not scaffolded | 2026-12-02 |
 | Sync-flow UX sketch | proposed in `docs/DESIGN.md` §11.2; awaiting maintainer sign-off | 2026-12-02 |
 
 CI is green on every commit. No work happened between 2026-09-22 and 2026-11-19, so the
@@ -258,15 +258,18 @@ Next.js App Router, consuming `bart-math`, `bart-data`, and `bart-ui`.
   - **References:** vercel.com, tailscale.com, x.company (the three added or reaffirmed
     2026-12-02), replit.com, and a BART system-map tote bag (black canvas, thin route lines,
     tiny white labels).
-  - **Look:** dark only in v1 (true-black background, off-white text) on a monochrome base,
-    with color used sparingly. Large headlines at *regular* weight with tight negative
+  - **Look:** dark by default (true-black background, off-white text), with a light theme the
+    rider can pick (Dark, Light, or Match system). Monochrome base, color used sparingly. Large headlines at *regular* weight with tight negative
     letter-spacing ("large but quiet"). One font family throughout, hairline borders,
     generous whitespace. Radii follow a hierarchy with a 6px base: 6px controls, 12px cards,
     20px large containers, and pill buttons.
   - **Motion:** one orchestrated opening on the home page (the network draws itself), plus
     motion that shows what changed in live data. Reduced motion is respected.
-  - **Logo:** locked 2026-12-02 ([`docs/design/baybound-mark.png`](design/baybound-mark.png)).
-    Its blue and yellow appear only inside the mark.
+  - **Logo:** locked 2026-12-02 (SVG masters in [`docs/design/`](design/)). Its blue and
+    yellow are the exact Blue and Yellow line colors, so they appear only inside the mark.
+  - **Home copy:** "Stop guessing your BART commute. Ride smarter with Baybound." The four
+    promises are live arrival math, individual train tracking, delay-proof stop alarms, and
+    multi-station train syncing.
   - **Type:** Manrope via `next/font/google` (self-hosted at build). Tabular figures for every
     time and countdown.
   - **Color:** line colors from `bart-data` are the *only* accent color, and each always means
@@ -335,10 +338,19 @@ Newest first. Record new decisions here when they're made.
 **2026-12-02**
 - Figma dropped: design happens in code against [`docs/DESIGN.md`](DESIGN.md), and review uses
   Playwright screenshots.
-- The design spec was written. It covers dark only in v1, references (Vercel, Tailscale,
-  x.company), a radius hierarchy, motion rules, the sync flow proposal, and page layouts.
-- Logo locked (`docs/design/baybound-mark.png`): a train front drawn in blue and yellow strokes
-  on `#090B0E`. The lowercase wordmark is "baybound".
+- The design spec was written. It covers references (Vercel, Tailscale, x.company), a radius
+  hierarchy, motion rules, the sync flow proposal, and page layouts.
+- Dark is the default theme. A light theme is available through a header menu (Dark, Light,
+  Match system), stored on the device. In the light theme, line strokes get a 1px grey
+  casing because Yellow, Orange, and Grey fail 3:1 on white.
+- Logo locked. The maintainer's SVG masters are `docs/design/baybound-mark.svg` and
+  `baybound-app-icon.svg`: a train front in `#0099CC` and `#FFFF33` strokes on `#090B0E`. The
+  lowercase wordmark is "baybound".
+- Home headline set by the maintainer: "Stop guessing your BART commute. Ride smarter with
+  Baybound." The four promises (live arrival math, individual train tracking, delay-proof
+  stop alarms, multi-station train syncing) become the home feature tabs.
+- Proposed (pending sign-off): a web stop alarm that only works while the tab is open. It
+  needs `upcomingStops` added to the train payload.
 - Line colors never carry text (BART's `textColor` pairs fail WCAG AA). Sync signals use
   non-line hues plus shapes: attention `#B4A1FF` ▲, critical `#FF6BB5` ■.
 

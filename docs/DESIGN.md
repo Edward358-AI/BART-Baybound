@@ -1,6 +1,7 @@
 # Baybound design spec (web, Phase 2)
 
-**Status:** draft, written 2026-12-02. Items marked **(proposed)** need the maintainer's sign-off
+**Status:** draft, written and revised 2026-12-02 (light theme, headline, logo SVGs, stop
+alarms). Items marked **(proposed)** need the maintainer's sign-off
 before public launch. **Scope:** `packages/bart-ui` (tokens, copy, assets) and `apps/web`.
 [`PLAN.md`](PLAN.md) §8 owns scope; this file owns how it looks, moves, and reads. If the two
 disagree on a visual detail, this file wins. Update both in the same commit.
@@ -18,7 +19,19 @@ runs down the side of every itinerary, marks every departure row, and in Train S
 riders' lines merging into one train.
 
 Color is information. The six line colors mean their lines. Two signal colors mean "plan
-changed" and "plan broken". Everything else is grayscale on true black.
+changed" and "plan broken". Everything else is grayscale: true black by default, or white in
+the light theme.
+
+**What we promise riders** (the maintainer's wording; use it on the home page, §11.1):
+live arrival math, individual train tracking, delay-proof stop alarms, and multi-station
+train syncing.
+
+| Promise | Where it lives |
+| --- | --- |
+| Live arrival math | Countdowns on departure boards (§10.6) and live times in trips (§10.7) |
+| Individual train tracking | Follow train on the map (§11.5) |
+| Delay-proof stop alarms | Stop alarm (§10.13, proposed for web; the background version comes with the mobile app) |
+| Multi-station train syncing | Train Sync (§10.8, §11.2) |
 
 Motion has two jobs. On the home page, one opening sequence draws the network. Everywhere else,
 motion shows what just changed in the live data.
@@ -28,35 +41,44 @@ motion shows what just changed in the live data.
 | Reference | Take | Leave |
 | --- | --- | --- |
 | **vercel.com** | True-black ground with `#EDEDED` text and almost no color. A left-aligned, large headline at regular weight. One focal visual per screen. Pill buttons: filled primary, outlined secondary, never more than two together. A quiet text nav. A hairline-ruled strip under the hero. | The glow behind the focal visual (no gradients). The customer-logo strip; ours shows live line status instead. |
-| **tailscale.com** | Real product UI as the showpiece instead of illustrations. Status written as dot plus word in a table ("● Online"). In a row of options, only the active one gets a solid fill. Large rounded containers that pair copy with a working piece of UI. A thin utility strip above the header for timely notices. Shape-coded markers (triangle, circle, square). | The light background, the centered hero, monospace uppercase text, colored per-tab icons. |
+| **tailscale.com** | Real product UI as the showpiece instead of illustrations. Status written as dot plus word in a table ("● Online"). In a row of options, only the active one gets a solid fill. Large rounded containers that pair copy with a working piece of UI. A thin utility strip above the header for timely notices. Shape-coded markers (triangle, circle, square). | The warm-grey background, the centered hero, monospace uppercase text, colored per-tab icons. |
 | **x.company** | Lots of empty black. A narrow text column (about 32rem) with a white headline over grey body. UI elements arrive in a choreographed, staggered sequence with a long, soft ease-out and small travel. | The uppercase nav and the asymmetric photo-tile collage. We have no photography; our "tiles" are live data. |
 
 ## 3. Logo (locked 2026-12-02)
 
-Master file: [`docs/design/baybound-mark.png`](design/baybound-mark.png). The mark is a train
-front drawn in line strokes: a rounded-square body and two rails with a crossbar in blue, and a
-rounded windshield with two filled headlights in yellow. All caps and joins are round.
+The mark is a train front drawn in line strokes: a rounded-square body and two rails with a
+crossbar in blue, and a rounded windshield with two filled headlights in yellow.
 
-| Token | Hex | Sampled from |
+**Master files** (the maintainer's vector sources, kept as-is in `docs/design/`):
+
+- [`baybound-mark.svg`](design/baybound-mark.svg): the mark on a transparent background.
+- [`baybound-app-icon.svg`](design/baybound-app-icon.svg): the mark on a full-bleed `#090B0E`
+  square.
+
+| Token | Hex | Source |
 | --- | --- | --- |
 | `--brand-ground` | `#090B0E` | logo background |
-| `--brand-blue` | `#4397C7` | body and rails |
-| `--brand-yellow` | `#FFFF61` | windshield and headlights |
+| `--brand-blue` | `#0099CC` | body and rails (the same hex as the Blue line) |
+| `--brand-yellow` | `#FFFF33` | windshield and headlights (the same hex as the Yellow line) |
 
-**Deliverables** (`packages/bart-ui/assets/`). If the maintainer has no vector source, trace the
-PNG. Keep the stroke at about 6% of the mark's width, with round caps.
+**Deliverables** (`packages/bart-ui/assets/`, built from the masters when `bart-ui` is
+scaffolded):
 
-- `mark.svg`: two-color strokes on a transparent background.
-- `mark-mono.svg`: one color using `currentColor`.
-- `app-icon.svg`: the mark on a `#090B0E` rounded square. Export the favicon (32), Apple touch
-  icon (180), and PWA icon (512) from it.
+- `mark.svg`: the transparent master, run through SVGO, with the viewBox trimmed to the
+  artwork (the masters carry about 14% padding on each side).
+- `mark-mono.svg`: the same paths with every stroke and fill set to `currentColor`.
+- `app-icon.svg`: the app-icon master with corners rounded at 22% of its width. Export the
+  favicon (32), Apple touch icon (180), and PWA icon (512) from it.
 - Wordmark: the text "baybound", always lowercase, Manrope 600, tracking −0.03em. The header
   lockup is the mark at 24px, an 8px gap, then the wordmark at 20px.
 
 **Rules**
 
-- Brand blue and yellow appear **only inside the mark**. They are close to the Blue and Yellow
+- Brand blue and yellow appear **only inside the mark**. They are the exact Blue and Yellow
   line colors, so using them anywhere else in the UI would read as those lines.
+- **Light theme:** the yellow nearly disappears on white (1.07:1). On light grounds, use
+  `app-icon` (the mark on its dark tile) wherever the mark appears in color, or `mark-mono` in
+  `--text-1` at small sizes.
 - Clear space is at least 25% of the mark's width on every side. The minimum size is 16px; below
   24px use `app-icon` or `mark-mono`.
 - Don't recolor the mark into line colors, enclose it in a circle (that reads as BART's
@@ -65,10 +87,12 @@ PNG. Keep the stroke at about 6% of the mark's width, with round caps.
 
 ## 4. Color
 
-Define every value below as a CSS custom property on `:root` in `bart-ui/tokens.css`, and mirror
-it in `bart-ui/tokens.ts` for MapLibre and SVG code. Contrast ratios are against `--bg`.
+There are two themes. **Dark is the default for everyone.** Light is a choice the rider makes
+(§4 "Themes"). Both themes use the same token names. Define them in `bart-ui/tokens.css` as
+`:root, [data-theme="dark"] { … }` and `[data-theme="light"] { … }`, and mirror them in
+`bart-ui/tokens.ts` for MapLibre and SVG code. Contrast ratios are against that theme's `--bg`.
 
-### Ground, surfaces, borders, text
+### Dark theme (default): ground, surfaces, borders, text
 
 | Token | Hex | Use | Contrast |
 | --- | --- | --- | --- |
@@ -84,18 +108,47 @@ it in `bart-ui/tokens.ts` for MapLibre and SVG code. Contrast ratios are against
 | `--text-3` | `#7A7F88` | Tertiary text. Only on `--bg`, `surface-1`, or `surface-2`; it fails on `surface-3` (4.2:1). | 5.2:1 |
 | `--inverse-bg` | `#EDEDED` | Primary button, active tab or segment | — |
 | `--inverse-text` | `#000000` | Text on `--inverse-bg` | 17.9:1 |
+| `--line-casing` | `none` | No outline on line strokes; every line color reads on black | — |
+| `--scrim` | `#000000` at 72% | Behind modals | — |
+
+### Light theme
+
+The light theme is the same design printed on white paper: same layout, same motif, same
+motion. Only the token values change.
+
+| Token | Hex | Use | Contrast |
+| --- | --- | --- | --- |
+| `--bg` | `#FFFFFF` | Page background, header, bottom nav | — |
+| `--surface-1` | `#F6F6F7` | Cards, panels, advisory bar, inputs | — |
+| `--surface-2` | `#FFFFFF` | Modals, popovers, menus, toasts (always with a `--border-strong` edge) | — |
+| `--surface-3` | `#ECEDEF` | Hover and pressed state | — |
+| `--border` | `#E6E7EA` | Hairlines | decorative |
+| `--border-strong` | `#D2D4D8` | Containers, modal edge, secondary button | decorative |
+| `--border-control` | `#8A8F98` | Input and checkbox boundaries | 3.3:1 (3.0 on surface-1) |
+| `--text-1` | `#111214` | Primary text, OK status | 18.7:1 |
+| `--text-2` | `#50545C` | Secondary text | 7.6:1 |
+| `--text-3` | `#686D76` | Tertiary text. Same rule as dark: never on `surface-3` (4.4:1). | 5.2:1 |
+| `--inverse-bg` | `#111214` | Primary button, active tab or segment | — |
+| `--inverse-text` | `#FFFFFF` | Text on `--inverse-bg` | 18.7:1 |
+| `--line-casing` | `#808080` | 1px outline around every line stroke, bar, and train dot | 4.0:1 |
+| `--scrim` | `#000000` at 40% | Behind modals | — |
+
+**Why the casing:** on white, three line colors fall below the 3:1 that graphics need (Yellow
+1.07:1, Grey 1.9:1, Orange 2.1:1), and Blue drops under 3:1 on `surface-3`. Real transit maps
+solve this with a thin dark outline. Apply it to every line in the light theme, not just the
+faint ones, so the lines look like one family.
 
 ### Signals (sync states and other "look here" moments)
 
 These are deliberately hues that no BART line uses, so a broken sync is never mistaken for the
 Red Line. Every signal also has a **shape** and a **word**, so it never relies on color alone.
 
-| Token | Hex | Shape | Meaning | Contrast |
+| Token | Dark | Light | Shape | Meaning |
 | --- | --- | --- | --- | --- |
-| (none, use `--text-1`) | `#EDEDED` | ● filled circle | Fine: in sync, live | 17.9:1 |
-| (none, use `--text-2`) | `#A0A4AC` | ○ ring | Waiting, or data stale | 8.4:1 |
-| `--signal-attention` | `#B4A1FF` | ▲ triangle | Something changed: `ADJUSTED`, a tight transfer, an advisory on your line | 9.5:1 |
-| `--signal-critical` | `#FF6BB5` | ■ square | Doesn't work anymore: `BROKEN`, train canceled, offline | 8.0:1 |
+| (none, use `--text-1`) | `#EDEDED` | `#111214` | ● filled circle | Fine: in sync, live |
+| (none, use `--text-2`) | `#A0A4AC` | `#50545C` | ○ ring | Waiting, or data stale |
+| `--signal-attention` | `#B4A1FF` (9.5:1) | `#6E56CF` (5.4:1) | ▲ triangle | Something changed: `ADJUSTED`, a tight transfer, an advisory on your line |
+| `--signal-critical` | `#FF6BB5` (8.0:1) | `#C2185B` (5.9:1) | ■ square | Doesn't work anymore: `BROKEN`, train canceled, offline |
 
 "Fine" gets no color on purpose. Color only appears when there's something to notice.
 
@@ -103,7 +156,8 @@ Red Line. Every signal also has a **shape** and a **word**, so it never relies o
 
 Read `line.color` from `@baybound/bart-data` at runtime and never hard-code it. Current values,
 for reference only: Yellow `#FFFF33`, Orange `#FF9933`, Red `#FF0000`, Green `#339933`, Blue
-`#0099CC`, Grey `#B0BEC7`. All are at least 5.2:1 on `--bg`, so they work as strokes and dots.
+`#0099CC`, Grey `#B0BEC7`. All are at least 5.2:1 on the dark `--bg`, so they work as strokes
+and dots there. The light theme adds `--line-casing` (above).
 
 1. **Line colors only identify lines.** Never use them for buttons, links, focus rings, status,
    or emphasis.
@@ -116,9 +170,21 @@ for reference only: Yellow `#FFFF33`, Orange `#FF9933`, Red `#FF0000`, Green `#3
 ### Global rules
 
 - No gradients, glows, drop shadows, blur, or translucency. The single exception is the modal
-  scrim (`#000` at 72%).
-- Dark only in v1. Set `color-scheme: dark` and `<meta name="theme-color" content="#000000">`.
-  Because everything is a CSS variable, a `[data-theme="light"]` set can be added later.
+  `--scrim`.
+
+### Themes
+
+- **Setting:** a theme menu in the header (§10.1) with three options: Dark, Light, Match
+  system. The default is Dark, even when the device is set to light.
+- **Storage:** the choice lives in `localStorage` (`baybound.theme`), like every other
+  preference.
+- **No flash:** a tiny inline script in `<head>` reads the setting and sets `data-theme` on
+  `<html>` before first paint. "Match system" follows `prefers-color-scheme` and updates live
+  when the device switches.
+- **Per theme:** set `color-scheme` (`dark` or `light`) and update
+  `<meta name="theme-color">` to the theme's `--bg`.
+- **Map and SVG** code read colors from `tokens.ts` for the active theme and redraw when it
+  changes.
 
 ## 5. Type
 
@@ -186,6 +252,9 @@ This is where all the boldness goes. Use the motif only in the places listed her
 | Train | 8px filled circle in the line color with a 2px `--bg` ring so it separates from the stroke. |
 | Line tag | A 16×3px rounded bar in the line color followed by the line name in `--text-1` ("▬ Yellow"). Compact form: the bar only, with `aria-label="Yellow line"`. Edge form: a 3px vertical bar along a row's left edge. |
 | List marker | A 6px `--text-3` ring (a station dot). Ordered lists use numbers, and only when the items really are steps. |
+
+In the light theme, every route stroke, line bar, and train dot also gets a 1px
+`--line-casing` outline (§4).
 
 **Used in:** the home hero network, the line-status strip, itinerary timelines, the sync merge
 diagram, departure rows, the map, and the station page header.
@@ -299,7 +368,10 @@ only when a service advisory (`source: "gtfs-rt"`) is active.
 - Height 64px (56px on mobile).
 - Left: the lockup. Then the desktop nav: Sync, Plan, Departures, Map, Alerts, in `small` 500
   `--text-2`. Hover turns `--text-1`; the current page is `--text-1` with `aria-current`.
-- Right: the freshness pill.
+- Right: the freshness pill, then the theme icon button (lucide `moon` in dark, `sun` in
+  light; `aria-label="Theme"`). It opens a small menu with Dark, Light, and Match system, and
+  a check beside the current choice. The header shows on mobile too, so the menu is reachable
+  there.
 - At the top of the page the header has no fill. After 8px of scroll it fills with `--bg` and
   gains a bottom hairline.
 
@@ -420,6 +492,7 @@ A 12px-radius card in `surface-1` with a hairline border.
 - Each alert in the itinerary's `warnings` appears as a row under the header: ▲ in `--text-2`
   with the alert header, linking to the alert.
 - "Other fares" is a disclosure listing `allCategories` from `GET /v1/fare`.
+- Each leg offers a quiet "Set stop alarm" for its destination stop (§10.13).
 
 ### 10.8 Train Sync components
 
@@ -518,6 +591,44 @@ A row under the hero with hairlines above and below.
 - Layout: six columns on desktop, three columns by two rows on mobile.
 - This is our version of Vercel's logo strip and Tailscale's status table.
 
+### 10.13 Stop alarm (proposed for web)
+
+"Wake me before my stop", tied to a specific train, so a delay moves the alarm with it. PLAN §3
+puts background alarms on mobile. The web version below **only works while the Baybound tab
+stays open**, and it says so. The mobile app later reuses the same card with a real background
+alarm.
+
+- **Entry points:** "Set stop alarm" (secondary) on the map's train card (§11.5), and on each
+  leg of an expanded itinerary (§10.7).
+- **Card** (`surface-1`, radius 12px):
+  - Line tag and "Toward {headsign}".
+  - Your stop, from a select of the train's remaining stops.
+  - "Alert me" segmented control: 1 min, 2 min (default), 5 min before arrival.
+  - The live alarm time in `heading` with tabular figures ("Alarm at 6:15 pm"), plus "Arrives
+    6:17 pm" in `small` `--text-2`.
+  - Buttons: "Set alarm", then "Cancel alarm".
+- **Delay-proof:** every train update recomputes the stop's live arrival time, and the alarm
+  time moves with it. When it moves by a minute or more, the alarm time gets the
+  attention-colored underline (§8C) and a small line: "Train running 3 min late. Alarm moved to
+  6:18 pm."
+- **When it fires:**
+  - An in-page banner ("Your stop is next: Embarcadero, about 2 min").
+  - A short chime.
+  - A system notification if the rider allowed it. Ask for notification permission only when
+    they set their first alarm, never on page load.
+  - Announce it with `aria-live="assertive"`.
+- **Honest limits** (shown on the card in `small` `--text-3`): "Keep this tab open. Phones may
+  pause it in the background."
+- **If the train is canceled** or skips the stop: a ■ critical banner ("Your train won't stop
+  at Embarcadero") with a link to plan from where the rider is.
+- **Data dependency:** the train payload today only carries the *next* stop's ETA
+  (`etaNextSec`). The alarm needs the live arrival time at every remaining stop. `bart-math`'s
+  `resolveTripSchedule` already computes this; expose it as `upcomingStops` on
+  `GET /v1/trains/:tripId` and `train:position`, and update `apps/backend/README.md` in the
+  same commit.
+- **Storage:** active alarms live in `localStorage` (trip ID, stop, lead time), so a reload
+  restores them. Nothing goes to the server.
+
 ## 11. Pages
 
 Every page uses the shell (§10.1). The wireframes are desktop layouts unless marked.
@@ -530,28 +641,29 @@ Every page uses the shell (§10.1). The wireframes are desktop layouts unless ma
 └───────────────────────────────────────────────────────────────────────────┘
  [mark] baybound   Sync  Plan  Departures  Map  Alerts              ( ● Live )
 
- Two stations,                          ──────●───────●────╮
- one train.                                   ╲            │      live network,
-                                               ●────●──────●──    drawn from GTFS
- Start at different BART stations and     ●═══●            │      shapes, trains
- end up on the same train. Baybound           ╲            ●      moving
- times it and re-plans when trains run late.
+ Stop guessing                          ──────●───────●────╮
+ your BART                                    ╲            │      live network,
+ commute.                                      ●────●──────●──    drawn from GTFS
+                                          ●═══●            │      shapes, trains
+ Ride smarter with Baybound. Live arrival     ╲            ●      moving
+ math, individual train tracking, delay-proof
+ stop alarms, and multi-station train syncing.
 
- ( Start a sync )  ( Join with a code )
+ ( Plan a trip )  ( Start a sync )
  ─────────────────────────────────────────────────────────────────────────────
  ▬ Yellow       ▬ Orange       ▬ Red          ▬ Green       ▬ Blue      ▬ Grey
  ● No advisories ● No advisories ▲ 1 advisory  ● No advisories …
  ─────────────────────────────────────────────────────────────────────────────
  Your stations (only if saved): compact boards, two or three across
 
- [ Sync ]  Plan   Departures   Map   Alerts        ← active tab inverted
+ [ Live arrivals ]  Train tracking   Stop alarms   Train Sync   ← active tab inverted
  ╭───────────────────────────────────────────────────────────────────────────╮
- │ Meet on the train,                    ┌────────────────────────────────┐  │
- │ not on the platform.                  │ merge diagram (example data)   │  │
- │ ○ Share a code or a link              │                                │  │
- │ ○ Each of you picks your own station  └────────────────────────────────┘  │
- │ ○ Re-plans when a train runs late                                         │
- │ Start a sync                                                              │
+ │ Live arrival math                     ┌────────────────────────────────┐  │
+ │ ○ Countdowns from BART's live         │ live departure board           │  │
+ │   predictions, every 10 seconds       │                                │  │
+ │ ○ Matched to the exact train          └────────────────────────────────┘  │
+ │ ○ Platform and car count included                                         │
+ │ See departures                                                            │
  ╰───────────────────────────────────────────────────────────────────────────╯
  footer
 ```
@@ -560,24 +672,31 @@ Every page uses the shell (§10.1). The wireframes are desktop layouts unless ma
 
 - The headline and copy take 5 columns; the network takes 7 and may bleed off the right edge.
   On mobile the network sits below the buttons at full width, 280px tall.
-- Copy **(proposed)**: headline "Two stations, one train." Sub-copy as shown above. Buttons
-  "Start a sync" (primary) and "Join with a code" (secondary).
+- **Copy** (the maintainer's, 2026-12-02):
+  - Headline: "Stop guessing your BART commute."
+  - Sub-copy: "Ride smarter with Baybound." followed by the four promises in one sentence, as
+    shown above.
+  - Buttons: "Plan a trip" (primary) and "Start a sync" (secondary). The headline is about the
+    whole commute, so the trip planner leads and Sync follows.
 - The network is an SVG generated at build time from `bart-data` shapes (§13). Live trains
   come from `GET /v1/trains`, projected the same way.
 
-**Feature tabs** (Tailscale's tab row and container)
+**Feature tabs** (Tailscale's tab row and container), one tab per promise (§1)
 
-- Five tabs: Sync, Plan, Departures, Map, Alerts. The active one is inverted.
-- The 20px-radius container pairs a `title` and a few marker-list lines on the left with a
+- Four tabs: Live arrivals, Train tracking, Stop alarms, Train Sync. The active one is
+  inverted. The panel title is the full promise ("Delay-proof stop alarms").
+- The 20px-radius container pairs the title and three marker-list lines on the left with a
   **real component** on the right:
-  - Sync: the merge diagram with example data, labeled "Example".
-  - Plan: a live `POST /v1/trip` result between two stations derived from data.
-  - Departures: a live board for the first saved station, or else the station served by the
-    most lines.
-  - Map: the network SVG with live trains.
-  - Alerts: the top three alerts.
-- Each panel ends with a quiet link to its tool: "Open trip planner", "See departures", and so
-  on.
+
+  | Tab | Component | Link |
+  | --- | --- | --- |
+  | Live arrivals | A live board for the first saved station, or else the station served by the most lines (derived from data) | "See departures" |
+  | Train tracking | The network SVG with live trains, one of them highlighted with its train card | "Open the map" |
+  | Stop alarms | The stop-alarm card (§10.13) with example data, labeled "Example" | "Open the map" |
+  | Train Sync | The merge diagram with example data, labeled "Example" | "Start a sync" |
+
+- Plan and Alerts aren't promises, so they don't get tabs. They stay one click away in the
+  nav, and Plan is the hero's primary button.
 
 ### 11.2 Sync `/sync` and `/sync/[code]`
 
@@ -676,8 +795,9 @@ card after the instructions.
 ### 11.5 Map `/map`
 
 - **Canvas:** a full-bleed MapLibre map below the header, with no footer on this page.
-  - Hand-written style JSON: a `--bg` background and **no basemap in v1**, the way the tote has
-    none.
+  - Hand-written style JSON with a `--bg` background. What sits under the lines (nothing,
+    the Bay's water shape, or streets) is open question 2 in §16. Until it's answered, ship
+    lines only, the way the tote looks.
   - Layers: route strokes (2px below zoom 11, 3px above, with shared-track offsets), stations
     (rings, with `micro` `--text-2` labels from zoom 11 and transfer stations always labeled),
     and trains (§7).
@@ -696,6 +816,7 @@ card after the instructions.
     locations. Baybound estimates them from schedules and live predictions."
   - "Follow train" (primary): the camera follows the train and the client subscribes with
     `train:subscribe`. The button changes to "Following", with a quiet "Stop following".
+  - "Set stop alarm" (secondary): opens the stop-alarm card (§10.13).
 - **The URL holds the state** (`/map?train=<tripId>&line=yellow`).
 - **Controls:** zoom +/− icon buttons at the bottom right. Keep the MapLibre attribution in
   `micro` `--text-3`.
@@ -719,8 +840,9 @@ card after the instructions.
 
 ## 12. Accessibility
 
-- All text pairs meet WCAG AA using the contrast numbers in §4. `--text-3` never sits on
-  `surface-3`.
+- All text pairs meet WCAG AA in **both themes**, using the contrast numbers in §4.
+  `--text-3` never sits on `surface-3`. Line graphics reach 3:1 in the light theme through
+  `--line-casing`.
 - Signals use shape and words as well as color (§4).
 - Live regions announce sync status and freshness transitions. Board ticks are **not**
   announced, because that would be noise.
@@ -741,6 +863,8 @@ card after the instructions.
   React DOM components live in `apps/web`.
 - **Fonts:** Manrope loads through `next/font/google` in the root layout with
   `variable: "--font-sans"`.
+- **Themes:** the inline `<head>` script from §4 "Themes" runs before hydration. Put
+  `suppressHydrationWarning` on `<html>` because the attribute is set before React loads.
 - **Styling:** CSS Modules or Tailwind v4, mapped to the CSS variables; the builder's choice.
   Don't use any component kit's default theme. Radix or React Aria primitives (Dialog,
   Popover, Combobox) are fine once restyled.
@@ -755,7 +879,7 @@ card after the instructions.
 - **Countdowns:** one shared one-second ticker, not a timer per row.
 - **Visual review instead of Figma:** Playwright captures home, plan, departures, map, alerts,
   and sync in each state (`WAITING`, `SYNC_OK`, `ADJUSTED`, `BROKEN`, from fixtures) at 390px
-  and 1440px. The maintainer reviews those screenshots.
+  and 1440px, in both themes. The maintainer reviews those screenshots.
 
 ## 14. Banned (quick reference)
 
@@ -769,7 +893,7 @@ card after the instructions.
 - Line colors used for anything except their line, and text on line-color fills.
 - Brand blue and yellow outside the logo.
 - A centered marketing hero.
-- A light theme in v1.
+- The colored logo directly on a light ground (use the app-icon tile or the mono mark).
 
 ## 15. Changes from the first component proposal
 
@@ -791,9 +915,17 @@ eight components. Most of it stands. The changes:
 
 ## 16. Open questions for the maintainer
 
-1. Home headline: "Two stations, one train." is a placeholder. Change it freely.
-2. Auto-plan on join (§11.2 step 4): yes or no?
-3. Map basemap: none in v1. A muted street layer would need a tile host, which is a hosting
-   decision.
-4. Light theme: later, or never?
-5. Logo vector: is there an SVG source, or should the PNG be traced?
+Answered 2026-12-02: the home headline (§11.1), the light theme (§4), the logo SVGs (§3), and
+the four promises (§1). Still open:
+
+1. **Auto-plan on join** (§11.2 step 4). The server makes a sync plan only when asked, after
+   at least two riders are in. Either the app asks automatically the moment the second rider
+   joins (proposed), or one rider presses a "Plan our trip" button.
+2. **What sits under the map** (§11.5). Options:
+   - **Lines only**, the way the tote looks.
+   - **Lines plus the Bay's water shape**, from a small file in the repo, with no outside
+     service (recommended).
+   - **A full street map** from a free tile service such as OpenFreeMap. This means a third
+     party sees each visitor's IP address and where they're looking on the map.
+3. **Web stop alarms** (§10.13). Ship the keep-the-tab-open version on web, or save stop
+   alarms for the mobile app?
