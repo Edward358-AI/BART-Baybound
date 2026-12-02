@@ -1,8 +1,7 @@
 # Baybound design spec (web, Phase 2)
 
-**Status:** draft, written and revised 2026-12-02 (light theme, headline, logo SVGs, stop
-alarms). Items marked **(proposed)** need the maintainer's sign-off
-before public launch. **Scope:** `packages/bart-ui` (tokens, copy, assets) and `apps/web`.
+**Status:** settled 2026-12-02. The maintainer has answered every open question (§16).
+Change it by updating this file and logging the change in PLAN §12. **Scope:** `packages/bart-ui` (tokens, copy, assets) and `apps/web`.
 [`PLAN.md`](PLAN.md) §8 owns scope; this file owns how it looks, moves, and reads. If the two
 disagree on a visual detail, this file wins. Update both in the same commit.
 
@@ -30,7 +29,7 @@ train syncing.
 | --- | --- |
 | Live arrival math | Countdowns on departure boards (§10.6) and live times in trips (§10.7) |
 | Individual train tracking | Follow train on the map (§11.5) |
-| Delay-proof stop alarms | Stop alarm (§10.13, proposed for web; the background version comes with the mobile app) |
+| Delay-proof stop alarms | Stop alarm (§10.13). On the web it works while the tab is open; the background version comes with the mobile app. |
 | Multi-station train syncing | Train Sync (§10.8, §11.2) |
 
 Motion has two jobs. On the home page, one opening sequence draws the network. Everywhere else,
@@ -591,7 +590,7 @@ A row under the hero with hairlines above and below.
 - Layout: six columns on desktop, three columns by two rows on mobile.
 - This is our version of Vercel's logo strip and Tailscale's status table.
 
-### 10.13 Stop alarm (proposed for web)
+### 10.13 Stop alarm (web version approved 2026-12-02)
 
 "Wake me before my stop", tied to a specific train, so a delay moves the alarm with it. PLAN §3
 puts background alarms on mobile. The web version below **only works while the Baybound tab
@@ -700,7 +699,7 @@ Every page uses the shell (§10.1). The wireframes are desktop layouts unless ma
 
 ### 11.2 Sync `/sync` and `/sync/[code]`
 
-**Flow (proposed)**
+**Flow**
 
 1. **`/sync`** has two panels side by side, stacked on mobile.
    - **Start a sync:**
@@ -719,7 +718,8 @@ Every page uses the shell (§10.1). The wireframes are desktop layouts unless ma
 3. After creating, the page is `/sync/K7P4M2` in the `WAITING` state: the banner, a prominent
    share card, and the rider list.
 4. **When the friend joins, the joiner's client calls `POST /v1/sync/:code/plan` right away**,
-   so nobody presses a "Plan" button. Both riders receive `PLANNED` over the socket.
+   so nobody presses a "Plan" button (confirmed by the maintainer 2026-12-02). Both riders
+   receive `PLANNED` over the socket.
 5. The active state shows the banner, the countdown, the merge diagram, the instructions, and
    the collapsed share row.
 6. "Leave sync" (quiet button) unsubscribes and forgets the local rider ID. The session itself
@@ -795,9 +795,29 @@ card after the instructions.
 ### 11.5 Map `/map`
 
 - **Canvas:** a full-bleed MapLibre map below the header, with no footer on this page.
-  - Hand-written style JSON with a `--bg` background. What sits under the lines (nothing,
-    the Bay's water shape, or streets) is open question 2 in §16. Until it's answered, ship
-    lines only, the way the tote looks.
+  - **Basemap: our own street map, self-hosted** (decided 2026-12-02).
+    - The data is a Bay Area extract of OpenStreetMap in a single PMTiles file (the
+      Protomaps format), served from our own host. MapLibre reads it through the `pmtiles`
+      protocol, so visitors' browsers never call a third-party map service.
+    - Keep only what riders need: land, water, roads, and street and place labels. Leave out
+      buildings, parks, and points of interest. Max zoom 15; MapLibre scales up past that.
+    - Labels use Manrope glyphs generated once and hosted next to the tiles. No sprite sheet
+      is needed, since there are no icons.
+    - The attribution "© OpenStreetMap contributors" is required by the data license (ODbL)
+      and stays in the MapLibre attribution control.
+    - Until the tile file is hosted, the map ships lines only, the way the tote looks.
+  - **Basemap colors.** These are starting values; tune them on the Playwright screenshots.
+    Streets must stay quieter than the 2px route strokes, so the BART lines remain the
+    loudest thing on the map.
+
+    | Layer | Dark | Light |
+    | --- | --- | --- |
+    | Land | `#000000` (`--bg`) | `#FFFFFF` (`--bg`) |
+    | Water | `#0B1016` | `#E9EDF1` |
+    | Minor roads | `#15181D` | `#EEEFF1` |
+    | Major roads | `#22262D` | `#DFE1E5` |
+    | Highways | `#2E333B` | `#CDD0D5` |
+    | Street and place labels | `--text-3`, `micro` | `--text-3`, `micro` |
   - Layers: route strokes (2px below zoom 11, 3px above, with shared-track offsets), stations
     (rings, with `micro` `--text-2` labels from zoom 11 and transfer stations always labeled),
     and trains (§7).
@@ -873,7 +893,13 @@ card after the instructions.
 - **Home network SVG:** a build-time script in `apps/web` simplifies `bart-data` shapes
   (Douglas–Peucker, roughly 1–2 KB per line) and writes the SVG paths. Never ship
   `shapes.json` to the home page. Use the same projection for the live train dots.
-- **Map:** `maplibre-gl` with an in-repo style JSON and no external style URL.
+- **Map:** `maplibre-gl` plus `pmtiles`, with an in-repo style JSON and no external style URL.
+  - **Style:** start from the `@protomaps/basemaps` layers and recolor them with the tokens in
+    §11.5.
+  - **Tiles:** a script in `apps/web` cuts the Bay Area extract from a Protomaps daily build
+    using the `pmtiles extract` CLI. The file is too big for git, so gitignore it and upload it
+    to the host. Expect tens of MB; check the real size when it's first generated.
+  - **Refresh:** a few times a year is plenty, since streets change slowly.
 - **Realtime:** one `socket.io` connection per tab, subscribed on `/sync/[code]` and while
   following a train. Boards and alerts poll REST every 10s and 60s.
 - **Countdowns:** one shared one-second ticker, not a timer per row.
@@ -907,7 +933,7 @@ eight components. Most of it stands. The changes:
 | (no home page) | `/` with a live-network hero, line-status strip, and feature tabs | The Vercel and Tailscale layout the maintainer asked for, and the landing spot for r/bart visitors |
 | Freshness pill always shows "Updated 4s ago" | "Live" when fresh, the age after 15s, "Data 1 min old" when stale; the dot brightens once per update | Less noise, and no pulsing |
 | Sync create form shows origin, destination or hub, and padding | Hub and buffer move under "More options" with defaults | Most people only need their own station |
-| Planning trigger unspecified | The joiner's client plans automatically (proposed) | Saves a tap and a "who presses Plan?" question |
+| Planning trigger unspecified | The joiner's client plans automatically (confirmed 2026-12-02) | Saves a tap and a "who presses Plan?" question |
 | Share code `K7P4M2` | Shown as "K7P 4M2"; input accepts any form or the link | Easier to read aloud |
 | Sync status banner | Banner, merge diagram, changed-value underline, and silent small adjustments | PLAN §8: "without alarming or spamming riders" |
 | Departures board | Grouped by platform | Matches where the rider stands |
@@ -915,17 +941,15 @@ eight components. Most of it stands. The changes:
 
 ## 16. Open questions for the maintainer
 
-Answered 2026-12-02: the home headline (§11.1), the light theme (§4), the logo SVGs (§3), and
-the four promises (§1). Still open:
+Every design question was answered on 2026-12-02:
 
-1. **Auto-plan on join** (§11.2 step 4). The server makes a sync plan only when asked, after
-   at least two riders are in. Either the app asks automatically the moment the second rider
-   joins (proposed), or one rider presses a "Plan our trip" button.
-2. **What sits under the map** (§11.5). Options:
-   - **Lines only**, the way the tote looks.
-   - **Lines plus the Bay's water shape**, from a small file in the repo, with no outside
-     service (recommended).
-   - **A full street map** from a free tile service such as OpenFreeMap. This means a third
-     party sees each visitor's IP address and where they're looking on the map.
-3. **Web stop alarms** (§10.13). Ship the keep-the-tab-open version on web, or save stop
-   alarms for the mobile app?
+- the home headline (§11.1)
+- the light theme (§4)
+- the logo SVGs (§3)
+- the four promises (§1)
+- auto-plan on join (§11.2)
+- the web stop alarm (§10.13)
+- a self-hosted street map (§11.5)
+
+**Still open, outside design:** where to host the map tile file. Decide it together with the
+web and backend hosts (PLAN §8 "Deploy").

@@ -206,7 +206,7 @@
     </p>
     <div class="status-strip">
       <span><strong>Done:</strong> Phase 0, Phase 1a (<code>97a3bb6</code>), Phase 1b (<code>05a217a</code>), Phase 1c (initial)</span>
-      <span><strong>Next:</strong> design sign-off (<code>docs/DESIGN.md</code>), then Phase 2 (plus live feed check)</span>
+      <span><strong>Next:</strong> Phase 2 build to <code>docs/DESIGN.md</code> (plus live feed check)</span>
       <span><strong>Target:</strong> web app live by Jan 10, 2027</span>
     </div>
 
@@ -252,9 +252,9 @@
         <tr><td>Phase 1b: transit logic (<code>bart-math</code>)</td><td class="state-done">Done</td><td><code>05a217a</code> · Nov 19, 2026</td></tr>
         <tr><td>Phase 1c: backend engine</td><td class="state-done">Done (initial; live feed check pending)</td><td>Nov 19, 2026</td></tr>
         <tr><td>Phase 2: web portal</td><td class="state-next">Next, not started</td><td>—</td></tr>
-        <tr><td>Design spec (<code>docs/DESIGN.md</code>)</td><td class="state-done">Drafted; you're reviewing its open questions (§16 there)</td><td>Dec 2, 2026</td></tr>
+        <tr><td>Design spec (<code>docs/DESIGN.md</code>)</td><td class="state-done">Settled; all design questions answered</td><td>Dec 2, 2026</td></tr>
         <tr><td>Brand kit / logo</td><td>Logo locked (SVG masters in <code>docs/design/</code>); <code>bart-ui</code> not scaffolded</td><td>Dec 2, 2026</td></tr>
-        <tr><td>Sync-flow UX sketch</td><td class="state-next">Proposed in <code>docs/DESIGN.md</code> §11.2; awaiting your sign-off</td><td>Dec 2, 2026</td></tr>
+        <tr><td>Sync-flow UX</td><td class="state-done">Settled in <code>docs/DESIGN.md</code> §11.2 (auto-plan on join confirmed)</td><td>Dec 2, 2026</td></tr>
       </tbody>
     </table>
   </div>
@@ -264,8 +264,8 @@
     <div class="label">Next actions, in order</div>
     <ol>
       <li><strong>Refresh the GTFS data</strong> (<code>pnpm refresh-data</code>) and verify live BART GTFS-RT / legacy feed endpoints against <code>apps/backend</code>, once you give the go-ahead, because both contact BART's servers. The checked-in feed v72 covers service through <strong>January 10, 2027</strong>.</li>
-      <li><strong>Design sign-off:</strong> you answer the open questions in <code>docs/DESIGN.md</code> §16 (including the proposed sync flow).</li>
-      <li><strong>Phase 2</strong>: scaffold <code>bart-ui</code> (tokens, copy, logo assets), then the web portal, built to <code>docs/DESIGN.md</code>.</li>
+      <li><strong>Phase 2</strong>: scaffold <code>bart-ui</code> (tokens, copy, logo assets), then build the web portal to <code>docs/DESIGN.md</code>. This includes one backend addition: <code>upcomingStops</code> (the live arrival time at every remaining stop) on <code>GET /v1/trains/:tripId</code> and <code>train:position</code>, which stop alarms need.</li>
+      <li><strong>Hosting decision</strong> before launch: the web app, the backend, and the map's PMTiles file.</li>
     </ol>
   </div>
 
@@ -290,6 +290,7 @@
     <li><strong>Feature parity with the official BART app, except parking payments:</strong> timetables, trip planner, fare calculator, live departures, service advisories, elevator/escalator status, station details, and a system map.</li>
     <li><strong>Live train tracking:</strong> where a train is right now, when it arrives, and following a specific train.</li>
     <li><strong>Train Sync</strong> (flagship): two riders, two origins, one train or one meeting point, re-planned live as delays happen. On the web it uses manual input (each rider enters their station). On mobile it becomes automatic (geofencing, boarding detection, push).</li>
+    <li><strong>Delay-proof stop alarms:</strong> an alarm tied to a specific train that moves when the train runs late. On the web it works while the tab is open. The background version is mobile.</li>
     <li><strong>Web vs. mobile:</strong> browsers can't do background GPS, boarding detection, lock-screen push, or offline dead reckoning, so those are mobile-only by design. The web app is a complete product in its own right, not a cut-down one.</li>
   </ul>
   <p>Required disclaimer (exact copy, shown on first launch of web and mobile before use, stored once as a constant):</p>
@@ -371,12 +372,25 @@
     <li><strong>Alerts annotate; TripUpdates actuate.</strong> Alerts are mapped to lines and stations via <code>informed_entity</code>, shown prominently, and flagged on affected trip plans. Rerouting only ever uses TripUpdates.</li>
     <li><strong>REST (<code>/v1</code>):</strong> stations, fare, departures, trip, trains, trains/:tripId, and alerts. Every realtime response includes the snapshot's age.</li>
     <li><strong>Sync sessions</strong> (in memory, 6-character code, about a 4-hour time-to-live): create, join, get, plan. One socket.io room per code. When the snapshot changes, a watcher re-runs <code>replanSync</code> and broadcasts <code>ADJUSTED</code> / <code>BROKEN</code>.</li>
+    <li><strong>Planned for Phase 2:</strong> add <code>upcomingStops</code> to train payloads (<code>GET /v1/trains/:tripId</code>, <code>train:position</code>) for stop alarms. <code>bart-math</code>'s <code>resolveTripSchedule</code> already computes the times.</li>
     <li><strong>Accepted tradeoff:</strong> a restart drops active sync sessions.</li>
   </ul>
 
   <h2>8. Phase 2 — web portal</h2>
   <ul>
-    <li><strong>Features:</strong> trip planner and fares; timetables; live departures; live train map (MapLibre + GTFS shapes, our own style); alerts banner, line badges, and station pages; Train Sync in manual mode; first-visit disclaimer modal; saved stations stored locally.</li>
+    <li><strong>Features:</strong>
+      <ul>
+        <li>Trip planner and fares.</li>
+        <li>Timetables.</li>
+        <li>Live departures.</li>
+        <li>Live train map: MapLibre with GTFS shapes in our own style, over a <strong>self-hosted street map</strong> (a Bay Area OpenStreetMap extract in one PMTiles file, so no third-party tile service sees visitors).</li>
+        <li>Stop alarms that work while the tab is open.</li>
+        <li>Alerts banner, line badges, and station pages.</li>
+        <li>Train Sync in manual mode, planning automatically when the second rider joins.</li>
+        <li>First-visit disclaimer modal.</li>
+        <li>Saved stations stored locally.</li>
+      </ul>
+    </li>
     <li><strong>Design direction</strong> (yours). The full spec, covering tokens, motion, components, page layouts, and copy, is <code>docs/DESIGN.md</code>:
       <ul>
         <li><strong>References:</strong> vercel.com, tailscale.com, x.company (added or reaffirmed Dec 2), replit.com, and the BART system-map tote.</li>
@@ -391,8 +405,8 @@
       </ul>
     </li>
     <li><strong>Brand kit</strong> (<code>bart-ui</code>): logo system (wordmark plus app icon in dark, light, and single-color versions, clearly distinct from BART's roundel), type roles, color tokens, motif, and a terse signage-style voice ("Board in 4 min"). <code>bart-ui</code> holds only platform-neutral tokens, copy, and assets so the Expo app can reuse them.</li>
-    <li><strong>Sync-flow UX:</strong> proposed in <code>docs/DESIGN.md</code> §11.2 (create or join by code or link, a waiting state, auto-plan when the second rider joins, a status banner, a merge diagram, and silent handling of small <code>ADJUSTED</code> shifts). Awaiting your sign-off.</li>
-    <li><strong>Deploy:</strong> hosts not decided (candidates: Vercel for web, Render or Fly for the backend). The privacy policy and ToS must exist before public launch.</li>
+    <li><strong>Sync-flow UX:</strong> settled in <code>docs/DESIGN.md</code> §11.2. It covers creating or joining by code or link, a waiting state, auto-plan when the second rider joins, a status banner, a merge diagram, and silent handling of small <code>ADJUSTED</code> shifts.</li>
+    <li><strong>Deploy:</strong> hosts not decided. Candidates are Vercel for the web app and Render or Fly for the backend. The map's PMTiles file (expected to be tens of MB) also needs a static host that supports HTTP range requests. The map credits OpenStreetMap, as its license (ODbL) requires. The privacy policy and ToS must exist before public launch.</li>
   </ul>
 
   <h2>9. Phase 3 — mobile, and Phase 4</h2>
@@ -427,7 +441,9 @@
     <li>Dark is the default theme. A light theme is available through a header menu (Dark, Light, Match system), stored on the device. In the light theme, line strokes get a 1px grey casing because Yellow, Orange, and Grey fail 3:1 on white.</li>
     <li>Logo locked. Your SVG masters are <code>docs/design/baybound-mark.svg</code> and <code>baybound-app-icon.svg</code>: a train front in <code>#0099CC</code> and <code>#FFFF33</code> strokes on <code>#090B0E</code>. The lowercase wordmark is "baybound".</li>
     <li>Home headline set by you: "Stop guessing your BART commute. Ride smarter with Baybound." The four promises (live arrival math, individual train tracking, delay-proof stop alarms, multi-station train syncing) become the home feature tabs.</li>
-    <li>Proposed (pending sign-off): a web stop alarm that only works while the tab is open. It needs <code>upcomingStops</code> added to the train payload.</li>
+    <li>Web stop alarm approved: it works while the tab is open, and the background version is mobile. It needs <code>upcomingStops</code> added to the train payload.</li>
+    <li>Sync auto-plans as soon as the second rider joins, with no "Plan" button.</li>
+    <li>The map gets a self-hosted street map: a Bay Area OpenStreetMap extract in one PMTiles file on our own host, styled from our tokens. A third-party tile service was rejected because it would see every visitor's IP address and map position. Where the file is hosted is decided with the rest of hosting.</li>
     <li>Line colors never carry text (BART's <code>textColor</code> pairs fail WCAG AA). Sync signals use non-line hues plus shapes: attention <code>#B4A1FF</code> ▲, critical <code>#FF6BB5</code> ■.</li>
   </ul>
   <div class="log-date">Nov 19, 2026</div>

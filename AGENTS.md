@@ -15,10 +15,12 @@ TypeScript. One maintainer works on it with AI coding agents.
 
 See **PLAN.md §1 (Status)** for the current state. In short: Phases 0, 1a (`bart-data`), 1b
 (`bart-math`), and the initial offline-tested implementation of 1c (`apps/backend`) are done.
-The Phase 2 design spec ([`docs/DESIGN.md`](docs/DESIGN.md)) is drafted and the logo is
-locked. Next up: the maintainer signs off on the spec's open questions, then `bart-ui` +
-`apps/web` get built to it. Also pending: refreshing the GTFS data and verifying live BART
-feeds once the maintainer gives the go-ahead.
+The Phase 2 design spec ([`docs/DESIGN.md`](docs/DESIGN.md)) is settled and the logo is
+locked. Next up: scaffold `bart-ui`, then build `apps/web` to the spec, including the
+`upcomingStops` backend addition for stop alarms. Also pending:
+- refreshing the GTFS data and verifying live BART feeds, once the maintainer gives the
+  go-ahead;
+- choosing hosts for the web app, the backend, and the map's PMTiles file.
 
 ## Repo map
 
