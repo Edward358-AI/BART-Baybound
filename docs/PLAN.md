@@ -263,11 +263,14 @@ Next.js App Router, consuming `bart-math`, `bart-data`, and `bart-ui`.
     map** (a Bay Area OpenStreetMap extract in one PMTiles file, so no third-party tile
     service sees visitors).
   - Stop alarms that work while the tab is open.
-  - Alerts banner, line badges, and station pages.
+  - Alerts banner, line badges, station pages, and a `/stations` list to browse them (A–Z,
+    or in order along each line).
   - Train Sync in manual mode: create or join by code, plan automatically when the second
     rider joins, live socket.io updates.
   - A first-visit disclaimer modal (flag in localStorage).
-  - Saved stations stored locally.
+  - Saved stations stored locally, which riders can reorder and remove (with undo).
+  - Link previews (Open Graph cards) for shared links. A sync preview shows only the code,
+    never riders' names or stations.
 - **Design direction** (set by the maintainer). The full spec, covering tokens, motion,
   components, page layouts, and copy, is [`docs/DESIGN.md`](DESIGN.md):
   - **References:** vercel.com, tailscale.com, x.company (the three added or reaffirmed
@@ -373,6 +376,9 @@ Newest first. Record new decisions here when they're made.
   on our own host, styled from our tokens. A third-party tile service was rejected because it
   would see every visitor's IP address and map position. Where the file is hosted is decided
   with the rest of hosting.
+- Added to the spec: link previews (sync cards show only the code, because chat apps cache
+  previews on their servers), saved-station editing (reorder, remove with undo, max 10), and
+  a `/stations` list (A–Z, or by line in route order derived from data).
 - Line colors never carry text (BART's `textColor` pairs fail WCAG AA). Sync signals use
   non-line hues plus shapes: attention `#B4A1FF` ▲, critical `#FF6BB5` ■.
 

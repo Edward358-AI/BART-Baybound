@@ -385,10 +385,11 @@
         <li>Live departures.</li>
         <li>Live train map: MapLibre with GTFS shapes in our own style, over a <strong>self-hosted street map</strong> (a Bay Area OpenStreetMap extract in one PMTiles file, so no third-party tile service sees visitors).</li>
         <li>Stop alarms that work while the tab is open.</li>
-        <li>Alerts banner, line badges, and station pages.</li>
+        <li>Alerts banner, line badges, station pages, and a <code>/stations</code> list to browse them (A–Z, or in order along each line).</li>
         <li>Train Sync in manual mode, planning automatically when the second rider joins.</li>
         <li>First-visit disclaimer modal.</li>
-        <li>Saved stations stored locally.</li>
+        <li>Saved stations stored locally, which riders can reorder and remove (with undo).</li>
+        <li>Link previews (Open Graph cards) for shared links. A sync preview shows only the code, never riders' names or stations.</li>
       </ul>
     </li>
     <li><strong>Design direction</strong> (yours). The full spec, covering tokens, motion, components, page layouts, and copy, is <code>docs/DESIGN.md</code>:
@@ -444,6 +445,7 @@
     <li>Web stop alarm approved: it works while the tab is open, and the background version is mobile. It needs <code>upcomingStops</code> added to the train payload.</li>
     <li>Sync auto-plans as soon as the second rider joins, with no "Plan" button.</li>
     <li>The map gets a self-hosted street map: a Bay Area OpenStreetMap extract in one PMTiles file on our own host, styled from our tokens. A third-party tile service was rejected because it would see every visitor's IP address and map position. Where the file is hosted is decided with the rest of hosting.</li>
+    <li>Added to the spec: link previews (sync cards show only the code, because chat apps cache previews on their servers), saved-station editing (reorder, remove with undo, max 10), and a <code>/stations</code> list (A–Z, or by line in route order derived from data).</li>
     <li>Line colors never carry text (BART's <code>textColor</code> pairs fail WCAG AA). Sync signals use non-line hues plus shapes: attention <code>#B4A1FF</code> ▲, critical <code>#FF6BB5</code> ■.</li>
   </ul>
   <div class="log-date">Nov 19, 2026</div>

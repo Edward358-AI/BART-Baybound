@@ -385,8 +385,8 @@ only when a service advisory (`source: "gtfs-rt"`) is active.
 
 - Top hairline; text is `small` `--text-3`.
 - Row 1: `mark-mono` at 16px and the wordmark.
-- Row 2: links to Privacy, Terms, Disclaimer (reopens the modal), and Source code, followed by
-  the plain-text line "Schedules and live data from BART's public feeds."
+- Row 2: links to All stations, Privacy, Terms, Disclaimer (reopens the modal), and Source
+  code, followed by the plain-text line "Schedules and live data from BART's public feeds."
 - Row 3: "Baybound is an unofficial app, not affiliated with or endorsed by BART."
 
 ### 10.2 Freshness pill
@@ -440,6 +440,7 @@ restyled.
 - Keyboard: ↑/↓, Enter, Esc. On mobile it opens as a full-screen sheet with the input at the
   top.
 - Plan places an icon button between From and To that swaps them.
+- No results: "No stations match "{query}"." and a "Browse all stations" link to `/stations`.
 - No "use my location" in v1.
 
 ### 10.6 Departure board and row
@@ -576,7 +577,8 @@ On mobile the tracks sit 16px apart. Under the diagram, each rider's `instructio
 
 `surface-2`, radius 12px, `small` text. Bottom left on desktop, above the bottom nav on mobile.
 It lasts 3s, and only one shows at a time. Toasts are for confirmations only ("Link copied",
-"Saved"); errors show inline next to what failed.
+"Saved"); errors show inline next to what failed. The one exception with an action is
+"Removed {station}" with "Undo", which stays for 5s (§11.4).
 
 ### 10.12 Line-status strip (home)
 
@@ -627,6 +629,37 @@ alarm.
   same commit.
 - **Storage:** active alarms live in `localStorage` (trip ID, stop, lead time), so a reload
   restores them. Nothing goes to the server.
+
+### 10.14 Link previews and page titles
+
+Sync codes spread by text message, so the card that iMessage, Discord, or Slack draws for a
+Baybound link is part of the UI.
+
+- **How:** Next.js `generateMetadata` for titles and descriptions, and `opengraph-image.tsx`
+  (`ImageResponse`) for the images.
+  - Images are 1200×630, set as `og:image` with `twitter:card = summary_large_image`.
+  - Load Manrope into `ImageResponse` from the same font files the app uses.
+  - Preview images are **always dark**: a preview is a picture, so it can't follow the
+    viewer's theme, and dark is the default.
+- **Page titles:** "{Page} | Baybound", for example "Embarcadero departures | Baybound". The
+  home page is just "Baybound". A live sync tab mirrors its status (§10.8).
+- **Card layout:**
+  - `--bg` background, 64px padding, the mark (app-icon tile, 72px) at top left.
+  - A `title` headline (rendered at 64px), one `body` line in `--text-2`, and a route-motif
+    drawing on the right half.
+  - No screenshots, no gradients.
+
+| Link | Title / description | Image |
+| --- | --- | --- |
+| Home and any page without its own card | "Baybound" / "Stop guessing your BART commute. Ride smarter with Baybound." | The six lines as parallel strokes, the way the tote draws them |
+| `/sync/[code]` | "Join my Baybound sync" / "Code K7P 4M2. Pick your station and Baybound puts you both on the same train." | Two strokes merging into one (the merge-diagram motif), with the code in `numeric-xl` |
+| `/stations/[id]` | "{Station} departures" / "Live trains, platforms, and timetable." | The station name, with line bars for the lines serving it |
+| `/plan?from&to` | "{Origin} to {Destination}" / "Trip times and fares on BART." | The two station names joined by a stroke |
+
+**Privacy:** chat apps fetch previews on their own servers and cache them. So a sync preview
+shows **only the code**, which is already in the link. It never shows riders' names, stations,
+or destination, even though the session holds them. An expired or unknown code gets the same
+generic sync card.
 
 ## 11. Pages
 
@@ -769,7 +802,7 @@ card after the instructions.
 - **Results:** up to three itinerary cards, then a quiet "Later trains" button.
 - **Empty:** "No trains found in the next 4 hours. Try a different time."
 
-### 11.4 Departures `/departures` and station `/stations/[id]`
+### 11.4 Departures `/departures`, all stations `/stations`, and station `/stations/[id]`
 
 **`/departures`**
 
@@ -778,7 +811,45 @@ card after the instructions.
   the selected station fills the right 8 columns.
 - **Mobile:** a scrolling row of saved-station chips above the board, plus an "Add station"
   chip.
-- **No saved stations:** the picker, then "Saved stations stay on this device."
+- **No saved stations:** the picker, then "Saved stations stay on this device." and a quiet
+  "Browse all stations" link to `/stations`.
+- **Saved stations** are an ordered list of station IDs in `localStorage`
+  (`baybound.savedStations`), capped at 10. That order drives this page, the home page's "Your
+  stations", and the picker's saved group.
+- **Editing saved stations:**
+  - A quiet "Edit" button sits above the saved list on desktop and at the end of the chip row
+    on mobile. On mobile it opens a sheet holding the same list.
+  - In edit mode, each row gets a drag handle (lucide `grip-vertical`) on the left and a remove
+    icon button (`x`, `aria-label="Remove Embarcadero"`) on the right. "Done" (quiet) ends edit
+    mode.
+  - **Reorder** by dragging, or from the keyboard: focus the handle, use ↑/↓ to move, Enter or
+    Space to drop. The new order is announced ("Embarcadero moved to position 2 of 4").
+  - **Remove** takes effect at once, with no confirmation dialog. A toast reads "Removed
+    Embarcadero" with an "Undo" button that restores the station to its old position for 5s.
+    That's the one toast with an action (§10.11).
+  - Motion: a removed row collapses and reorders slide (§8C).
+  - Unsaving from a station page (the "Saved" toggle) updates the same list.
+
+**`/stations`**
+
+The list of every station, for browsing rather than searching. It's linked from the footer,
+the empty Departures page, and the station picker's no-results state ("Browse all stations").
+
+- **Title** "Stations", then an inline search field that filters the list as you type, using
+  the same matching as the picker (§10.5).
+- **A segmented control** switches between "A–Z" (the default) and "By line".
+- **A–Z:** one row per station with the name (`body` 500), bar-form line tags for the lines
+  serving it, and "Saved" in `small` `--text-3` if it's saved. Rows link to `/stations/[id]`.
+  Letter headings (`subheading`) separate the groups. No A–Z jump bar; search covers that.
+- **By line:** line chips pick one line, then the stations show **in order along that line**
+  as a vertical route stroke with station dots and names (§7). Transfer stations get the 12px
+  ring and line tags for their other lines.
+  - Derive the order from a representative trip's stop sequence for the line's route in
+    `bart-data`; never hard-code it.
+  - The line has two directions, so show the order of `directionId` 0, with a quiet "Reverse"
+    button.
+- **Data** is all static from `bart-data`, so the page renders at build time and needs no
+  backend.
 
 **`/stations/[id]`**
 
@@ -903,8 +974,8 @@ card after the instructions.
 - **Realtime:** one `socket.io` connection per tab, subscribed on `/sync/[code]` and while
   following a train. Boards and alerts poll REST every 10s and 60s.
 - **Countdowns:** one shared one-second ticker, not a timer per row.
-- **Visual review instead of Figma:** Playwright captures home, plan, departures, map, alerts,
-  and sync in each state (`WAITING`, `SYNC_OK`, `ADJUSTED`, `BROKEN`, from fixtures) at 390px
+- **Visual review instead of Figma:** Playwright captures home, plan, departures (including
+  edit mode), stations, map, alerts, the four link-preview images, and sync in each state (`WAITING`, `SYNC_OK`, `ADJUSTED`, `BROKEN`, from fixtures) at 390px
   and 1440px, in both themes. The maintainer reviews those screenshots.
 
 ## 14. Banned (quick reference)
@@ -938,6 +1009,7 @@ eight components. Most of it stands. The changes:
 | Sync status banner | Banner, merge diagram, changed-value underline, and silent small adjustments | PLAN §8: "without alarming or spamming riders" |
 | Departures board | Grouped by platform | Matches where the rider stands |
 | (not covered) | Bus-bridge treatment, legal pages, 404 and expired-code pages, loading, empty, and stale states | Data quirks and launch exit criteria |
+| (not covered) | Link previews, saved-station editing, and a `/stations` list (added 2026-12-02) | Sync links spread by text; riders need to unsave and browse |
 
 ## 16. Open questions for the maintainer
 
