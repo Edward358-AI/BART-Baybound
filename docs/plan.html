@@ -200,13 +200,13 @@
     <div class="eyebrow">BART-Baybound · Plan of Record</div>
     <h1>Baybound Implementation Plan</h1>
     <p class="meta">
-      Last updated November 19, 2026 · Canonical copy lives in the repo at <code>docs/PLAN.md</code>;
+      Last updated December 2, 2026 · Canonical copy lives in the repo at <code>docs/PLAN.md</code>;
       this page renders the same content from <code>docs/plan.html</code>.
       The original August 10 plan is archived verbatim in <code>docs/archive/</code>.
     </p>
     <div class="status-strip">
       <span><strong>Done:</strong> Phase 0, Phase 1a (<code>97a3bb6</code>), Phase 1b (<code>05a217a</code>), Phase 1c (initial)</span>
-      <span><strong>Next:</strong> Phase 2 layout &amp; Sync UX (plus live feed check)</span>
+      <span><strong>Next:</strong> design sign-off (<code>docs/DESIGN.md</code>), then Phase 2 (plus live feed check)</span>
       <span><strong>Target:</strong> web app live by Jan 10, 2027</span>
     </div>
 
@@ -252,8 +252,9 @@
         <tr><td>Phase 1b: transit logic (<code>bart-math</code>)</td><td class="state-done">Done</td><td><code>05a217a</code> · Nov 19, 2026</td></tr>
         <tr><td>Phase 1c: backend engine</td><td class="state-done">Done (initial; live feed check pending)</td><td>Nov 19, 2026</td></tr>
         <tr><td>Phase 2: web portal</td><td class="state-next">Next, not started</td><td>—</td></tr>
-        <tr><td>Brand kit / logo</td><td>Logo in progress (you); <code>bart-ui</code> not scaffolded</td><td>—</td></tr>
-        <tr><td>Sync-flow UX sketch</td><td class="state-next">Next (open, you)</td><td>—</td></tr>
+        <tr><td>Design spec (<code>docs/DESIGN.md</code>)</td><td class="state-done">Drafted; you're reviewing its open questions (§16 there)</td><td>Dec 2, 2026</td></tr>
+        <tr><td>Brand kit / logo</td><td>Logo locked (<code>docs/design/baybound-mark.png</code>); <code>bart-ui</code> not scaffolded</td><td>Dec 2, 2026</td></tr>
+        <tr><td>Sync-flow UX sketch</td><td class="state-next">Proposed in <code>docs/DESIGN.md</code> §11.2; awaiting your sign-off</td><td>Dec 2, 2026</td></tr>
       </tbody>
     </table>
   </div>
@@ -263,8 +264,8 @@
     <div class="label">Next actions, in order</div>
     <ol>
       <li><strong>Refresh the GTFS data</strong> (<code>pnpm refresh-data</code>) and verify live BART GTFS-RT / legacy feed endpoints against <code>apps/backend</code>, once you give the go-ahead, because both contact BART's servers. The checked-in feed v72 covers service through <strong>January 10, 2027</strong>.</li>
-      <li><strong>Design &amp; Sync-flow UX alignment</strong> (<code>bart-ui</code> + <code>apps/web</code> layout and Train Sync UX).</li>
-      <li><strong>Phase 2</strong>: web portal.</li>
+      <li><strong>Design sign-off:</strong> you answer the open questions in <code>docs/DESIGN.md</code> §16 (including the proposed sync flow).</li>
+      <li><strong>Phase 2</strong>: scaffold <code>bart-ui</code> (tokens, copy, logo assets), then the web portal, built to <code>docs/DESIGN.md</code>.</li>
     </ol>
   </div>
 
@@ -306,7 +307,7 @@
   <h2>4. Architecture</h2>
   <pre><code>/ (BART-Baybound)                  Turborepo + pnpm workspaces, TypeScript strict, Node 24
 ├── .github/workflows/ci.yml       pnpm install → turbo lint typecheck test build
-├── docs/                          PLAN.md, plan.html (this page), archive/
+├── docs/                          PLAN.md, plan.html (this page), DESIGN.md, design/, archive/
 ├── apps/
 │   ├── backend/                   Express + socket.io; single process, no external services
 │   ├── web/                       Phase 2 (Next.js App Router), not yet created
@@ -376,18 +377,20 @@
   <h2>8. Phase 2 — web portal</h2>
   <ul>
     <li><strong>Features:</strong> trip planner and fares; timetables; live departures; live train map (MapLibre + GTFS shapes, our own style); alerts banner, line badges, and station pages; Train Sync in manual mode; first-visit disclaimer modal; saved stations stored locally.</li>
-    <li><strong>Design direction</strong> (yours):
+    <li><strong>Design direction</strong> (yours). The full spec, covering tokens, motion, components, page layouts, and copy, is <code>docs/DESIGN.md</code>:
       <ul>
-        <li><strong>References:</strong> vercel.com, replit.com, x.company, and the BART system-map tote.</li>
-        <li><strong>Look:</strong> dark-first, monochrome base, color used sparingly. Large headlines at regular weight with tight letter-spacing. One font family, 6px corner radii, hairline borders.</li>
+        <li><strong>References:</strong> vercel.com, tailscale.com, x.company (added or reaffirmed Dec 2), replit.com, and the BART system-map tote.</li>
+        <li><strong>Look:</strong> dark only in v1 (true black, off-white text), monochrome base, color used sparingly. Large headlines at regular weight with tight letter-spacing. One font family, hairline borders. Radii follow a hierarchy with a 6px base: 6px controls, 12px cards, 20px containers, pill buttons.</li>
+        <li><strong>Motion:</strong> one orchestrated home-page opening (the network draws itself), plus motion that shows what changed in live data. Reduced motion respected.</li>
+        <li><strong>Logo:</strong> locked Dec 2 (<code>docs/design/baybound-mark.png</code>). Its blue and yellow appear only inside the mark.</li>
         <li><strong>Type:</strong> Manrope via <code>next/font/google</code>, with tabular figures for every time.</li>
         <li><strong>Color:</strong> line colors are the only accent color, and each always means its own line. Sync states get their own separate color set.</li>
         <li><strong>Motif:</strong> thin route strokes and station dots, used as structure.</li>
         <li><strong>Banned:</strong> gradients, glassmorphism, grids of icon cards.</li>
       </ul>
     </li>
-    <li><strong>Brand kit</strong> (<code>bart-ui</code>): logo system (wordmark plus app icon in dark, light, and single-color versions, clearly distinct from BART's roundel), type roles, color tokens, motif, and a terse signage-style voice ("Board in 4 min"). You're designing the logo.</li>
-    <li><strong>Open:</strong> the sync-flow sketch. It has to settle create vs. join (code or link), what each rider sees while waiting, what the itinerary card contains, and how <code>ADJUSTED</code> / <code>BROKEN</code> appear without alarm or spam.</li>
+    <li><strong>Brand kit</strong> (<code>bart-ui</code>): logo system (wordmark plus app icon in dark, light, and single-color versions, clearly distinct from BART's roundel), type roles, color tokens, motif, and a terse signage-style voice ("Board in 4 min"). <code>bart-ui</code> holds only platform-neutral tokens, copy, and assets so the Expo app can reuse them.</li>
+    <li><strong>Sync-flow UX:</strong> proposed in <code>docs/DESIGN.md</code> §11.2 (create or join by code or link, a waiting state, auto-plan when the second rider joins, a status banner, a merge diagram, and silent handling of small <code>ADJUSTED</code> shifts). Awaiting your sign-off.</li>
     <li><strong>Deploy:</strong> hosts not decided (candidates: Vercel for web, Render or Fly for the backend). The privacy policy and ToS must exist before public launch.</li>
   </ul>
 
@@ -416,6 +419,13 @@
   </ul>
 
   <h2>12. Decision log</h2>
+  <div class="log-date">Dec 2, 2026</div>
+  <ul>
+    <li>Figma dropped: design happens in code against <code>docs/DESIGN.md</code>, and review uses Playwright screenshots.</li>
+    <li>The design spec was written. It covers dark only in v1, references (Vercel, Tailscale, x.company), a radius hierarchy, motion rules, the sync flow proposal, and page layouts.</li>
+    <li>Logo locked (<code>docs/design/baybound-mark.png</code>): a train front drawn in blue and yellow strokes on <code>#090B0E</code>. The lowercase wordmark is "baybound".</li>
+    <li>Line colors never carry text (BART's <code>textColor</code> pairs fail WCAG AA). Sync signals use non-line hues plus shapes: attention <code>#B4A1FF</code> ▲, critical <code>#FF6BB5</code> ■.</li>
+  </ul>
   <div class="log-date">Nov 19, 2026</div>
   <ul>
     <li>Added package/API handoff docs (<code>packages/bart-math/README.md</code>, <code>apps/backend/README.md</code>), <code>.prettierignore</code> (protecting <code>generated/</code>), expanded <code>.env.example</code>, and strengthened <code>AGENTS.md</code> to require updating all context/documentation on any major change or refactor.</li>

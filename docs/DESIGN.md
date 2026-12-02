@@ -1,0 +1,799 @@
+# Baybound design spec (web, Phase 2)
+
+**Status:** draft, written 2026-12-02. Items marked **(proposed)** need the maintainer's sign-off
+before public launch. **Scope:** `packages/bart-ui` (tokens, copy, assets) and `apps/web`.
+[`PLAN.md`](PLAN.md) §8 owns scope; this file owns how it looks, moves, and reads. If the two
+disagree on a visual detail, this file wins. Update both in the same commit.
+
+There is no Figma file. Design happens in code: build the tokens, then the components, then the
+pages. Review happens on Playwright screenshots at 390px and 1440px (§13).
+
+---
+
+## 1. The idea
+
+Baybound should look like the BART map tote: a black field, thin colored route lines, and small
+white labels. **The route line is the only ornament.** It draws the network on the home page,
+runs down the side of every itinerary, marks every departure row, and in Train Sync it shows two
+riders' lines merging into one train.
+
+Color is information. The six line colors mean their lines. Two signal colors mean "plan
+changed" and "plan broken". Everything else is grayscale on true black.
+
+Motion has two jobs. On the home page, one opening sequence draws the network. Everywhere else,
+motion shows what just changed in the live data.
+
+## 2. What we take from each reference
+
+| Reference | Take | Leave |
+| --- | --- | --- |
+| **vercel.com** | True-black ground with `#EDEDED` text and almost no color. A left-aligned, large headline at regular weight. One focal visual per screen. Pill buttons: filled primary, outlined secondary, never more than two together. A quiet text nav. A hairline-ruled strip under the hero. | The glow behind the focal visual (no gradients). The customer-logo strip; ours shows live line status instead. |
+| **tailscale.com** | Real product UI as the showpiece instead of illustrations. Status written as dot plus word in a table ("● Online"). In a row of options, only the active one gets a solid fill. Large rounded containers that pair copy with a working piece of UI. A thin utility strip above the header for timely notices. Shape-coded markers (triangle, circle, square). | The light background, the centered hero, monospace uppercase text, colored per-tab icons. |
+| **x.company** | Lots of empty black. A narrow text column (about 32rem) with a white headline over grey body. UI elements arrive in a choreographed, staggered sequence with a long, soft ease-out and small travel. | The uppercase nav and the asymmetric photo-tile collage. We have no photography; our "tiles" are live data. |
+
+## 3. Logo (locked 2026-12-02)
+
+Master file: [`docs/design/baybound-mark.png`](design/baybound-mark.png). The mark is a train
+front drawn in line strokes: a rounded-square body and two rails with a crossbar in blue, and a
+rounded windshield with two filled headlights in yellow. All caps and joins are round.
+
+| Token | Hex | Sampled from |
+| --- | --- | --- |
+| `--brand-ground` | `#090B0E` | logo background |
+| `--brand-blue` | `#4397C7` | body and rails |
+| `--brand-yellow` | `#FFFF61` | windshield and headlights |
+
+**Deliverables** (`packages/bart-ui/assets/`). If the maintainer has no vector source, trace the
+PNG. Keep the stroke at about 6% of the mark's width, with round caps.
+
+- `mark.svg`: two-color strokes on a transparent background.
+- `mark-mono.svg`: one color using `currentColor`.
+- `app-icon.svg`: the mark on a `#090B0E` rounded square. Export the favicon (32), Apple touch
+  icon (180), and PWA icon (512) from it.
+- Wordmark: the text "baybound", always lowercase, Manrope 600, tracking −0.03em. The header
+  lockup is the mark at 24px, an 8px gap, then the wordmark at 20px.
+
+**Rules**
+
+- Brand blue and yellow appear **only inside the mark**. They are close to the Blue and Yellow
+  line colors, so using them anywhere else in the UI would read as those lines.
+- Clear space is at least 25% of the mark's width on every side. The minimum size is 16px; below
+  24px use `app-icon` or `mark-mono`.
+- Don't recolor the mark into line colors, enclose it in a circle (that reads as BART's
+  roundel), add effects, rotate it, or set it next to BART's name in a way that suggests
+  endorsement.
+
+## 4. Color
+
+Define every value below as a CSS custom property on `:root` in `bart-ui/tokens.css`, and mirror
+it in `bart-ui/tokens.ts` for MapLibre and SVG code. Contrast ratios are against `--bg`.
+
+### Ground, surfaces, borders, text
+
+| Token | Hex | Use | Contrast |
+| --- | --- | --- | --- |
+| `--bg` | `#000000` | Page background, header, bottom nav | — |
+| `--surface-1` | `#090B0E` | Cards, panels, advisory bar, inputs (the logo's ground) | — |
+| `--surface-2` | `#111318` | Modals, popovers, menus, toasts, selected row | — |
+| `--surface-3` | `#1A1D23` | Hover and pressed state of rows and quiet buttons | — |
+| `--border` | `#1F232A` | Hairlines between rows, card edges | decorative |
+| `--border-strong` | `#2E333B` | Section containers, modal edge, secondary button | decorative |
+| `--border-control` | `#5C616B` | Input and checkbox boundaries | 3.4:1 (3.2 on surface-1) |
+| `--text-1` | `#EDEDED` | Primary text, OK status | 17.9:1 |
+| `--text-2` | `#A0A4AC` | Body copy on marketing sections, metadata, inactive nav | 8.4:1 |
+| `--text-3` | `#7A7F88` | Tertiary text. Only on `--bg`, `surface-1`, or `surface-2`; it fails on `surface-3` (4.2:1). | 5.2:1 |
+| `--inverse-bg` | `#EDEDED` | Primary button, active tab or segment | — |
+| `--inverse-text` | `#000000` | Text on `--inverse-bg` | 17.9:1 |
+
+### Signals (sync states and other "look here" moments)
+
+These are deliberately hues that no BART line uses, so a broken sync is never mistaken for the
+Red Line. Every signal also has a **shape** and a **word**, so it never relies on color alone.
+
+| Token | Hex | Shape | Meaning | Contrast |
+| --- | --- | --- | --- | --- |
+| (none, use `--text-1`) | `#EDEDED` | ● filled circle | Fine: in sync, live | 17.9:1 |
+| (none, use `--text-2`) | `#A0A4AC` | ○ ring | Waiting, or data stale | 8.4:1 |
+| `--signal-attention` | `#B4A1FF` | ▲ triangle | Something changed: `ADJUSTED`, a tight transfer, an advisory on your line | 9.5:1 |
+| `--signal-critical` | `#FF6BB5` | ■ square | Doesn't work anymore: `BROKEN`, train canceled, offline | 8.0:1 |
+
+"Fine" gets no color on purpose. Color only appears when there's something to notice.
+
+### Lines
+
+Read `line.color` from `@baybound/bart-data` at runtime and never hard-code it. Current values,
+for reference only: Yellow `#FFFF33`, Orange `#FF9933`, Red `#FF0000`, Green `#339933`, Blue
+`#0099CC`, Grey `#B0BEC7`. All are at least 5.2:1 on `--bg`, so they work as strokes and dots.
+
+1. **Line colors only identify lines.** Never use them for buttons, links, focus rings, status,
+   or emphasis.
+2. **Never put text on a line-color fill.** BART's own `textColor` pairs fail WCAG AA (white on
+   Blue is 3.3:1, on Green 3.7:1, on Red 4.0:1). Lines appear as strokes, bars, and dots next
+   to `--text-1` text (§7).
+3. **Bus bridges** (`kind: "bus"`, whose `color` is `#000000` and would be invisible) render as
+   a dashed `--text-2` stroke labeled "Bus bridge".
+
+### Global rules
+
+- No gradients, glows, drop shadows, blur, or translucency. The single exception is the modal
+  scrim (`#000` at 72%).
+- Dark only in v1. Set `color-scheme: dark` and `<meta name="theme-color" content="#000000">`.
+  Because everything is a CSS variable, a `[data-theme="light"]` set can be added later.
+
+## 5. Type
+
+**Manrope only**, via `next/font/google` (self-hosted at build, Latin subset, variable weights
+400–600). Use tabular figures (`font-variant-numeric: tabular-nums`) on every time, countdown,
+fare, platform number, and share code. Check that `tnum` actually renders: "1111" and "8888"
+must be the same width.
+
+The scale steps follow the classic typographic scale (12, 14, 16, 18, 24, 30, 36, 48, 72).
+
+| Token | Size / line height | Weight | Tracking | Use |
+| --- | --- | --- | --- | --- |
+| `display` | 72/72 (mobile 48/50) | 400 | −0.045em | Home hero headline only |
+| `title` | 36/40 (mobile 30/34) | 400 | −0.03em | Page titles, station names, section heads on home |
+| `heading` | 24/30 | 500 | −0.02em | Itinerary time ranges, sync headline |
+| `subheading` | 18/26 | 500 | −0.01em | Card titles, platform headings |
+| `body` | 16/24 | 400 | 0 | Default; destination names use 500 |
+| `small` | 14/20 | 400 | 0 | Metadata, nav, buttons (500) |
+| `micro` | 12/16 | 500 | +0.01em | Map labels, legal text, bottom-nav labels |
+| `numeric-xl` | 48/48 | 500 | −0.02em | Share code, sync countdown |
+| `numeric-l` | 24/24 | 500 | −0.01em | Departure countdowns |
+
+- Headlines stay at regular weight ("large but quiet"). Hierarchy comes from size and from white
+  versus grey, not bold. Nothing goes above 600.
+- **Sentence case everywhere:** nav, buttons, labels, headings. No all-caps labels, no tracked-out
+  eyebrows above headings, no monospace.
+- Keep body text to 68ch or less. Marketing text columns are 32rem.
+- Show a number at numeric size with its unit in `small` `--text-2`, as in "**4** min".
+- Clock times go through `bart-math`'s `formatServiceTime`, so post-midnight trips (`timeSec ≥
+  86400`) render correctly.
+- Separate metadata with layout (columns, line breaks) or commas. Never use "A · B · C" strings.
+
+## 6. Space, layout, shape
+
+- **Spacing** (4px base): 4, 8, 12, 16, 24, 32, 48, 64, 96, 128 (`--space-1` … `--space-10`).
+- **Grid:** 12 columns with 24px gutters and a max content width of 1200px. Side padding is 20px
+  under 640px, 32px under 1024px, and 48px above.
+- **Breakpoints:** `sm` 640, `md` 768, `lg` 1024, `xl` 1280. Below `md` is the mobile layout,
+  with a bottom nav.
+- **Alignment:** left-aligned throughout, including the hero and empty states. Numbers
+  right-align in their column. Only the desktop modal is centered.
+- **Radii** follow a hierarchy instead of one size everywhere. The 6px base from PLAN §8 stays.
+
+  | Radius | Use |
+  | --- | --- |
+  | 6px | Inputs, chips, line bars, row hover fill, icon buttons, map controls |
+  | 12px | Cards: itinerary, alert, sync banner, toast |
+  | 20px | Large containers: home feature panel, map side panel, modal |
+  | full pill | Buttons, freshness pill, segmented-control track |
+
+- **Lists are rows, not cards.** Rows are separated by `--border` hairlines. A card means "one
+  thing you can act on": an itinerary, an alert, a sync. Never build grids of identical cards.
+- **Elevation** comes from stepping up surfaces, never from shadows.
+- **Stacking order:** header and bottom nav 40, popover 50, modal 60, toast 70.
+
+## 7. The line motif
+
+This is where all the boldness goes. Use the motif only in the places listed here.
+
+| Element | Spec |
+| --- | --- |
+| Route stroke | 3px in UI and 2px on the map at low zoom. Line color, round caps, octilinear joins (0°, 45°, 90°) in diagrams. |
+| Shared track | Side-by-side strokes with 1px gaps, the way the tote draws them. |
+| Station dot | 8px ring, 2px `--text-1` stroke, filled with `--bg`. Transfer stations get a 12px ring. An itinerary's origin and destination are filled `--text-1` dots. |
+| Train | 8px filled circle in the line color with a 2px `--bg` ring so it separates from the stroke. |
+| Line tag | A 16×3px rounded bar in the line color followed by the line name in `--text-1` ("▬ Yellow"). Compact form: the bar only, with `aria-label="Yellow line"`. Edge form: a 3px vertical bar along a row's left edge. |
+| List marker | A 6px `--text-3` ring (a station dot). Ordered lists use numbers, and only when the items really are steps. |
+
+**Used in:** the home hero network, the line-status strip, itinerary timelines, the sync merge
+diagram, departure rows, the map, and the station page header.
+
+## 8. Motion
+
+Motion takes x.company's feel (long, soft settle, small travel, staggered arrivals) and
+concentrates it in one opening moment. Everything else is motion that answers a change.
+
+### Tokens
+
+```css
+--ease-out: cubic-bezier(0.16, 1, 0.3, 1);     /* long, soft settle */
+--ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+--dur-1: 120ms;   /* hover, press */
+--dur-2: 240ms;   /* state changes, small enter/exit */
+--dur-3: 600ms;   /* reveals */
+--dur-draw: 1200ms; /* one line of the network drawing itself */
+--stagger: 60ms;  /* cap at 8 items; later items arrive with the 8th */
+```
+
+Travel distance is 12px for reveals and 8px for list items, never more than 16px. There are no
+scale-ins except the modal (0.98 to 1), and no bounce, spring overshoot, parallax, skeleton
+shimmer, or infinite loops (that includes pulsing "live" dots).
+
+### A. Home opening sequence (once per browser session, flag in `sessionStorage`)
+
+| t | What happens |
+| --- | --- |
+| 0ms | Headline lines rise 12px and fade in (`--dur-3`, 80ms apart) |
+| 120ms | Sub-copy, then the two buttons, same treatment |
+| 200ms | Each line's route draws along its path (`stroke-dashoffset`, `--dur-draw`), lines staggered by 120ms. Station dots fade in as their stroke reaches them. |
+| ~1500ms | Trains fade in at their live positions (`--dur-2`) |
+| after | Stillness. Trains glide as data arrives (see C). |
+
+### B. Scroll reveal (home and legal pages only)
+
+Children of a section rise 12px and fade in over `--dur-3` with `--stagger`. This fires once,
+when the section is 15% visible. **Tool pages never scroll-reveal.** Plan, Departures, Map,
+Alerts, and Sync render immediately.
+
+### C. Response motion (all pages)
+
+| Trigger | Motion |
+| --- | --- |
+| Results arrive (itineraries, first load of a board) | Rows rise 8px and fade in, `--dur-2`, 40ms stagger. Later live refreshes don't re-stagger. |
+| A countdown digit changes | Only the changed digit rolls: the old one slides up and out, the new one in from below (`--dur-2`). It should feel like a departure board. |
+| A train leaves the board | Its row fades and collapses (`--dur-2`), and the rows below slide up (layout/FLIP animation). |
+| Tab or segment change | The inverted fill slides to the new option (`--dur-2`, shared layout). Content crossfades. |
+| Sync status changes | The banner's color and shape crossfade (`--dur-2`). **Every value that changed** (time, platform, station) gets an attention-colored underline for 1200ms that then fades, so riders see exactly what moved. |
+| New train positions | Each train tweens linearly to its new position over the poll interval (10s), so trains glide instead of jumping. Snap instead if the tab was hidden or the jump is over 2 km. |
+| New snapshot arrives (`snapshot.version` bump) | The freshness dot brightens once (opacity 0.4 to 1, 600ms). This replaces a pulsing dot. |
+| Modal opens | Scrim fades in over 160ms. The panel fades and scales from 0.98 to 1 over `--dur-2`. |
+| Hover / press | Background and border colors change over `--dur-1`. Buttons scale to 0.98 while pressed. |
+
+### D. Reduced motion
+
+With `prefers-reduced-motion: reduce`, there's no drawing, rising, rolling, tweening, or scaling.
+Opacity crossfades of 120ms or less are allowed. The changed-value underline still appears, but
+it holds for 3s and then disappears without fading.
+
+**Implementation:** use CSS transitions for simple state changes. Use `motion` (motion.dev) for
+layout/FLIP animations and sequencing, and SVG `stroke-dashoffset` for the network draw. Gate
+everything on `useReducedMotion`.
+
+## 9. Voice and copy
+
+Write like station signage: terse, plain, sentence case. Lead with the action or the number:
+"Board in 4 min", "Platform 2", "Leaving".
+
+**Use the rider's words, not the system's**
+
+| System term | UI word |
+| --- | --- |
+| itinerary | trip (Plan), plan (Sync) |
+| nexus, `nexusHint` | meeting station |
+| padding | buffer |
+| session | sync |
+| rider (other) | your friend, or their name if they gave one |
+| snapshot stale | live data delayed |
+
+- **Keep one name per action through the whole flow:** "Start a sync" leads to "Sync started";
+  "Join" to "Joined"; "Copy link" to "Link copied"; "Save station" to "Saved"; "Follow train"
+  to "Following".
+- **Errors** say what happened and what to do, without apologizing:
+  - "Can't reach Baybound. Showing trains from 2 min ago."
+  - "That code doesn't exist or has expired. Codes last 4 hours."
+  - "Pick two different stations."
+- **Empty states** invite an action: "No saved stations yet. Search for one to pin it here."
+- **Banned in copy:** exclamation marks, emoji, "Oops", "→" in links or buttons, and
+  marketing filler.
+- "BART" is used only descriptively ("BART trains", "BART's public feeds").
+- The required disclaimer comes verbatim from the `bart-ui` constant (PLAN §3). Never
+  paraphrase it.
+
+## 10. Components
+
+### 10.1 App shell
+
+**Advisory bar.** This is Tailscale's utility strip, repurposed. It appears above the header
+only when a service advisory (`source: "gtfs-rt"`) is active.
+
+- Height 40px, `surface-1` with a bottom hairline, `small` `--text-2`.
+- Content: line tags for `affectedLineIds`, the alert header truncated to one line, and a
+  "Details" link to `/alerts#<id>`. With more than one advisory, it adds "and 2 more".
+- Dismissing it (×) hides that alert ID (stored in `localStorage`) until the alert changes.
+- Elevator alerts never appear here.
+
+**Header.**
+
+- Height 64px (56px on mobile).
+- Left: the lockup. Then the desktop nav: Sync, Plan, Departures, Map, Alerts, in `small` 500
+  `--text-2`. Hover turns `--text-1`; the current page is `--text-1` with `aria-current`.
+- Right: the freshness pill.
+- At the top of the page the header has no fill. After 8px of scroll it fills with `--bg` and
+  gains a bottom hairline.
+
+**Bottom nav** (below `md`).
+
+- Fixed, 64px tall plus the safe-area inset, `--bg` with a top hairline.
+- Five items, each a lucide icon (20px, 1.5 stroke) above a `micro` label: Sync `merge`, Plan
+  `route`, Departures `clock`, Map `map`, Alerts `triangle-alert`.
+- The active item is `--text-1`; the others are `--text-3`.
+
+**Footer** (every page except Map).
+
+- Top hairline; text is `small` `--text-3`.
+- Row 1: `mark-mono` at 16px and the wordmark.
+- Row 2: links to Privacy, Terms, Disclaimer (reopens the modal), and Source code, followed by
+  the plain-text line "Schedules and live data from BART's public feeds."
+- Row 3: "Baybound is an unofficial app, not affiliated with or endorsed by BART."
+
+### 10.2 Freshness pill
+
+A 28px pill with a hairline border and `small` text. It reads `snapshot` (`ageMs`, `stale`)
+from the latest realtime response.
+
+| State | Glyph | Text |
+| --- | --- | --- |
+| `ageMs` < 15s | ● `--text-1` | "Live". The tooltip shows "Updated 4s ago". |
+| 15–30s | ● `--text-1` | "Updated 22s ago" |
+| `stale` (> 30s, `STALE_SNAPSHOT_MS`) | ○ `--text-2` | "Data 1 min old" |
+| Requests failing or socket down | ■ `--signal-critical` | "Offline" |
+
+Announce state *transitions* with `aria-live="polite"`, not every tick. When data is stale,
+each departure board also shows one line above the rows: "Live data is 2 min old. Times may be
+off."
+
+### 10.3 Buttons and controls
+
+| Control | Spec |
+| --- | --- |
+| Primary button | Pill, `--inverse-bg` and `--inverse-text`, `small` 500, 40px tall (48px for the main action on mobile), 18px side padding. Hover turns `#FFFFFF`. **One per view.** |
+| Secondary button | Pill, transparent, 1px `--border-strong`, `--text-1`. Hover fills `surface-2`. |
+| Quiet button | `--text-2` text with no border. Hover turns `--text-1`. For "Show all", "Later trains", "Leave sync". |
+| Icon button | 36px square (44px touch target), radius 6px. For copy, share, close, swap, and zoom. Needs an `aria-label`. |
+| Text input | 44px tall, radius 6px, `surface-1`, 1px `--border-control`, 16px text (prevents iOS zoom). Label above in `small` `--text-2`. On focus the border turns `--text-1`. |
+| Segmented control | A pill track in `surface-1` with a hairline border. The active option gets the inverted fill, which slides between options (Tailscale's active card). |
+| Filter chip | Pill with a hairline border and a line tag or label inside. Selected: `--text-1` border and `surface-2` fill. |
+| Focus ring | 2px solid `--text-1`, 2px offset, on everything focusable. Never removed. |
+
+A button group holds two buttons at most. Touch targets are at least 44px.
+
+### 10.4 Line tag and route stroke
+
+These implement §7. The component props are `lineId`, which looks up the line in
+`bart-data` `lines`, and `variant`: `full | bar | edge`. Lines with `kind: "bus"` use the
+dashed treatment from §4.
+
+### 10.5 Station picker
+
+A combobox following the ARIA 1.2 pattern, built on Radix or React Aria primitives and
+restyled.
+
+- Label "Station", placeholder "Search stations".
+- Matches word prefixes in station names and the station ID (`EMBR`), all from
+  `stations.json`. Don't hard-code aliases.
+- Options are ordered: saved stations first, then recent ones (`localStorage`, max 5), then
+  matches. Each option shows the station name and, right-aligned, the bar-form line tags of the
+  lines serving it, derived from data.
+- Keyboard: ↑/↓, Enter, Esc. On mobile it opens as a full-screen sheet with the input at the
+  top.
+- Plan places an icon button between From and To that swaps them.
+- No "use my location" in v1.
+
+### 10.6 Departure board and row
+
+- **Grouped by platform**, because that's where the rider physically goes. Each group has a
+  `subheading` ("Platform 2") with the ETD direction in `small` `--text-2` ("Northbound").
+- **Row** (56px minimum, hairlines between rows):
+  - Left: the edge-form line bar.
+  - Middle: the destination name in `body` 500. Under it, in `small` `--text-2`: "10 cars", plus
+    "4 min late" when the delay is 60s or more.
+  - Right: the countdown in `numeric-l` with "min" in `small`, or "Leaving" in `body` 500.
+- Rows are sorted by time, four per platform, then a quiet "Show all".
+- **Data:** poll `GET /v1/departures/:station` every 10s (there's no socket event for boards).
+  Count down locally from `resolved.departureSec` against `toServiceClock(now)`, using one
+  shared one-second ticker. When there's no `resolved`, use the raw `minutes` minus the time
+  elapsed since the snapshot.
+- A row with a resolved `tripId` links to `/map?train=<tripId>`.
+- Elevator outages at the station appear as one compact notice row above the board.
+- **States:**
+  - Loading: static `surface-1` placeholder bars that appear after 300ms, with no shimmer.
+  - Empty: "No trains scheduled from this platform right now."
+  - Stale: see §10.2.
+
+### 10.7 Itinerary card (Plan)
+
+A 12px-radius card in `surface-1` with a hairline border.
+
+- **Header:**
+  - Left: "5:42 pm – 6:17 pm" in `heading` with tabular figures.
+  - Right, right-aligned: the duration ("35 min") over the fare ("$4.95", from `formatCents`).
+  - Below: the leg line tags in order, then "1 transfer" in `small` `--text-2`.
+- Only the first card starts expanded. The expanded card shows a vertical timeline:
+
+```
+●  5:42  Fremont                               Platform 2
+│        Green toward Daly City, 6 stops
+○  6:01  Bay Fair                              Platform 3
+┊        Change trains. 4 min to reach Platform 1.
+○  6:05  Bay Fair                              Platform 1
+│        Blue toward Daly City, 4 stops
+●  6:17  West Oakland
+```
+
+- Each leg's stroke is 3px in that leg's line color. A transfer is a dotted `--text-3`
+  hairline.
+- If `marginSec` < 120, show ▲ `--signal-attention` with "Tight connection: 1 min to spare".
+- If `departureDelaySec` ≥ 60, show the live time with "3 min late" in `small` `--text-2`.
+  When `realtime` is false, add "Scheduled time" in `--text-3`.
+- Each alert in the itinerary's `warnings` appears as a row under the header: ▲ in `--text-2`
+  with the alert header, linking to the alert.
+- "Other fares" is a disclosure listing `allCategories` from `GET /v1/fare`.
+
+### 10.8 Train Sync components
+
+**Status banner.** A 12px-radius card in `surface-1` at the top of `/sync/[code]`. Its 1px
+border takes the state color.
+
+| Session status | Glyph | Headline | Supporting line |
+| --- | --- | --- | --- |
+| `WAITING` | ○ `--text-2` | Waiting for your friend | Send them the code below. |
+| `SYNC_OK` | ● `--text-1` | In sync | Board at Fremont in 6 min, Platform 2. |
+| `ADJUSTED` | ▲ attention | Plan updated | Board at 5:48 pm instead of 5:42 pm. Same train as your friend. |
+| `ADJUSTED` with `planChanged` | ▲ attention | New train | Board the 5:56 pm Green line train at Platform 2. |
+| `BROKEN` | ■ critical | This plan no longer works | The reason (below), then the new plan or a "Find a new plan" button. |
+
+- **Don't spam riders.** If an `ADJUSTED` event has `planChanged: false` and
+  `maxTimeShiftSec` < 60, update the values silently, with no banner change. Larger changes get
+  the banner plus the changed-value underline (§8C).
+- **`BROKEN` reasons** (`SyncBreakReason.kind`), each naming whose problem it is ("Your train"
+  or "Your friend's train"):
+  - `TRIP_CANCELED`: "Your train was canceled."
+  - `STOP_SKIPPED`: "Your train will skip {station}."
+  - `MISSED_TRANSFER`: "Not enough time to change trains at {station}."
+  - `MISSED_MEET_TRAIN`: "Your friend can't reach {station} in time."
+- If the event carries a non-null `itinerary`, show it right away as the new plan. Otherwise
+  show a "Find a new plan" primary button, which calls `POST /v1/sync/:code/plan`.
+- Announce `BROKEN` with `aria-live="assertive"` and `ADJUSTED` with `"polite"`.
+- Mirror the state in `document.title`, for example "In sync, board in 6 min | Baybound".
+
+**Countdown.** "Board in **6** min" with the number in `numeric-xl`, directly under the
+banner. Below it in `small` `--text-2`: the station and platform.
+
+**Merge diagram (the Sync signature).** An SVG with one vertical track per rider, side by side.
+
+- Each track is a 3px stroke in the color of that rider's approach leg, with station dots at
+  boardings and transfers.
+- The tracks join with a 45° bend into a single stroke at the meeting station (a 12px ring),
+  then continue as one stroke in the shared line's color to the destination, if there is one.
+- Labels sit to the right of each node: time (tabular), station, and platform.
+
+| `SyncItinerary.kind` | Drawing |
+| --- | --- |
+| `same-train` | Your friend's track joins your train at their boarding station. |
+| `nexus-board` | Both tracks run separately to the meeting station, merge, and continue together. |
+| `nexus-meet` | Both tracks end at the meeting station with no shared stroke. Each label shows that rider's wait ("You wait 3 min"). |
+
+On mobile the tracks sit 16px apart. Under the diagram, each rider's `instructions` from
+`bart-math` render as a numbered list (they really are steps).
+
+**Share card.**
+
+- "Share this code", then the code in `numeric-xl`, displayed in two groups ("K7P 4M2") for
+  reading aloud. The input accepts the code with or without the space, any dashes, or the
+  whole link. Set `aria-label` to the code's characters separated by spaces.
+- Buttons: "Copy link" (primary) and "Share" (secondary, only when `navigator.share` exists).
+- `small` `--text-2`: "Expires at 9:40 pm", from `expiresAtMs`.
+- Once the friend joins, the card collapses to one row: "Code K7P 4M2" and "Copy link".
+
+**Rider list.** One row per rider: a glyph, the name ("You", or the friend's `label`, or
+"Your friend"), their origin station, and "Joined" or "Waiting".
+
+### 10.9 Alert card
+
+- A ▲ glyph for service alerts or a lucide `accessibility` icon for elevator alerts, in
+  `--text-2`.
+- `header` in `body` 500.
+- `description` in `small` `--text-2`, clamped to three lines with "Show more".
+- Affected line tags and station links.
+- The active period in `small` `--text-3` ("Until 9:00 pm", "Since 6:10 am").
+- If the alert has a `url`, add a quiet "Official notice" link.
+
+### 10.10 Disclaimer modal
+
+- Opens on the first visit and blocks the app until accepted. Store the accepted version in
+  `localStorage` (`baybound.disclaimer`).
+- `surface-2`, radius 20px, max width 480px, `--border-strong` edge.
+- Contents: the mark (32px), the title "Before you ride" in `heading`, the exact disclaimer
+  constant in `body` `--text-1`, and the primary button "I understand".
+- No close button, and Esc doesn't dismiss it on first visit. Focus is trapped inside.
+- When reopened from the footer, it's a normal dismissible dialog.
+
+### 10.11 Toast
+
+`surface-2`, radius 12px, `small` text. Bottom left on desktop, above the bottom nav on mobile.
+It lasts 3s, and only one shows at a time. Toasts are for confirmations only ("Link copied",
+"Saved"); errors show inline next to what failed.
+
+### 10.12 Line-status strip (home)
+
+A row under the hero with hairlines above and below.
+
+- Each rail line (`kind: "rail"`, from data) gets a line tag and a status:
+  - "No advisories" (● `--text-3`)
+  - "1 advisory" or "3 advisories" (▲ `--signal-attention`)
+- Counts come from `GET /v1/alerts`, grouped by `affectedLineIds`.
+- Clicking a line opens `/alerts?line=<id>`.
+- Layout: six columns on desktop, three columns by two rows on mobile.
+- This is our version of Vercel's logo strip and Tailscale's status table.
+
+## 11. Pages
+
+Every page uses the shell (§10.1). The wireframes are desktop layouts unless marked.
+
+### 11.1 Home `/`
+
+```
+┌ advisory bar (only when active) ──────────────────────────────────────────┐
+│ ▬ Red  Delays up to 15 min between Daly City and Balboa Park.     Details │
+└───────────────────────────────────────────────────────────────────────────┘
+ [mark] baybound   Sync  Plan  Departures  Map  Alerts              ( ● Live )
+
+ Two stations,                          ──────●───────●────╮
+ one train.                                   ╲            │      live network,
+                                               ●────●──────●──    drawn from GTFS
+ Start at different BART stations and     ●═══●            │      shapes, trains
+ end up on the same train. Baybound           ╲            ●      moving
+ times it and re-plans when trains run late.
+
+ ( Start a sync )  ( Join with a code )
+ ─────────────────────────────────────────────────────────────────────────────
+ ▬ Yellow       ▬ Orange       ▬ Red          ▬ Green       ▬ Blue      ▬ Grey
+ ● No advisories ● No advisories ▲ 1 advisory  ● No advisories …
+ ─────────────────────────────────────────────────────────────────────────────
+ Your stations (only if saved): compact boards, two or three across
+
+ [ Sync ]  Plan   Departures   Map   Alerts        ← active tab inverted
+ ╭───────────────────────────────────────────────────────────────────────────╮
+ │ Meet on the train,                    ┌────────────────────────────────┐  │
+ │ not on the platform.                  │ merge diagram (example data)   │  │
+ │ ○ Share a code or a link              │                                │  │
+ │ ○ Each of you picks your own station  └────────────────────────────────┘  │
+ │ ○ Re-plans when a train runs late                                         │
+ │ Start a sync                                                              │
+ ╰───────────────────────────────────────────────────────────────────────────╯
+ footer
+```
+
+**Hero**
+
+- The headline and copy take 5 columns; the network takes 7 and may bleed off the right edge.
+  On mobile the network sits below the buttons at full width, 280px tall.
+- Copy **(proposed)**: headline "Two stations, one train." Sub-copy as shown above. Buttons
+  "Start a sync" (primary) and "Join with a code" (secondary).
+- The network is an SVG generated at build time from `bart-data` shapes (§13). Live trains
+  come from `GET /v1/trains`, projected the same way.
+
+**Feature tabs** (Tailscale's tab row and container)
+
+- Five tabs: Sync, Plan, Departures, Map, Alerts. The active one is inverted.
+- The 20px-radius container pairs a `title` and a few marker-list lines on the left with a
+  **real component** on the right:
+  - Sync: the merge diagram with example data, labeled "Example".
+  - Plan: a live `POST /v1/trip` result between two stations derived from data.
+  - Departures: a live board for the first saved station, or else the station served by the
+    most lines.
+  - Map: the network SVG with live trains.
+  - Alerts: the top three alerts.
+- Each panel ends with a quiet link to its tool: "Open trip planner", "See departures", and so
+  on.
+
+### 11.2 Sync `/sync` and `/sync/[code]`
+
+**Flow (proposed)**
+
+1. **`/sync`** has two panels side by side, stacked on mobile.
+   - **Start a sync:**
+     - Your station (picker).
+     - Your name (optional, "Shown to your friend").
+     - Where are you going? (optional station).
+     - "More options" disclosure, containing:
+       - Meeting station (optional, sent as `nexusHint`).
+       - Buffer at the meeting station (default from `DEFAULT_SYNC_PADDING`, for example
+         "5–8 min").
+     - Primary button: "Start a sync".
+   - **Join with a code:** a six-character code input. Once the code is valid, it shows
+     Your station and Your name, then "Join".
+2. Opening a shared link `/sync/K7P4M2` as a non-rider shows the join panel with the code
+   already filled in.
+3. After creating, the page is `/sync/K7P4M2` in the `WAITING` state: the banner, a prominent
+   share card, and the rider list.
+4. **When the friend joins, the joiner's client calls `POST /v1/sync/:code/plan` right away**,
+   so nobody presses a "Plan" button. Both riders receive `PLANNED` over the socket.
+5. The active state shows the banner, the countdown, the merge diagram, the instructions, and
+   the collapsed share row.
+6. "Leave sync" (quiet button) unsubscribes and forgets the local rider ID. The session itself
+   expires on the server after 4 hours.
+
+Store `{ code: riderId }` in `localStorage` so a refresh keeps the rider's identity. Both values
+are random; no personal data is stored.
+
+```
+ ╭ ▲ Plan updated ──────────────────────────────────────╮  Share this code
+ │ Board at 5:48 pm instead of 5:42 pm.                 │  K7P 4M2
+ ╰──────────────────────────────────────────────────────╯  ( Copy link ) ( Share )
+ Board in 6 min                                            Expires at 9:40 pm
+ Fremont, Platform 2
+                                                           ● You       Fremont
+  You        Maya                                          ● Maya      Hayward
+  ●          │        5:48  Fremont        Platform 2
+  │          │                                             Going to    Embarcadero
+  │          ●        6:01  Hayward        Platform 1      Buffer      5–8 min
+  ╰────╮╭────╯
+       ○              6:04  Bay Fair (together)
+       │
+       ●              6:37  Embarcadero
+ 1. Board the 5:48 pm Green line train toward Daly City at Platform 2.
+ 2. …
+```
+
+The left 7 columns hold the banner, countdown, diagram, and instructions. The right 5 hold the
+share card, riders, and trip details. On mobile everything stacks in that order, with the share
+card after the instructions.
+
+### 11.3 Plan `/plan`
+
+- **Desktop:** a sticky form in the left 4 columns and results in the right 8.
+- **Mobile:** after a search, the form collapses into a summary row ("Fremont to West Oakland,
+  leave now") that expands when tapped.
+- **Form:**
+  - From, the swap icon button, To.
+  - A segmented control: Leave now, Depart at, Arrive by. Date and time inputs appear for the
+    last two.
+  - Fare type: Clipper, Youth, Senior & disabled, START (`clipper | youth | senior | start`).
+    Remember the choice in `localStorage`.
+  - The search runs whenever the form changes and both stations are set, so there's no submit
+    button.
+- **The URL holds the state** (`/plan?from=FRMT&to=WOAK&mode=arrive&t=…`) so trips can be
+  shared.
+- **Results:** up to three itinerary cards, then a quiet "Later trains" button.
+- **Empty:** "No trains found in the next 4 hours. Try a different time."
+
+### 11.4 Departures `/departures` and station `/stations/[id]`
+
+**`/departures`**
+
+- **Desktop:** the saved stations in the left 4 columns, each row showing the station name and
+  its next train ("Richmond 4 min"). The selected row gets the `surface-2` fill. The board for
+  the selected station fills the right 8 columns.
+- **Mobile:** a scrolling row of saved-station chips above the board, plus an "Add station"
+  chip.
+- **No saved stations:** the picker, then "Saved stations stay on this device."
+
+**`/stations/[id]`**
+
+- Header: the station name in `title`, line tags for the lines serving it, and a "Save station"
+  secondary button that toggles to "Saved".
+- Sections, each with a `subheading`:
+  1. Departures (the board).
+  2. Elevators and escalators: current outages, or "No outages reported".
+  3. Timetable: static data from `bart-data`. A segmented control picks the day type from the
+     service calendars, and a select picks the destination. Times sit in a grid with tabular
+     figures, scrolled to the current hour.
+  4. Platforms: each platform code and the lines that use it.
+
+### 11.5 Map `/map`
+
+- **Canvas:** a full-bleed MapLibre map below the header, with no footer on this page.
+  - Hand-written style JSON: a `--bg` background and **no basemap in v1**, the way the tote has
+    none.
+  - Layers: route strokes (2px below zoom 11, 3px above, with shared-track offsets), stations
+    (rings, with `micro` `--text-2` labels from zoom 11 and transfer stations always labeled),
+    and trains (§7).
+  - If per-segment offsets get hairy, ship overlapping strokes first.
+- **Panel** (desktop: 360px wide, inset 16px, `surface-1`, radius 20px, hairline border;
+  mobile: a bottom sheet that snaps to 88px, half, and full height).
+  - Line filter chips and "47 trains running" (`count`).
+  - A "Show as list" toggle that lists trains in text, for screen readers and keyboard users.
+  - Privacy and Terms links at the bottom.
+- **Train card** (when a train is selected):
+  - The line tag and "Toward {headsign}".
+  - "At {station}" or "Between {previous} and {next}".
+  - "Next: {station} in 2 min, Platform 1".
+  - The delay, if any.
+  - An "Approximate position" note with the explanation: "BART doesn't publish train
+    locations. Baybound estimates them from schedules and live predictions."
+  - "Follow train" (primary): the camera follows the train and the client subscribes with
+    `train:subscribe`. The button changes to "Following", with a quiet "Stop following".
+- **The URL holds the state** (`/map?train=<tripId>&line=yellow`).
+- **Controls:** zoom +/− icon buttons at the bottom right. Keep the MapLibre attribution in
+  `micro` `--text-3`.
+
+### 11.6 Alerts `/alerts`
+
+- Title "Alerts".
+- A segmented control (All, Service, Elevators) that maps to `source`, line filter chips, and
+  an optional station picker. All filters live in the URL.
+- Cards are sorted with service alerts first, then by most recent.
+- "Checked at 5:41 pm" in `small` `--text-3`, taken from `snapshot`.
+- Empty state: "No alerts right now."
+
+### 11.7 System and legal pages
+
+- `/privacy` and `/terms`: the maintainer writes the content. Both are required before launch
+  (PLAN §3). Title in `title`, body at 68ch.
+- 404: "This page doesn't exist." with links to Departures and Plan.
+- Expired or unknown sync code: "That code doesn't exist or has expired. Codes last 4 hours.",
+  then the join panel.
+
+## 12. Accessibility
+
+- All text pairs meet WCAG AA using the contrast numbers in §4. `--text-3` never sits on
+  `surface-3`.
+- Signals use shape and words as well as color (§4).
+- Live regions announce sync status and freshness transitions. Board ticks are **not**
+  announced, because that would be noise.
+- Countdowns have full labels, for example `aria-label="Richmond train in 4 minutes, platform
+  2"`.
+- The map has a text list alternative (§11.5). Every train and station is reachable by
+  keyboard.
+- Focus rings stay visible on every focusable element. Touch targets are at least 44px.
+- Pages zoom to 200% without horizontal scroll (the map excepted). Reduced motion follows §8D.
+
+## 13. Build notes
+
+- **`packages/bart-ui`** holds only platform-neutral pieces, so the Expo app can reuse them:
+  - `tokens.css` and `tokens.ts` (§4–8).
+  - `copy.ts`: the disclaimer constant, the sync reason strings, and the glossary.
+  - `assets/`: the logo SVGs (§3).
+
+  React DOM components live in `apps/web`.
+- **Fonts:** Manrope loads through `next/font/google` in the root layout with
+  `variable: "--font-sans"`.
+- **Styling:** CSS Modules or Tailwind v4, mapped to the CSS variables; the builder's choice.
+  Don't use any component kit's default theme. Radix or React Aria primitives (Dialog,
+  Popover, Combobox) are fine once restyled.
+- **Icons:** `lucide-react` at 20px with a 1.5 stroke, only where this spec names one.
+- **Motion:** `motion` (motion.dev), plus CSS transitions.
+- **Home network SVG:** a build-time script in `apps/web` simplifies `bart-data` shapes
+  (Douglas–Peucker, roughly 1–2 KB per line) and writes the SVG paths. Never ship
+  `shapes.json` to the home page. Use the same projection for the live train dots.
+- **Map:** `maplibre-gl` with an in-repo style JSON and no external style URL.
+- **Realtime:** one `socket.io` connection per tab, subscribed on `/sync/[code]` and while
+  following a train. Boards and alerts poll REST every 10s and 60s.
+- **Countdowns:** one shared one-second ticker, not a timer per row.
+- **Visual review instead of Figma:** Playwright captures home, plan, departures, map, alerts,
+  and sync in each state (`WAITING`, `SYNC_OK`, `ADJUSTED`, `BROKEN`, from fixtures) at 390px
+  and 1440px. The maintainer reviews those screenshots.
+
+## 14. Banned (quick reference)
+
+- BART's logo, roundel-like shapes, the official map graphic, or anything else that implies the
+  app is official.
+- Gradients, glows, drop shadows, blur or glassmorphism, and decorative translucency.
+- Icon-card grids and grids of identical cards.
+- All-caps labels, tracked-out eyebrows, monospace data labels.
+- "A · B · C" meta strings, "→" in buttons or links, emoji, exclamation marks.
+- Pulsing or looping animation, skeleton shimmer, parallax, bounce.
+- Line colors used for anything except their line, and text on line-color fills.
+- Brand blue and yellow outside the logo.
+- A centered marketing hero.
+- A light theme in v1.
+
+## 15. Changes from the first component proposal
+
+The first proposal covered pages for sync, plan, departures, stations, map, and alerts, plus
+eight components. Most of it stands. The changes:
+
+| Proposed | Changed to | Why |
+| --- | --- | --- |
+| Figma file and plugin | Design in code, review via Playwright screenshots | Maintainer decision, 2026-12-02 |
+| Line badge | Line tag: a color bar plus the name in `--text-1`, never text on a color fill | BART's `textColor` pairs fail contrast; also keeps the motif |
+| (no home page) | `/` with a live-network hero, line-status strip, and feature tabs | The Vercel and Tailscale layout the maintainer asked for, and the landing spot for r/bart visitors |
+| Freshness pill always shows "Updated 4s ago" | "Live" when fresh, the age after 15s, "Data 1 min old" when stale; the dot brightens once per update | Less noise, and no pulsing |
+| Sync create form shows origin, destination or hub, and padding | Hub and buffer move under "More options" with defaults | Most people only need their own station |
+| Planning trigger unspecified | The joiner's client plans automatically (proposed) | Saves a tap and a "who presses Plan?" question |
+| Share code `K7P4M2` | Shown as "K7P 4M2"; input accepts any form or the link | Easier to read aloud |
+| Sync status banner | Banner, merge diagram, changed-value underline, and silent small adjustments | PLAN §8: "without alarming or spamming riders" |
+| Departures board | Grouped by platform | Matches where the rider stands |
+| (not covered) | Bus-bridge treatment, legal pages, 404 and expired-code pages, loading, empty, and stale states | Data quirks and launch exit criteria |
+
+## 16. Open questions for the maintainer
+
+1. Home headline: "Two stations, one train." is a placeholder. Change it freely.
+2. Auto-plan on join (§11.2 step 4): yes or no?
+3. Map basemap: none in v1. A muted street layer would need a tile host, which is a hosting
+   decision.
+4. Light theme: later, or never?
+5. Logo vector: is there an SVG source, or should the PNG be traced?

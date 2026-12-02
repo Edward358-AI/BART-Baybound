@@ -1,6 +1,6 @@
 # Baybound — Project Plan
 
-**Last updated:** 2026-11-19 · **Canonical:** this file is the source of truth for scope, architecture,
+**Last updated:** 2026-12-02 · **Canonical:** this file is the source of truth for scope, architecture,
 status, and decisions. The maintainer's published plan page renders the same content from
 [`docs/plan.html`](plan.html); keep the two in sync. The original 2026-08-10 plan is preserved
 verbatim in [`docs/archive/`](archive/original-plan-2026-08-10.md).
@@ -22,8 +22,9 @@ meet at a transfer station, and re-plans live as delays happen.
 | Phase 1b: transit logic (`bart-math`) | ✅ done | `05a217a` · 2026-11-19 |
 | Phase 1c: backend engine (`apps/backend`) | ✅ done (initial; live BART feed check pending) | 2026-11-19 |
 | Phase 2: web portal (`apps/web`) | ⏭ **next**, not started | — |
-| Brand kit / logo | maintainer designing logo; `bart-ui` package not scaffolded | — |
-| Sync-flow UX sketch | ⏭ **next** (open, maintainer) | — |
+| Design spec ([`docs/DESIGN.md`](DESIGN.md)) | ✅ drafted; maintainer reviewing open questions (§16 there) | 2026-12-02 |
+| Brand kit / logo | logo locked ([`docs/design/baybound-mark.png`](design/baybound-mark.png)); `bart-ui` package not scaffolded | 2026-12-02 |
+| Sync-flow UX sketch | proposed in `docs/DESIGN.md` §11.2; awaiting maintainer sign-off | 2026-12-02 |
 
 CI is green on every commit. No work happened between 2026-09-22 and 2026-11-19, so the
 September/October timeline below was missed and has been revised.
@@ -33,8 +34,10 @@ September/October timeline below was missed and has been revised.
 1. **Refresh the GTFS data** (`pnpm refresh-data`) and verify live BART GTFS-RT / legacy feed
    endpoints against `apps/backend`, with the maintainer's go-ahead, because both contact
    BART's servers. The checked-in feed v72 covers service through **2027-01-10**.
-2. **Design & Sync-flow UX alignment** (`bart-ui` + `apps/web` layout and Train Sync UX, see §8).
-3. **Phase 2**: web portal (`apps/web`, see §8).
+2. **Design sign-off:** the maintainer answers the open questions in
+   [`docs/DESIGN.md`](DESIGN.md) §16 (including the proposed sync flow).
+3. **Phase 2**: scaffold `bart-ui` (tokens, copy, logo assets), then the web portal
+   (`apps/web`, see §8), built to `docs/DESIGN.md`.
 
 ## 2. Timeline (revised 2026-11-19)
 
@@ -88,7 +91,7 @@ with a freeze around 2026-10-15. It was missed because no work happened that aut
 ```
 / (BART-Baybound)                  Turborepo + pnpm workspaces, TypeScript strict, Node 24
 ├── .github/workflows/ci.yml       pnpm install → turbo lint typecheck test build
-├── docs/                          PLAN.md (this file), plan.html, archive/
+├── docs/                          PLAN.md (this file), plan.html, DESIGN.md, design/, archive/
 ├── apps/
 │   ├── backend/                   Express + socket.io; single process, no external services
 │   ├── web/                       Phase 2 (Next.js App Router), not yet created
@@ -250,13 +253,20 @@ Next.js App Router, consuming `bart-math`, `bart-data`, and `bart-ui`.
   (MapLibre + GTFS shapes, our own diagrammatic style); alerts banner, line badges, and station
   pages; Train Sync in manual mode (create or join by code, live socket.io updates); a
   first-visit disclaimer modal (flag in localStorage); saved stations stored locally.
-- **Design direction** (set by the maintainer):
-  - **References:** vercel.com, replit.com, x.company, and a BART system-map tote bag (black
-    canvas, thin route lines, tiny white labels).
-  - **Look:** dark-first (near-black background, off-white text) on a monochrome base, with
-    color used sparingly. Large headlines at *regular* weight with tight negative
-    letter-spacing ("large but quiet"). One font family throughout, 6px corner radii,
-    hairline borders, generous whitespace.
+- **Design direction** (set by the maintainer). The full spec, covering tokens, motion,
+  components, page layouts, and copy, is [`docs/DESIGN.md`](DESIGN.md):
+  - **References:** vercel.com, tailscale.com, x.company (the three added or reaffirmed
+    2026-12-02), replit.com, and a BART system-map tote bag (black canvas, thin route lines,
+    tiny white labels).
+  - **Look:** dark only in v1 (true-black background, off-white text) on a monochrome base,
+    with color used sparingly. Large headlines at *regular* weight with tight negative
+    letter-spacing ("large but quiet"). One font family throughout, hairline borders,
+    generous whitespace. Radii follow a hierarchy with a 6px base: 6px controls, 12px cards,
+    20px large containers, and pill buttons.
+  - **Motion:** one orchestrated opening on the home page (the network draws itself), plus
+    motion that shows what changed in live data. Reduced motion is respected.
+  - **Logo:** locked 2026-12-02 ([`docs/design/baybound-mark.png`](design/baybound-mark.png)).
+    Its blue and yellow appear only inside the mark.
   - **Type:** Manrope via `next/font/google` (self-hosted at build). Tabular figures for every
     time and countdown.
   - **Color:** line colors from `bart-data` are the *only* accent color, and each always means
@@ -267,11 +277,11 @@ Next.js App Router, consuming `bart-math`, `bart-data`, and `bart-ui`.
   - **Banned:** gradients, glassmorphism, grids of icon cards.
 - **Brand kit** (`bart-ui`): logo system (wordmark plus app icon in dark, light, and
   single-color versions, clearly distinct from BART's roundel), type roles, color tokens,
-  motif, and a terse signage-style writing voice ("Board in 4 min"). The maintainer is
-  designing the logo.
-- **Open:** the sync-flow UX sketch. It has to settle create vs. join (typed code or
-  shareable link), what each rider sees while waiting, what the itinerary card contains,
-  and how `ADJUSTED` / `BROKEN` updates appear without alarming or spamming riders.
+  motif, and a terse signage-style writing voice ("Board in 4 min"). `bart-ui` holds only
+  platform-neutral tokens, copy, and assets so the Expo app can reuse them.
+- **Sync-flow UX:** proposed in `docs/DESIGN.md` §11.2 (create or join by code or link, a
+  waiting state, auto-plan when the second rider joins, a status banner, a merge diagram, and
+  silent handling of small `ADJUSTED` shifts). Awaiting maintainer sign-off.
 - **Deploy:** hosts not decided (candidates: Vercel for web; Render or Fly for the backend).
   Both the privacy policy and Terms of Service must exist before public launch.
 - Playwright smoke tests.
@@ -321,6 +331,16 @@ Next.js App Router, consuming `bart-math`, `bart-data`, and `bart-ui`.
 ## 12. Decision log
 
 Newest first. Record new decisions here when they're made.
+
+**2026-12-02**
+- Figma dropped: design happens in code against [`docs/DESIGN.md`](DESIGN.md), and review uses
+  Playwright screenshots.
+- The design spec was written. It covers dark only in v1, references (Vercel, Tailscale,
+  x.company), a radius hierarchy, motion rules, the sync flow proposal, and page layouts.
+- Logo locked (`docs/design/baybound-mark.png`): a train front drawn in blue and yellow strokes
+  on `#090B0E`. The lowercase wordmark is "baybound".
+- Line colors never carry text (BART's `textColor` pairs fail WCAG AA). Sync signals use
+  non-line hues plus shapes: attention `#B4A1FF` ▲, critical `#FF6BB5` ■.
 
 **2026-11-19**
 - Added package/API handoff docs (`packages/bart-math/README.md`, `apps/backend/README.md`),

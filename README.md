@@ -11,8 +11,8 @@ same train.
 
 Baybound is not affiliated with or endorsed by BART.
 
-**Plan, status, and decisions:** [`docs/PLAN.md`](docs/PLAN.md) · **Contributing as an agent:**
-[`AGENTS.md`](AGENTS.md)
+**Plan, status, and decisions:** [`docs/PLAN.md`](docs/PLAN.md) · **Design spec:**
+[`docs/DESIGN.md`](docs/DESIGN.md) · **Contributing as an agent:** [`AGENTS.md`](AGENTS.md)
 
 ## Monorepo layout
 

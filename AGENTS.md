@@ -15,8 +15,10 @@ TypeScript. One maintainer works on it with AI coding agents.
 
 See **PLAN.md §1 (Status)** for the current state. In short: Phases 0, 1a (`bart-data`), 1b
 (`bart-math`), and the initial offline-tested implementation of 1c (`apps/backend`) are done.
-Next up: aligning on Phase 2 layout & Train Sync UX (`bart-ui` + `apps/web`), plus refreshing
-the GTFS data and verifying live BART feeds once the maintainer gives the go-ahead.
+The Phase 2 design spec ([`docs/DESIGN.md`](docs/DESIGN.md)) is drafted and the logo is
+locked. Next up: the maintainer signs off on the spec's open questions, then `bart-ui` +
+`apps/web` get built to it. Also pending: refreshing the GTFS data and verifying live BART
+feeds once the maintainer gives the go-ahead.
 
 ## Repo map
 
@@ -28,6 +30,8 @@ the GTFS data and verifying live BART feeds once the maintainer gives the go-ahe
 | `apps/backend` | Express 5 + `socket.io` API, 10s/60s BART poller, raw NDJSON logger, in-memory stores. See its [README](apps/backend/README.md) |
 | `docs/PLAN.md` | The plan (canonical) |
 | `docs/plan.html` | The maintainer's published plan page; must render the same content as PLAN.md |
+| `docs/DESIGN.md` | Web design spec: tokens, motion, components, page layouts, copy. Build UI to this; there is no Figma |
+| `docs/design/` | Locked logo master (`baybound-mark.png`) |
 | `docs/archive/` | Superseded documents, kept verbatim for history |
 
 ## Commands
