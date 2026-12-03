@@ -13,7 +13,7 @@ export interface SnapshotMeta {
   updatedAtMs: number | null;
   ageMs: number | null;
   stale: boolean;
-  /** Set by the browser: its own clock when this snapshot arrived. Never sent by the server. */
+  /** Set by the browser: server-clock time (server-clock.ts) when this arrived. Never sent by the server. */
   receivedAtMs?: number;
 }
 

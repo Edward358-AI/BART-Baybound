@@ -11,6 +11,7 @@ import {
 } from "@baybound/bart-math";
 
 import { fareTable, getStationName } from "./bart-static";
+import { serverNowMs } from "./server-clock";
 import type {
   EnrichedDeparture,
   ItineraryWithWarnings,
@@ -137,7 +138,7 @@ export async function fetchDepartures(
     };
   });
 
-  const nowSec = toServiceClock(new Date()).timeSec;
+  const nowSec = toServiceClock(new Date(serverNowMs())).timeSec;
   for (const s of res.scheduled ?? []) {
     departures.push({
       id: `${stationId}-${s.platformCode}-${s.tripId}-schedule`,

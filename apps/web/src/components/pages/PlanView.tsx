@@ -18,6 +18,7 @@ import { formatClockTime } from "@/lib/format";
 import { useLiveTrainDetail } from "@/lib/live-data";
 import { MOCK_NOW_SEC, SAMPLE_DATA_ONLY, getMockItineraries } from "@/lib/mock-data";
 import { useClockNowMs, usePreferences } from "@/lib/preferences";
+import { serverNowMs } from "@/lib/server-clock";
 import type { ItineraryWithWarnings, TrackedTrain } from "@/lib/types";
 
 import styles from "./PlanView.module.css";
@@ -98,7 +99,7 @@ export function PlanView() {
   // Initialize Pacific date/time cleanly on client mount (avoids SSR hydration mismatch).
   useEffect(() => {
     if (SAMPLE_DATA_ONLY || paramTime) return;
-    const initial = formatPacificDateTime(Date.now());
+    const initial = formatPacificDateTime(serverNowMs());
     setDateInput(initial.date);
     setTimeInput(initial.time);
   }, [paramTime]);

@@ -473,7 +473,9 @@ restyled.
 - Rows are sorted by time, four per platform, then a quiet "Show all".
 - **Data:** poll `GET /v1/departures/:station` every 10s (there's no socket event for boards).
   Count down locally from `resolved.departureSec` against `toServiceClock(now)`, using one
-  shared one-second ticker. When there's no `resolved`, use the raw `minutes` minus the time
+  shared one-second ticker. "Now" is the server's clock: the device clock plus the offset
+  measured at the last response (`server-clock.ts`), so a device clock running minutes fast
+  can't turn every row into "Leaving". Stop alarms, the planner, and sync use the same clock. When there's no `resolved`, use the raw `minutes` minus the time
   elapsed since the snapshot.
 - A row with a resolved `tripId` links to `/map?train=<tripId>`.
 - Elevator outages at the station appear as one compact notice row above the board.

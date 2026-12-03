@@ -21,6 +21,7 @@ import {
 
 import { getStationName } from "./bart-static";
 import { MOCK_SNAPSHOT } from "./mock-data";
+import { serverNowMs } from "./server-clock";
 import type { SnapshotMeta, StopAlarm } from "./types";
 
 export interface ToastMessage {
@@ -101,8 +102,10 @@ export function useElapsedTickSec(): number {
   return useContext(ClockContext).elapsedTickSec;
 }
 
+/** "Now" on the server's clock (see server-clock.ts), ticking every second; 0 before mount. */
 export function useClockNowMs(): number {
-  return useContext(ClockContext).nowMs;
+  const { nowMs } = useContext(ClockContext);
+  return nowMs > 0 ? serverNowMs(nowMs) : 0;
 }
 
 function readJson<T>(key: string, fallback: T): T {

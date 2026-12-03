@@ -1026,6 +1026,13 @@
       <code>.canvasWrap .map</code>.
     </li>
     <li>
+      Countdown fix: the maintainer saw every departure say "Leaving" while the data was current,
+      which happens when the device clock runs ahead. Countdowns, stop alarms, the planner, and
+      sync now count from the server's clock: the device clock plus the offset measured at the
+      last response (<code>apps/web/src/lib/server-clock.ts</code>), which OFFLINE.md §4.5
+      already planned for offline mode.
+    </li>
+    <li>
       "Scheduled" labels (<code>T-27</code>, with <code>T-17</code>'s
       <code>deriveScheduledDepartures</code>). A one-time check of BART's live GTFS-RT feed,
       approved by the maintainer, confirmed two gaps:

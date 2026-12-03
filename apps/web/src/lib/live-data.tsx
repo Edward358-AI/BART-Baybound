@@ -21,6 +21,7 @@ import {
   getMockDeparturesForStation,
 } from "./mock-data";
 import { normalizeSocketTrain, subscribeTrain } from "./realtime";
+import { noteServerTime, serverNowMs } from "./server-clock";
 import type {
   EnrichedDeparture,
   PlannedAdvisory,
@@ -58,9 +59,11 @@ export function LiveDataProvider({ children }: { children: ReactNode }) {
   const [offline, setOffline] = useState(false);
 
   const reportSnapshot = useCallback((next: SnapshotMeta) => {
+    noteServerTime(next);
+    const receivedAtMs = serverNowMs();
     setSnapshot((prev) => {
       if (next.version > prev.version || next.updatedAtMs !== prev.updatedAtMs) {
-        return { ...next, receivedAtMs: Date.now() };
+        return { ...next, receivedAtMs };
       }
       return prev;
     });

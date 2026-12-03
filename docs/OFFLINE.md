@@ -171,7 +171,8 @@ for offline use, and that nothing about the rider leaves the device.
 
 **The clock.** Offline "now" is the device clock plus the offset measured at the last response:
 server time (`updatedAtMs + ageMs`) minus device time at arrival. Then a phone whose clock is
-off doesn't skew the estimates.
+off doesn't skew the estimates. Online countdowns already work this way
+(`apps/web/src/lib/server-clock.ts`); offline mode only needs to store the offset.
 
 **When a live request fails** (`useLiveDepartures`, `useLiveTrains`, and `useLiveTrainDetail` in
 `apps/web/src/lib/live-data.tsx`):

@@ -393,6 +393,11 @@ Newest first. Record new decisions here when they're made.
 - Map fix: after in-app navigation, `maplibre-gl.css` loaded after `MapCanvas.module.css`.
   Its `.maplibregl-map { position: relative }` then won over our absolute fill, and the map
   was 0px tall until a reload. The rule is now `.canvasWrap .map`.
+- Countdown fix: the maintainer saw every departure say "Leaving" while the data was current,
+  which happens when the device clock runs ahead. Countdowns, stop alarms, the planner, and
+  sync now count from the server's clock: the device clock plus the offset measured at the
+  last response (`apps/web/src/lib/server-clock.ts`), which OFFLINE.md §4.5 already planned
+  for offline mode.
 - "Scheduled" labels (`T-27`, with `T-17`'s `deriveScheduledDepartures`). A one-time check
   of BART's live GTFS-RT feed, approved by the maintainer, confirmed two gaps:
   - Antioch-extension trains (Pittsburg Center, Antioch) appear under trip IDs that match
