@@ -1,7 +1,9 @@
 "use client";
 
 import { X } from "lucide-react";
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from "react";
+
+import { resolveModalSheetSnap, type ModalSheetSnap } from "@/lib/sheet-drag";
 
 import { IconButton } from "./Button";
 import styles from "./BottomSheet.module.css";
@@ -15,23 +17,35 @@ export interface BottomSheetProps {
   children: ReactNode;
 }
 
-/**
- * Shared slide-up modal sheet used by mobile web and the Phase 3 mobile spec
- * (`docs/DESIGN.md`): dark scrim, 36x4 top grip, title + optional action + close button,
- * a scrolling body, and an optional sticky safe-area-padded footer.
- */
-export function BottomSheet({
-  open,
+interface SheetDragSession {
+  pointerId: number;
+  startY: number;
+  startHeight: number;
+  naturalHeight: number;
+  fullHeight: number;
+  lastY: number;
+  lastTime: number;
+  velocityY: number;
+  moved: boolean;
+  startedOnGrip: boolean;
+}
+
+function BottomSheetContent({
   onClose,
   title,
   headerAction,
   footer,
   children,
-}: BottomSheetProps) {
+}: Omit<BottomSheetProps, "open">) {
   const sheetRef = useRef<HTMLDivElement>(null);
+  const naturalHeightRef = useRef<number>(0);
+  const dragRef = useRef<SheetDragSession | null>(null);
+  const [snap, setSnap] = useState<ModalSheetSnap>("default");
+  const [dragState, setDragState] = useState<{ height: number | null; offsetY: number } | null>(
+    null,
+  );
 
   useEffect(() => {
-    if (!open) return;
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     const onKeyDown = (e: KeyboardEvent) => {
@@ -42,9 +56,94 @@ export function BottomSheet({
       document.body.style.overflow = prevOverflow;
       window.removeEventListener("keydown", onKeyDown);
     };
-  }, [open, onClose]);
+  }, [onClose]);
 
-  if (!open) return null;
+  const handleDragDown = (e: PointerEvent<HTMLDivElement>) => {
+    if (e.pointerType === "mouse" && e.button !== 0) return;
+    if ((e.target as HTMLElement).closest("button, a, input, select, textarea")) return;
+
+    const sheetEl = sheetRef.current;
+    const sheetHeight = sheetEl?.offsetHeight ?? 0;
+    const fullHeight = Math.round(window.innerHeight * 0.92);
+    if (snap === "default" && sheetHeight > 0) {
+      naturalHeightRef.current = sheetHeight;
+    }
+    const naturalHeight = naturalHeightRef.current || sheetHeight;
+    const now = performance.now();
+
+    dragRef.current = {
+      pointerId: e.pointerId,
+      startY: e.clientY,
+      startHeight: sheetHeight,
+      naturalHeight,
+      fullHeight,
+      lastY: e.clientY,
+      lastTime: now,
+      velocityY: 0,
+      moved: false,
+      startedOnGrip: Boolean((e.target as HTMLElement).closest("[data-sheet-grip]")),
+    };
+    e.currentTarget.setPointerCapture(e.pointerId);
+  };
+
+  const handleDragMove = (e: PointerEvent<HTMLDivElement>) => {
+    const d = dragRef.current;
+    if (!d) return;
+    const deltaFromStart = e.clientY - d.startY;
+    if (!d.moved && Math.abs(deltaFromStart) < 6) return;
+    d.moved = true;
+
+    const now = performance.now();
+    const dt = now - d.lastTime;
+    if (dt > 0) {
+      d.velocityY = (e.clientY - d.lastY) / dt;
+      d.lastY = e.clientY;
+      d.lastTime = now;
+    }
+
+    const targetHeight = d.startHeight - deltaFromStart;
+    if (targetHeight >= d.naturalHeight) {
+      setDragState({
+        height: Math.min(d.fullHeight, targetHeight),
+        offsetY: 0,
+      });
+    } else {
+      setDragState({
+        height: d.naturalHeight,
+        offsetY: Math.max(0, d.naturalHeight - targetHeight),
+      });
+    }
+  };
+
+  const finishDrag = (e: PointerEvent<HTMLDivElement>, cancelled: boolean) => {
+    const d = dragRef.current;
+    dragRef.current = null;
+    setDragState(null);
+    if (!d || cancelled) return;
+
+    if (!d.moved) {
+      if (d.startedOnGrip && d.fullHeight - d.naturalHeight > 48) {
+        setSnap((prev) => (prev === "default" ? "full" : "default"));
+      }
+      return;
+    }
+
+    const next = resolveModalSheetSnap({
+      startSnap: snap,
+      startHeight: d.startHeight,
+      naturalHeight: d.naturalHeight,
+      fullHeight: d.fullHeight,
+      deltaY: e.clientY - d.startY,
+      velocityY: d.velocityY,
+    });
+    if (next === "closed") {
+      onClose();
+    } else {
+      setSnap(next);
+    }
+  };
+
+  const isDragging = dragState !== null;
 
   return (
     <div
@@ -56,22 +155,38 @@ export function BottomSheet({
     >
       <div
         ref={sheetRef}
-        className={styles.sheet}
+        className={`${styles.sheet} ${snap === "full" ? styles.sheetFull : ""} ${isDragging ? styles.sheetDragging : ""}`}
+        style={
+          dragState
+            ? {
+                height: dragState.height ?? undefined,
+                transform: dragState.offsetY > 0 ? `translateY(${dragState.offsetY}px)` : undefined,
+              }
+            : undefined
+        }
         role="dialog"
         aria-modal="true"
         aria-label={title}
       >
-        <div className={styles.gripRow} aria-hidden="true">
-          <span className={styles.grip} />
-        </div>
+        <div
+          className={styles.dragZone}
+          onPointerDown={handleDragDown}
+          onPointerMove={handleDragMove}
+          onPointerUp={(e) => finishDrag(e, false)}
+          onPointerCancel={(e) => finishDrag(e, true)}
+        >
+          <div className={styles.gripRow} data-sheet-grip="true" aria-hidden="true">
+            <span className={styles.grip} />
+          </div>
 
-        <div className={styles.header}>
-          <h2 className="type-subheading">{title}</h2>
-          <div className={styles.headerActions}>
-            {headerAction}
-            <IconButton aria-label={`Close ${title}`} onClick={onClose}>
-              <X size={18} strokeWidth={1.5} />
-            </IconButton>
+          <div className={styles.header}>
+            <h2 className="type-subheading">{title}</h2>
+            <div className={styles.headerActions}>
+              {headerAction}
+              <IconButton aria-label={`Close ${title}`} onClick={onClose}>
+                <X size={18} strokeWidth={1.5} />
+              </IconButton>
+            </div>
           </div>
         </div>
 
@@ -81,4 +196,15 @@ export function BottomSheet({
       </div>
     </div>
   );
+}
+
+/**
+ * Shared slide-up modal sheet used by mobile web and the Phase 3 mobile spec
+ * (`docs/DESIGN.md`): dark scrim, top drag zone (`36x4` grip + header) supporting
+ * swipe up to expand (`92dvh`), swipe down to dismiss, interactive header actions,
+ * a scrolling body, and an optional sticky safe-area-padded footer.
+ */
+export function BottomSheet({ open, ...rest }: BottomSheetProps) {
+  if (!open) return null;
+  return <BottomSheetContent {...rest} />;
 }

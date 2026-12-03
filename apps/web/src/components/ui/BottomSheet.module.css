@@ -20,13 +20,37 @@
   display: flex;
   flex-direction: column;
   animation: sheetSlideUp 220ms var(--ease-out);
+  transition:
+    height var(--dur-2) var(--ease-out),
+    transform var(--dur-2) var(--ease-out);
+}
+
+.sheetFull {
+  height: 92dvh;
+  max-height: 92dvh;
+}
+
+.sheetDragging {
+  max-height: 92dvh;
+  transition: none;
+}
+
+.dragZone {
+  flex-shrink: 0;
+  touch-action: none;
+  user-select: none;
+  cursor: grab;
+}
+
+.dragZone:active {
+  cursor: grabbing;
 }
 
 .gripRow {
   display: flex;
   justify-content: center;
   padding-top: 10px;
-  padding-bottom: 4px;
+  padding-bottom: 6px;
   flex-shrink: 0;
 }
 
@@ -105,5 +129,6 @@
   .scrim,
   .sheet {
     animation: none;
+    transition: none;
   }
 }

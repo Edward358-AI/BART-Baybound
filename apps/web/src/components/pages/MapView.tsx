@@ -3,7 +3,7 @@
 import { APPROXIMATE_POSITION_EXPLANATION, APPROXIMATE_POSITION_TITLE } from "@tidebound/bart-ui";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { type PointerEvent, useEffect, useMemo, useRef, useState } from "react";
 
 import { MapAttribution, MapCanvas, SHEET_HALF } from "@/components/transit/MapCanvas";
 import { StopAlarmCard } from "@/components/transit/StopAlarmCard";
@@ -13,14 +13,13 @@ import { LineTag } from "@/components/ui/LineTag";
 import { getStationName, railLines } from "@/lib/bart-static";
 import { formatDelay } from "@/lib/format";
 import { useLiveTrainDetail, useLiveTrains } from "@/lib/live-data";
+import { resolveMapSheetSnap, type MapSheetSnap } from "@/lib/sheet-drag";
 import { TRAIN_ARROW_PATH } from "@/lib/train-arrow";
 
 import styles from "./MapView.module.css";
 
-type SheetSnap = "peek" | "half" | "full";
-
 const SHEET_PEEK_PX = 76;
-const nextSnap = (s: SheetSnap): SheetSnap =>
+const nextSnap = (s: MapSheetSnap): MapSheetSnap =>
   s === "peek" ? "half" : s === "half" ? "full" : "peek";
 
 export function MapView() {
@@ -40,11 +39,20 @@ export function MapView() {
   const { train: detailedTrain } = useLiveTrainDetail(selectedTripId, {
     liveSocket: selectedTripId !== null && (followedTripId === selectedTripId || showAlarm),
   });
-  const [sheetSnap, setSheetSnap] = useState<SheetSnap>("peek");
-  // While the handle is dragged, the sheet follows the finger at this height (px).
+  const [sheetSnap, setSheetSnap] = useState<MapSheetSnap>("peek");
+  // While the handle or top header is dragged, the sheet follows the finger at this height (px).
   const [dragHeight, setDragHeight] = useState<number | null>(null);
   const sheetRef = useRef<HTMLElement>(null);
-  const drag = useRef<{ startY: number; startHeight: number; moved: boolean } | null>(null);
+  const drag = useRef<{
+    startSnap: MapSheetSnap;
+    startY: number;
+    startHeight: number;
+    lastY: number;
+    lastTime: number;
+    velocityY: number;
+    moved: boolean;
+    tapToStep: boolean;
+  } | null>(null);
 
   const sheetHeightAt = (clientY: number) => {
     const d = drag.current;
@@ -53,17 +61,77 @@ export function MapView() {
     return Math.min(mapHeight, Math.max(SHEET_PEEK_PX, d.startHeight + d.startY - clientY));
   };
 
-  const snapSheet = (height: number) => {
+  const snapSheet = (
+    height: number,
+    deltaY: number,
+    velocityY: number,
+    startSnap: MapSheetSnap,
+  ) => {
     const mapHeight = sheetRef.current?.parentElement?.clientHeight ?? 0;
-    const snaps: [SheetSnap, number][] = [
-      ["peek", SHEET_PEEK_PX],
-      ["half", mapHeight * SHEET_HALF],
-      ["full", mapHeight],
-    ];
-    const [nearest] = snaps.reduce((a, b) =>
-      Math.abs(b[1] - height) < Math.abs(a[1] - height) ? b : a,
+    setSheetSnap(
+      resolveMapSheetSnap({
+        startSnap,
+        height,
+        peekHeight: SHEET_PEEK_PX,
+        halfHeight: mapHeight * SHEET_HALF,
+        fullHeight: mapHeight,
+        deltaY,
+        velocityY,
+      }),
     );
-    setSheetSnap(nearest);
+  };
+
+  const startSheetDrag = (
+    e: PointerEvent<HTMLElement>,
+    opts: { ignoreInteractive: boolean; tapToStep: boolean },
+  ) => {
+    if (e.pointerType === "mouse" && e.button !== 0) return;
+    if (
+      opts.ignoreInteractive &&
+      (e.target as HTMLElement).closest("button, a, input, select, textarea")
+    ) {
+      return;
+    }
+    const now = performance.now();
+    drag.current = {
+      startSnap: sheetSnap,
+      startY: e.clientY,
+      startHeight: sheetRef.current?.offsetHeight ?? 0,
+      lastY: e.clientY,
+      lastTime: now,
+      velocityY: 0,
+      moved: false,
+      tapToStep: opts.tapToStep,
+    };
+    // Capture on the persistent <aside> so swapping compact peek DOM mid-drag keeps tracking pointer.
+    sheetRef.current?.setPointerCapture(e.pointerId);
+  };
+
+  const moveSheetDrag = (e: PointerEvent<HTMLElement>) => {
+    const d = drag.current;
+    if (!d || (!d.moved && Math.abs(d.startY - e.clientY) < 6)) return;
+    d.moved = true;
+    const now = performance.now();
+    const dt = now - d.lastTime;
+    if (dt > 0) {
+      d.velocityY = (e.clientY - d.lastY) / dt;
+      d.lastY = e.clientY;
+      d.lastTime = now;
+    }
+    setDragHeight(sheetHeightAt(e.clientY));
+  };
+
+  const finishSheetDrag = (e: PointerEvent<HTMLElement>, cancelled: boolean) => {
+    const d = drag.current;
+    const finalHeight = d?.moved ? sheetHeightAt(e.clientY) : 0;
+    drag.current = null;
+    setDragHeight(null);
+    if (!d || cancelled) return;
+    if (d.moved) {
+      snapSheet(finalHeight, e.clientY - d.startY, d.velocityY, d.startSnap);
+    } else if (d.tapToStep) {
+      setSheetSnap(nextSnap);
+    }
   };
 
   // Sync URL state (`/map?train=<tripId>&line=<lineId>`).
@@ -196,7 +264,10 @@ export function MapView() {
   const renderPanelBody = (compactPeek = false) => {
     if (compactPeek) {
       return (
-        <div className={styles.peekInner}>
+        <div
+          className={styles.peekInner}
+          onPointerDown={(e) => startSheetDrag(e, { ignoreInteractive: true, tapToStep: false })}
+        >
           <div className={styles.peekCountWrap}>
             <span className="type-body-strong tnum">
               {filteredTrains.length} {filteredTrains.length === 1 ? "train" : "trains"}
@@ -230,7 +301,10 @@ export function MapView() {
     return (
       <div className={styles.panelInner}>
         <div className={styles.panelHeader}>
-          <div className={styles.countRow}>
+          <div
+            className={styles.countRow}
+            onPointerDown={(e) => startSheetDrag(e, { ignoreInteractive: true, tapToStep: false })}
+          >
             <h1 className="type-subheading tnum">
               {filteredTrains.length} {filteredTrains.length === 1 ? "train" : "trains"} running
             </h1>
@@ -336,6 +410,9 @@ export function MapView() {
               : styles.sheetHalf
         }`}
         aria-label="Train map details"
+        onPointerMove={moveSheetDrag}
+        onPointerUp={(e) => finishSheetDrag(e, false)}
+        onPointerCancel={(e) => finishSheetDrag(e, true)}
       >
         {/* Rides on the sheet's top edge; a full sheet hides the map, so it needs no credit. */}
         {sheetSnap !== "full" && <MapAttribution className={styles.sheetAttribution} />}
@@ -343,31 +420,8 @@ export function MapView() {
           type="button"
           className={styles.sheetHandleBar}
           aria-label="Resize the panel"
-          // Drag to resize (snaps to the nearest height on release); a tap steps through heights.
-          onPointerDown={(e) => {
-            drag.current = {
-              startY: e.clientY,
-              startHeight: sheetRef.current?.offsetHeight ?? 0,
-              moved: false,
-            };
-            e.currentTarget.setPointerCapture(e.pointerId);
-          }}
-          onPointerMove={(e) => {
-            const d = drag.current;
-            if (!d || (!d.moved && Math.abs(d.startY - e.clientY) < 6)) return;
-            d.moved = true;
-            setDragHeight(sheetHeightAt(e.clientY));
-          }}
-          onPointerUp={(e) => {
-            if (drag.current?.moved) snapSheet(sheetHeightAt(e.clientY));
-            else setSheetSnap(nextSnap);
-            drag.current = null;
-            setDragHeight(null);
-          }}
-          onPointerCancel={() => {
-            drag.current = null;
-            setDragHeight(null);
-          }}
+          // Drag to resize (snaps to the nearest height or flicks between stops); a tap steps through heights.
+          onPointerDown={(e) => startSheetDrag(e, { ignoreInteractive: false, tapToStep: true })}
           // Pointer taps are handled above; this catches the keyboard and screen readers.
           onClick={(e) => {
             if (e.detail === 0) setSheetSnap(nextSnap);
@@ -375,9 +429,7 @@ export function MapView() {
         >
           <span className={styles.sheetGrip} aria-hidden="true" />
         </button>
-        <div className={styles.mobileSheetScroll}>
-          {renderPanelBody(sheetSnap === "peek" && dragHeight === null)}
-        </div>
+        <div className={styles.mobileSheetScroll}>{renderPanelBody(sheetSnap === "peek")}</div>
       </aside>
     </div>
   );

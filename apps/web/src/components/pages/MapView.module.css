@@ -66,6 +66,14 @@
   justify-content: space-between;
   gap: 12px;
   padding: 0 16px 8px;
+  touch-action: none;
+  user-select: none;
+  cursor: grab;
+}
+
+.peekInner:active,
+.countRow:active {
+  cursor: grabbing;
 }
 
 .peekCountWrap {
@@ -133,6 +141,9 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+  touch-action: none;
+  user-select: none;
+  cursor: grab;
 }
 
 /* The map key: what a train and a station look like on the map. */

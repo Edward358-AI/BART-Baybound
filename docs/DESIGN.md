@@ -783,6 +783,8 @@ Every page uses the shell (§10.1). The wireframes are desktop layouts unless ma
 redundant page `<h1>` + subtitle headers (the 48px bar already names the route), strip outer card
 boxes/borders (`--bg` edge-to-edge sections separated by 1px `--border` hairlines and `16px` page
 gutters), and surface controls in native `BottomSheet` drawers instead of stacked filter rows.
+Every `BottomSheet` supports top-zone drag & flick gestures (drag from the grip or header to expand
+to `92dvh`, snap back to default height, or swipe down to dismiss).
 
 **Flow**
 
@@ -992,8 +994,9 @@ the empty Departures page, and the station picker's no-results state ("Browse al
   default, keeping ~85% of the map clear], `half` 42% of the map, or `full` so even fully open it
   stops at the header's bottom edge. The `peek` bar shows `<N> trains` plus quiet `Filter` and
   `List` actions; tapping a train, `Filter`, or `List` raises to `half`, and deselecting drops back
-  to `peek`. Drag the handle and it snaps to the nearest height on release; a tap or the keyboard
-  steps through them. On phones the camera centers the network above the 76px `peek` bar).
+  to `peek`. Drag anywhere near the handle or top header row (or flick up/down) and it locks to
+  the target height on release; a tap on the handle or the keyboard steps through them. On phones
+  the camera centers the network above the 76px `peek` bar).
   - Line filter chips and "47 trains running" (`count`).
   - A one-line key under the count, `micro` `--text-2`: a `--text-1` train arrow pointing
     right, "Train and its direction", and a station ring, "Station".
