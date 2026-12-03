@@ -34,9 +34,10 @@ in the repo, including the worktree each agent works in.
 
 ## In progress
 
-| ID   | Task                                                                                                               | Owner  | Notes                                          |
-| ---- | ------------------------------------------------------------------------------------------------------------------ | ------ | ---------------------------------------------- |
-| T-16 | Map tiles cached on the rider's device: brainstorm the options and get the maintainer to pick one before building. | Claude | Started 2026-12-03. Moved up from the backlog. |
+| ID   | Task                                                                                                                                                | Owner  | Notes                                          |
+| ---- | --------------------------------------------------------------------------------------------------------------------------------------------------- | ------ | ---------------------------------------------- |
+| T-16 | Map tiles cached on the rider's device: brainstorm the options and get the maintainer to pick one before building.                                  | Claude | Started 2026-12-03. Moved up from the backlog. |
+| T-07 | Shared-track line offsets on the map: draw routes that share track side by side instead of stacked, with the shared segments derived from the data. | Neon   | DESIGN.md §11.5. Started 2026-12-03.           |
 
 ## Blocked
 
@@ -45,11 +46,10 @@ in the repo, including the worktree each agent works in.
 
 ## Open
 
-| ID   | Task                                                                                                                                                | Owner | Notes                                                                                                                                                  |
-| ---- | --------------------------------------------------------------------------------------------------------------------------------------------------- | ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| T-06 | Check the crowded map on live data at a weekday peak (lanes, the train picker, and the 10s tweening together) and retune the numbers if needed.     | Neon  | Handed over from Claude 2026-12-03. Use https://baybound.vercel.app at a weekday rush (about 8am); it runs on live data, so no local poller is needed. |
-| T-07 | Shared-track line offsets on the map: draw routes that share track side by side instead of stacked, with the shared segments derived from the data. | Neon  | DESIGN.md §11.5. Handed over from Claude 2026-12-03.                                                                                                   |
-| T-08 | Refresh the GTFS data as soon as BART publishes a feed newer than v72; the bundled timetable expires on 2027-01-10.                                 | Neon  | `pnpm refresh-data` contacts BART, so ask the maintainer first (AGENTS.md rule 1).                                                                     |
+| ID   | Task                                                                                                                                            | Owner | Notes                                                                                                                                                  |
+| ---- | ----------------------------------------------------------------------------------------------------------------------------------------------- | ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| T-06 | Check the crowded map on live data at a weekday peak (lanes, the train picker, and the 10s tweening together) and retune the numbers if needed. | Neon  | Handed over from Claude 2026-12-03. Use https://baybound.vercel.app at a weekday rush (about 8am); it runs on live data, so no local poller is needed. |
+| T-08 | Refresh the GTFS data as soon as BART publishes a feed newer than v72; the bundled timetable expires on 2027-01-10.                             | Neon  | `pnpm refresh-data` contacts BART, so ask the maintainer first (AGENTS.md rule 1).                                                                     |
 
 ## Backlog
 
