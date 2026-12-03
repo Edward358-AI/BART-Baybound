@@ -34,10 +34,9 @@ in the repo, including the worktree each agent works in.
 
 ## In progress
 
-| ID   | Task                                                                                                                                                    | Owner  | Notes                 |
-| ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ | --------------------- |
-| T-04 | Visual review of the wired web app: screenshot every page at 390px and 1440px, dark and light, and add a task for each problem found.                   | Neon   | PLAN.md next action 2. |
-| T-05 | Proofread the Privacy and Terms pages against what the app actually does: no accounts, preferences stay on the device, the backend keeps raw feed logs. | Claude | Started 2026-12-03.   |
+| ID   | Task                                                                                                                                  | Owner | Notes                  |
+| ---- | ------------------------------------------------------------------------------------------------------------------------------------- | ----- | ---------------------- |
+| T-04 | Visual review of the wired web app: screenshot every page at 390px and 1440px, dark and light, and add a task for each problem found. | Neon  | PLAN.md next action 2. |
 
 ## Blocked
 
@@ -67,6 +66,7 @@ Deferred by the maintainer and not assigned yet:
 
 | ID   | Task                                                                                                                         | Owner  | Landed                |
 | ---- | ---------------------------------------------------------------------------------------------------------------------------- | ------ | --------------------- |
+| T-05 | Proofread the Privacy and Terms pages against what the app actually does.                                                    | Claude | `e1fded8`, 2026-12-03 |
 | T-01 | Set up the two worktrees, `scripts/worktree.mjs`, and this file.                                                             | Claude | `3b3121c`, 2026-12-03 |
 | —    | Live wiring: web ↔ backend REST and `socket.io`, `upcomingStops`, browser stop alarms, 10s map tweening, live feeds checked. | Neon   | `3b3121c`, 2026-12-03 |
 | —    | Map crowding: direction lanes, arrows sized by zoom, selected train on top, a picker when a tap lands on several trains.     | Claude | `3b3121c`, 2026-12-03 |
