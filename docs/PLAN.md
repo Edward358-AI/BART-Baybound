@@ -383,9 +383,9 @@ Newest first. Record new decisions here when they're made.
 
 **2026-12-03**
 
-- Colorblind-safe line palette & button clarity: replaced neutral `#808080` `--line-casing`
-  outlines with print-calibrated, red-green colorblind-safe `LIGHT_LINE_COLORS` (Yellow `#BA8E00`,
-  Orange `#D95D00`, Red `#C91818`, Green `#007554`, Blue `#0082B3`, Grey `#6E7D8B`) plus vibrant
+- Colorblind-safe cheerful line palette & button clarity: replaced neutral `#808080` `--line-casing`
+  outlines with bright, red-green colorblind-safe `LIGHT_LINE_COLORS` (Yellow `#CCA000`, Orange
+  `#F06A00`, Red `#EC1C24`, Green `#009E6B`, Blue `#0092D1`, Grey `#7A8C9E`) plus vibrant
   colorblind-distinct dark Orange `#FF8019` and neon Green `#00E58A` in `@tidebound/bart-ui` so
   Yellow, Orange, and Green separate on both luminance and the Blue-Yellow axis; unified both the
   home SVG (`NetworkGraphic`) and `/map` (`MapCanvas` / `map-style.ts`) on a single `1.6px` `--bg`

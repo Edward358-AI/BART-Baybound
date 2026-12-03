@@ -134,14 +134,13 @@ motion. Only the token values change.
 | `--scrim`          | `#000000` at 40% | Behind modals                                                          | —                        |
 | `--hero-glow`      | `#D9E3F7`        | Peak of the home hero glow (§11.1)                                     | text-2 5.9:1             |
 
-**Why light-calibrated, colorblind-safe line colors instead of gray casing:** on white, raw dark-mode
-pastels fall below the 3:1 that graphics need (Yellow `#FFFF33` 1.07:1, Grey `#B0BEC7` 1.9:1, Orange
-`#FF9933` 2.1:1), neutral gray casing muddies saturated lines, and dull yellow-ochre collides with
-medium green under red-green colorblindness (deuteranopia/protanopia). Calibrating those hues
-(`LIGHT_LINE_COLORS`: Yellow `#BA8E00`, Orange `#D95D00`, Red `#C91818`, Green `#007554`, Blue
-`#0082B3`, Grey `#6E7D8B`, paired in dark mode with electric Orange `#FF8019` and bright neon Green
-`#00E58A`) puts every line at ≥ 3.0:1 on `--bg` and separates Yellow, Orange, Green, and Red across
-both luminance and the Blue-Yellow opponent axis.
+**Why bright, colorblind-safe line colors instead of gray casing:** on white, raw dark-mode
+pastels fail contrast (`#FFFF33` 1.07:1, `#B0BEC7` 1.9:1, `#FF9933` 2.1:1), neutral `#808080`
+casing muddies saturated lines, and dull yellow-ochre collides with medium green under red-green
+colorblindness. Using cheerful high-chroma light colors (`LIGHT_LINE_COLORS`: Yellow `#CCA000`,
+Orange `#F06A00`, Red `#EC1C24`, Green `#009E6B`, Blue `#0092D1`, Grey `#7A8C9E`, paired in dark
+mode with `#FF8019` Orange and `#00E58A` Green) keeps light mode bright without gray borders while
+separating Yellow, Orange, Green, and Red across both luminance and the Blue-Yellow axis.
 
 ### Signals (sync states and other "look here" moments)
 
@@ -161,11 +160,10 @@ Red Line. Every signal also has a **shape** and a **word**, so it never relies o
 
 Read `line.color` from `@tidebound/bart-data` at runtime and map it through
 `getLineColor` / `getLineCssColor` in `@tidebound/bart-ui` (`DARK_LINE_COLORS` on dark,
-`LIGHT_LINE_COLORS` on light): Yellow `#FFFF33` (light `#BA8E00`), Orange `#FF8019` (light
-`#D95D00`), Red `#FF0000` (light `#C91818`), Green `#00E58A` (light `#007554`), Blue `#0099CC`
-(light `#0082B3`), Grey `#B0BEC7` (light `#6E7D8B`). All meet ≥ 3.0:1 against their theme's
-`--bg` without gray casing strokes and separate Yellow, Orange, and Green for red-green
-colorblindness.
+`LIGHT_LINE_COLORS` on light): Yellow `#FFFF33` (light `#CCA000`), Orange `#FF8019` (light
+`#F06A00`), Red `#FF0000` (light `#EC1C24`), Green `#00E58A` (light `#009E6B`), Blue `#0099CC`
+(light `#0092D1`), Grey `#B0BEC7` (light `#7A8C9E`). Every line stays distinct across normal and
+red-green colorblind vision without gray casing strokes.
 
 1. **Line colors only identify lines.** Never use them for buttons, links, focus rings, status,
    or emphasis.

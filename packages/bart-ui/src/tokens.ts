@@ -25,17 +25,17 @@ export const DARK_LINE_COLORS = {
 } as const;
 
 /**
- * Print-calibrated, red-green colorblind-safe line colors for light surfaces (`--bg: #FFFFFF`):
- * every line achieves >= 3:1 contrast on white without gray casing borders, and Yellow vs
- * Green separate on both luminance (3.02 vs 5.72) and the Blue-Yellow opponent axis.
+ * Bright, cheerful light-mode line palette balanced for red-green colorblindness
+ * (cool emerald Green #009E6B separates from warm Yellow #CCA000 and Orange #F06A00)
+ * without needing dark gray casing borders.
  */
 export const LIGHT_LINE_COLORS = {
-  yellow: "#BA8E00",
-  orange: "#D95D00",
-  red: "#C91818",
-  green: "#007554",
-  blue: "#0082B3",
-  grey: "#6E7D8B",
+  yellow: "#CCA000",
+  orange: "#F06A00",
+  red: "#EC1C24",
+  green: "#009E6B",
+  blue: "#0092D1",
+  grey: "#7A8C9E",
 } as const;
 
 export type BartLineId = keyof typeof DARK_LINE_COLORS;

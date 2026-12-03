@@ -90,12 +90,12 @@
   --inverse-text: #ffffff;
   --inverse-hover: #000000;
   --line-casing: transparent;
-  --line-yellow: #ba8e00;
-  --line-orange: #d95d00;
-  --line-red: #c91818;
-  --line-green: #007554;
-  --line-blue: #0082b3;
-  --line-grey: #6e7d8b;
+  --line-yellow: #cca000;
+  --line-orange: #f06a00;
+  --line-red: #ec1c24;
+  --line-green: #009e6b;
+  --line-blue: #0092d1;
+  --line-grey: #7a8c9e;
   --scrim: rgba(0, 0, 0, 0.4);
   --hero-glow: #d9e3f7;
 
