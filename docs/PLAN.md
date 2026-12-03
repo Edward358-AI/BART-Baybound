@@ -364,6 +364,8 @@ Next.js App Router, consuming `bart-math`, `bart-data`, and `bart-ui`.
 Newest first. Record new decisions here when they're made.
 
 **2026-12-02**
+- Train Sync diagram: each rider's name now sits above their own first stop instead of both
+  centered in one row, where they overlapped on phones.
 - Map on phones: the OpenStreetMap credit rides on top of the sheet instead of under the zoom
   buttons, and hides when the sheet is fully open.
 - Home: the network is larger on phones (it now spans the text column). Fixed the sample-data

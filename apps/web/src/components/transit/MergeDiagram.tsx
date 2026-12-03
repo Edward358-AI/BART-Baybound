@@ -86,11 +86,12 @@ export function MergeDiagram({
         role="img"
         aria-label={`Train Sync route diagram merging ${nameA} and ${nameB} at ${meetName}`}
       >
-        {/* Top rider labels */}
-        <text x={xA} y={yHeader} textAnchor="middle" className={styles.riderLabel}>
+        {/* Each name sits just above its rider's first node, left-aligned to the track, so the
+            names never share a row and can't collide however close the tracks are. */}
+        <text x={xA - 4} y={yHeader} className={styles.riderLabel}>
           {nameA}
         </text>
-        <text x={xB} y={yHeader} textAnchor="middle" className={styles.riderLabel}>
+        <text x={xB - 4} y={yStartB - 16} className={styles.riderLabel}>
           {nameB}
         </text>
 

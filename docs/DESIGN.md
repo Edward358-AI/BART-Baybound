@@ -541,6 +541,10 @@ banner. Below it in `small` `--text-2`: the station and platform.
 - The tracks join with a 45° bend into a single stroke at the meeting station (a 12px ring),
   then continue as one stroke in the shared line's color to the destination, if there is one.
 - Labels sit to the right of each node: time (tabular), station, and platform.
+- Each rider's name sits just above their track's first node, left-aligned to the track, in
+  13px `--text-2`. The names never share a row, so they can't collide however close the
+  tracks are or however long the names. Changed 2026-12-02: the names were centered over their
+  tracks in one row and overlapped on phones ("YoMaya").
 
 | `SyncItinerary.kind` | Drawing |
 | --- | --- |
