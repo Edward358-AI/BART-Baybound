@@ -30,6 +30,17 @@
   }
 }
 
+/* Phones show the credit on the sheet instead (MapView). */
+.attribution {
+  display: none;
+}
+
+@media (min-width: 768px) {
+  .attribution {
+    display: inline;
+  }
+}
+
 .zoomGroup {
   display: flex;
   flex-direction: column;

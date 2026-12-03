@@ -63,6 +63,21 @@ function drawTrainArrow(fill: string, ring: string) {
   return { image: ctx.getImageData(0, 0, canvas.width, canvas.height), pixelRatio: ratio };
 }
 
+/** The basemap's required credit. Phones show it on the sheet (MapView), so it moves with it. */
+export function MapAttribution({ className }: { className?: string }) {
+  return (
+    <a
+      href="https://www.openstreetmap.org/copyright"
+      target="_blank"
+      rel="noreferrer"
+      className={`type-micro ${className ?? ""}`}
+      style={{ color: "var(--text-3)" }}
+    >
+      {OSM_ATTRIBUTION}
+    </a>
+  );
+}
+
 /**
  * The live map (DESIGN.md §11.5): our self-hosted OpenStreetMap basemap read from one PMTiles
  * file, with BART lines, stations, and trains drawn on top. If the tile file is missing, the
@@ -199,15 +214,7 @@ export function MapCanvas({
             <Minus size={18} strokeWidth={1.5} />
           </IconButton>
         </div>
-        <a
-          href="https://www.openstreetmap.org/copyright"
-          target="_blank"
-          rel="noreferrer"
-          className="type-micro"
-          style={{ color: "var(--text-3)" }}
-        >
-          {OSM_ATTRIBUTION}
-        </a>
+        <MapAttribution className={styles.attribution} />
       </div>
     </div>
   );

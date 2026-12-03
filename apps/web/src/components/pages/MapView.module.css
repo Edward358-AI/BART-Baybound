@@ -50,6 +50,12 @@
   }
 }
 
+.sheetAttribution {
+  position: absolute;
+  right: 16px;
+  bottom: calc(100% + 8px);
+}
+
 .sheetPeek {
   height: 88px;
 }

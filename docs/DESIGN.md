@@ -954,7 +954,9 @@ the empty Departures page, and the station picker's no-results state ("Browse al
 - **Controls:** zoom +/− icon buttons pinned to the bottom-right corner of the map (the top
   right on phones, where the sheet covers the bottom). The map page is exactly one screen tall, advisory bar or not, so
   the map and its controls never run below the fold. Keep the OpenStreetMap attribution in
-  `micro` `--text-3`.
+  `micro` `--text-3`: under the zoom buttons on desktop; on phones it rides 8px above the sheet's
+  top-right edge and moves with it, and it hides while the sheet is fully open (the map is
+  covered then, so there's nothing to credit).
 - **Zoom range:** the furthest out a rider can zoom is the whole network beside the panel,
   recomputed on resize. The street extract is just big enough for that view on phones and 16:9
   screens; on wider screens the map zooms in slightly rather than show past the data. A

@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 
-import { MapCanvas, SHEET_HALF } from "@/components/transit/MapCanvas";
+import { MapAttribution, MapCanvas, SHEET_HALF } from "@/components/transit/MapCanvas";
 import { StopAlarmCard } from "@/components/transit/StopAlarmCard";
 import { Button } from "@/components/ui/Button";
 import { FilterChip } from "@/components/ui/FilterChip";
@@ -284,6 +284,8 @@ export function MapView() {
         }`}
         aria-label="Train map details"
       >
+        {/* Rides on the sheet's top edge; a full sheet hides the map, so it needs no credit. */}
+        {sheetSnap !== "full" && <MapAttribution className={styles.sheetAttribution} />}
         <button
           type="button"
           className={styles.sheetHandleBar}
