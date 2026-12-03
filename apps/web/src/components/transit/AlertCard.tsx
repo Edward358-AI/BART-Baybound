@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/Button";
 import { LineTag } from "@/components/ui/LineTag";
 import { SignalGlyph } from "@/components/ui/SignalGlyph";
 import { getStationName } from "@/lib/bart-static";
-import { formatEpochClockTime } from "@/lib/format";
+import { formatEpochClockTime, isGenericAlertHeader } from "@/lib/format";
 import type { ServiceAlert } from "@/lib/types";
 
 import styles from "./AlertCard.module.css";
@@ -34,7 +34,9 @@ export function AlertCard({ alert }: { alert: ServiceAlert }) {
             <SignalGlyph tone="muted" size={11} />
           )}
         </span>
-        <h2 className="type-body-strong">{alert.header}</h2>
+        <h2 className="type-body-strong">
+          {isGenericAlertHeader(alert.header) ? "Service advisory" : alert.header}
+        </h2>
       </div>
 
       <p className={`type-small ${styles.description} ${expanded ? "" : styles.clamped}`}>

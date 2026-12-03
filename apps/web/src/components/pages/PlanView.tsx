@@ -14,6 +14,7 @@ import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { StationPicker } from "@/components/ui/StationPicker";
 import { ApiError, fetchTrips } from "@/lib/api";
 import { fareTable, getStationName, stationById } from "@/lib/bart-static";
+import { formatClockTime } from "@/lib/format";
 import { useLiveTrainDetail } from "@/lib/live-data";
 import { MOCK_NOW_SEC, SAMPLE_DATA_ONLY, getMockItineraries } from "@/lib/mock-data";
 import { useClockNowMs, usePreferences } from "@/lib/preferences";
@@ -182,12 +183,17 @@ export function PlanView() {
     setLaterFromSec(null);
   };
 
+  const formattedSummaryTime = (() => {
+    const sec = parseTimeToSec(timeInput);
+    return sec !== undefined ? formatClockTime(sec) : timeInput;
+  })();
+
   const summaryModeText =
     mode === "now"
       ? "leave now"
       : mode === "depart"
-        ? `depart ${timeInput}`
-        : `arrive by ${timeInput}`;
+        ? `depart ${formattedSummaryTime}`
+        : `arrive by ${formattedSummaryTime}`;
 
   const currentNowSec =
     !SAMPLE_DATA_ONLY && nowMs > 0 ? toServiceClock(new Date(nowMs)).timeSec : MOCK_NOW_SEC;

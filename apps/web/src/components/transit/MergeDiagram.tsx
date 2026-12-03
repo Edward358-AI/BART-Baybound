@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 
 import { ChangedValue } from "@/components/ui/ChangedValue";
 import { getStationName, lineById } from "@/lib/bart-static";
-import { formatClockTime } from "@/lib/format";
+import { formatClockTime, formatSyncInstructionText } from "@/lib/format";
 import type { SyncChangedFields } from "@/lib/types";
 
 import styles from "./MergeDiagram.module.css";
@@ -288,7 +288,7 @@ export function MergeDiagram({
         <ol className={styles.instructions}>
           {riderA.instructions.map((step, idx) => (
             <li key={idx} className="type-body">
-              {step}
+              {formatSyncInstructionText(step, getStationName)}
             </li>
           ))}
         </ol>

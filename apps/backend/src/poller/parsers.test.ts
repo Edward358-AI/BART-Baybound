@@ -200,6 +200,7 @@ describe("GTFS-RT & BART legacy parsers", () => {
     expect(elevAlerts[0]).toMatchObject({
       id: "elev-42",
       source: "elevator",
+      header: "Elevator advisory",
       affectedStationIds: ["EMBR"],
     });
 

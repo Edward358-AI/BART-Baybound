@@ -468,11 +468,13 @@ export function SyncRoomView({ code }: { code: string }) {
 
         {/* Right 5 columns */}
         <aside className={styles.rightCol} aria-label="Sync details">
-          <ShareCard
-            code={session.code}
-            expiresAtMs={session.expiresAtMs}
-            collapsed={riderJoinedCount >= 2}
-          />
+          <div className={session.status === "WAITING" ? styles.waitingShareDesktop : undefined}>
+            <ShareCard
+              code={session.code}
+              expiresAtMs={session.expiresAtMs}
+              collapsed={riderJoinedCount >= 2}
+            />
+          </div>
 
           <div className={styles.metaCard}>
             <RiderList session={session} />

@@ -1,11 +1,14 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  formatAlertHeadline,
   formatClockTime,
   formatDelay,
   formatDuration,
   formatFreshness,
   formatShareCode,
+  formatSyncInstructionText,
+  isGenericAlertHeader,
   normalizeShareCodeInput,
   snapshotAgeMs,
 } from "./format";
@@ -81,5 +84,43 @@ describe("web formatters and static lookups", () => {
     });
     expect(matches.saved.map((s) => s.id)).toEqual(["EMBR"]);
     expect(matches.recent).toHaveLength(0);
+  });
+
+  it("formats Train Sync instructions with human station names and 12-hour times", () => {
+    const names: Record<string, string> = {
+      FRMT: "Fremont",
+      EMBR: "Embarcadero",
+      "16TH": "16th Street / Mission",
+    };
+    const resolve = (code: string) => names[code] ?? code;
+    expect(
+      formatSyncInstructionText(
+        "Board Green (OAK Airport / SF / Daly City) at FRMT Platform 2 at 09:19",
+        resolve,
+      ),
+    ).toBe("Board Green (OAK Airport / SF / Daly City) at Fremont Platform 2 at 9:19 am");
+    expect(formatSyncInstructionText("Exit at 16TH at 17:05", resolve)).toBe(
+      "Exit at 16th Street / Mission at 5:05 pm",
+    );
+  });
+
+  it("replaces generic alert headers with concise description summaries", () => {
+    expect(isGenericAlertHeader("BART.gov Alert")).toBe(true);
+    expect(isGenericAlertHeader("10-min delay through Transbay Tube")).toBe(false);
+    expect(
+      formatAlertHeadline({
+        header: "BART.gov Alert",
+        description:
+          "Expect 30-minute delays starting at 9pm each night between Millbrae, SFO, and Daly City. Extra shuttle service applies.",
+      }),
+    ).toBe(
+      "Expect 30-minute delays starting at 9pm each night between Millbrae, SFO, and Daly City.",
+    );
+    expect(
+      formatAlertHeadline({
+        header: "Single tracking near Embarcadero",
+        description: "More details.",
+      }),
+    ).toBe("Single tracking near Embarcadero");
   });
 });

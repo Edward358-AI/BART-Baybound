@@ -118,3 +118,53 @@ export function formatFreshness(snapshot: SnapshotMeta, offline = false): Freshn
     tooltip: `Updated ${ageSec}s ago`,
   };
 }
+
+/**
+ * Formats Train Sync instruction text with human station names and 12-hour times
+ * instead of raw GTFS station IDs and 24-hour HH:MM strings (DESIGN.md §14).
+ */
+export function formatSyncInstructionText(
+  text: string,
+  resolveStation: (code: string) => string,
+): string {
+  return text
+    .replace(/\b([A-Z0-9]{4})\b/g, (match, code: string) => {
+      const name = resolveStation(code);
+      return name !== code ? name : match;
+    })
+    .replace(
+      /\b([01]?\d|2\d):([0-5]\d)\b(?!\s*(?:am|pm)\b)/gi,
+      (_m, hhStr: string, mmStr: string) =>
+        formatClockTime(Number(hhStr) * 3600 + Number(mmStr) * 60),
+    );
+}
+
+/** Returns true when a feed alert header is empty or generic BART boilerplate. */
+export function isGenericAlertHeader(header: string): boolean {
+  const trimmed = header.trim();
+  return !trimmed || /^(bart\.gov\s*alert|bart\s*alert|service\s*alert|advisory)$/i.test(trimmed);
+}
+
+/** Picks a concise summary line when an alert's header is generic boilerplate. */
+export function formatAlertHeadline(
+  alert: { header: string; description: string },
+  maxLen = 120,
+): string {
+  const header = alert.header.trim();
+  if (!isGenericAlertHeader(header)) {
+    return header;
+  }
+  const desc = alert.description.replace(/\s+/g, " ").trim();
+  if (!desc) return header || "Service alert";
+
+  const firstSentenceEnd = desc.search(/[.!?](?:\s|$)/);
+  if (firstSentenceEnd !== -1 && firstSentenceEnd + 1 <= maxLen) {
+    return desc.slice(0, firstSentenceEnd + 1);
+  }
+  if (desc.length <= maxLen) return desc;
+
+  const clipped = desc.slice(0, Math.max(1, maxLen - 1));
+  const lastSpace = clipped.lastIndexOf(" ");
+  const prefix = lastSpace > maxLen * 0.5 ? clipped.slice(0, lastSpace) : clipped;
+  return `${prefix.trimEnd()}…`;
+}

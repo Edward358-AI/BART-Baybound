@@ -29,7 +29,7 @@ export function ScrollReveal({ children, delayIndex = 0, className = "" }: Scrol
     }
 
     const rect = el.getBoundingClientRect();
-    if (rect.top < window.innerHeight * 0.95) {
+    if (rect.top < window.innerHeight + 80) {
       return;
     }
 
@@ -45,7 +45,7 @@ export function ScrollReveal({ children, delayIndex = 0, className = "" }: Scrol
           }
         }
       },
-      { threshold: 0.15 },
+      { threshold: 0, rootMargin: "0px 0px 80px 0px" },
     );
 
     observer.observe(el);

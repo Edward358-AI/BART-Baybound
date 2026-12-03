@@ -37,9 +37,17 @@
   display: block;
 }
 
+.waitingShareDesktop {
+  display: none;
+}
+
 @media (min-width: 1024px) {
   .waitingShareMobile {
     display: none;
+  }
+
+  .waitingShareDesktop {
+    display: block;
   }
 }
 

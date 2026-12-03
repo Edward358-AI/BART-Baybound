@@ -24,7 +24,12 @@ function SavedStationSummary({ stationId }: { stationId: StationId }) {
   const { departures } = useLiveDepartures(stationId, { intervalMs: 30_000 });
   const nowMs = useClockNowMs();
   const elapsedTickSec = useElapsedTickSec();
-  const nextDep = departures[0];
+  const nextDep = [...departures].sort((a, b) => {
+    if (a.departureSec > 0 && b.departureSec > 0) {
+      return a.departureSec - b.departureSec;
+    }
+    return a.minutes - b.minutes;
+  })[0];
 
   if (!nextDep) {
     return <>No upcoming trains</>;

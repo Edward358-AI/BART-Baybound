@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/Button";
 import { LineTag } from "@/components/ui/LineTag";
 import { SignalGlyph } from "@/components/ui/SignalGlyph";
 import { fareTable, getStationName, lineById } from "@/lib/bart-static";
-import { formatClockTime, formatDelay, formatDuration } from "@/lib/format";
+import { formatAlertHeadline, formatClockTime, formatDelay, formatDuration } from "@/lib/format";
 import { getFareLabel } from "@/lib/mock-data";
 import type { ItineraryWithWarnings } from "@/lib/types";
 
@@ -85,7 +85,7 @@ export function ItineraryCard({
           {itinerary.warnings.map((alert) => (
             <Link key={alert.id} href={`/alerts#${alert.id}`} className={styles.warningRow}>
               <SignalGlyph tone="muted" size={10} />
-              <span className="type-small">{alert.header}</span>
+              <span className="type-small">{formatAlertHeadline(alert)}</span>
             </Link>
           ))}
         </div>

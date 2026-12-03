@@ -5,6 +5,7 @@ import Link from "next/link";
 
 import { IconButton } from "@/components/ui/Button";
 import { LineTag } from "@/components/ui/LineTag";
+import { formatAlertHeadline } from "@/lib/format";
 import { useLiveData } from "@/lib/live-data";
 import { usePreferences } from "@/lib/preferences";
 
@@ -32,7 +33,7 @@ export function AdvisoryBar() {
               <LineTag key={lineId} lineId={lineId} variant="full" />
             ))}
           </div>
-          <p className={styles.advisoryText}>{topAlert.header}</p>
+          <p className={styles.advisoryText}>{formatAlertHeadline(topAlert)}</p>
         </div>
 
         <div className={styles.advisoryActions}>

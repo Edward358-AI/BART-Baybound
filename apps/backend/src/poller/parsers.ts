@@ -362,11 +362,14 @@ export function parseLegacyElevatorsJson(
 
     const idRaw = typeof bsa["@id"] === "string" ? bsa["@id"].trim() : `elev-${idx}`;
     const typeRaw = typeof bsa["type"] === "string" ? bsa["type"].trim() : "ELEVATOR";
+    const typeLabel = typeRaw
+      ? `${typeRaw.charAt(0).toUpperCase()}${typeRaw.slice(1).toLowerCase()}`
+      : "Elevator";
 
     alerts.push({
       id: idRaw,
       source: "elevator",
-      header: `${typeRaw} Advisory`,
+      header: `${typeLabel} advisory`,
       description,
       affectedLineIds: [],
       affectedStationIds: [...affectedStationIds].sort(),

@@ -402,9 +402,9 @@
         </tr>
         <tr>
           <td>Phase 2: web portal (<code>apps/web</code>)</td>
-          <td class="state-next">
-            Wired to <code>apps/backend</code> REST + <code>socket.io</code> + stop alarms + 10s map
-            tweening; visual-review fixes remaining
+          <td class="state-done">
+            Live (<code>apps/backend</code> REST + <code>socket.io</code>, stop alarms, 10s map
+            tweening, T-09–T-15 visual fixes done; map crowding/line offsets in progress)
           </td>
           <td>Dec 3, 2026</td>
         </tr>
@@ -456,13 +456,13 @@
     <div class="label">Next actions, in order</div>
     <ol>
       <li>
-        <strong>Visual-review fixes</strong>: the 2026-12-03 screenshot review of the wired app
-        (390px and 1440px, both themes) filed T-09 to T-15 in <code>TASKS.md</code>. Fix them before
-        public launch.
+        <strong>Map crowding &amp; shared-track offsets</strong> (<code>T-06</code>,
+        <code>T-07</code>): verify crowded peak lanes and add data-derived shared-track offsets on
+        <code>/map</code>.
       </li>
       <li>
-        <strong>Legal copy</strong>: the Privacy / Terms pages were checked against the live-wired
-        code on 2026-12-03; the maintainer gives them a final read before public launch.
+        <strong>Legal copy final read</strong>: the Privacy / Terms pages were checked against the
+        live-wired code on 2026-12-03; the maintainer gives them a final read before public launch.
       </li>
     </ol>
   </div>
@@ -965,6 +965,17 @@
   <h2>12. Decision log</h2>
   <div class="log-date">Dec 3, 2026</div>
   <ul>
+    <li>
+      Visual review fixes (<code>T-09</code>–<code>T-15</code>): hid the duplicate mobile waiting
+      <code>ShareCard</code> in <code>SyncRoomView</code>; formatted Train Sync instructions with
+      human station names and 12-hour times; sorted <code>DeparturesView</code> sidebar summaries by
+      soonest departure; fell back to alert descriptions when BART sends generic
+      <code>"BART.gov Alert"</code> headers; changed elevator headers to sentence case (<code
+        >"Elevator advisory"</code
+      >); formatted the mobile <code>PlanView</code> summary time in 12-hour format; and lowered
+      <code>ScrollReveal</code> intersection threshold to <code>0</code>
+      so tall mobile sections never stay hidden before scroll.
+    </li>
     <li>
       The freshness pill no longer trusts the device clock. It adds the time since a response
       arrived to the server's <code>ageMs</code>, so a laptop with its clock 12 hours ahead stopped
