@@ -12,9 +12,10 @@ in the repo, including the worktree each agent works in.
   describes. Before reading it, run `git fetch origin` and `git rebase origin/main` (or read
   `git show origin/main:TASKS.md`), so you see the other agent's latest claims.
 - **Claim before you start:** set the status to `In progress`, commit only this file
-  (`Tasks: claim T-06`), and land it right away so the other agent sees it. Claim when your
-  branch has nothing else waiting to land, so the claim doesn't carry half-done work with it.
-  Notes, blocks, and finishes can ride along with your next landing.
+  (`Tasks: claim T-06`), and push it right away (`TASKS.md`-only claims are the one exception
+  that doesn't wait for review) so the other agent sees it. Claim when your branch has nothing
+  else waiting to land, so the claim doesn't carry half-done work with it. Notes, blocks, and
+  finishes can ride along with your next landing.
 - **Only touch your own tasks.** To take an unassigned task, put your name in Owner as you
   claim it. Don't take another agent's task; add a note to it, or ask the maintainer. If both
   agents' edits to this file collide during a rebase, keep both.
@@ -23,9 +24,11 @@ in the repo, including the worktree each agent works in.
   - `Claude`: Claude Code, Opus.
   - `Maintainer`: decisions, accounts, secrets, and anything that costs money or publishes.
 - **Statuses:** `Open`, `In progress`, `Blocked` (say on what), and `Done`.
-- **When you finish:** move the task to Done with the short hash of the commit that landed it
-  on `main` and the date. Update PLAN.md as AGENTS.md rule 7 says; that goes in the code
-  commit, not here.
+- **When you finish:** run `pnpm check`, update `PLAN.md` as `AGENTS.md` rule 7 says, commit on
+  your own worktree branch, and stop for the maintainer to review before pushing to `origin/main`
+  (start your worktree dev server if the change is previewable). Once the push is approved and
+  landed, move the task to Done with the short hash of the commit that landed it on `main` and
+  the date.
 - **Found new work?** Add it under Open with the next free ID. Leave Owner as `—` if it isn't
   obvious who should do it, and the maintainer will assign it. One task is one change that
   can land on its own, so split anything bigger.

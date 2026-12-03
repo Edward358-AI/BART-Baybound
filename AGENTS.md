@@ -69,10 +69,15 @@ edits files the other has open:
   tile file, and runs `pnpm install`. Start the web app with
   `pnpm --filter @tidebound/web dev --port <web port>`.
 - **Landing work,** all from your own worktree:
-  1. Run `git fetch origin`, then `git rebase origin/main`.
+  1. Commit your changes on your own worktree branch (`neon` / `claude`).
   2. Run `pnpm check`. It must be green.
-  3. Run `git push origin HEAD:main`. GitHub only accepts a fast-forward, so if the other
-     agent landed first, the push is rejected; go back to step 1.
+  3. **Wait for the maintainer to review before pushing to `origin/main`** (unless the maintainer
+     explicitly asks you to push, or for a standalone `TASKS.md`-only claim commit). If your
+     change affects the web app, leave or start the worktree dev server on your port (`3100` /
+     `3200`) so the maintainer can preview it before approving the push.
+  4. Once approved, run `git fetch origin && git rebase origin/main`, re-run `pnpm check` if
+     anything changed during rebase, and run `git push origin HEAD:main`. GitHub only accepts a
+     fast-forward, so if the other agent landed first, the push is rejected; repeat this step.
 
 ## Commands
 
@@ -103,10 +108,13 @@ pnpm --filter @tidebound/bart-data check-schedule   # which file BART's link poi
    transfers, and lines from data; never hard-code them.
 5. **Never hand-edit `packages/bart-data/generated/*.json`.** Change the pipeline and
    regenerate. Validation runs before any file is written, so a bad feed can't land.
-6. **`pnpm check` must be green before anything lands on `main`.** Commit on your own branch
-   in your worktree, then push it to `origin/main` as a fast-forward (see "Two agents, two
-   worktrees"). There are no pull requests. Commit subjects follow the pattern `Phase 2: <what>`. Don't commit
-   `.env` (it holds the real `BART_API_KEY`).
+6. **`pnpm check` must be green and the maintainer must review before pushing to `main`.**
+   Commit freely on your own branch in your worktree, but **do not run `git push origin HEAD:main`
+   until the maintainer reviews and approves** (the only exception is a standalone
+   `TASKS.md`-only claim commit when your branch has nothing else waiting to land). Once
+   approved, push a fast-forward to `origin/main` (see "Two agents, two worktrees"). There are
+   no pull requests. Commit subjects follow the pattern `Phase 2: <what>`. Don't commit `.env`
+   (it holds the real `BART_API_KEY`).
 7. **Keep all context and documentation current.** Whenever you finish a phase, make a
    major feature change, add/modify APIs or socket events, fix a non-trivial bug, or refactor
    architecture/files, update **every affected doc in the same commit** so a cold-start agent

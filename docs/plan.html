@@ -1000,6 +1000,16 @@
   <div class="log-date">Dec 3, 2026</div>
   <ul>
     <li>
+      Agent workflow gate: committing on a worktree branch (<code>neon</code> / <code>claude</code>)
+      is encouraged as work progresses, but agents must wait for maintainer review and approval
+      before pushing to <code>origin/main</code> (exception: standalone <code>TASKS.md</code>-only
+      claim commits when a branch has nothing else waiting to land). Also configured a single-origin
+      Tailscale HTTPS dev switcher (<code>https://edwardj-home-desktop.taild49d84.ts.net</code>,
+      allowing <code>**.ts.net</code> in Next.js <code>allowedDevOrigins</code>) so all three
+      checkouts (<code>3000</code>/<code>3100</code>/<code>3200</code>) can be previewed before
+      push.
+    </li>
+    <li>
       Minimalist mobile UI refactor (<code>T-30</code>, <code>&lt; 768px</code> shared mobile web
       &amp; Expo app spec):
       <ul>
