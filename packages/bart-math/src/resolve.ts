@@ -235,7 +235,7 @@ function toResolvedDeparture(
     tripId: match.trip.trip.id,
     routeId: match.trip.route.routeId,
     lineId: match.trip.route.lineId,
-    headsign: match.trip.trip.headsign,
+    headsign: match.trip.destinationName,
     destinationStationId: match.terminusStationId,
     departureSec: match.stop.departureSec,
     scheduledDepartureSec: match.stop.scheduledDepartureSec,

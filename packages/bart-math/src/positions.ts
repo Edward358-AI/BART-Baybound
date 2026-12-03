@@ -45,6 +45,13 @@ export interface DeriveTrainPositionsOptions {
   includeBus?: boolean;
   /** Optionally filter to a single line slug (e.g. "yellow"). */
   lineId?: string;
+  /**
+   * When true and `overlay.trips` is non-empty (live GTFS-RT data is flowing), omit trips on
+   * realtime lines that have no TripUpdate of their own — unless the train is currently at or
+   * next to a platform in `overlay.unmatchedStopIds` (e.g. BART's Antioch extension).
+   * Non-realtime lines (e.g. Grey / OAK) and empty overlays still use the timetable.
+   */
+  hideUnconfirmedRealtime?: boolean;
 }
 
 const MAX_SHAPE_SNAP_ERROR_M = 500;
@@ -179,6 +186,7 @@ function deriveSingleTripPosition(
   timeSec: number,
   index: TransitIndex,
   unmatchedStopIds: ReadonlySet<string>,
+  hideUnconfirmedRealtime = false,
 ): TrainPosition | null {
   if (resolved.canceled) return null;
   const stops = resolved.stops.filter((s) => !s.skipped);
@@ -204,6 +212,15 @@ function deriveSingleTripPosition(
       timeSec <= next.departureSec;
 
     if (inSingleStopDwell || inConsecutiveSameStationDwell) {
+      const touchesUnmatched = unmatchedStopIds.has(stop.platformStopId);
+      if (
+        hideUnconfirmedRealtime &&
+        resolved.route.realtime &&
+        !resolved.realtime &&
+        !touchesUnmatched
+      ) {
+        return null;
+      }
       const plat = index.platformByIndex[stop.platformIndex]!;
       let prevStation = stop.stationId;
       let refFrom = plat;
@@ -234,7 +251,7 @@ function deriveSingleTripPosition(
         tripId: resolved.trip.id,
         routeId: resolved.route.routeId,
         lineId: resolved.route.lineId,
-        headsign: resolved.trip.headsign,
+        headsign: resolved.destinationName,
         directionId: resolved.trip.directionId,
         lat: plat.lat,
         lng: plat.lng,
@@ -247,7 +264,7 @@ function deriveSingleTripPosition(
         progress: 0,
         delaySec: stop.arrivalDelaySec,
         etaNextSec: 0,
-        realtime: isRealtime && !unmatchedStopIds.has(stop.platformStopId),
+        realtime: isRealtime && !touchesUnmatched,
         approximate: true,
       };
     }
@@ -258,6 +275,17 @@ function deriveSingleTripPosition(
     const fromStop = stops[i]!;
     const toStop = stops[i + 1]!;
     if (timeSec > fromStop.departureSec && timeSec < toStop.arrivalSec) {
+      const touchesUnmatched =
+        unmatchedStopIds.has(fromStop.platformStopId) ||
+        unmatchedStopIds.has(toStop.platformStopId);
+      if (
+        hideUnconfirmedRealtime &&
+        resolved.route.realtime &&
+        !resolved.realtime &&
+        !touchesUnmatched
+      ) {
+        return null;
+      }
       const span = toStop.arrivalSec - fromStop.departureSec;
       const progress = span > 0 ? clamp01((timeSec - fromStop.departureSec) / span) : 0;
       const { lat, lng, bearingDeg } = interpolateSegmentPosition(
@@ -271,7 +299,7 @@ function deriveSingleTripPosition(
         tripId: resolved.trip.id,
         routeId: resolved.route.routeId,
         lineId: resolved.route.lineId,
-        headsign: resolved.trip.headsign,
+        headsign: resolved.destinationName,
         directionId: resolved.trip.directionId,
         lat,
         lng,
@@ -284,10 +312,7 @@ function deriveSingleTripPosition(
         progress,
         delaySec: toStop.arrivalDelaySec,
         etaNextSec: Math.max(0, toStop.arrivalSec - timeSec),
-        realtime:
-          isRealtime &&
-          !unmatchedStopIds.has(fromStop.platformStopId) &&
-          !unmatchedStopIds.has(toStop.platformStopId),
+        realtime: isRealtime && !touchesUnmatched,
         approximate: true,
       };
     }
@@ -310,6 +335,8 @@ export function deriveTrainPositions(
   const index = getTransitIndex(data);
   const includeBus = options?.includeBus ?? false;
   const lineFilter = options?.lineId?.toLowerCase();
+  const shouldHideUnconfirmed =
+    Boolean(options?.hideUnconfirmedRealtime) && Object.keys(overlay.trips).length > 0;
 
   const activeTrips = getActiveResolvedTrips(index, overlay, clock.serviceDate, {
     includeBus,
@@ -321,7 +348,13 @@ export function deriveTrainPositions(
     if (lineFilter && resolved.route.lineId !== lineFilter) {
       continue;
     }
-    const pos = deriveSingleTripPosition(resolved, clock.timeSec, index, unmatched);
+    const pos = deriveSingleTripPosition(
+      resolved,
+      clock.timeSec,
+      index,
+      unmatched,
+      shouldHideUnconfirmed,
+    );
     if (pos) {
       positions.push(pos);
     }

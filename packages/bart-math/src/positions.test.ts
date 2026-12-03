@@ -146,6 +146,61 @@ describe("deriveTrainPositions unmatched platforms", () => {
     const elsewhere = { ...live, unmatchedStopIds: ["M90-1"] };
     expect(deriveTrainPosition(data, elsewhere, "B-W-04", clock)!.realtime).toBe(true);
   });
+
+  it("hides unconfirmed trips on realtime lines when hideUnconfirmedRealtime is true, keeping unmatched and empty-overlay fallbacks", () => {
+    const clock = { serviceDate: SYNTHETIC_WEEKDAY, timeSec: 30600 };
+    const baseline = deriveTrainPositions(data, EMPTY_OVERLAY, clock);
+    expect(baseline.length).toBeGreaterThan(2);
+
+    // Empty overlay still falls back to the full timetable even with hideUnconfirmedRealtime
+    const emptyFallback = deriveTrainPositions(data, EMPTY_OVERLAY, clock, {
+      hideUnconfirmedRealtime: true,
+    });
+    expect(emptyFallback.map((t) => t.tripId)).toEqual(baseline.map((t) => t.tripId));
+
+    // When live GTFS-RT has at least one trip, unconfirmed trips on realtime lines disappear
+    const liveOverlay = { trips: { "B-W-04": { tripId: "B-W-04", delaySec: 0 } } };
+    const filtered = deriveTrainPositions(data, liveOverlay, clock, {
+      hideUnconfirmedRealtime: true,
+    });
+    expect(filtered.map((t) => t.tripId)).toEqual(["B-W-04"]);
+
+    // An unconfirmed trip currently touching an unmatched stop stays visible as scheduled
+    const yAtClock = baseline.find((t) => t.lineId === "yellow")!;
+    const withUnmatched = {
+      ...liveOverlay,
+      unmatchedStopIds: [yAtClock.nextPlatformStopId],
+    };
+    const keptWithUnmatched = deriveTrainPositions(data, withUnmatched, clock, {
+      hideUnconfirmedRealtime: true,
+    });
+    expect(keptWithUnmatched.some((t) => t.tripId === yAtClock.tripId && !t.realtime)).toBe(true);
+  });
+
+  it("uses each trip's final non-skipped station name as headsign", () => {
+    // Y-S-04 fixture headsign is "SFO / SF / Daly City" and terminates at DALY ("Daly City")
+    const pos = deriveTrainPosition(data, EMPTY_OVERLAY, "Y-S-04", {
+      serviceDate: SYNTHETIC_WEEKDAY,
+      timeSec: 29000,
+    })!;
+    expect(pos.headsign).toBe("Daly City");
+
+    // Skipping DALY (M90-1) makes EMBR ("Embarcadero") the final non-skipped stop
+    const shortTurned = deriveTrainPosition(
+      data,
+      {
+        trips: {
+          "Y-S-04": {
+            tripId: "Y-S-04",
+            stopTimeUpdates: [{ stopId: "M90-1", skipped: true }],
+          },
+        },
+      },
+      "Y-S-04",
+      { serviceDate: SYNTHETIC_WEEKDAY, timeSec: 29000 },
+    )!;
+    expect(shortTurned.headsign).toBe("Embarcadero");
+  });
 });
 
 describe("deriveTrainPositions (real BART dataset invariants)", () => {
@@ -160,6 +215,14 @@ describe("deriveTrainPositions (real BART dataset invariants)", () => {
     expect(trains.length).toBeGreaterThanOrEqual(20);
     expect(trains.length).toBeLessThanOrEqual(120);
 
+    const stationByStopId = new Map<string, string>();
+    for (const s of realData.stations) {
+      for (const p of s.platforms) {
+        stationByStopId.set(p.stopId, s.name);
+      }
+    }
+    const tripById = new Map(realData.timetable.trips.map((t) => [t.id, t]));
+
     for (const train of trains) {
       expect(Number.isFinite(train.lat)).toBe(true);
       expect(Number.isFinite(train.lng)).toBe(true);
@@ -172,7 +235,26 @@ describe("deriveTrainPositions (real BART dataset invariants)", () => {
       expect(train.progress).toBeGreaterThanOrEqual(0);
       expect(train.progress).toBeLessThanOrEqual(1);
       expect(train.approximate).toBe(true);
+
+      const trip = tripById.get(train.tripId)!;
+      const lastStopId =
+        realData.timetable.platforms[trip.stopTimes[trip.stopTimes.length - 1]![0]]!;
+      expect(train.headsign).toBe(stationByStopId.get(lastStopId));
+      expect(train.headsign).not.toContain(" / SF / ");
     }
+
+    // With one live trip in overlay, hideUnconfirmedRealtime omits unconfirmed realtime-line trips
+    // while keeping non-realtime lines (e.g. Grey / OAK).
+    const liveYellow = trains.find((t) => t.lineId === "yellow")!;
+    const liveOnly = deriveTrainPositions(
+      realData,
+      { trips: { [liveYellow.tripId]: { tripId: liveYellow.tripId, delaySec: 0 } } },
+      { serviceDate, timeSec: 8 * 3600 + 30 * 60 },
+      { hideUnconfirmedRealtime: true },
+    );
+    expect(liveOnly.some((t) => t.tripId === liveYellow.tripId && t.realtime)).toBe(true);
+    expect(liveOnly.some((t) => t.lineId === "grey" && !t.realtime)).toBe(true);
+    expect(liveOnly.every((t) => t.realtime || t.lineId === "grey")).toBe(true);
   });
 
   it("handles trips extending past their GTFS shape (Yellow -> MLBR) via linear fallback", () => {

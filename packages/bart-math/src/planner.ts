@@ -136,7 +136,7 @@ export function buildTripLeg(
     tripId: resolvedTrip.trip.id,
     routeId: resolvedTrip.route.routeId,
     lineId: resolvedTrip.route.lineId,
-    headsign: resolvedTrip.trip.headsign,
+    headsign: resolvedTrip.destinationName,
     directionId: resolvedTrip.trip.directionId,
     originStationId: fromStop.stationId,
     originPlatformStopId: fromStop.platformStopId,

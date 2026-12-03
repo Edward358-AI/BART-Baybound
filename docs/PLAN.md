@@ -383,6 +383,14 @@ Newest first. Record new decisions here when they're made.
 
 **2026-12-03**
 
+- Ghost-train filtering & terminal destination names (`T-31`): when `overlay.trips` is non-empty,
+  `deriveTrainPositions(..., { hideUnconfirmedRealtime: true })` (used by `GET /v1/trains`) omits
+  unconfirmed scheduled trips on realtime lines while keeping schedule-only lines (`grey` / OAK)
+  and segments touching `overlay.unmatchedStopIds` (Antioch extension), preventing dropped/unconfirmed
+  runs from stacking on top of delayed live trains. Added `getTripDestinationName` in `bart-math`
+  (and matching lookup in `apps/web/src/lib/bart-timetable.ts`) so `headsign` across `/map`, Home,
+  departures, trip plans, and timetables displays the trip's actual final non-skipped station name
+  instead of BART's corridor `trip_headsign` (e.g. `"SFO / SF / Antioch"` → `"Antioch"`).
 - Colorblind-safe cheerful line palette & button clarity: replaced neutral `#808080` `--line-casing`
   outlines with bright, red-green colorblind-safe `LIGHT_LINE_COLORS` (Yellow `#CCA000`, Orange
   `#F06A00`, Red `#EC1C24`, Green `#009E6B`, Blue `#0092D1`, Grey `#7A8C9E`) plus vibrant

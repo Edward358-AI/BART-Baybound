@@ -322,6 +322,7 @@ export function createV1Router(deps: V1RouterDeps): Router {
     const trains = deriveTrainPositions(staticData, snapshot.overlay, new Date(now), {
       lineId: parsed.data.lineId,
       includeBus: parsed.data.includeBus === "true",
+      hideUnconfirmedRealtime: true,
     });
 
     res.json({

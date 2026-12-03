@@ -162,12 +162,17 @@ export function getStationTimetable(stationId: StationId): StationTimetableGroup
     const lineId = routeToLineId.get(trip.routeId);
     if (!lineId) continue;
 
+    const lastTuple = trip.stopTimes[trip.stopTimes.length - 1];
+    const lastStopId = lastTuple ? timetable.platforms[lastTuple[0]] : undefined;
+    const destinationName =
+      (lastStopId ? stationByPlatformStopId.get(lastStopId)?.name : undefined) ?? trip.headsign;
+
     for (let i = 0; i < trip.stopTimes.length - 1; i++) {
       const tuple = trip.stopTimes[i];
       if (!tuple) continue;
       const stopId = timetable.platforms[tuple[0]];
       if (stopId && stopIdSet.has(stopId)) {
-        const key = `${trip.headsign}::${lineId}`;
+        const key = `${destinationName}::${lineId}`;
         let bucket = grouped[dayType].get(key);
         if (!bucket) {
           bucket = { lineId, times: new Set<number>() };

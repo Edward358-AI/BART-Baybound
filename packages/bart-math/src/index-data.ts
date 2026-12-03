@@ -63,9 +63,41 @@ export interface ResolvedStop {
 export interface ResolvedTrip {
   trip: Trip;
   route: RouteInfo;
+  destinationName: string;
   canceled: boolean;
   realtime: boolean;
   stops: ResolvedStop[];
+}
+
+/**
+ * Resolve a trip's user-facing destination name from its final non-skipped stop
+ * (falling back to the last static stop, then raw GTFS `trip.headsign`).
+ * BART's GTFS `trip_headsign` lists whole corridors (e.g. "SFO / SF / Antioch")
+ * and even stamps full-route headsigns on short-turn trips.
+ */
+export function getTripDestinationName(
+  trip: Trip,
+  index: TransitIndex,
+  stops?: readonly ResolvedStop[],
+): string {
+  if (stops) {
+    for (let i = stops.length - 1; i >= 0; i--) {
+      const stop = stops[i]!;
+      if (!stop.skipped) {
+        const name = index.stationById.get(stop.stationId)?.name;
+        if (name) return name;
+      }
+    }
+  }
+  const lastTuple = trip.stopTimes[trip.stopTimes.length - 1];
+  if (lastTuple) {
+    const plat = index.platformByIndex[lastTuple[0]];
+    if (plat) {
+      const name = index.stationById.get(plat.stationId)?.name;
+      if (name) return name;
+    }
+  }
+  return trip.headsign;
 }
 
 const transitIndexCache = new WeakMap<BartStaticData, TransitIndex>();
@@ -297,6 +329,7 @@ export function resolveTripSchedule(
     return {
       trip,
       route,
+      destinationName: getTripDestinationName(trip, index),
       canceled: true,
       realtime: true,
       stops: [],
@@ -380,6 +413,7 @@ export function resolveTripSchedule(
   return {
     trip,
     route,
+    destinationName: getTripDestinationName(trip, index, stops),
     canceled: false,
     realtime: hasRealtime,
     stops,

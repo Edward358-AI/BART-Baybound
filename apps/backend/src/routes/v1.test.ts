@@ -171,14 +171,27 @@ describe("REST /v1 routes", () => {
       expect(badTripRes.status).toBe(400);
 
       // 5. GET /v1/trains & GET /v1/trains/:tripId
+      // With live TripUpdates present, GET /v1/trains keeps live trips and schedule-only lines
+      // (grey/OAK), omitting unconfirmed ghost trips on realtime lines.
       const trainsRes = await fetch(`${baseUrl}/v1/trains`);
       expect(trainsRes.status).toBe(200);
       const trainsBody = (await trainsRes.json()) as {
-        trains: Array<{ tripId: string; approximate: boolean }>;
+        trains: Array<{
+          tripId: string;
+          lineId: string;
+          headsign: string;
+          realtime: boolean;
+          approximate: boolean;
+        }>;
         count: number;
       };
-      expect(trainsBody.count).toBeGreaterThan(10);
-      const activeId = trainsBody.trains[0]!.tripId;
+      expect(trainsBody.count).toBeGreaterThanOrEqual(1);
+      const liveEmbr = trainsBody.trains.find((t) => t.tripId === embrTrip.tripId);
+      expect(liveEmbr).toBeDefined();
+      expect(liveEmbr!.realtime).toBe(true);
+      expect(liveEmbr!.headsign).not.toContain(" / SF / ");
+      expect(trainsBody.trains.every((t) => t.realtime || t.lineId === "grey")).toBe(true);
+      const activeId = liveEmbr!.tripId;
 
       const singleTrainRes = await fetch(`${baseUrl}/v1/trains/${encodeURIComponent(activeId)}`);
       expect(singleTrainRes.status).toBe(200);
@@ -264,6 +277,24 @@ describe("REST /v1 routes", () => {
       currentMs += 4 * 3600 * 1000 + 1000;
       const expiredRes = await fetch(`${baseUrl}/v1/sync/${code}`);
       expect(expiredRes.status).toBe(404);
+    } finally {
+      await server.close();
+    }
+  });
+
+  it("falls back to full timetable on GET /v1/trains when live overlay is empty", async () => {
+    const server = createBackendServer({
+      config: loadConfig({ PORT: "0", RAW_LOG_DIR: "off", SESSION_TTL_MS: "14400000" }),
+      staticData,
+      nowMs: () => baseEpochMs,
+      enablePoller: false,
+    });
+    const boundPort = await server.start(0);
+    try {
+      const res = await fetch(`http://127.0.0.1:${boundPort}/v1/trains`);
+      expect(res.status).toBe(200);
+      const body = (await res.json()) as { count: number };
+      expect(body.count).toBeGreaterThan(10);
     } finally {
       await server.close();
     }
