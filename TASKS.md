@@ -37,8 +37,9 @@ in the repo, including the worktree each agent works in.
 
 ## In progress
 
-| ID  | Task | Owner | Notes |
-| --- | ---- | ----- | ----- |
+| ID   | Task                                                                                                                            | Owner | Notes               |
+| ---- | ------------------------------------------------------------------------------------------------------------------------------- | ----- | ------------------- |
+| T-31 | Hide unconfirmed ghost trains on the live map and display real terminal destination names instead of BART's corridor headsigns. | Neon  | Started 2026-12-03. |
 
 ## Blocked
 
