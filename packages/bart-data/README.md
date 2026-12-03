@@ -14,7 +14,15 @@ import { stations, lines, timetable, fares, shapes, transfers, meta } from "@bay
 ```bash
 pnpm refresh-data                                                    # download from bart.gov
 pnpm --filter @baybound/bart-data refresh -- --from-file feed.zip    # use a local zip
+pnpm --filter @baybound/bart-data check-schedule                     # is BART's file newer?
 ```
+
+A daily GitHub job (`.github/workflows/refresh-schedule.yml`, T-28) runs `check-schedule`.
+It makes one request without downloading anything, and compares the file BART's permalink
+points to with `meta.sourceFile` (`src/pipeline/schedule-status.ts`). When they differ, it runs
+`pnpm refresh-data` and `pnpm check` and lands the result on `main`. It fails instead if the
+link stops pointing at a `google_transit_*.zip`, or if `meta.calendarEndDate` is within 7 days
+and BART has posted nothing newer.
 
 The pipeline (`src/pipeline/`) parses the zip strictly (`csv.ts`, `gtfs.ts`), transforms it
 (`transform.ts`), validates every output against the schemas, and only then writes

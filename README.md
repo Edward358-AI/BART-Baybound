@@ -53,17 +53,17 @@ pnpm dev
 
 ## Workspace commands
 
-| Command             | What it does                                                            |
-| ------------------- | ----------------------------------------------------------------------- |
-| `pnpm dev`          | Run every app's dev server via Turborepo                                |
-| `pnpm dev:host`     | Run `@baybound/web` dev server bound to `0.0.0.0:3000` (LAN-accessible) |
-| `pnpm build`        | Build all packages/apps                                                 |
-| `pnpm test`         | Run all Vitest suites                                                   |
-| `pnpm lint`         | ESLint across the workspace                                             |
-| `pnpm typecheck`    | `tsc --noEmit` across the workspace                                     |
-| `pnpm check`        | lint + typecheck + test + build (CI mirror)                             |
-| `pnpm format`       | Prettier write                                                          |
-| `pnpm refresh-data` | Download BART's GTFS feed and regenerate `bart-data`                    |
+| Command             | What it does                                                                                                   |
+| ------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `pnpm dev`          | Run every app's dev server via Turborepo                                                                       |
+| `pnpm dev:host`     | Run `@baybound/web` dev server bound to `0.0.0.0:3000` (LAN-accessible)                                        |
+| `pnpm build`        | Build all packages/apps                                                                                        |
+| `pnpm test`         | Run all Vitest suites                                                                                          |
+| `pnpm lint`         | ESLint across the workspace                                                                                    |
+| `pnpm typecheck`    | `tsc --noEmit` across the workspace                                                                            |
+| `pnpm check`        | lint + typecheck + test + build (CI mirror)                                                                    |
+| `pnpm format`       | Prettier write                                                                                                 |
+| `pnpm refresh-data` | Download BART's GTFS feed and regenerate `bart-data` (a daily GitHub job does this when BART posts a new file) |
 
 ## Data sources
 

@@ -20,9 +20,8 @@ import {
   transferRuleSchema,
 } from "../schemas";
 import { readGtfsZip } from "./gtfs";
+import { GTFS_URL } from "./schedule-status";
 import { transformGtfs } from "./transform";
-
-const GTFS_URL = "https://www.bart.gov/dev/schedules/google_transit.zip";
 
 async function main(): Promise<void> {
   const args = process.argv.slice(2);

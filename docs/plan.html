@@ -467,9 +467,10 @@
         <code>docs/OFFLINE.md</code> specifies.
       </li>
       <li>
-        <strong>GTFS refresh past v72</strong> (<code>T-08</code>): refresh
-        <code>bart-data</code> once BART publishes a feed newer than v72 (current dataset expires
-        2027-01-10; ask the maintainer first).
+        <strong>Schedule refresh</strong> (<code>T-08</code>, automated by <code>T-28</code>): the
+        daily <code>Refresh schedule</code> job lands BART's next file on its own. The current
+        dataset expires <code>2027-01-10</code>; from 7 days before that, the job fails (and GitHub
+        emails the maintainer) until BART posts a newer file.
       </li>
     </ol>
   </div>
@@ -627,7 +628,12 @@
       <code>pnpm refresh-data</code>. The permalink redirects to a dated file such as
       <code>google_transit_20260810-20270108_v04.zip</code> (service period, then revision), which
       <code>meta.sourceFile</code> records. The zip's own <code>feed_version</code> stays
-      <code>72</code> across revisions.
+      <code>72</code> across revisions. A daily GitHub job
+      (<code>.github/workflows/refresh-schedule.yml</code>, 2:30 AM Pacific) asks the permalink
+      where it points. When the file name changes, it runs <code>pnpm refresh-data</code> and
+      <code>pnpm check</code> and lands the result on <code>main</code>. BART writes planned
+      shutdowns, bus bridges, and reduced-service days into these files, so the app follows them
+      without code changes.
     </li>
     <li>
       <strong>GTFS-RT:</strong>
@@ -989,6 +995,36 @@
   <h2>12. Decision log</h2>
   <div class="log-date">Dec 3, 2026</div>
   <ul>
+    <li>
+      Automatic schedule refresh (<code>T-28</code>): the maintainer gave a standing OK for a daily
+      GitHub job to check BART's schedule link and land a new file on <code>main</code>
+      without asking.
+      <ul>
+        <li>
+          It runs at 2:30 AM Pacific, so the backend restart a data change causes ends no syncs.
+        </li>
+        <li>
+          On a normal day it makes one request. Nothing lands unless the pipeline validates and
+          <code>pnpm check</code> passes.
+        </li>
+        <li>
+          Rejected: refreshing inside the backend at runtime, because the web app and offline mode
+          bundle the schedule at build time; and a job on the maintainer's PC, which must be on.
+        </li>
+        <li>
+          Checking the current file showed that BART already writes planned work into the schedule.
+          Examples: Nov 15 had no trains between 24th St and Daly City, with a bus bridge; Dec 6
+          runs a reduced Sunday with no Red or Green trains. Live alerts carry no structured lines
+          or stations, only text, so drawing them on the map is a separate task.
+        </li>
+      </ul>
+    </li>
+    <li>
+      Map fix: after in-app navigation, <code>maplibre-gl.css</code> loaded after
+      <code>MapCanvas.module.css</code>. Its <code>.maplibregl-map { position: relative }</code>
+      then won over our absolute fill, and the map was 0px tall until a reload. The rule is now
+      <code>.canvasWrap .map</code>.
+    </li>
     <li>
       "Scheduled" labels (<code>T-27</code>, with <code>T-17</code>'s
       <code>deriveScheduledDepartures</code>). A one-time check of BART's live GTFS-RT feed,

@@ -14,7 +14,8 @@
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "refresh": "tsx src/pipeline/refresh.ts"
+    "refresh": "tsx src/pipeline/refresh.ts",
+    "check-schedule": "tsx src/pipeline/check-schedule.ts"
   },
   "dependencies": {
     "zod": "^3.24.1"

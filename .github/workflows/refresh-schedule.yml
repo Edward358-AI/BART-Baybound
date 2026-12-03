@@ -1,0 +1,63 @@
+# Daily schedule refresh (T-28). The maintainer approved this job contacting BART and landing
+# data changes on main without asking (AGENTS.md rule 1). On a normal day it makes one request:
+# it asks BART's permalink which file is current and stops if that's the file we already have.
+name: Refresh schedule
+
+on:
+  schedule:
+    # 2:30 AM PST / 3:30 AM PDT: no trains run, so the backend restart a data change causes
+    # ends no Train Syncs. GitHub can start scheduled runs late; this leaves an hour or more.
+    - cron: "30 10 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: refresh-schedule
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: pnpm/action-setup@v4 # version comes from packageManager in package.json
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      # Fails, so GitHub emails the maintainer, if BART's link stops pointing at a GTFS zip or
+      # our schedule ends within 7 days with nothing newer posted.
+      - id: status
+        run: pnpm --filter @baybound/bart-data check-schedule
+
+      - if: steps.status.outputs.changed == 'true'
+        run: pnpm refresh-data
+
+      - if: steps.status.outputs.changed == 'true'
+        run: pnpm check
+
+      - if: steps.status.outputs.changed == 'true'
+        name: Land on main
+        env:
+          LATEST_FILE: ${{ steps.status.outputs.latest_file }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add packages/bart-data/generated apps/web/src/generated
+          git commit -m "Phase 2: BART schedule data from $LATEST_FILE (automatic refresh)"
+          # An agent may land while this runs; rebase and retry. A real conflict fails the job.
+          for attempt in 1 2 3; do
+            if git pull --rebase origin main && git push origin HEAD:main; then exit 0; fi
+            git rebase --abort 2>/dev/null || true
+            sleep 15
+          done
+          exit 1

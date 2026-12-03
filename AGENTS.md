@@ -83,6 +83,7 @@ pnpm check          # lint + typecheck + test + build across the workspace (what
 pnpm test           # tests only
 pnpm refresh-data   # re-download BART GTFS and regenerate packages/bart-data/generated (network!)
 pnpm --filter @baybound/bart-data refresh -- --from-file path/to/google_transit.zip   # offline
+pnpm --filter @baybound/bart-data check-schedule   # which file BART's link points to (network!)
 ```
 
 ## Working agreements
@@ -90,7 +91,9 @@ pnpm --filter @baybound/bart-data refresh -- --from-file path/to/google_transit.
 1. **Ask before touching BART's live services.** That includes `pnpm refresh-data`, the legacy
    API, and GTFS-RT. Get the maintainer's go-ahead first. Tests never touch the network;
    they run against the checked-in dataset and synthetic fixtures. Installing npm packages
-   is fine.
+   is fine. One standing exception: the daily `Refresh schedule` GitHub job
+   (`.github/workflows/refresh-schedule.yml`) checks BART's schedule link and, when BART
+   posts a new file, refreshes the data and lands it on `main` by itself.
 2. **Never use BART's logo, trademarks, or official map graphic.** The app is unofficial.
 3. **No personal data on the server, no accounts, no database.** User preferences stay on the
    device. Don't add Postgres, Redis, Docker, or auth. The dev machine can't run Docker, and
