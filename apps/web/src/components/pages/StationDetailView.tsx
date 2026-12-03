@@ -3,7 +3,7 @@
 import type { Station } from "@tidebound/bart-data";
 import { toServiceClock } from "@tidebound/bart-math";
 import { EMPTY_COPY } from "@tidebound/bart-ui";
-import { Bookmark, Check, Route } from "lucide-react";
+import { Bookmark, Check, Clock, Route } from "lucide-react";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 
@@ -88,10 +88,14 @@ export function StationDetailView({
         </div>
 
         <div className={styles.mobileHeaderFooter}>
-          <Link href={`/plan?from=${station.id}`} className={styles.planFromLink}>
+          <Link href={`/plan?from=${station.id}`} className={styles.mobilePillAction}>
             <Route size={14} strokeWidth={1.75} aria-hidden="true" />
-            <span>Plan from here</span>
+            <span>Plan trip from here</span>
           </Link>
+          <a href="#station-timetable" className={styles.mobilePillAction}>
+            <Clock size={14} strokeWidth={1.75} aria-hidden="true" />
+            <span>Timetable</span>
+          </a>
           <button
             type="button"
             className={`${styles.mobileSaveBtn} ${saved ? styles.mobileSaveBtnSaved : ""}`}
@@ -103,7 +107,7 @@ export function StationDetailView({
             ) : (
               <Bookmark size={14} strokeWidth={1.75} aria-hidden="true" />
             )}
-            <span>{saved ? "Saved" : "Save station"}</span>
+            <span>{saved ? "Saved" : "Save"}</span>
           </button>
         </div>
       </header>
@@ -135,7 +139,11 @@ export function StationDetailView({
         </section>
 
         {/* 3. Timetable (static from bart-data) */}
-        <section className={styles.sectionCard} aria-label="Timetable">
+        <section
+          id="station-timetable"
+          className={`${styles.sectionCard} ${styles.timetableAnchor}`}
+          aria-label="Timetable"
+        >
           <div className={styles.timetableControls}>
             <h2 className="type-subheading">Timetable</h2>
             <div className={styles.timetableFilters}>

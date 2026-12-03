@@ -19,20 +19,21 @@ export const DARK_LINE_COLORS = {
   yellow: "#FFFF33",
   orange: "#FF9933",
   red: "#FF0000",
-  green: "#339933",
+  green: "#00A870",
   blue: "#0099CC",
   grey: "#B0BEC7",
 } as const;
 
 /**
- * Print-calibrated line colors for light surfaces (`--bg: #FFFFFF`) so every line
- * achieves >= 3:1 graphic contrast cleanly without gray casing borders.
+ * Print-calibrated, red-green colorblind-safe line colors for light surfaces (`--bg: #FFFFFF`):
+ * every line achieves >= 3:1 contrast on white without gray casing borders, and Yellow vs
+ * Green separate on both luminance (3.02 vs 5.72) and the Blue-Yellow opponent axis.
  */
 export const LIGHT_LINE_COLORS = {
-  yellow: "#B28800",
-  orange: "#D46500",
-  red: "#FF0000",
-  green: "#339933",
+  yellow: "#BA8E00",
+  orange: "#D95D00",
+  red: "#C91818",
+  green: "#007554",
   blue: "#0082B3",
   grey: "#6E7D8B",
 } as const;

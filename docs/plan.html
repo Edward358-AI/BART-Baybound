@@ -1000,15 +1000,18 @@
   <div class="log-date">Dec 3, 2026</div>
   <ul>
     <li>
-      Light-mode line palette &amp; unified arrow borders: replaced neutral <code>#808080</code>
-      <code>--line-casing</code> outlines with print-calibrated <code>LIGHT_LINE_COLORS</code> in
-      <code>@tidebound/bart-ui</code> (Yellow <code>#B28800</code>, Orange <code>#D46500</code>,
-      Blue <code>#0082B3</code>, Grey <code>#6E7D8B</code>, keeping Red <code>#FF0000</code> &amp;
-      Green <code>#339933</code>) so every line achieves ≥ 3.1:1 on <code>#FFFFFF</code> directly,
-      and unified both the home SVG (<code>NetworkGraphic</code>) and <code>/map</code> (<code
-        >MapCanvas</code
-      >
-      / <code>map-style.ts</code>) on a single crisp 1.6px <code>--bg</code> arrow border.
+      Colorblind-safe line palette &amp; button clarity: replaced neutral <code>#808080</code>
+      <code>--line-casing</code> outlines with print-calibrated, red-green colorblind-safe
+      <code>LIGHT_LINE_COLORS</code> in <code>@tidebound/bart-ui</code> (Yellow
+      <code>#BA8E00</code>, Orange <code>#D95D00</code>, Red <code>#C91818</code>, Green
+      <code>#007554</code>, Blue <code>#0082B3</code>, Grey <code>#6E7D8B</code>, plus dark-mode
+      emerald Green <code>#00A870</code>) so Yellow vs Green separate on both luminance and the
+      Blue-Yellow axis; unified both the home SVG (<code>NetworkGraphic</code>) and
+      <code>/map</code> (<code>MapCanvas</code> / <code>map-style.ts</code>) on a single 1.6px
+      <code>--bg</code> arrow border; and upgraded subtle text actions (<code
+        >Plan trip from here</code
+      >, <code>Timetable</code>, <code>Switch station</code>, <code>Leave sync</code>) to explicit
+      bordered pill buttons.
     </li>
     <li>
       Agent workflow gate: committing on a worktree branch (<code>neon</code> / <code>claude</code>)

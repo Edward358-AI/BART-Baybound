@@ -245,9 +245,12 @@ export function DeparturesView() {
 
         <div className={styles.mobileStationFooter}>
           {selectedStation ? (
-            <Link href={`/stations/${selectedStation}`} className={styles.mobileStationLink}>
+            <Link
+              href={`/stations/${selectedStation}#station-timetable`}
+              className={styles.mobileStationLink}
+            >
               <Clock size={14} strokeWidth={1.75} aria-hidden="true" />
-              <span>Timetable &amp; details</span>
+              <span>Timetable</span>
             </Link>
           ) : (
             <span className="type-small" style={{ color: "var(--text-2)" }}>
@@ -260,7 +263,7 @@ export function DeparturesView() {
             aria-expanded={mobileSheetOpen}
             onClick={openStationSheet}
           >
-            <span>Switch</span>
+            <span>Switch station</span>
             <ChevronDown size={15} strokeWidth={1.75} aria-hidden="true" />
           </button>
         </div>
@@ -296,8 +299,12 @@ export function DeparturesView() {
             <div className={styles.boardCard}>
               <div className={styles.boardHeader}>
                 <h2 className="type-heading">{getStationName(selectedStation)}</h2>
-                <Link href={`/stations/${selectedStation}`} className="type-small hairline-link">
-                  Timetable
+                <Link
+                  href={`/stations/${selectedStation}#station-timetable`}
+                  className={styles.desktopTimetableBtn}
+                >
+                  <Clock size={14} strokeWidth={1.75} aria-hidden="true" />
+                  <span>Timetable</span>
                 </Link>
               </div>
               <DepartureBoard stationId={selectedStation} />

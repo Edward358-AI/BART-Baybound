@@ -98,26 +98,63 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  min-height: 36px;
+  padding: 6px 12px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-strong);
+  background-color: var(--surface-1);
   font-size: 13px;
   line-height: 18px;
-  color: var(--text-2);
+  font-weight: 500;
+  color: var(--text-1);
   text-decoration: none;
+  flex-shrink: 0;
+  transition: background-color var(--dur-1) var(--ease-out);
 }
 
 .mobileStationLink:hover {
-  color: var(--text-1);
+  background-color: var(--surface-3);
 }
 
 .mobileStationSwitch {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  min-height: 28px;
+  gap: 5px;
+  min-height: 36px;
+  padding: 6px 12px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-strong);
+  background-color: var(--surface-1);
   font-size: 13px;
   line-height: 18px;
   font-weight: 500;
   color: var(--text-1);
   flex-shrink: 0;
+  transition: background-color var(--dur-1) var(--ease-out);
+}
+
+.mobileStationSwitch:hover {
+  background-color: var(--surface-3);
+}
+
+.desktopTimetableBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 6px 12px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-strong);
+  color: var(--text-1);
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 500;
+  text-decoration: none;
+  transition: background-color var(--dur-1) var(--ease-out);
+}
+
+.desktopTimetableBtn:hover {
+  background-color: var(--surface-2);
 }
 
 @media (min-width: 1024px) {

@@ -509,7 +509,7 @@ export function SyncRoomView({ code }: { code: string }) {
                 Preview friend join screen
               </Button>
             )}
-            <Button variant="quiet" onClick={handleLeaveSync}>
+            <Button variant="secondary" onClick={handleLeaveSync}>
               Leave sync
             </Button>
           </div>
