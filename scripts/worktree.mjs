@@ -3,7 +3,7 @@
 // files a checkout needs to run: `.env`, the map tiles, and `node_modules`.
 //
 // Usage: node scripts/worktree.mjs <name> <web port> <api port>
-import { execFileSync } from "node:child_process";
+import { execFileSync, execSync } from "node:child_process";
 import { copyFileSync, existsSync, linkSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
@@ -66,11 +66,8 @@ if (existsSync(path.join(main, tiles))) {
   );
 }
 
-execFileSync("pnpm", ["install"], {
-  cwd: dir,
-  stdio: "inherit",
-  shell: process.platform === "win32",
-});
+// A command string, because Windows runs pnpm through a .cmd shim that needs a shell.
+execSync("pnpm install", { cwd: dir, stdio: "inherit" });
 
 console.log(`
 Worktree ready: ${dir} (branch ${name})
