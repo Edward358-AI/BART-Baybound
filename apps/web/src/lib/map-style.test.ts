@@ -5,6 +5,7 @@ import {
   buildMapStyle,
   buildTrainsGeoJson,
   parseTrainIconId,
+  resolveMapTap,
   trainArrowOffset,
   trainIconId,
   trainIconSize,
@@ -161,5 +162,60 @@ describe("crowded trains", () => {
       trainsAtPoint([far, b, a], project, 13, { x: 107, y: 100 }).map((t) => t.tripId),
     ).toEqual(["a", "b"]);
     expect(trainsAtPoint([far], project, 13, { x: 107, y: 100 })).toEqual([]);
+  });
+
+  it("prioritizes direct train hits, then station labels, then train reach, then station circles", () => {
+    const t = train("t1", 100, 100, 0);
+    expect(
+      resolveMapTap({
+        directTrainHits: [t],
+        reachTrainHits: [t],
+        labelStationId: "EMBR",
+        circleStationId: "EMBR",
+      }),
+    ).toEqual({ kind: "trains", trains: [t] });
+    expect(
+      resolveMapTap({
+        directTrainHits: [],
+        reachTrainHits: [t],
+        labelStationId: "PHIL",
+        circleStationId: null,
+      }),
+    ).toEqual({ kind: "station", stationId: "PHIL" });
+    expect(
+      resolveMapTap({
+        directTrainHits: [],
+        reachTrainHits: [t],
+        labelStationId: null,
+        circleStationId: "PHIL",
+      }),
+    ).toEqual({ kind: "trains", trains: [t] });
+    expect(
+      resolveMapTap({
+        directTrainHits: [],
+        reachTrainHits: [],
+        labelStationId: null,
+        circleStationId: "PHIL",
+      }),
+    ).toEqual({ kind: "station", stationId: "PHIL" });
+    expect(
+      resolveMapTap({
+        directTrainHits: [],
+        reachTrainHits: [],
+        labelStationId: null,
+        circleStationId: null,
+      }),
+    ).toEqual({ kind: "empty" });
+  });
+
+  it("adds a station selection ring layer only when selectedStationId is set", () => {
+    const unselected = buildMapStyle("dark", "http://localhost:3000", state);
+    expect(unselected.layers.some((l) => l.id === "bart-station-selected")).toBe(false);
+
+    const selected = buildMapStyle("dark", "http://localhost:3000", {
+      ...state,
+      selectedStationId: "PHIL",
+    });
+    expect(selected.layers.some((l) => l.id === "bart-station-selected")).toBe(true);
   });
 });

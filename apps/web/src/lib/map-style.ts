@@ -100,6 +100,7 @@ export interface MapOverlayState {
   trains: readonly TrackedTrain[];
   activeLineIds: readonly string[];
   selectedTripId: string | null;
+  selectedStationId?: string | null;
   followedTripId: string | null;
 }
 
@@ -148,6 +149,30 @@ export function visibleTrains<T extends { lineId: string }>(
   return activeLineIds.length > 0 ? trains.filter((t) => activeLineIds.includes(t.lineId)) : trains;
 }
 
+export type MapTapResult<T> =
+  { kind: "trains"; trains: T[] } | { kind: "station"; stationId: string } | { kind: "empty" };
+
+/** Splits hit trains into direct arrow hits vs nearby finger-reach hits, nearest first. */
+export function classifyTrainHitsAtPoint<T extends { bearingDeg: number }>(
+  trains: readonly T[],
+  project: (train: T) => { x: number; y: number },
+  zoom: number,
+  point: { x: number; y: number },
+): { direct: T[]; reach: T[] } {
+  const hits = trains
+    .map((train) => {
+      const at = project(train);
+      const offset = trainArrowOffset(train.bearingDeg, zoom);
+      return { train, d: Math.hypot(at.x + offset.x - point.x, at.y + offset.y - point.y) };
+    })
+    .filter((hit) => hit.d <= TAP_REACH_PX)
+    .sort((a, b) => a.d - b.d);
+  const direct = hits
+    .filter((hit) => hit.d <= ARROW_RADIUS_PX * trainIconSize(zoom))
+    .map((hit) => hit.train);
+  return { direct, reach: hits.map((hit) => hit.train) };
+}
+
 /**
  * The trains a tap at `point` lands on, nearest first: the ones whose arrow is under it or, if
  * none is, every train within a finger's reach. Two or more means the rider has to pick one.
@@ -158,16 +183,38 @@ export function trainsAtPoint<T extends { bearingDeg: number }>(
   zoom: number,
   point: { x: number; y: number },
 ): T[] {
-  const hits = trains
-    .map((train) => {
-      const at = project(train);
-      const offset = trainArrowOffset(train.bearingDeg, zoom);
-      return { train, d: Math.hypot(at.x + offset.x - point.x, at.y + offset.y - point.y) };
-    })
-    .filter((hit) => hit.d <= TAP_REACH_PX)
-    .sort((a, b) => a.d - b.d);
-  const under = hits.filter((hit) => hit.d <= ARROW_RADIUS_PX * trainIconSize(zoom));
-  return (under.length > 0 ? under : hits).map((hit) => hit.train);
+  const { direct, reach } = classifyTrainHitsAtPoint(trains, project, zoom, point);
+  return direct.length > 0 ? direct : reach;
+}
+
+/**
+ * Resolves tap priority between train markers, station text labels, and station circles:
+ * direct train arrow > station label > near-miss train reach > station circle > empty map.
+ */
+export function resolveMapTap<T>({
+  directTrainHits,
+  reachTrainHits,
+  labelStationId,
+  circleStationId,
+}: {
+  directTrainHits: readonly T[];
+  reachTrainHits: readonly T[];
+  labelStationId: string | null;
+  circleStationId: string | null;
+}): MapTapResult<T> {
+  if (directTrainHits.length > 0) {
+    return { kind: "trains", trains: [...directTrainHits] };
+  }
+  if (labelStationId) {
+    return { kind: "station", stationId: labelStationId };
+  }
+  if (reachTrainHits.length > 0) {
+    return { kind: "trains", trains: [...reachTrainHits] };
+  }
+  if (circleStationId) {
+    return { kind: "station", stationId: circleStationId };
+  }
+  return { kind: "empty" };
 }
 
 export function buildTrainsGeoJson(
@@ -303,6 +350,22 @@ export function buildMapStyle(
         "circle-stroke-width": 1.6,
       },
     },
+    ...(overlayState.selectedStationId
+      ? [
+          {
+            id: "bart-station-selected",
+            type: "circle",
+            source: "bart-stations",
+            filter: ["==", ["get", "id"], overlayState.selectedStationId],
+            paint: {
+              "circle-radius": 11,
+              "circle-color": "transparent",
+              "circle-stroke-color": t.text1,
+              "circle-stroke-width": 2,
+            },
+          } satisfies LayerSpecification,
+        ]
+      : []),
     {
       // Transfer stations are always labeled; the rest from zoom 11 (DESIGN.md §11.5).
       id: "bart-station-labels",

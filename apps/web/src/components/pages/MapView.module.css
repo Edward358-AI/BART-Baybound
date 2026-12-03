@@ -268,6 +268,83 @@
   gap: 6px;
 }
 
+.stationCard {
+  border-top: 1px solid var(--border);
+  padding-top: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.stationCardHeader {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.stationCardTitleWrap {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.stationCardLines {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+}
+
+.stationCardActions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.stationSaveBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 30px;
+  padding: 4px 10px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-strong);
+  background-color: var(--surface-2);
+  color: var(--text-1);
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 500;
+}
+
+.stationSaveBtnSaved {
+  background-color: var(--inverse-bg);
+  color: var(--inverse-text);
+  border-color: transparent;
+}
+
+.stationQuickLinks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+}
+
+.stationQuickLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 500;
+  color: var(--text-2);
+  text-decoration: none;
+}
+
+.stationQuickLink:hover {
+  color: var(--text-1);
+}
+
 .trainCard {
   border-top: 1px solid var(--border);
   padding-top: 16px;

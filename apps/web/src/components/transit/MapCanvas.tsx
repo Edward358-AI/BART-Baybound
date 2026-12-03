@@ -14,9 +14,10 @@ import { getStationName } from "@/lib/bart-static";
 import {
   buildMapStyle,
   buildTrainsGeoJson,
+  classifyTrainHitsAtPoint,
   MAP_TILE_BOUNDS,
   parseTrainIconId,
-  trainsAtPoint,
+  resolveMapTap,
   visibleTrains,
 } from "@/lib/map-style";
 import { useHydratedReducedMotion } from "@/lib/motion";
@@ -30,11 +31,14 @@ export interface MapCanvasProps {
   trains: readonly TrackedTrain[];
   activeLineIds: readonly string[];
   selectedTripId: string | null;
+  selectedStationId?: string | null;
   followedTripId: string | null;
   /** Width of the desktop side panel (0 when collapsed) so camera padding adapts cleanly. */
   desktopPanelWidth?: number;
   /** A click on a train gives its trip id; a click anywhere else on the map gives null. */
   onMapClick: (tripId: string | null) => void;
+  /** Called when clicking a station circle or label on the map. */
+  onStationClick?: (stationId: string) => void;
 }
 
 let pmtilesRegistered = false;
@@ -161,14 +165,17 @@ export function MapCanvas({
   trains,
   activeLineIds,
   selectedTripId,
+  selectedStationId = null,
   followedTripId,
   desktopPanelWidth = DEFAULT_DESKTOP_PANEL_WIDTH_PX,
   onMapClick,
+  onStationClick,
 }: MapCanvasProps) {
   const { resolvedTheme } = usePreferences();
   const reduced = useHydratedReducedMotion();
   const containerRef = useRef<HTMLDivElement>(null);
   const onClickRef = useRef(onMapClick);
+  const onStationClickRef = useRef(onStationClick);
   const desktopPanelWidthRef = useRef(desktopPanelWidth);
   desktopPanelWidthRef.current = desktopPanelWidth;
   const prevCollapsedRef = useRef(desktopPanelWidth === 0);
@@ -182,12 +189,14 @@ export function MapCanvas({
     resolvedTheme,
     activeLineIds,
     selectedTripId,
+    selectedStationId,
     followedTripId,
   });
   overlayRef.current = {
     resolvedTheme,
     activeLineIds,
     selectedTripId,
+    selectedStationId,
     followedTripId,
   };
   // The trains drawn right now (tweened, filtered), which is what a tap is tested against.
@@ -195,8 +204,9 @@ export function MapCanvas({
 
   useEffect(() => {
     onClickRef.current = onMapClick;
+    onStationClickRef.current = onStationClick;
     chooserRef.current = chooser;
-  }, [onMapClick, chooser]);
+  }, [onMapClick, onStationClick, chooser]);
 
   useEffect(() => {
     chooserEl.current?.querySelector("button")?.focus();
@@ -256,25 +266,75 @@ export function MapCanvas({
           if (arrow) m.addImage(id, arrow.image, { pixelRatio: arrow.pixelRatio });
         });
 
-        const trainsAt = (point: { x: number; y: number }) =>
-          trainsAtPoint(shownRef.current, (t) => m.project([t.lng, t.lat]), m.getZoom(), point);
+        const trainHitsAt = (point: { x: number; y: number }) =>
+          classifyTrainHitsAtPoint(
+            shownRef.current,
+            (t) => m.project([t.lng, t.lat]),
+            m.getZoom(),
+            point,
+          );
+
+        const stationHitAt = (point: { x: number; y: number }) => {
+          const queryLayerId = (layerId: string, radiusPx: number): string | null => {
+            if (!m.getLayer(layerId)) return null;
+            const features = m.queryRenderedFeatures(
+              [
+                [point.x - radiusPx, point.y - radiusPx],
+                [point.x + radiusPx, point.y + radiusPx],
+              ],
+              { layers: [layerId] },
+            );
+            const rawId = features[0]?.properties?.id;
+            return typeof rawId === "string" && rawId.length > 0 ? rawId : null;
+          };
+          return {
+            labelStationId: queryLayerId("bart-station-labels", 4),
+            circleStationId: queryLayerId("bart-stations", 10),
+          };
+        };
 
         // MapLibre only fires click when the pointer barely moved, so a drag never counts.
         m.on("click", (e) => {
-          const hits = trainsAt(e.point);
+          const { direct, reach } = trainHitsAt(e.point);
+          const { labelStationId, circleStationId } = stationHitAt(e.point);
+          const tap = resolveMapTap({
+            directTrainHits: direct,
+            reachTrainHits: reach,
+            labelStationId,
+            circleStationId,
+          });
           const wasChoosing = chooserRef.current !== null;
-          const next =
-            hits.length > 1
-              ? { trains: hits, placement: chooserPlacement(e.point, hits.length, container) }
-              : null;
-          chooserRef.current = next;
-          setChooser(next);
-          // A click on empty map while the list is open only closes the list.
-          if (next || (wasChoosing && hits.length === 0)) return;
-          onClickRef.current(hits[0]?.tripId ?? null);
+
+          if (tap.kind === "trains") {
+            const hits = tap.trains;
+            const next =
+              hits.length > 1
+                ? { trains: hits, placement: chooserPlacement(e.point, hits.length, container) }
+                : null;
+            chooserRef.current = next;
+            setChooser(next);
+            if (next) return;
+            onClickRef.current(hits[0]!.tripId);
+            return;
+          }
+
+          chooserRef.current = null;
+          setChooser(null);
+
+          if (tap.kind === "station") {
+            onStationClickRef.current?.(tap.stationId);
+            return;
+          }
+
+          // A click on empty map while the chooser list was open only closes the list.
+          if (wasChoosing) return;
+          onClickRef.current(null);
         });
         m.on("mousemove", (e) => {
-          m.getCanvas().style.cursor = trainsAt(e.point).length > 0 ? "pointer" : "";
+          const { reach } = trainHitsAt(e.point);
+          const { labelStationId, circleStationId } = stationHitAt(e.point);
+          const hit = reach.length > 0 || labelStationId !== null || circleStationId !== null;
+          m.getCanvas().style.cursor = hit ? "pointer" : "";
         });
         // The list points at where the trains were; once the map moves, it's stale.
         m.on("movestart", () => {
@@ -302,10 +362,11 @@ export function MapCanvas({
         trains: renderedTrainsRef.current,
         activeLineIds,
         selectedTripId,
+        selectedStationId,
         followedTripId,
       }),
     );
-  }, [map, resolvedTheme, activeLineIds, selectedTripId, followedTripId]);
+  }, [map, resolvedTheme, activeLineIds, selectedTripId, selectedStationId, followedTripId]);
 
   // Smoothly tween train markers linearly over 10s between polls/pushes.
   useEffect(() => {

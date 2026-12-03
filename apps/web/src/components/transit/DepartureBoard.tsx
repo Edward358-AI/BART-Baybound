@@ -24,8 +24,10 @@ import styles from "./DepartureBoard.module.css";
 export interface DepartureBoardProps {
   stationId: StationId;
   compact?: boolean;
+  embedded?: boolean;
   departures?: readonly EnrichedDeparture[];
   loading?: boolean;
+  onSelectTrain?: (tripId: string) => void;
 }
 
 interface PlatformGroup {
@@ -37,8 +39,10 @@ interface PlatformGroup {
 export function DepartureBoard({
   stationId,
   compact = false,
+  embedded = false,
   departures,
   loading = false,
+  onSelectTrain,
 }: DepartureBoardProps) {
   const { alerts: liveAlerts, snapshot } = useLiveData();
   const elapsedTickSec = useElapsedTickSec();
@@ -89,10 +93,12 @@ export function DepartureBoard({
     return compact ? list.slice(0, 1) : list;
   }, [compact, rows]);
 
+  const boardClassName = `${styles.board} ${compact ? styles.boardCompact : ""} ${embedded ? styles.boardEmbedded : ""}`;
+
   if (effectiveLoading) {
     return (
       <div
-        className={`${styles.board} ${compact ? styles.boardCompact : ""}`}
+        className={boardClassName}
         aria-busy="true"
         aria-label={`Loading ${getStationName(stationId)} departures`}
       >
@@ -115,7 +121,7 @@ export function DepartureBoard({
       : null;
 
   return (
-    <div className={`${styles.board} ${compact ? styles.boardCompact : ""}`}>
+    <div className={boardClassName}>
       {staleMin !== null && (
         <p className="type-small" style={{ color: "var(--text-2)" }}>
           Live data is {staleMin} min old. Times may be off.
@@ -236,13 +242,24 @@ export function DepartureBoard({
                             className={styles.rowWrap}
                           >
                             {dep.tripId ? (
-                              <Link
-                                href={`/map?train=${encodeURIComponent(dep.tripId)}`}
-                                className={styles.rowLink}
-                                aria-label={ariaLabel}
-                              >
-                                {content}
-                              </Link>
+                              onSelectTrain ? (
+                                <button
+                                  type="button"
+                                  className={styles.rowLink}
+                                  aria-label={ariaLabel}
+                                  onClick={() => onSelectTrain(dep.tripId!)}
+                                >
+                                  {content}
+                                </button>
+                              ) : (
+                                <Link
+                                  href={`/map?train=${encodeURIComponent(dep.tripId)}`}
+                                  className={styles.rowLink}
+                                  aria-label={ariaLabel}
+                                >
+                                  {content}
+                                </Link>
+                              )
                             ) : (
                               <div className={styles.rowStatic} aria-label={ariaLabel}>
                                 {content}

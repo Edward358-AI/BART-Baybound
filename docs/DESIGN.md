@@ -1030,19 +1030,26 @@ the empty Departures page, and the station picker's no-results state ("Browse al
   - "Follow train" (primary): the camera follows the train and the client subscribes with
     `train:subscribe`. The button changes to "Following", with a quiet "Stop following".
   - "Set stop alarm" (secondary): opens the stop-alarm card (§10.13).
-- **Selecting:** click or tap a train to select it. Clicking the selected train again, or any
-  empty part of the map, lets go of it (and stops following it). Dragging the map never
-  changes the selection.
-  - A tap picks the train whose arrow is under it or, failing that, every train within 16px.
-    Trains hidden by the line filter can't be tapped.
+- **Station card** (when a station circle or label is clicked):
+  - Station name (`subheading`), rail line tags, compact `Save` / `Saved` toggle, and a close `×`
+    button.
+  - Quick links: `Timetable & details` (`/stations/[id]`) and `Plan from here` (`/plan?from=[id]`).
+  - Live `DepartureBoard` (`embedded`), where clicking a departing train row switches directly to
+    that train's card on the map.
+- **Selecting:** click or tap a train or station to select it (on mobile `peek`, tapping either
+  pops the bottom sheet up to `half`; on desktop, it expands the collapsed sidebar pill). Clicking
+  the selected train or station again, or any empty part of the map, lets go of the selection (and
+  stops following). Dragging the map never changes the selection.
+  - Tap resolution priority: direct train arrow hit, then station text label hit, then finger-reach
+    (`16px`) train hit, then station circle hit. Trains hidden by the line filter can't be tapped.
   - When a tap lands on two or more trains, a small list opens just above the tap (below it
     near the top edge), clear of the desktop panel. It's `surface-1` with a hairline border,
     radius 12px, and 248px wide. It starts with "2 trains here" in `small` `--text-2`. Each
     row shows the line bar, "Toward {headsign}", and "Next {station}". Picking a row selects
     that train. A click on empty map, Escape, or moving the map closes the list without
-    changing the selection. With nothing selected, the panel says "Select a train to see where
-    it's headed." in `small` `--text-2`.
-- **The URL holds the state** (`/map?train=<tripId>&line=yellow`).
+    changing the selection. With nothing selected, the panel says "Select a train or station to see
+    live info." in `small` `--text-2`.
+- **The URL holds the state** (`/map?train=<tripId>&station=<id>&line=yellow`).
 - **Controls:** zoom +/− icon buttons pinned to the bottom-right corner of the map (the top
   right on phones, where the sheet covers the bottom). The map page is exactly one screen tall, advisory bar or not, so
   the map and its controls never run below the fold. Keep the OpenStreetMap attribution in

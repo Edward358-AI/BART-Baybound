@@ -1,19 +1,22 @@
 "use client";
 
+import type { StationId } from "@tidebound/bart-data";
 import { APPROXIMATE_POSITION_EXPLANATION, APPROXIMATE_POSITION_TITLE } from "@tidebound/bart-ui";
-import { PanelLeftClose, PanelLeftOpen } from "lucide-react";
+import { Bookmark, Check, Clock, PanelLeftClose, PanelLeftOpen, Route, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { type KeyboardEvent, type PointerEvent, useEffect, useMemo, useRef, useState } from "react";
 
+import { DepartureBoard } from "@/components/transit/DepartureBoard";
 import { MapAttribution, MapCanvas, SHEET_HALF } from "@/components/transit/MapCanvas";
 import { StopAlarmCard } from "@/components/transit/StopAlarmCard";
 import { Button, IconButton } from "@/components/ui/Button";
 import { FilterChip } from "@/components/ui/FilterChip";
 import { LineTag } from "@/components/ui/LineTag";
-import { getStationName, railLines } from "@/lib/bart-static";
+import { getStationName, lineById, railLines, stationById } from "@/lib/bart-static";
 import { formatDelay } from "@/lib/format";
 import { useLiveTrainDetail, useLiveTrains } from "@/lib/live-data";
+import { usePreferences } from "@/lib/preferences";
 import { resolveMapSheetSnap, type MapSheetSnap } from "@/lib/sheet-drag";
 import { TRAIN_ARROW_PATH } from "@/lib/train-arrow";
 
@@ -32,10 +35,18 @@ export function MapView() {
   const { trains: allTrains } = useLiveTrains(10_000);
 
   const initialTrain = searchParams.get("train");
+  const initialStationParam = searchParams.get("station");
+  const initialStation =
+    !initialTrain && initialStationParam && stationById.has(initialStationParam)
+      ? (initialStationParam as StationId)
+      : null;
   const initialLine = searchParams.get("line");
+
+  const { hydrated, isStationSaved, toggleSavedStation } = usePreferences();
 
   const [selectedLineFilter, setSelectedLineFilter] = useState<string | null>(initialLine);
   const [selectedTripId, setSelectedTripId] = useState<string | null>(initialTrain ?? null);
+  const [selectedStationId, setSelectedStationId] = useState<StationId | null>(initialStation);
   const [followedTripId, setFollowedTripId] = useState<string | null>(null);
   const [showList, setShowList] = useState(false);
   const [showAlarm, setShowAlarm] = useState(false);
@@ -181,14 +192,15 @@ export function MapView() {
     }
   };
 
-  // Sync URL state (`/map?train=<tripId>&line=<lineId>`).
+  // Sync URL state (`/map?train=<tripId>&station=<id>&line=<lineId>`).
   useEffect(() => {
     const params = new URLSearchParams();
     if (selectedTripId) params.set("train", selectedTripId);
+    if (selectedStationId) params.set("station", selectedStationId);
     if (selectedLineFilter) params.set("line", selectedLineFilter);
     const qs = params.toString();
     router.replace(qs ? `/map?${qs}` : "/map", { scroll: false });
-  }, [router, selectedLineFilter, selectedTripId]);
+  }, [router, selectedLineFilter, selectedStationId, selectedTripId]);
 
   const filteredTrains = useMemo(
     () =>
@@ -214,28 +226,107 @@ export function MapView() {
 
   const handleSelectTrain = (tripId: string) => {
     setSelectedTripId(tripId);
+    setSelectedStationId(null);
     setShowAlarm(false);
     setDesktopCollapsed(false);
     setSheetSnap("half");
   };
 
-  // Clicking empty map, or the selected train again, lets go of the train.
+  const handleSelectStation = (stationId: string) => {
+    if (!stationById.has(stationId)) return;
+    if (stationId === selectedStationId) {
+      setSelectedStationId(null);
+      setSheetSnap("peek");
+      return;
+    }
+    setSelectedStationId(stationId as StationId);
+    setSelectedTripId(null);
+    setFollowedTripId(null);
+    setShowAlarm(false);
+    setShowList(false);
+    setDesktopCollapsed(false);
+    setSheetSnap((prev) => (prev === "peek" ? "half" : prev));
+  };
+
+  // Clicking empty map, or the selected train again, lets go of the selection.
   const handleMapClick = (tripId: string | null) => {
     if (tripId && tripId !== selectedTripId) {
       handleSelectTrain(tripId);
       return;
     }
     setSelectedTripId(null);
+    setSelectedStationId(null);
     setFollowedTripId(null);
     setShowAlarm(false);
     setSheetSnap("peek");
+  };
+
+  const renderSelectedStationCard = () => {
+    if (!selectedStationId) return null;
+    const station = stationById.get(selectedStationId);
+    const railLineIds = station?.lines.filter((lid) => lineById.get(lid)?.kind === "rail") ?? [];
+    const saved = hydrated && isStationSaved(selectedStationId);
+
+    return (
+      <div className={styles.stationCard}>
+        <div className={styles.stationCardHeader}>
+          <div className={styles.stationCardTitleWrap}>
+            <span className="type-subheading">{getStationName(selectedStationId)}</span>
+            {railLineIds.length > 0 && (
+              <div className={styles.stationCardLines}>
+                {railLineIds.map((lid) => (
+                  <LineTag key={lid} lineId={lid} variant="full" />
+                ))}
+              </div>
+            )}
+          </div>
+          <div className={styles.stationCardActions}>
+            <button
+              type="button"
+              className={`${styles.stationSaveBtn} ${saved ? styles.stationSaveBtnSaved : ""}`}
+              aria-pressed={saved}
+              onClick={() => toggleSavedStation(selectedStationId)}
+            >
+              {saved ? (
+                <Check size={13} strokeWidth={2} aria-hidden="true" />
+              ) : (
+                <Bookmark size={13} strokeWidth={1.75} aria-hidden="true" />
+              )}
+              <span>{saved ? "Saved" : "Save"}</span>
+            </button>
+            <IconButton
+              aria-label="Close station departures"
+              onClick={() => {
+                setSelectedStationId(null);
+                setSheetSnap("peek");
+              }}
+            >
+              <X size={16} strokeWidth={1.5} />
+            </IconButton>
+          </div>
+        </div>
+
+        <div className={styles.stationQuickLinks}>
+          <Link href={`/stations/${selectedStationId}`} className={styles.stationQuickLink}>
+            <Clock size={13} strokeWidth={1.75} aria-hidden="true" />
+            <span>Timetable &amp; details</span>
+          </Link>
+          <Link href={`/plan?from=${selectedStationId}`} className={styles.stationQuickLink}>
+            <Route size={13} strokeWidth={1.75} aria-hidden="true" />
+            <span>Plan from here</span>
+          </Link>
+        </div>
+
+        <DepartureBoard stationId={selectedStationId} embedded onSelectTrain={handleSelectTrain} />
+      </div>
+    );
   };
 
   const renderSelectedTrainCard = () => {
     if (!selectedTrain) {
       return (
         <p className="type-small" style={{ margin: 0, color: "var(--text-2)" }}>
-          Select a train to see where it&apos;s headed.
+          Select a train or station to see live info.
         </p>
       );
     }
@@ -425,6 +516,8 @@ export function MapView() {
               </button>
             ))}
           </div>
+        ) : selectedStationId ? (
+          renderSelectedStationCard()
         ) : (
           renderSelectedTrainCard()
         )}
@@ -456,9 +549,11 @@ export function MapView() {
         trains={mapTrains}
         activeLineIds={activeLines}
         selectedTripId={selectedTripId}
+        selectedStationId={selectedStationId}
         followedTripId={followedTripId}
         desktopPanelWidth={desktopCollapsed ? 0 : desktopWidth}
         onMapClick={handleMapClick}
+        onStationClick={handleSelectStation}
       />
 
       {/* Desktop floating collapsible & resizable panel */}
