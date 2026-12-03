@@ -34,10 +34,9 @@ in the repo, including the worktree each agent works in.
 
 ## In progress
 
-| ID   | Task                                                                                                                                                | Owner  | Notes                                          |
-| ---- | --------------------------------------------------------------------------------------------------------------------------------------------------- | ------ | ---------------------------------------------- |
-| T-16 | Map tiles cached on the rider's device: brainstorm the options and get the maintainer to pick one before building.                                  | Claude | Started 2026-12-03. Moved up from the backlog. |
-| T-07 | Shared-track line offsets on the map: draw routes that share track side by side instead of stacked, with the shared segments derived from the data. | Neon   | DESIGN.md §11.5. Started 2026-12-03.           |
+| ID   | Task                                                                                                               | Owner  | Notes                                          |
+| ---- | ------------------------------------------------------------------------------------------------------------------ | ------ | ---------------------------------------------- |
+| T-16 | Map tiles cached on the rider's device: brainstorm the options and get the maintainer to pick one before building. | Claude | Started 2026-12-03. Moved up from the backlog. |
 
 ## Blocked
 
@@ -61,15 +60,15 @@ Deferred by the maintainer and not assigned yet:
 
 ## Done
 
-| ID   | Task                                                                                                                                         | Owner                    | Landed                |
-| ---- | -------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------ | --------------------- |
-| T-09 | Fix duplicate `"Share this code"` cards on mobile (`<1024px`) in `SyncRoomView` while `status === "WAITING"`.                                | Neon                     | `88f35fc`, 2026-12-03 |
-| T-10 | Format `MergeDiagram` instructions (`sync-ok`) with full station names and 12-hour times instead of raw codes and `09:19` (`DESIGN.md §14`). | Neon                     | `88f35fc`, 2026-12-03 |
-| T-11 | Sort `DeparturesView` sidebar `SavedStationSummary` by earliest `departureSec`/`minutes` instead of raw ETD group order (`departures[0]`).   | Neon                     | `88f35fc`, 2026-12-03 |
-| T-12 | Fall back to `alert.description` in `AdvisoryBar` and `ItineraryCard` when BART sends a generic `"BART.gov Alert"` `header`.                 | Neon                     | `88f35fc`, 2026-12-03 |
-| T-13 | Normalize all-caps `"ELEVATOR Advisory"` headings from `parseLegacyElevatorsJson` to sentence case (`"Elevator advisory"`, `DESIGN.md §14`). | Neon                     | `88f35fc`, 2026-12-03 |
-| T-14 | Format `PlanView` mobile collapsible summary time in 12-hour format (`depart 8:30 am`) instead of raw `<input type="time">` `"08:30"`.       | Neon                     | `88f35fc`, 2026-12-03 |
-| T-15 | Avoid leaving tall mobile `HomeView` `<ScrollReveal>` sections invisible (`opacity: 0`) before scrolling (`threshold: 0.15` on `390px`).     | Neon                     | `88f35fc`, 2026-12-03 |
-| T-04 | Visual review of the wired web app at `390px` and `1440px` (dark & light) against live `:4100`/`:3100`; filed `T-09`..`T-15`.                | Neon                     | `2026-12-03`          |
-| T-03 | Deploy `apps/backend` and point Vercel's `NEXT_PUBLIC_API_URL` at it; baybound.vercel.app now shows live data.                               | Maintainer (with Claude) | `a55974b`, 2026-12-03 |
-| T-02 | Choose the backend's host: Northflank's free Sandbox.                                                                                        | Maintainer               | 2026-12-03            |
+| ID   | Task                                                                                                                                                | Owner                    | Landed                |
+| ---- | --------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------ | --------------------- |
+| T-07 | Shared-track line offsets on the map: draw routes that share track side by side instead of stacked, with the shared segments derived from the data. | Neon                     | `1c1e294`, 2026-12-03 |
+| T-09 | Fix duplicate `"Share this code"` cards on mobile (`<1024px`) in `SyncRoomView` while `status === "WAITING"`.                                       | Neon                     | `88f35fc`, 2026-12-03 |
+| T-10 | Format `MergeDiagram` instructions (`sync-ok`) with full station names and 12-hour times instead of raw codes and `09:19` (`DESIGN.md §14`).        | Neon                     | `88f35fc`, 2026-12-03 |
+| T-11 | Sort `DeparturesView` sidebar `SavedStationSummary` by earliest `departureSec`/`minutes` instead of raw ETD group order (`departures[0]`).          | Neon                     | `88f35fc`, 2026-12-03 |
+| T-12 | Fall back to `alert.description` in `AdvisoryBar` and `ItineraryCard` when BART sends a generic `"BART.gov Alert"` `header`.                        | Neon                     | `88f35fc`, 2026-12-03 |
+| T-13 | Normalize all-caps `"ELEVATOR Advisory"` headings from `parseLegacyElevatorsJson` to sentence case (`"Elevator advisory"`, `DESIGN.md §14`).        | Neon                     | `88f35fc`, 2026-12-03 |
+| T-14 | Format `PlanView` mobile collapsible summary time in 12-hour format (`depart 8:30 am`) instead of raw `<input type="time">` `"08:30"`.              | Neon                     | `88f35fc`, 2026-12-03 |
+| T-15 | Avoid leaving tall mobile `HomeView` `<ScrollReveal>` sections invisible (`opacity: 0`) before scrolling (`threshold: 0.15` on `390px`).            | Neon                     | `88f35fc`, 2026-12-03 |
+| T-04 | Visual review of the wired web app at `390px` and `1440px` (dark & light) against live `:4100`/`:3100`; filed `T-09`..`T-15`.                       | Neon                     | `2026-12-03`          |
+| T-03 | Deploy `apps/backend` and point Vercel's `NEXT_PUBLIC_API_URL` at it; baybound.vercel.app now shows live data.                                      | Maintainer (with Claude) | `a55974b`, 2026-12-03 |
