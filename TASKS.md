@@ -34,8 +34,9 @@ in the repo, including the worktree each agent works in.
 
 ## In progress
 
-| ID  | Task | Owner | Notes |
-| --- | ---- | ----- | ----- |
+| ID   | Task                                                                                                                                       | Owner | Notes                                             |
+| ---- | ------------------------------------------------------------------------------------------------------------------------------------------ | ----- | ------------------------------------------------- |
+| T-30 | Mobile UI refactor (shared spec for mobile web + Expo app): minimalist, full-width native-app layout below 768px, documented in DESIGN.md. | Neon  | Started 2026-12-03. Desktop (>= 768px) unchanged. |
 
 ## Blocked
 
