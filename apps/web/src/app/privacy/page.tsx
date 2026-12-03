@@ -5,19 +5,17 @@ import { AppShell } from "@/components/shell/AppShell";
 
 export const metadata: Metadata = {
   title: "Privacy",
-  description: "Baybound has no accounts and keeps no personal data on its servers.",
+  description: "Baybound has no accounts or tracking, and your settings stay on your device.",
 };
 
-// Draft written 2026-12-02 for the maintainer to proofread before launch (DESIGN.md §11.7).
+// Checked against the code on 2026-12-03; the maintainer approves it before launch (DESIGN.md
+// §11.7). A new storage key, server field, request, or third-party call means an edit here.
 const SECTIONS: readonly LegalSection[] = [
   {
     heading: "What stays on your device",
     body: (
       <>
-        <p>
-          Baybound remembers your settings in your browser&apos;s local storage. They never leave
-          your device:
-        </p>
+        <p>Baybound remembers these in your browser&apos;s local storage, not on our server:</p>
         <ul>
           <li>Your theme: dark or light</li>
           <li>Your saved stations and the stations you searched for recently</li>
@@ -36,15 +34,19 @@ const SECTIONS: readonly LegalSection[] = [
     body: (
       <>
         <p>
-          To show departures, trips, and fares, your browser asks our server for them and names the
-          stations involved. We answer those requests and don&apos;t keep them.
+          To show departures, trips, alerts, and trains, your browser asks our server for them. A
+          trip request names the two stations, the time, and your fare type, so the fares come back
+          right. While you follow a train or have a stop alarm set, your browser tells the server
+          which train to send updates for. It never sends your stop. The server answers these
+          requests and doesn&apos;t record them.
         </p>
         <p>
-          When you start or join a Train Sync, the server holds that sync in memory: its
-          six-character code, each rider&apos;s starting station and the name they entered (or
-          &quot;Rider 1&quot;, &quot;Rider 2&quot;), the destination, and the planned trip. A sync
-          is never written to disk. It&apos;s deleted 4 hours after it starts, or sooner if the
-          server restarts.
+          When you start or join a Train Sync, the server holds that sync in memory. It keeps the
+          sync&apos;s six-character code, and each rider&apos;s starting station and the name they
+          entered (or &quot;Rider 1&quot;, &quot;Rider 2&quot;). It also keeps the destination, the
+          meeting station and buffer time if you chose them, and the planned trip. A sync is never
+          written to disk. It&apos;s deleted 4 hours after it starts, or sooner if the server
+          restarts.
         </p>
         <p>
           Anyone who has a sync&apos;s code can see its riders, stations, and plan. Share a code
@@ -58,13 +60,14 @@ const SECTIONS: readonly LegalSection[] = [
     body: (
       <>
         <p>
-          Baybound has no accounts, ads, analytics, tracking cookies, or tracking pixels. We
-          don&apos;t sell or share data, because we don&apos;t collect any.
+          Baybound has no accounts, ads, analytics, tracking cookies, or tracking pixels. We never
+          sell or share anything the app handles.
         </p>
         <p>
-          The app&apos;s fonts and map are served from our own server, so opening Baybound
-          doesn&apos;t contact Google or a map company. BART&apos;s schedules and live data are
-          fetched by our server, so your browser never contacts BART through Baybound.
+          The app&apos;s fonts and map are served from Baybound&apos;s own hosting, so opening
+          Baybound doesn&apos;t contact Google or a map company. BART&apos;s schedules are built
+          into the app, and our server fetches its live data. Your browser only contacts BART if you
+          follow a link to bart.gov.
         </p>
       </>
     ),
@@ -95,9 +98,10 @@ const SECTIONS: readonly LegalSection[] = [
     heading: "Hosting logs",
     body: (
       <p>
-        Like any website, the company that hosts Baybound may record standard technical details,
-        such as IP addresses, browser types, and the pages requested, to run and secure its service.
-        We don&apos;t use these details to identify anyone or combine them with anything else.
+        Like any website, the companies that host Baybound&apos;s website, map, and server may
+        record standard technical details, such as IP addresses, browser types, and the pages
+        requested, to run and secure their services. We don&apos;t use these details to identify
+        anyone or combine them with anything else.
       </p>
     ),
   },
@@ -126,11 +130,12 @@ export default function PrivacyPage() {
     <AppShell>
       <LegalPage
         title="Privacy"
-        updated="December 2, 2026"
+        updated="December 3, 2026"
         intro={
           <p>
-            Baybound has no accounts and keeps no personal data on its servers. This page explains
-            what the app does with the little information it handles.
+            Baybound has no accounts and no tracking. Your settings stay on your device. The only
+            thing our server holds about you is a Train Sync you start or join, and it&apos;s
+            deleted within 4 hours. This page explains the details.
           </p>
         }
         sections={SECTIONS}

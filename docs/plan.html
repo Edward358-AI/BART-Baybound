@@ -457,8 +457,9 @@
       </li>
       <li>
         <strong>Visual screenshot review &amp; legal copy</strong>: capture Playwright screenshots
-        of the wired web app at 390px and 1440px in both themes for review, and proofread Privacy /
-        Terms before public launch.
+        of the wired web app at 390px and 1440px in both dark and light themes for review. The
+        Privacy / Terms pages were checked against the live-wired code on 2026-12-03; the maintainer
+        gives them a final read before public launch.
       </li>
     </ol>
   </div>
@@ -964,8 +965,8 @@
     <li>
       Two agents now work in parallel, each in its own git worktree on its own branch: Neon
       (Antigravity) and Claude (Claude Code). Each agent lands work by pushing a fast-forward to
-      <code>origin/main</code> after <code>pnpm check</code>, and the maintainer pulls it into
-      the main checkout. <code>TASKS.md</code>
+      <code>origin/main</code> after <code>pnpm check</code>, and the maintainer pulls it into the
+      main checkout. <code>TASKS.md</code>
       assigns the work, and every agent reads and updates it (AGENTS.md, "Two agents, two
       worktrees").
     </li>

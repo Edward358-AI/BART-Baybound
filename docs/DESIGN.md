@@ -1000,8 +1000,10 @@ the empty Departures page, and the station picker's no-results state ("Browse al
 
 ### 11.7 System and legal pages
 
-- `/privacy` and `/terms`: drafted 2026-12-02 from what the code actually stores; the
-  maintainer proofreads before launch. Both are required before launch (PLAN §3). Title in
+- `/privacy` and `/terms`: drafted 2026-12-02 and checked against the live-wired code on
+  2026-12-03 (what the browser stores, what each request and socket subscription sends, what
+  a sync holds); the maintainer approves them before launch. Both are required before launch
+  (PLAN §3). Title in
   `title`, "Last updated" date in `small` `--text-3`, body at 68ch. Keep them in step with
   the code: a new `localStorage` key, server field, or third-party request means a Privacy
   edit.

@@ -14,7 +14,8 @@ export const metadata: Metadata = {
   description: "Terms of use and transit data disclaimer for Baybound.",
 };
 
-// Draft written 2026-12-02 for the maintainer to proofread before launch (DESIGN.md §11.7).
+// Checked against the code on 2026-12-03; the maintainer approves it before launch (DESIGN.md
+// §11.7).
 const SECTIONS: readonly LegalSection[] = [
   {
     heading: "Baybound is unofficial",
@@ -53,9 +54,9 @@ const SECTIONS: readonly LegalSection[] = [
     heading: "Train Sync",
     body: (
       <p>
-        Anyone with a sync code can join that sync and see its stations and plan, so share codes
-        only with people you know. Baybound only suggests trains. You&apos;re responsible for your
-        own safety and plans when meeting someone.
+        Anyone with a sync code can join that sync and see its riders, stations, and plan, so share
+        codes only with people you know. Baybound only suggests trains. You&apos;re responsible for
+        your own safety and plans when meeting someone.
       </p>
     ),
   },
@@ -74,7 +75,7 @@ const SECTIONS: readonly LegalSection[] = [
     body: (
       <p>
         Baybound is a free, independent project. It may change, pause, or shut down at any time.
-        Live data stops whenever BART&apos;s feeds are down.
+        Live data stops whenever BART&apos;s feeds or our server are down.
       </p>
     ),
   },
@@ -122,7 +123,7 @@ export default function TermsPage() {
     <AppShell>
       <LegalPage
         title="Terms"
-        updated="December 2, 2026"
+        updated="December 3, 2026"
         intro={
           <p>
             By using Baybound, you agree to these terms. If you don&apos;t agree, please don&apos;t

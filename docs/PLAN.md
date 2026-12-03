@@ -37,8 +37,9 @@ September/October timeline below was missed and has been revised.
    like Vercel don't fit. Set `NEXT_PUBLIC_API_URL` in Vercel once the backend URL is live
    (until then, https://baybound.vercel.app stays in fixture preview mode).
 2. **Visual screenshot review & legal copy**: capture Playwright screenshots of the wired web
-   app at 390px and 1440px in both dark and light themes for review, and proofread the
-   Privacy / Terms pages before public launch.
+   app at 390px and 1440px in both dark and light themes for review. The Privacy / Terms
+   pages were checked against the live-wired code on 2026-12-03; the maintainer gives them a
+   final read before public launch.
 
 ## 2. Timeline (revised 2026-11-19)
 
