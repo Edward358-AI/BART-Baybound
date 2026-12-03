@@ -80,7 +80,7 @@ APIs directly.
 
 - [x] **Phase 0** — monorepo scaffold (Turborepo, shared configs, CI)
 - [x] **Phase 1** — `bart-data` pipeline ✅ (GTFS v72), `bart-math` core ✅, `apps/backend` polling engine + REST + `socket.io` sync ✅ _(verified against live BART feeds)_
-- [ ] **Phase 2** — web portal (`bart-ui` ✅ + `apps/web` wired to `apps/backend` REST + `socket.io` ✅ + self-hosted street map ✅ + preview live at [baybound.vercel.app](https://baybound.vercel.app) ✅; backend hosting + Playwright review remaining)
+- [ ] **Phase 2** — web portal (`bart-ui` ✅ + `apps/web` wired to `apps/backend` REST + `socket.io` ✅ + self-hosted street map ✅ + live at [baybound.vercel.app](https://baybound.vercel.app) ✅ + backend on Northflank ✅; visual-review fixes remaining)
 - [ ] **Phase 3** — mobile app (background geofencing, automated sync, push)
 - [ ] **Phase 4** — optimization (field tuning, learned data from logged feeds)
 

@@ -14,32 +14,30 @@ meet at a transfer station, and re-plans live as delays happen.
 
 ## 1. Status
 
-| Workstream                                  | State                                                                                                                       | Commit / date                       |
-| ------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- | ----------------------------------- |
-| Phase 0: monorepo scaffold                  | ✅ done                                                                                                                     | `dec7651` · 2026-08-10              |
-| Node 24 toolchain                           | ✅ done                                                                                                                     | `0aff20b` · 2026-08-27              |
-| Phase 1a: GTFS data pipeline (`bart-data`)  | ✅ done (refreshed to v72 through `2027-01-10`)                                                                             | `97a3bb6` · 2026-09-22 / 2026-12-03 |
-| Phase 1b: transit logic (`bart-math`)       | ✅ done (added `deriveUpcomingStops`)                                                                                       | `05a217a` · 2026-11-19 / 2026-12-03 |
-| Phase 1c: backend engine (`apps/backend`)   | ✅ done (verified against live BART GTFS-RT & legacy feeds; `upcomingStops` wired)                                          | 2026-12-03                          |
-| Phase 2: web portal (`apps/web`)            | 🔄 wired to `apps/backend` REST + `socket.io` + browser stop alarms + 10s map tweening; hosting + visual review remaining   | 2026-12-03                          |
-| Web preview deploy                          | ✅ live at https://baybound.vercel.app (Vercel; map tiles on Cloudflare R2; sample data until `NEXT_PUBLIC_API_URL` is set) | 2026-12-02                          |
-| Design spec ([`docs/DESIGN.md`](DESIGN.md)) | ✅ settled; all design questions answered                                                                                   | 2026-12-02                          |
-| Brand kit / logo (`packages/bart-ui`)       | ✅ scaffolded (`tokens.css`, `tokens.ts`, `copy.ts`, optimized SVGs)                                                        | 2026-12-02                          |
-| Sync-flow UX                                | ✅ settled in `docs/DESIGN.md` §11.2 (auto-plan on join confirmed)                                                          | 2026-12-02                          |
+| Workstream                                  | State                                                                                                                 | Commit / date                       |
+| ------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- | ----------------------------------- |
+| Phase 0: monorepo scaffold                  | ✅ done                                                                                                               | `dec7651` · 2026-08-10              |
+| Node 24 toolchain                           | ✅ done                                                                                                               | `0aff20b` · 2026-08-27              |
+| Phase 1a: GTFS data pipeline (`bart-data`)  | ✅ done (refreshed to v72 through `2027-01-10`)                                                                       | `97a3bb6` · 2026-09-22 / 2026-12-03 |
+| Phase 1b: transit logic (`bart-math`)       | ✅ done (added `deriveUpcomingStops`)                                                                                 | `05a217a` · 2026-11-19 / 2026-12-03 |
+| Phase 1c: backend engine (`apps/backend`)   | ✅ done (verified against live BART GTFS-RT & legacy feeds; `upcomingStops` wired)                                    | 2026-12-03                          |
+| Phase 2: web portal (`apps/web`)            | 🔄 wired to `apps/backend` REST + `socket.io` + browser stop alarms + 10s map tweening; visual-review fixes remaining | 2026-12-03                          |
+| Web deploy                                  | ✅ live at https://baybound.vercel.app with live BART data (Vercel; map tiles on Cloudflare R2)                       | 2026-12-03                          |
+| Backend deploy                              | ✅ live on Northflank's free Sandbox, one always-on instance (settings in `apps/backend/README.md`)                   | `a55974b` · 2026-12-03              |
+| Design spec ([`docs/DESIGN.md`](DESIGN.md)) | ✅ settled; all design questions answered                                                                             | 2026-12-02                          |
+| Brand kit / logo (`packages/bart-ui`)       | ✅ scaffolded (`tokens.css`, `tokens.ts`, `copy.ts`, optimized SVGs)                                                  | 2026-12-02                          |
+| Sync-flow UX                                | ✅ settled in `docs/DESIGN.md` §11.2 (auto-plan on join confirmed)                                                    | 2026-12-02                          |
 
 CI is green on every commit. No work happened between 2026-09-22 and 2026-11-19, so the
 September/October timeline below was missed and has been revised.
 
 ### Next actions, in order
 
-1. **Choose the backend's host** (still open; the maintainer's call). It must run one always-on
-   Node process with WebSockets for the 10s/60s poller and `socket.io`, so serverless hosts
-   like Vercel don't fit. Set `NEXT_PUBLIC_API_URL` in Vercel once the backend URL is live
-   (until then, https://baybound.vercel.app stays in fixture preview mode).
-2. **Visual screenshot review & legal copy**: capture Playwright screenshots of the wired web
-   app at 390px and 1440px in both dark and light themes for review. The Privacy / Terms
-   pages were checked against the live-wired code on 2026-12-03; the maintainer gives them a
-   final read before public launch.
+1. **Visual-review fixes**: the 2026-12-03 screenshot review of the wired app (390px and
+   1440px, both themes) filed T-09 to T-15 in [`TASKS.md`](../TASKS.md). Fix them before
+   public launch.
+2. **Legal copy**: the Privacy / Terms pages were checked against the live-wired code on
+   2026-12-03; the maintainer gives them a final read before public launch.
 
 ## 2. Timeline (revised 2026-11-19)
 
@@ -364,6 +362,14 @@ Newest first. Record new decisions here when they're made.
 
 **2026-12-03**
 
+- Hosting: the backend runs on Northflank's free Sandbox as one always-on instance (US
+  Central), built from `main` with the Heroku buildpack. Railway wasn't available, and Fly.io
+  costs about $2.19 a month. The buildpack builds only the backend (the root `heroku-build`
+  script), because Turbopack won't read the packages the buildpack keeps outside the project
+  folder; Node is pinned to 24.x. Raw feed logs are off there (`RAW_LOG_DIR=off`) because
+  the container's disk isn't kept. Path rules rebuild it only for backend changes, since each
+  restart ends active syncs. Vercel's `NEXT_PUBLIC_API_URL` points at it, so
+  https://baybound.vercel.app now shows live data instead of the sample-data preview.
 - Two agents now work in parallel, each in its own git worktree on its own branch: Neon
   (Antigravity) and Claude (Claude Code). Each agent lands work by pushing a fast-forward to
   `origin/main` after `pnpm check`, and the maintainer pulls it into the main checkout.

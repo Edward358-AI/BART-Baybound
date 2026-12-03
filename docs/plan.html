@@ -404,17 +404,25 @@
           <td>Phase 2: web portal (<code>apps/web</code>)</td>
           <td class="state-next">
             Wired to <code>apps/backend</code> REST + <code>socket.io</code> + stop alarms + 10s map
-            tweening; hosting + visual review remaining
+            tweening; visual-review fixes remaining
           </td>
           <td>Dec 3, 2026</td>
         </tr>
         <tr>
-          <td>Web preview deploy</td>
+          <td>Web deploy</td>
           <td class="state-done">
-            Live at <a href="https://baybound.vercel.app">baybound.vercel.app</a> (Vercel; map tiles
-            on Cloudflare R2; sample data until <code>NEXT_PUBLIC_API_URL</code> is set)
+            Live at <a href="https://baybound.vercel.app">baybound.vercel.app</a> with live BART
+            data (Vercel; map tiles on Cloudflare R2)
           </td>
-          <td>Dec 2, 2026</td>
+          <td>Dec 3, 2026</td>
+        </tr>
+        <tr>
+          <td>Backend deploy</td>
+          <td class="state-done">
+            Live on Northflank's free Sandbox, one always-on instance (settings in
+            <code>apps/backend/README.md</code>)
+          </td>
+          <td><code>a55974b</code> · Dec 3, 2026</td>
         </tr>
         <tr>
           <td>Design spec (<code>docs/DESIGN.md</code>)</td>
@@ -448,18 +456,13 @@
     <div class="label">Next actions, in order</div>
     <ol>
       <li>
-        <strong>Choose the backend's host</strong> (still open; your call). It must run one
-        always-on Node process with WebSockets for the 10s/60s poller and <code>socket.io</code>, so
-        serverless hosts like Vercel don't fit. Set <code>NEXT_PUBLIC_API_URL</code> in Vercel once
-        the backend URL is live (until then,
-        <a href="https://baybound.vercel.app">baybound.vercel.app</a> stays in fixture preview
-        mode).
+        <strong>Visual-review fixes</strong>: the 2026-12-03 screenshot review of the wired app
+        (390px and 1440px, both themes) filed T-09 to T-15 in <code>TASKS.md</code>. Fix them before
+        public launch.
       </li>
       <li>
-        <strong>Visual screenshot review &amp; legal copy</strong>: capture Playwright screenshots
-        of the wired web app at 390px and 1440px in both dark and light themes for review. The
-        Privacy / Terms pages were checked against the live-wired code on 2026-12-03; the maintainer
-        gives them a final read before public launch.
+        <strong>Legal copy</strong>: the Privacy / Terms pages were checked against the live-wired
+        code on 2026-12-03; the maintainer gives them a final read before public launch.
       </li>
     </ol>
   </div>
@@ -962,6 +965,18 @@
   <h2>12. Decision log</h2>
   <div class="log-date">Dec 3, 2026</div>
   <ul>
+    <li>
+      Hosting: the backend runs on Northflank's free Sandbox as one always-on instance (US Central),
+      built from <code>main</code> with the Heroku buildpack. Railway wasn't available, and Fly.io
+      costs about $2.19 a month. The buildpack builds only the backend (the root
+      <code>heroku-build</code> script), because Turbopack won't read the packages the buildpack
+      keeps outside the project folder; Node is pinned to 24.x. Raw feed logs are off there
+      (<code>RAW_LOG_DIR=off</code>) because the container's disk isn't kept. Path rules rebuild it
+      only for backend changes, since each restart ends active syncs. Vercel's
+      <code>NEXT_PUBLIC_API_URL</code> points at it, so
+      <a href="https://baybound.vercel.app">baybound.vercel.app</a> now shows live data instead of
+      the sample-data preview.
+    </li>
     <li>
       Two agents now work in parallel, each in its own git worktree on its own branch: Neon
       (Antigravity) and Claude (Claude Code). Each agent lands work by pushing a fast-forward to

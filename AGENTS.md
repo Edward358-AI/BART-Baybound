@@ -16,13 +16,14 @@ TypeScript. One maintainer works on it with AI coding agents.
 See **PLAN.md §1 (Status)** for the current state. In short: Phases 0, 1a (`bart-data`, refreshed to GTFS v72 through `2027-01-10`), 1b
 (`bart-math` including `deriveUpcomingStops`), 1c (`apps/backend`, verified against live BART GTFS-RT & legacy feeds), `packages/bart-ui`, and `apps/web` (built to [`docs/DESIGN.md`](docs/DESIGN.md) with live `apps/backend` REST + `socket.io` wiring, 10s map tweening, and `StopAlarmMonitor`) are complete. Remaining for Phase 2 launch:
 
-- choosing the backend's host (still open; it needs an always-on Node process with
-  WebSockets) and setting `NEXT_PUBLIC_API_URL` on Vercel. The web preview is already live at
-  https://baybound.vercel.app (Vercel, map tiles on Cloudflare R2) and shows the sample-data
-  bar in production until `NEXT_PUBLIC_API_URL` is configured (`SAMPLE_DATA_ONLY` in
-  `apps/web/src/lib/mock-data.ts`);
-- capturing Playwright visual review screenshots at 390px and 1440px in dark/light themes
-  and finalizing Privacy / Terms copy before public launch.
+- fixing the visual-review follow-ups (T-09 to T-15 in TASKS.md);
+- the maintainer's final read of the Privacy / Terms copy before public launch.
+
+Both halves are live: the web app at https://baybound.vercel.app (Vercel, map tiles on
+Cloudflare R2) and `apps/backend` on Northflank's free Sandbox, which Vercel's
+`NEXT_PUBLIC_API_URL` points at. The backend's deploy settings are in
+[`apps/backend/README.md`](apps/backend/README.md). A push that touches the backend's
+paths restarts it, which ends active syncs.
 
 ## Repo map
 

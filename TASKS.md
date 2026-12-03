@@ -39,25 +39,23 @@ in the repo, including the worktree each agent works in.
 
 ## Blocked
 
-| ID   | Task                                                                                                                                                                                                       | Owner | Notes            |
-| ---- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----- | ---------------- |
-| T-03 | Deploy `apps/backend` to the chosen host. The maintainer puts `BART_API_KEY` in the host's secrets and `NEXT_PUBLIC_API_URL` in Vercel. Then confirm `/v1/health` and that the preview leaves sample mode. | Neon  | Blocked on T-02. |
+| ID  | Task | Owner | Notes |
+| --- | ---- | ----- | ----- |
 
 ## Open
 
-| ID   | Task                                                                                                                                                | Owner      | Notes                                                                              |
-| ---- | --------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- | ---------------------------------------------------------------------------------- |
-| T-02 | Choose the backend's host: Railway (only if the ban appeal succeeds), Northflank's free Sandbox, or Fly.io (about $2.19 a month).                   | Maintainer | Needs one always-on Node process with WebSockets (PLAN.md §1).                     |
-| T-06 | Check the crowded map on live data at a weekday peak (lanes, the train picker, and the 10s tweening together) and retune the numbers if needed.     | Claude     | Runs the live poller, so ask the maintainer first (AGENTS.md rule 1).              |
-| T-07 | Shared-track line offsets on the map: draw routes that share track side by side instead of stacked, with the shared segments derived from the data. | Claude     | DESIGN.md §11.5.                                                                   |
-| T-08 | Refresh the GTFS data as soon as BART publishes a feed newer than v72; the bundled timetable expires on 2027-01-10.                                 | Neon       | `pnpm refresh-data` contacts BART, so ask the maintainer first (AGENTS.md rule 1). |
-| T-09 | Fix duplicate `"Share this code"` cards on mobile (`<1024px`) in `SyncRoomView` while `status === "WAITING"`.                                       | —          | Hide the right-column `ShareCard` below `1024px` when `WAITING`.                   |
-| T-10 | Format `MergeDiagram` instructions (`sync-ok`) with full station names and 12-hour times instead of raw codes and `09:19` (`DESIGN.md §14`).        | —          | Found on `/sync/[code]`.                                                           |
-| T-11 | Sort `DeparturesView` sidebar `SavedStationSummary` by earliest `departureSec`/`minutes` instead of raw ETD group order (`departures[0]`).          | —          | Prevents sidebar showing `13 min` next to a `3 min` board.                         |
-| T-12 | Fall back to `alert.description` in `AdvisoryBar` and `ItineraryCard` when BART sends a generic `"BART.gov Alert"` `header`.                        | —          | Surfaces actionable notice instead of bare boilerplate.                            |
-| T-13 | Normalize all-caps `"ELEVATOR Advisory"` headings from `parseLegacyElevatorsJson` to sentence case (`"Elevator advisory"`, `DESIGN.md §14`).        | —          | Found on `/alerts`.                                                                |
-| T-14 | Format `PlanView` mobile collapsible summary time in 12-hour format (`depart 8:30 am`) instead of raw `<input type="time">` `"08:30"`.              | —          | Found on `/plan` at `390px`.                                                       |
-| T-15 | Avoid leaving tall mobile `HomeView` `<ScrollReveal>` sections invisible (`opacity: 0`) before scrolling (`threshold: 0.15` on `390px`).            | —          | Left `Your stations` & `Capabilities` blank in full-page mobile renders.           |
+| ID   | Task                                                                                                                                                | Owner  | Notes                                                                              |
+| ---- | --------------------------------------------------------------------------------------------------------------------------------------------------- | ------ | ---------------------------------------------------------------------------------- |
+| T-06 | Check the crowded map on live data at a weekday peak (lanes, the train picker, and the 10s tweening together) and retune the numbers if needed.     | Claude | Runs the live poller, so ask the maintainer first (AGENTS.md rule 1).              |
+| T-07 | Shared-track line offsets on the map: draw routes that share track side by side instead of stacked, with the shared segments derived from the data. | Claude | DESIGN.md §11.5.                                                                   |
+| T-08 | Refresh the GTFS data as soon as BART publishes a feed newer than v72; the bundled timetable expires on 2027-01-10.                                 | Neon   | `pnpm refresh-data` contacts BART, so ask the maintainer first (AGENTS.md rule 1). |
+| T-09 | Fix duplicate `"Share this code"` cards on mobile (`<1024px`) in `SyncRoomView` while `status === "WAITING"`.                                       | —      | Hide the right-column `ShareCard` below `1024px` when `WAITING`.                   |
+| T-10 | Format `MergeDiagram` instructions (`sync-ok`) with full station names and 12-hour times instead of raw codes and `09:19` (`DESIGN.md §14`).        | —      | Found on `/sync/[code]`.                                                           |
+| T-11 | Sort `DeparturesView` sidebar `SavedStationSummary` by earliest `departureSec`/`minutes` instead of raw ETD group order (`departures[0]`).          | —      | Prevents sidebar showing `13 min` next to a `3 min` board.                         |
+| T-12 | Fall back to `alert.description` in `AdvisoryBar` and `ItineraryCard` when BART sends a generic `"BART.gov Alert"` `header`.                        | —      | Surfaces actionable notice instead of bare boilerplate.                            |
+| T-13 | Normalize all-caps `"ELEVATOR Advisory"` headings from `parseLegacyElevatorsJson` to sentence case (`"Elevator advisory"`, `DESIGN.md §14`).        | —      | Found on `/alerts`.                                                                |
+| T-14 | Format `PlanView` mobile collapsible summary time in 12-hour format (`depart 8:30 am`) instead of raw `<input type="time">` `"08:30"`.              | —      | Found on `/plan` at `390px`.                                                       |
+| T-15 | Avoid leaving tall mobile `HomeView` `<ScrollReveal>` sections invisible (`opacity: 0`) before scrolling (`threshold: 0.15` on `390px`).            | —      | Left `Your stations` & `Capabilities` blank in full-page mobile renders.           |
 
 ## Backlog
 
@@ -70,10 +68,12 @@ Deferred by the maintainer and not assigned yet:
 
 ## Done
 
-| ID   | Task                                                                                                                          | Owner  | Landed                |
-| ---- | ----------------------------------------------------------------------------------------------------------------------------- | ------ | --------------------- |
-| T-04 | Visual review of the wired web app at `390px` and `1440px` (dark & light) against live `:4100`/`:3100`; filed `T-09`..`T-15`. | Neon   | `2026-12-03`          |
-| T-05 | Proofread the Privacy and Terms pages against what the app actually does.                                                     | Claude | `e1fded8`, 2026-12-03 |
-| T-01 | Set up the two worktrees, `scripts/worktree.mjs`, and this file.                                                              | Claude | `3b3121c`, 2026-12-03 |
-| —    | Live wiring: web ↔ backend REST and `socket.io`, `upcomingStops`, browser stop alarms, 10s map tweening, live feeds checked.  | Neon   | `3b3121c`, 2026-12-03 |
-| —    | Map crowding: direction lanes, arrows sized by zoom, selected train on top, a picker when a tap lands on several trains.      | Claude | `3b3121c`, 2026-12-03 |
+| ID   | Task                                                                                                                          | Owner                    | Landed                |
+| ---- | ----------------------------------------------------------------------------------------------------------------------------- | ------------------------ | --------------------- |
+| T-04 | Visual review of the wired web app at `390px` and `1440px` (dark & light) against live `:4100`/`:3100`; filed `T-09`..`T-15`. | Neon                     | `2026-12-03`          |
+| T-03 | Deploy `apps/backend` and point Vercel's `NEXT_PUBLIC_API_URL` at it; baybound.vercel.app now shows live data.                | Maintainer (with Claude) | `a55974b`, 2026-12-03 |
+| T-02 | Choose the backend's host: Northflank's free Sandbox.                                                                         | Maintainer               | 2026-12-03            |
+| T-05 | Proofread the Privacy and Terms pages against what the app actually does.                                                     | Claude                   | `e1fded8`, 2026-12-03 |
+| T-01 | Set up the two worktrees, `scripts/worktree.mjs`, and this file.                                                              | Claude                   | `3b3121c`, 2026-12-03 |
+| —    | Live wiring: web ↔ backend REST and `socket.io`, `upcomingStops`, browser stop alarms, 10s map tweening, live feeds checked.  | Neon                     | `3b3121c`, 2026-12-03 |
+| —    | Map crowding: direction lanes, arrows sized by zoom, selected train on top, a picker when a tap lands on several trains.      | Claude                   | `3b3121c`, 2026-12-03 |
