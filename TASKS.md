@@ -34,8 +34,9 @@ in the repo, including the worktree each agent works in.
 
 ## In progress
 
-| ID  | Task | Owner | Notes |
-| --- | ---- | ----- | ----- |
+| ID   | Task                                                                                                                                                    | Owner  | Notes               |
+| ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ | ------------------- |
+| T-05 | Proofread the Privacy and Terms pages against what the app actually does: no accounts, preferences stay on the device, the backend keeps raw feed logs. | Claude | Started 2026-12-03. |
 
 ## Blocked
 
@@ -45,14 +46,13 @@ in the repo, including the worktree each agent works in.
 
 ## Open
 
-| ID   | Task                                                                                                                                                    | Owner      | Notes                                                                              |
-| ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- | ---------------------------------------------------------------------------------- |
-| T-02 | Choose the backend's host: Railway (only if the ban appeal succeeds), Northflank's free Sandbox, or Fly.io (about $2.19 a month).                       | Maintainer | Needs one always-on Node process with WebSockets (PLAN.md §1).                     |
-| T-04 | Visual review of the wired web app: screenshot every page at 390px and 1440px, dark and light, and add a task for each problem found.                   | Neon       | PLAN.md next action 2.                                                             |
-| T-05 | Proofread the Privacy and Terms pages against what the app actually does: no accounts, preferences stay on the device, the backend keeps raw feed logs. | Claude     | PLAN.md next action 2.                                                             |
-| T-06 | Check the crowded map on live data at a weekday peak (lanes, the train picker, and the 10s tweening together) and retune the numbers if needed.         | Claude     | Runs the live poller, so ask the maintainer first (AGENTS.md rule 1).              |
-| T-07 | Shared-track line offsets on the map: draw routes that share track side by side instead of stacked, with the shared segments derived from the data.     | Claude     | DESIGN.md §11.5.                                                                   |
-| T-08 | Refresh the GTFS data as soon as BART publishes a feed newer than v72; the bundled timetable expires on 2027-01-10.                                     | Neon       | `pnpm refresh-data` contacts BART, so ask the maintainer first (AGENTS.md rule 1). |
+| ID   | Task                                                                                                                                                | Owner      | Notes                                                                              |
+| ---- | --------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- | ---------------------------------------------------------------------------------- |
+| T-02 | Choose the backend's host: Railway (only if the ban appeal succeeds), Northflank's free Sandbox, or Fly.io (about $2.19 a month).                   | Maintainer | Needs one always-on Node process with WebSockets (PLAN.md §1).                     |
+| T-04 | Visual review of the wired web app: screenshot every page at 390px and 1440px, dark and light, and add a task for each problem found.               | Neon       | PLAN.md next action 2.                                                             |
+| T-06 | Check the crowded map on live data at a weekday peak (lanes, the train picker, and the 10s tweening together) and retune the numbers if needed.     | Claude     | Runs the live poller, so ask the maintainer first (AGENTS.md rule 1).              |
+| T-07 | Shared-track line offsets on the map: draw routes that share track side by side instead of stacked, with the shared segments derived from the data. | Claude     | DESIGN.md §11.5.                                                                   |
+| T-08 | Refresh the GTFS data as soon as BART publishes a feed newer than v72; the bundled timetable expires on 2027-01-10.                                 | Neon       | `pnpm refresh-data` contacts BART, so ask the maintainer first (AGENTS.md rule 1). |
 
 ## Backlog
 
