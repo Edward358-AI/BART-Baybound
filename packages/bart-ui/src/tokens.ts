@@ -19,7 +19,7 @@ export const DARK_LINE_COLORS = {
   yellow: "#FFFF33",
   orange: "#FF9933",
   red: "#FF0000",
-  green: "#00A870",
+  green: "#339933",
   blue: "#0099CC",
   grey: "#B0BEC7",
 } as const;
