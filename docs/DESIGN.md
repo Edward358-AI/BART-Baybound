@@ -938,9 +938,11 @@ the empty Departures page, and the station picker's no-results state ("Browse al
     (`shared-track.mjs`) derives shared rail corridors from GTFS shapes, stitches junctions,
     orders lines to minimize crossings, and assigns symmetric centered `offset` values rendered
     via MapLibre `line-offset` with 1px gaps (`3px` pitch below zoom 11, `4px` above).
-  - **Crowded trains** (built 2026-12-03 and tuned on a weekday 8:15 am snapshot of 51 trains
-    derived offline from the timetable). The style and the tap test share one set of numbers
-    in `apps/web/src/lib/map-style.ts`, so a tap hits exactly what's drawn:
+  - **Crowded trains** (built 2026-12-03, tuned on a weekday 8:15 am snapshot of 51 trains derived
+    offline from the timetable, and verified live at weekday morning peak on 2026-12-03 across
+    56–58 live trains alongside shared-track offsets with no retuning needed). The style and the
+    tap test share one set of numbers in `apps/web/src/lib/map-style.ts`, so a tap hits exactly
+    what's drawn:
     - **Lanes:** each arrow sits 7px to the right of the way it's heading, so trains going
       opposite ways on one track ride on either side of the stroke instead of on top of each
       other.

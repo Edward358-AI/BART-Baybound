@@ -404,8 +404,8 @@
           <td>Phase 2: web portal (<code>apps/web</code>)</td>
           <td class="state-done">
             Live (<code>apps/backend</code> REST + <code>socket.io</code>, stop alarms, 10s map
-            tweening, T-09–T-15 visual fixes, and shared-track line offsets done; peak map crowding
-            check open)
+            tweening, T-09–T-15 visual fixes, shared-track line offsets, and peak crowding verified
+            live)
           </td>
           <td>Dec 3, 2026</td>
         </tr>
@@ -457,16 +457,17 @@
     <div class="label">Next actions, in order</div>
     <ol>
       <li>
-        <strong>Map crowding check</strong> (<code>T-06</code>): verify crowded peak lanes on live
-        data at a weekday rush.
-      </li>
-      <li>
         <strong>Legal copy final read</strong>: the Privacy / Terms pages were checked against the
         live-wired code on 2026-12-03; the maintainer gives them a final read before public launch.
       </li>
       <li>
         <strong>Offline mode</strong> (<code>T-17</code>–<code>T-24</code>): build what
         <code>docs/OFFLINE.md</code> specifies.
+      </li>
+      <li>
+        <strong>GTFS refresh past v72</strong> (<code>T-08</code>): refresh
+        <code>bart-data</code> once BART publishes a feed newer than v72 (current dataset expires
+        2027-01-10; ask the maintainer first).
       </li>
     </ol>
   </div>
@@ -1043,6 +1044,12 @@
       normalized legacy ETD <code>"BEIGE"</code> colors to <code>"grey"</code> and dropped benign
       all-elevators-in-service banners; and verified live BART feeds against
       <code>api.bart.gov</code>.
+    </li>
+    <li>
+      Peak crowded-map check (<code>T-06</code>): verified
+      <a href="https://baybound.vercel.app/map">baybound.vercel.app/map</a> live at 8:10 am weekday
+      rush (56–58 trains running, 0 console errors, 0 tween snaps &gt; 2000 m, desktop and mobile
+      train pickers + follow flow + 7px lanes alongside shared-track offsets); no retuning needed.
     </li>
     <li>
       Shared-track map offsets (<code>T-07</code>):
