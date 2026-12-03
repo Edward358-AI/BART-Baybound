@@ -49,15 +49,19 @@ describe("generated dataset", () => {
   });
 
   it("keeps every trip's references resolvable", () => {
+    // Plain checks and one expect: an expect per stop time is ~10^5 calls, which ran past
+    // Vitest's 5s timeout on GitHub's runners.
     const platformCount = timetable.platforms.length;
+    const problems: string[] = [];
     for (const trip of timetable.trips) {
-      expect(timetable.services[trip.serviceId]).toBeDefined();
-      if (trip.shapeId) expect(shapes[trip.shapeId]).toBeDefined();
+      if (!timetable.services[trip.serviceId]) problems.push(`${trip.id}: no service`);
+      if (trip.shapeId && !shapes[trip.shapeId]) problems.push(`${trip.id}: no shape`);
       for (const [platform, arrival, departure] of trip.stopTimes) {
-        expect(platform).toBeLessThan(platformCount);
-        expect(departure).toBeGreaterThanOrEqual(arrival);
+        if (!(platform < platformCount)) problems.push(`${trip.id}: platform ${platform}`);
+        if (!(departure >= arrival)) problems.push(`${trip.id}: departs before arriving`);
       }
     }
+    expect(problems).toEqual([]);
   });
 
   it("maps every platform to exactly one station", () => {
