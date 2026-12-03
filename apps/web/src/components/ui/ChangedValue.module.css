@@ -1,0 +1,33 @@
+.changed {
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 4px;
+  text-decoration-color: var(--signal-attention);
+  animation: changedUnderlineFade 1200ms var(--ease-out) forwards;
+}
+
+@keyframes changedUnderlineFade {
+  0%,
+  55% {
+    text-decoration-color: var(--signal-attention);
+  }
+  100% {
+    text-decoration-color: transparent;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .changed {
+    animation: changedUnderlineReduced 3000ms steps(1, end) forwards;
+  }
+
+  @keyframes changedUnderlineReduced {
+    0%,
+    99% {
+      text-decoration-color: var(--signal-attention);
+    }
+    100% {
+      text-decoration-color: transparent;
+    }
+  }
+}

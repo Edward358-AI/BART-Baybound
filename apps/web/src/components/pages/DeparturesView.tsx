@@ -1,0 +1,296 @@
+"use client";
+
+import type { StationId } from "@baybound/bart-data";
+import { EMPTY_COPY } from "@baybound/bart-ui";
+import { GripVertical, Plus, X } from "lucide-react";
+import { AnimatePresence, LayoutGroup, motion } from "motion/react";
+import Link from "next/link";
+import { useEffect, useState } from "react";
+
+import { DepartureBoard } from "@/components/transit/DepartureBoard";
+import { Button, IconButton } from "@/components/ui/Button";
+import { FilterChip } from "@/components/ui/FilterChip";
+import { StationPicker } from "@/components/ui/StationPicker";
+import { getStationName } from "@/lib/bart-static";
+import { getMockDeparturesForStation } from "@/lib/mock-data";
+import { useHydratedReducedMotion } from "@/lib/motion";
+import { usePreferences } from "@/lib/preferences";
+
+import styles from "./DeparturesView.module.css";
+
+export function DeparturesView() {
+  const { hydrated, savedStations, addSavedStation, removeSavedStation, reorderSavedStations } =
+    usePreferences();
+  const reduced = useHydratedReducedMotion();
+
+  const [selectedStation, setSelectedStation] = useState<StationId | null>(null);
+  const [editMode, setEditMode] = useState(false);
+  const [mobileAddOpen, setMobileAddOpen] = useState(false);
+  const [mobileEditSheetOpen, setMobileEditSheetOpen] = useState(false);
+  const [announcement, setAnnouncement] = useState("");
+  const [dragIndex, setDragIndex] = useState<number | null>(null);
+
+  useEffect(() => {
+    if (!hydrated) return;
+    if (savedStations.length === 0) {
+      setSelectedStation(null);
+      return;
+    }
+    if (!selectedStation || !savedStations.includes(selectedStation)) {
+      setSelectedStation(savedStations[0]!);
+    }
+  }, [hydrated, savedStations, selectedStation]);
+
+  const moveStation = (fromIdx: number, toIdx: number) => {
+    if (toIdx < 0 || toIdx >= savedStations.length || fromIdx === toIdx) return;
+    const movedId = savedStations[fromIdx];
+    reorderSavedStations(fromIdx, toIdx);
+    if (movedId) {
+      setAnnouncement(
+        `${getStationName(movedId)} moved to position ${toIdx + 1} of ${savedStations.length}`,
+      );
+    }
+  };
+
+  const renderEditableList = () => (
+    <LayoutGroup>
+      <div className={styles.savedList}>
+        <AnimatePresence initial={false}>
+          {savedStations.map((stationId, idx) => {
+            const deps = getMockDeparturesForStation(stationId);
+            const nextDep = deps[0];
+            const nextSummary = nextDep
+              ? `${nextDep.destinationName} ${nextDep.isLeaving ? "Leaving" : `${nextDep.minutes} min`}`
+              : "No upcoming trains";
+            const isSelected = selectedStation === stationId;
+
+            return (
+              <motion.div
+                key={stationId}
+                layout={!reduced}
+                initial={reduced ? false : { opacity: 0, height: 0 }}
+                animate={{ opacity: 1, height: "auto" }}
+                exit={reduced ? { opacity: 0 } : { opacity: 0, height: 0 }}
+                transition={{ duration: reduced ? 0.1 : 0.24, ease: [0.16, 1, 0.3, 1] }}
+                className={`${styles.savedRowWrap} ${isSelected && !editMode ? styles.savedRowSelected : ""}`}
+                draggable={editMode}
+                onDragStart={() => setDragIndex(idx)}
+                onDragOver={(e) => {
+                  if (!editMode) return;
+                  e.preventDefault();
+                }}
+                onDrop={() => {
+                  if (dragIndex !== null && dragIndex !== idx) {
+                    moveStation(dragIndex, idx);
+                  }
+                  setDragIndex(null);
+                }}
+              >
+                {editMode ? (
+                  <div className={styles.editRow}>
+                    <button
+                      type="button"
+                      className={styles.dragHandle}
+                      aria-label={`Reorder ${getStationName(stationId)}, position ${idx + 1} of ${savedStations.length}. Use up or down arrow keys.`}
+                      onKeyDown={(e) => {
+                        if (e.key === "ArrowUp") {
+                          e.preventDefault();
+                          moveStation(idx, idx - 1);
+                        } else if (e.key === "ArrowDown") {
+                          e.preventDefault();
+                          moveStation(idx, idx + 1);
+                        }
+                      }}
+                    >
+                      <GripVertical size={18} strokeWidth={1.5} aria-hidden="true" />
+                    </button>
+
+                    <div className={styles.savedRowInfo}>
+                      <span className="type-body-strong">{getStationName(stationId)}</span>
+                    </div>
+
+                    <IconButton
+                      aria-label={`Remove ${getStationName(stationId)}`}
+                      onClick={() => removeSavedStation(stationId, true)}
+                    >
+                      <X size={18} strokeWidth={1.5} />
+                    </IconButton>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    className={styles.selectRowBtn}
+                    onClick={() => setSelectedStation(stationId)}
+                  >
+                    <span className="type-body-strong">{getStationName(stationId)}</span>
+                    <span className="type-small tnum" style={{ color: "var(--text-2)" }}>
+                      {nextSummary}
+                    </span>
+                  </button>
+                )}
+              </motion.div>
+            );
+          })}
+        </AnimatePresence>
+      </div>
+    </LayoutGroup>
+  );
+
+  // No saved stations empty state (§11.4)
+  if (hydrated && savedStations.length === 0) {
+    return (
+      <div className={`container ${styles.page}`}>
+        <h1 className="type-title">Departures</h1>
+        <div className={styles.emptyBox}>
+          <StationPicker
+            label="Save a station"
+            placeholder="Search stations"
+            onSelect={(id) => addSavedStation(id)}
+          />
+          <p className="type-small" style={{ color: "var(--text-2)" }}>
+            {EMPTY_COPY.savedLocalNote}
+          </p>
+          <div>
+            <Link href="/stations" className="type-small-strong hairline-link">
+              Browse all stations
+            </Link>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className={`container ${styles.page}`}>
+      <div className={styles.srLive} aria-live="polite">
+        {announcement}
+      </div>
+
+      <header className={styles.pageHeader}>
+        <h1 className="type-title">Departures</h1>
+        {selectedStation && (
+          <Link href={`/stations/${selectedStation}`} className="type-small hairline-link">
+            Station details and timetable
+          </Link>
+        )}
+      </header>
+
+      {/* Mobile chip row */}
+      <div className={styles.mobileBar}>
+        <div className={styles.mobileChipsRow}>
+          {savedStations.map((stationId) => (
+            <FilterChip
+              key={stationId}
+              selected={selectedStation === stationId}
+              onClick={() => setSelectedStation(stationId)}
+            >
+              {getStationName(stationId)}
+            </FilterChip>
+          ))}
+          <FilterChip onClick={() => setMobileAddOpen((v) => !v)} aria-expanded={mobileAddOpen}>
+            <Plus size={14} strokeWidth={1.5} aria-hidden="true" />
+            <span>Add station</span>
+          </FilterChip>
+          <Button
+            variant="quiet"
+            onClick={() => {
+              setEditMode(true);
+              setMobileEditSheetOpen(true);
+            }}
+          >
+            Edit
+          </Button>
+        </div>
+
+        {mobileAddOpen && (
+          <div className={styles.mobileAddBox}>
+            <StationPicker
+              label="Add saved station"
+              excludeStationIds={savedStations}
+              onSelect={(id) => {
+                addSavedStation(id);
+                setSelectedStation(id);
+                setMobileAddOpen(false);
+              }}
+            />
+          </div>
+        )}
+      </div>
+
+      {/* Desktop 4/8 split */}
+      <div className={styles.layoutGrid}>
+        <aside className={styles.desktopSidebar} aria-label="Saved stations">
+          <div className={styles.sidebarHeader}>
+            <h2 className="type-subheading">Saved stations</h2>
+            <Button variant="quiet" onClick={() => setEditMode((v) => !v)}>
+              {editMode ? "Done" : "Edit"}
+            </Button>
+          </div>
+
+          {renderEditableList()}
+
+          <div className={styles.addPickerWrap}>
+            <StationPicker
+              label="Add station"
+              placeholder="Search stations"
+              excludeStationIds={savedStations}
+              onSelect={(id) => {
+                addSavedStation(id);
+                setSelectedStation(id);
+              }}
+            />
+          </div>
+        </aside>
+
+        <section className={styles.boardCol} aria-label="Selected station board">
+          {selectedStation && (
+            <div className={styles.boardCard}>
+              <div className={styles.boardHeader}>
+                <h2 className="type-heading">{getStationName(selectedStation)}</h2>
+                <Link href={`/stations/${selectedStation}`} className="type-small hairline-link">
+                  Timetable
+                </Link>
+              </div>
+              <DepartureBoard stationId={selectedStation} />
+            </div>
+          )}
+        </section>
+      </div>
+
+      {/* Mobile Edit Sheet */}
+      {mobileEditSheetOpen && (
+        <div
+          className={styles.sheetScrim}
+          role="presentation"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) {
+              setMobileEditSheetOpen(false);
+              setEditMode(false);
+            }
+          }}
+        >
+          <div
+            className={styles.sheetPanel}
+            role="dialog"
+            aria-modal="true"
+            aria-label="Edit saved stations"
+          >
+            <div className={styles.sidebarHeader}>
+              <h2 className="type-subheading">Edit saved stations</h2>
+              <Button
+                variant="quiet"
+                onClick={() => {
+                  setMobileEditSheetOpen(false);
+                  setEditMode(false);
+                }}
+              >
+                Done
+              </Button>
+            </div>
+            {renderEditableList()}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

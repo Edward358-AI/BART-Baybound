@@ -1,0 +1,136 @@
+import { DISCLAIMER_TEXT, UNOFFICIAL_NOTICE } from "@baybound/bart-ui";
+import type { Metadata } from "next";
+
+import {
+  ISSUES_URL,
+  LegalPage,
+  SOURCE_REPO_URL,
+  type LegalSection,
+} from "@/components/pages/LegalPage";
+import { AppShell } from "@/components/shell/AppShell";
+
+export const metadata: Metadata = {
+  title: "Terms",
+  description: "Terms of use and transit data disclaimer for Baybound.",
+};
+
+// Draft written 2026-12-02 for the maintainer to proofread before launch (DESIGN.md §11.7).
+const SECTIONS: readonly LegalSection[] = [
+  {
+    heading: "Baybound is unofficial",
+    body: (
+      <p>
+        {UNOFFICIAL_NOTICE} &quot;BART&quot; is a trademark of the San Francisco Bay Area Rapid
+        Transit District, used here only to name the system the app covers.
+      </p>
+    ),
+  },
+  {
+    heading: "Information can be wrong",
+    body: (
+      <>
+        <p style={{ color: "var(--text-1)" }}>{DISCLAIMER_TEXT}</p>
+        <p>
+          Arrival times, train positions, fares, and plans are estimates built from BART&apos;s
+          data. Train positions are approximate, because BART doesn&apos;t publish them. Baybound is
+          provided as is, without any warranty of accuracy, availability, or fitness for a
+          particular purpose.
+        </p>
+      </>
+    ),
+  },
+  {
+    heading: "Stop alarms",
+    body: (
+      <p>
+        Stop alarms are a convenience, not a guarantee. On the web they only work while the Baybound
+        tab stays open, and your phone may pause them in the background. Keep track of your stop
+        yourself.
+      </p>
+    ),
+  },
+  {
+    heading: "Train Sync",
+    body: (
+      <p>
+        Anyone with a sync code can join that sync and see its stations and plan, so share codes
+        only with people you know. Baybound only suggests trains. You&apos;re responsible for your
+        own safety and plans when meeting someone.
+      </p>
+    ),
+  },
+  {
+    heading: "Use it fairly",
+    body: (
+      <p>
+        Don&apos;t overload, probe, or disrupt the service, scrape it at high volume, present it as
+        official BART software, or use it to break the law or harass anyone. We may limit or block
+        access that harms the service for other riders.
+      </p>
+    ),
+  },
+  {
+    heading: "Availability",
+    body: (
+      <p>
+        Baybound is a free, independent project. It may change, pause, or shut down at any time.
+        Live data stops whenever BART&apos;s feeds are down.
+      </p>
+    ),
+  },
+  {
+    heading: "Limitation of liability",
+    body: (
+      <p>
+        To the fullest extent the law allows, Baybound and its maintainer aren&apos;t liable for any
+        loss or damage from using the app or being unable to use it, including missed trains, missed
+        connections, or fare differences.
+      </p>
+    ),
+  },
+  {
+    heading: "Open source and data credits",
+    body: (
+      <>
+        <p>
+          Baybound&apos;s <a href={SOURCE_REPO_URL}>source code</a> is released under the GNU
+          General Public License v3.0, which covers copying and changing the code. These terms cover
+          using the hosted app.
+        </p>
+        <p>
+          Schedules and live data come from BART&apos;s public feeds. Map data is © OpenStreetMap
+          contributors, available under the Open Database License. The Manrope typeface is used
+          under the SIL Open Font License.
+        </p>
+      </>
+    ),
+  },
+  {
+    heading: "Changes and questions",
+    body: (
+      <p>
+        We may update these terms. The date at the top shows the current version, and using Baybound
+        after a change means you accept it. For questions, open an issue on{" "}
+        <a href={ISSUES_URL}>GitHub</a>.
+      </p>
+    ),
+  },
+];
+
+export default function TermsPage() {
+  return (
+    <AppShell>
+      <LegalPage
+        title="Terms"
+        updated="December 2, 2026"
+        intro={
+          <p>
+            By using Baybound, you agree to these terms. If you don&apos;t agree, please don&apos;t
+            use the app.
+          </p>
+        }
+        sections={SECTIONS}
+      />
+    </AppShell>
+  );
+}

@@ -1,0 +1,109 @@
+:root,
+[data-theme="dark"] {
+  color-scheme: dark;
+
+  /* Brand (only inside the mark) */
+  --brand-ground: #090b0e;
+  --brand-blue: #0099cc;
+  --brand-yellow: #ffff33;
+
+  /* Ground, surfaces, borders, text */
+  --bg: #000000;
+  --surface-1: #090b0e;
+  --surface-2: #111318;
+  --surface-3: #1a1d23;
+  --border: #1f232a;
+  --border-strong: #2e333b;
+  --border-control: #5c616b;
+  --text-1: #ededed;
+  --text-2: #a0a4ac;
+  --text-3: #7a7f88;
+  --inverse-bg: #ededed;
+  --inverse-text: #000000;
+  --inverse-hover: #ffffff;
+  --line-casing: transparent;
+  --scrim: rgba(0, 0, 0, 0.72);
+  --hero-glow: #0f2b70;
+
+  /* Signals */
+  --signal-attention: #b4a1ff;
+  --signal-critical: #ff6bb5;
+
+  /* Spacing (4px base) */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --space-7: 48px;
+  --space-8: 64px;
+  --space-9: 96px;
+  --space-10: 128px;
+
+  /* Radii hierarchy */
+  --radius-control: 6px;
+  --radius-card: 12px;
+  --radius-panel: 20px;
+  --radius-pill: 9999px;
+
+  /* Layout */
+  --content-max-width: 1200px;
+  --gutter: 24px;
+
+  /* Stacking order */
+  --z-nav: 40;
+  --z-popover: 50;
+  --z-modal: 60;
+  --z-toast: 70;
+
+  /* Motion */
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --dur-1: 120ms;
+  --dur-2: 240ms;
+  --dur-3: 600ms;
+  --dur-draw: 1200ms;
+  --stagger: 60ms;
+}
+
+[data-theme="light"] {
+  color-scheme: light;
+
+  --bg: #ffffff;
+  --surface-1: #f6f6f7;
+  --surface-2: #ffffff;
+  --surface-3: #ecedef;
+  --border: #e6e7ea;
+  --border-strong: #d2d4d8;
+  --border-control: #8a8f98;
+  --text-1: #111214;
+  --text-2: #50545c;
+  --text-3: #686d76;
+  --inverse-bg: #111214;
+  --inverse-text: #ffffff;
+  --inverse-hover: #000000;
+  --line-casing: #808080;
+  --scrim: rgba(0, 0, 0, 0.4);
+  --hero-glow: #d9e3f7;
+
+  --signal-attention: #6e56cf;
+  --signal-critical: #c2185b;
+}
+
+:focus-visible {
+  outline: 2px solid var(--text-1);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root,
+  [data-theme="dark"],
+  [data-theme="light"] {
+    --dur-1: 0ms;
+    --dur-2: 120ms;
+    --dur-3: 120ms;
+    --dur-draw: 0ms;
+    --stagger: 0ms;
+  }
+}

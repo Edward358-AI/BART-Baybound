@@ -3,10 +3,14 @@
   "tasks": {
     "build": {
       "dependsOn": ["^build"],
-      "outputs": ["dist/**"]
+      "env": ["NEXT_PUBLIC_*", "VERCEL_PROJECT_PRODUCTION_URL"],
+      "outputs": ["dist/**", ".next/**", "!.next/cache/**"]
     },
     "lint": {},
     "typecheck": {},
+    "@baybound/web#typecheck": {
+      "dependsOn": ["@baybound/web#build"]
+    },
     "test": {},
     "dev": {
       "cache": false,

@@ -1,0 +1,212 @@
+.card {
+  background-color: var(--surface-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  overflow: hidden;
+}
+
+.headerBtn {
+  width: 100%;
+  padding: 16px 20px;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  text-align: left;
+  transition: background-color var(--dur-1) var(--ease-out);
+}
+
+.headerBtn:hover {
+  background-color: var(--surface-2);
+}
+
+.headerTop {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px;
+}
+
+.headerLeft {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.legSummary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.tagsRow {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.headerRight {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+.chevron {
+  color: var(--text-3);
+  padding-top: 4px;
+  flex-shrink: 0;
+}
+
+.warningsList {
+  border-top: 1px solid var(--border);
+  padding: 10px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.warningRow {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-2);
+}
+
+.warningRow:hover {
+  color: var(--text-1);
+}
+
+.details {
+  border-top: 1px solid var(--border);
+  padding: 16px 20px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.timeline {
+  display: flex;
+  flex-direction: column;
+}
+
+.timelineRow {
+  display: grid;
+  grid-template-columns: 20px 1fr;
+  gap: 12px;
+}
+
+.nodeCol {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.dot {
+  flex-shrink: 0;
+  border-radius: 50%;
+}
+
+.dotFilled {
+  width: 10px;
+  height: 10px;
+  background-color: var(--text-1);
+  margin-top: 6px;
+}
+
+.dotRing {
+  width: 12px;
+  height: 12px;
+  background-color: var(--bg);
+  border: 2px solid var(--text-1);
+  margin-top: 5px;
+}
+
+.legStroke {
+  width: 3px;
+  flex: 1;
+  min-height: 22px;
+  outline: 1px solid var(--line-casing);
+}
+
+.legStrokeBus {
+  width: 0;
+  border-left: 3px dashed var(--text-2);
+  outline: none;
+}
+
+.transferStroke {
+  width: 0;
+  flex: 1;
+  min-height: 22px;
+  border-left: 2px dotted var(--text-3);
+}
+
+.stationRow {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 4px;
+}
+
+.stationInfo {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+}
+
+.legMetaCol {
+  padding-block: 6px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.legSubMeta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.transferMeta {
+  padding-block: 6px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.tightTransfer {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.faresFooter {
+  border-top: 1px solid var(--border);
+  padding-top: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.faresGrid {
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 8px 16px;
+}
+
+.fareItem {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding-block: 4px;
+  border-bottom: 1px solid var(--border);
+}

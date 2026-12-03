@@ -1,0 +1,181 @@
+"use client";
+
+import type { Station } from "@baybound/bart-data";
+import { EMPTY_COPY } from "@baybound/bart-ui";
+import { useMemo, useState } from "react";
+
+import { AlertCard } from "@/components/transit/AlertCard";
+import { DepartureBoard } from "@/components/transit/DepartureBoard";
+import { Button } from "@/components/ui/Button";
+import { LineTag } from "@/components/ui/LineTag";
+import { SegmentedControl } from "@/components/ui/SegmentedControl";
+import { lineById } from "@/lib/bart-static";
+import type { PlatformLineUsage, StationTimetableGroup } from "@/lib/bart-timetable";
+import { formatClockTime } from "@/lib/format";
+import { MOCK_ALERTS } from "@/lib/mock-data";
+import { usePreferences } from "@/lib/preferences";
+
+import styles from "./StationDetailView.module.css";
+
+export function StationDetailView({
+  station,
+  platforms,
+  timetableGroups,
+}: {
+  station: Station;
+  platforms: readonly PlatformLineUsage[];
+  timetableGroups: readonly StationTimetableGroup[];
+}) {
+  const { hydrated, isStationSaved, toggleSavedStation } = usePreferences();
+
+  const saved = hydrated && isStationSaved(station.id);
+  const railLineIds = station.lines.filter((lid) => lineById.get(lid)?.kind === "rail");
+
+  const elevatorOutages = useMemo(
+    () =>
+      MOCK_ALERTS.filter(
+        (a) => a.source === "elevator" && a.affectedStationIds.includes(station.id),
+      ),
+    [station.id],
+  );
+
+  const [dayType, setDayType] = useState<"weekday" | "saturday" | "sunday">(
+    timetableGroups[0]?.dayType ?? "weekday",
+  );
+  const currentGroup = timetableGroups.find((g) => g.dayType === dayType) ?? timetableGroups[0];
+  const [selectedHeadsign, setSelectedHeadsign] = useState<string>(
+    currentGroup?.destinations[0]?.headsign ?? "",
+  );
+
+  const activeDest =
+    currentGroup?.destinations.find((d) => d.headsign === selectedHeadsign) ??
+    currentGroup?.destinations[0];
+
+  const dayOptions = timetableGroups.map((g) => ({
+    value: g.dayType,
+    label: g.label,
+  }));
+
+  return (
+    <div className={`container ${styles.page}`}>
+      <header className={styles.header}>
+        <div className={styles.titleBlock}>
+          <h1 className="type-title">{station.name}</h1>
+          <div className={styles.lineTagsRow}>
+            {railLineIds.map((lid) => (
+              <LineTag key={lid} lineId={lid} variant="full" />
+            ))}
+          </div>
+        </div>
+
+        <Button variant="secondary" onClick={() => toggleSavedStation(station.id)}>
+          {saved ? "Saved" : "Save station"}
+        </Button>
+      </header>
+
+      <div className={styles.sectionsStack}>
+        {/* 1. Departures */}
+        <section className={styles.sectionCard} aria-label="Departures">
+          <h2 className="type-subheading">Departures</h2>
+          <DepartureBoard stationId={station.id} />
+        </section>
+
+        {/* 2. Elevators and escalators */}
+        <section className={styles.sectionCard} aria-label="Elevators and escalators">
+          <h2 className="type-subheading">Elevators and escalators</h2>
+          {elevatorOutages.length === 0 ? (
+            <p className="type-small" style={{ color: "var(--text-2)" }}>
+              {EMPTY_COPY.noElevatorOutages}
+            </p>
+          ) : (
+            <div className={styles.outagesStack}>
+              {elevatorOutages.map((alert) => (
+                <AlertCard key={alert.id} alert={alert} />
+              ))}
+            </div>
+          )}
+        </section>
+
+        {/* 3. Timetable (static from bart-data) */}
+        <section className={styles.sectionCard} aria-label="Timetable">
+          <div className={styles.timetableControls}>
+            <h2 className="type-subheading">Timetable</h2>
+            <div className={styles.timetableFilters}>
+              {dayOptions.length > 0 && (
+                <SegmentedControl
+                  ariaLabel="Timetable service day"
+                  options={dayOptions}
+                  value={dayType}
+                  onChange={(val) => {
+                    const nextDay = val as "weekday" | "saturday" | "sunday";
+                    setDayType(nextDay);
+                    const nextGroup = timetableGroups.find((g) => g.dayType === nextDay);
+                    if (nextGroup?.destinations[0]) {
+                      setSelectedHeadsign(nextGroup.destinations[0].headsign);
+                    }
+                  }}
+                />
+              )}
+
+              {currentGroup && currentGroup.destinations.length > 0 && (
+                <select
+                  aria-label="Timetable destination"
+                  className={styles.select}
+                  value={activeDest?.headsign ?? ""}
+                  onChange={(e) => setSelectedHeadsign(e.target.value)}
+                >
+                  {currentGroup.destinations.map((dest) => (
+                    <option key={`${dest.headsign}-${dest.lineId}`} value={dest.headsign}>
+                      Toward {dest.headsign} ({lineById.get(dest.lineId)?.name ?? dest.lineId})
+                    </option>
+                  ))}
+                </select>
+              )}
+            </div>
+          </div>
+
+          {activeDest ? (
+            <div className={styles.timetableGrid}>
+              {activeDest.timesSec.map((sec, idx) => {
+                const highlight = sec >= 17 * 3600 && sec < 18 * 3600;
+                return (
+                  <span
+                    key={`${sec}-${idx}`}
+                    className={`type-small tnum ${styles.timeCell} ${highlight ? styles.timeCellCurrentHour : ""}`}
+                  >
+                    {formatClockTime(sec)}
+                  </span>
+                );
+              })}
+            </div>
+          ) : (
+            <p className="type-small" style={{ color: "var(--text-2)" }}>
+              No scheduled trips for this service day.
+            </p>
+          )}
+        </section>
+
+        {/* 4. Platforms */}
+        <section className={styles.sectionCard} aria-label="Platforms">
+          <h2 className="type-subheading">Platforms</h2>
+          <div className={styles.platformsList}>
+            {platforms.map((p) => (
+              <div key={p.stopId} className={styles.platformRow}>
+                <span className="type-body-strong tnum">Platform {p.code}</span>
+                <div className={styles.platformLines}>
+                  {p.lineIds.length > 0 ? (
+                    p.lineIds.map((lid) => <LineTag key={lid} lineId={lid} variant="full" />)
+                  ) : (
+                    <span className="type-small" style={{ color: "var(--text-3)" }}>
+                      Special service
+                    </span>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+      </div>
+    </div>
+  );
+}

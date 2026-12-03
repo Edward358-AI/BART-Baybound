@@ -1,0 +1,44 @@
+.wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.svg {
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+.riderLabel {
+  font-size: 13px;
+  font-weight: 500;
+  fill: var(--text-2);
+}
+
+.nodeLabelRow {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  color: var(--text-1);
+}
+
+.meetLabelBlock {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.instructions {
+  margin: 0;
+  padding-left: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  color: var(--text-2);
+}
+
+.instructions li {
+  padding-left: 4px;
+}

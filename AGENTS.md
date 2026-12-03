@@ -14,13 +14,17 @@ TypeScript. One maintainer works on it with AI coding agents.
 ## Where things stand
 
 See **PLAN.md §1 (Status)** for the current state. In short: Phases 0, 1a (`bart-data`), 1b
-(`bart-math`), and the initial offline-tested implementation of 1c (`apps/backend`) are done.
-The Phase 2 design spec ([`docs/DESIGN.md`](docs/DESIGN.md)) is settled and the logo is
-locked. Next up: scaffold `bart-ui`, then build `apps/web` to the spec, including the
-`upcomingStops` backend addition for stop alarms. Also pending:
+(`bart-math`), the initial offline-tested implementation of 1c (`apps/backend`), `packages/bart-ui`,
+and the Phase 2 fixture-backed **UI design layer** in `apps/web` (built to
+[`docs/DESIGN.md`](docs/DESIGN.md)) are complete. Next up:
+- wiring `apps/web` to `apps/backend` REST + `socket.io` (the self-hosted MapLibre/PMTiles street
+  map is already in place; its tile file is gitignored, see `apps/web/README.md`), and
+  adding `upcomingStops` to `GET /v1/trains/:tripId` and `train:position` for stop alarms;
 - refreshing the GTFS data and verifying live BART feeds, once the maintainer gives the
   go-ahead;
-- choosing hosts for the web app, the backend, and the map's PMTiles file.
+- deploying `apps/web` to Vercel with the map tiles on Cloudflare R2 (decided 2026-12-02; steps
+  in `apps/web/README.md`). The site shows a sample-data preview bar until it reads live data
+  (`SAMPLE_DATA_ONLY` in `apps/web/src/lib/mock-data.ts`). The backend's host is still open.
 
 ## Repo map
 
@@ -29,7 +33,9 @@ locked. Next up: scaffold `bart-ui`, then build `apps/web` to the spec, includin
 | `packages/bart-config` | Shared tsconfig (strict), ESLint flat config, Prettier |
 | `packages/bart-data` | GTFS refresh pipeline (`src/pipeline/`), Zod schemas (`src/schemas.ts`), checked-in dataset (`generated/`). See its [README](packages/bart-data/README.md) |
 | `packages/bart-math` | Pure transit logic (fares, RAPTOR trip planner, train positions, ETD resolution, Train Sync). See its [README](packages/bart-math/README.md) |
+| `packages/bart-ui` | Platform-neutral brand tokens (`tokens.css` / `tokens.ts`), signage copy/disclaimer (`copy.ts`), and optimized logo SVGs (`assets/`). See its [README](packages/bart-ui/README.md) |
 | `apps/backend` | Express 5 + `socket.io` API, 10s/60s BART poller, raw NDJSON logger, in-memory stores. See its [README](apps/backend/README.md) |
+| `apps/web` | Next.js 16 App Router web portal (currently UI design layer backed by `bart-data` + fixtures). See its [README](apps/web/README.md) |
 | `docs/PLAN.md` | The plan (canonical) |
 | `docs/plan.html` | The maintainer's published plan page; must render the same content as PLAN.md |
 | `docs/DESIGN.md` | Web design spec: tokens, motion, components, page layouts, copy. Build UI to this; there is no Figma |
@@ -100,6 +106,9 @@ pnpm --filter @baybound/bart-data refresh -- --from-file path/to/google_transit.
 - If `turbo` fails on Windows with `Unable to find package manager binary` due to a malformed
   system `PATH` entry ahead of npm's global bin, prepend `$env:APPDATA\npm` first:
   `$env:PATH = "$env:APPDATA\npm;$env:PATH"; pnpm check`.
+- Testing on a phone: `pnpm dev:host`, then open `http://<this PC's IP>:3000`. `apps/web/next.config.mjs`
+  allows the machine's LAN IPs (read at startup) in `allowedDevOrigins`; restart the dev server
+  after switching networks, or the page loads but never becomes interactive.
 - `.prettierignore` excludes `packages/bart-data/generated/` and `logs/` so `pnpm format`
   never rewrites generated dataset files.
 - Windows PowerShell 5.1's `Set-Content`/`Out-File` add a UTF-8 BOM. Don't rewrite JSON or

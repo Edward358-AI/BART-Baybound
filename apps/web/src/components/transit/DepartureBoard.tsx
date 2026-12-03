@@ -1,0 +1,251 @@
+"use client";
+
+import type { StationId } from "@baybound/bart-data";
+import { EMPTY_COPY } from "@baybound/bart-ui";
+import { Accessibility } from "lucide-react";
+import { AnimatePresence, LayoutGroup, motion } from "motion/react";
+import Link from "next/link";
+import { useMemo, useState } from "react";
+
+import { Button } from "@/components/ui/Button";
+import { LineTag } from "@/components/ui/LineTag";
+import { RollingDigits } from "@/components/ui/RollingDigits";
+import { getStationName, lineById } from "@/lib/bart-static";
+import { formatDelay } from "@/lib/format";
+import { MOCK_ALERTS, MOCK_NOW_SEC, getMockDeparturesForStation } from "@/lib/mock-data";
+import { useHydratedReducedMotion } from "@/lib/motion";
+import { useElapsedTickSec, usePreferences } from "@/lib/preferences";
+import type { EnrichedDeparture } from "@/lib/types";
+
+import styles from "./DepartureBoard.module.css";
+
+export interface DepartureBoardProps {
+  stationId: StationId;
+  compact?: boolean;
+  departures?: readonly EnrichedDeparture[];
+  loading?: boolean;
+}
+
+interface PlatformGroup {
+  platformCode: string;
+  direction: string;
+  rows: EnrichedDeparture[];
+}
+
+export function DepartureBoard({
+  stationId,
+  compact = false,
+  departures,
+  loading = false,
+}: DepartureBoardProps) {
+  const { snapshot } = usePreferences();
+  const elapsedTickSec = useElapsedTickSec();
+  const reduced = useHydratedReducedMotion();
+  const [expandedPlatforms, setExpandedPlatforms] = useState<Record<string, boolean>>({});
+
+  const rows = useMemo(
+    () => departures ?? getMockDeparturesForStation(stationId),
+    [departures, stationId],
+  );
+
+  const elevatorAlerts = useMemo(
+    () =>
+      MOCK_ALERTS.filter(
+        (a) => a.source === "elevator" && a.affectedStationIds.includes(stationId),
+      ),
+    [stationId],
+  );
+
+  const platforms = useMemo<PlatformGroup[]>(() => {
+    const map = new Map<string, PlatformGroup>();
+    for (const dep of rows) {
+      const key = `${dep.platformCode}::${dep.direction}`;
+      let group = map.get(key);
+      if (!group) {
+        group = {
+          platformCode: dep.platformCode,
+          direction: dep.direction,
+          rows: [],
+        };
+        map.set(key, group);
+      }
+      group.rows.push(dep);
+    }
+
+    const list = Array.from(map.values()).map((g) => ({
+      ...g,
+      rows: [...g.rows].sort((a, b) => a.departureSec - b.departureSec),
+    }));
+
+    list.sort((a, b) => a.platformCode.localeCompare(b.platformCode, undefined, { numeric: true }));
+    return compact ? list.slice(0, 1) : list;
+  }, [compact, rows]);
+
+  if (loading) {
+    return (
+      <div
+        className={styles.board}
+        aria-busy="true"
+        aria-label={`Loading ${getStationName(stationId)} departures`}
+      >
+        <div className={styles.placeholderRow} />
+        <div className={styles.placeholderRow} />
+        <div className={styles.placeholderRow} />
+      </div>
+    );
+  }
+
+  const staleMin =
+    snapshot.stale && snapshot.ageMs !== null
+      ? Math.max(1, Math.round(snapshot.ageMs / 60_000))
+      : null;
+
+  return (
+    <div className={styles.board}>
+      {staleMin !== null && (
+        <p className="type-small" style={{ color: "var(--text-2)" }}>
+          Live data is {staleMin} min old. Times may be off.
+        </p>
+      )}
+
+      {!compact && elevatorAlerts.length > 0 && (
+        <Link href={`/alerts?station=${stationId}&type=elevator`} className={styles.elevatorRow}>
+          <Accessibility size={18} strokeWidth={1.5} aria-hidden="true" />
+          <span className="type-small">
+            {elevatorAlerts[0]!.header}
+            {elevatorAlerts.length > 1 ? ` and ${elevatorAlerts.length - 1} more` : ""}
+          </span>
+        </Link>
+      )}
+
+      {platforms.length === 0 ? (
+        <p className="type-small" style={{ color: "var(--text-3)" }}>
+          {EMPTY_COPY.noDeparturesAtPlatform}
+        </p>
+      ) : (
+        <LayoutGroup>
+          <div className={styles.platformsStack}>
+            {platforms.map((group) => {
+              const groupKey = `${group.platformCode}::${group.direction}`;
+              const isExpanded = Boolean(expandedPlatforms[groupKey]);
+              const limit = compact ? 3 : 4;
+              const visibleRows = isExpanded ? group.rows : group.rows.slice(0, limit);
+              const hasMore = !compact && group.rows.length > limit;
+
+              return (
+                <section
+                  key={groupKey}
+                  aria-label={`Platform ${group.platformCode} ${group.direction}`}
+                  className={styles.platformSection}
+                >
+                  <header className={styles.platformHeader}>
+                    <h3 className="type-subheading tnum">Platform {group.platformCode}</h3>
+                    <span className="type-small" style={{ color: "var(--text-2)" }}>
+                      {group.direction}
+                    </span>
+                  </header>
+
+                  <div className={styles.rows}>
+                    <AnimatePresence initial={false}>
+                      {visibleRows.map((dep, idx) => {
+                        const secLeft = dep.departureSec - (MOCK_NOW_SEC + elapsedTickSec);
+                        const minsLeft = Math.max(0, Math.round(secLeft / 60));
+                        const isLeaving = dep.isLeaving || secLeft <= 30;
+                        const delayText = formatDelay(dep.delaySec);
+                        const lineName = lineById.get(dep.lineId)?.name ?? dep.lineId;
+                        const ariaLabel = isLeaving
+                          ? `${dep.destinationName} ${lineName} train leaving now, platform ${dep.platformCode}`
+                          : `${dep.destinationName} ${lineName} train in ${minsLeft} minutes, platform ${dep.platformCode}`;
+
+                        const content = (
+                          <div className={styles.rowInner}>
+                            <LineTag lineId={dep.lineId} variant="edge" />
+                            <div className={styles.rowMain}>
+                              <span className="type-body-strong">{dep.destinationName}</span>
+                              <span className={styles.rowMeta}>
+                                <span className="type-small" style={{ color: "var(--text-2)" }}>
+                                  {dep.length} cars
+                                </span>
+                                {delayText && (
+                                  <span
+                                    className="type-small"
+                                    style={{ color: "var(--signal-attention)" }}
+                                  >
+                                    {delayText}
+                                  </span>
+                                )}
+                              </span>
+                            </div>
+
+                            <div className={styles.rowCountdown}>
+                              {isLeaving ? (
+                                <span className="type-body-strong">Leaving</span>
+                              ) : (
+                                <span className={styles.countdownPair}>
+                                  <RollingDigits value={minsLeft} className="type-numeric-l" />
+                                  <span className="type-small" style={{ color: "var(--text-2)" }}>
+                                    min
+                                  </span>
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                        );
+
+                        return (
+                          <motion.div
+                            key={dep.id}
+                            layout={!reduced}
+                            initial={reduced ? false : { opacity: 0, y: 8 }}
+                            animate={{ opacity: 1, y: 0 }}
+                            exit={reduced ? { opacity: 0 } : { opacity: 0, height: 0 }}
+                            transition={{
+                              duration: reduced ? 0.1 : 0.24,
+                              delay: reduced ? 0 : Math.min(idx, 8) * 0.04,
+                              ease: [0.16, 1, 0.3, 1],
+                            }}
+                            className={styles.rowWrap}
+                          >
+                            {dep.tripId ? (
+                              <Link
+                                href={`/map?train=${encodeURIComponent(dep.tripId)}`}
+                                className={styles.rowLink}
+                                aria-label={ariaLabel}
+                              >
+                                {content}
+                              </Link>
+                            ) : (
+                              <div className={styles.rowStatic} aria-label={ariaLabel}>
+                                {content}
+                              </div>
+                            )}
+                          </motion.div>
+                        );
+                      })}
+                    </AnimatePresence>
+                  </div>
+
+                  {hasMore && (
+                    <div className={styles.showAllWrap}>
+                      <Button
+                        variant="quiet"
+                        onClick={() =>
+                          setExpandedPlatforms((prev) => ({
+                            ...prev,
+                            [groupKey]: !prev[groupKey],
+                          }))
+                        }
+                      >
+                        {isExpanded ? "Show fewer" : "Show all"}
+                      </Button>
+                    </div>
+                  )}
+                </section>
+              );
+            })}
+          </div>
+        </LayoutGroup>
+      )}
+    </div>
+  );
+}

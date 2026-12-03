@@ -1,0 +1,109 @@
+.board {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.platformsStack {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.platformSection {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.platformHeader {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--border);
+}
+
+.rows {
+  display: flex;
+  flex-direction: column;
+}
+
+.rowWrap {
+  border-bottom: 1px solid var(--border);
+}
+
+.rowLink,
+.rowStatic {
+  display: block;
+  min-height: 56px;
+  padding: 10px 6px;
+  border-radius: var(--radius-control);
+  transition: background-color var(--dur-1) var(--ease-out);
+}
+
+.rowLink:hover {
+  background-color: var(--surface-3);
+}
+
+.rowInner {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.rowMain {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.rowMeta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.rowCountdown {
+  flex-shrink: 0;
+  text-align: right;
+}
+
+.countdownPair {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+}
+
+.showAllWrap {
+  display: flex;
+  justify-content: flex-start;
+}
+
+.elevatorRow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  background-color: var(--surface-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  color: var(--text-2);
+  transition:
+    background-color var(--dur-1) var(--ease-out),
+    color var(--dur-1) var(--ease-out);
+}
+
+.elevatorRow:hover {
+  background-color: var(--surface-3);
+  color: var(--text-1);
+}
+
+.placeholderRow {
+  height: 56px;
+  border-radius: var(--radius-control);
+  background-color: var(--surface-1);
+}

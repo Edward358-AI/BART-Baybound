@@ -1,0 +1,287 @@
+/* global console */
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const repoRoot = path.resolve(__dirname, "../../..");
+const generatedDataDir = path.join(repoRoot, "packages/bart-data/generated");
+const outDir = path.join(__dirname, "../src/generated");
+const outFile = path.join(outDir, "network-data.ts");
+
+const lines = JSON.parse(fs.readFileSync(path.join(generatedDataDir, "lines.json"), "utf8"));
+const stations = JSON.parse(fs.readFileSync(path.join(generatedDataDir, "stations.json"), "utf8"));
+const shapes = JSON.parse(fs.readFileSync(path.join(generatedDataDir, "shapes.json"), "utf8"));
+const timetable = JSON.parse(
+  fs.readFileSync(path.join(generatedDataDir, "timetable.json"), "utf8"),
+);
+
+const RAIL_ORDER = ["yellow", "orange", "red", "green", "blue", "grey"];
+const railLines = lines
+  .filter((l) => l.kind === "rail")
+  .sort((a, b) => {
+    const ai = RAIL_ORDER.indexOf(a.id);
+    const bi = RAIL_ORDER.indexOf(b.id);
+    return (ai === -1 ? 99 : ai) - (bi === -1 ? 99 : bi);
+  });
+
+// Collect representative longest shape per rail line.
+const selectedShapes = new Map();
+for (const line of railLines) {
+  const routeIds = new Set(line.routes.map((r) => r.routeId));
+  const candidateIds = new Set();
+  for (const trip of timetable.trips) {
+    if (routeIds.has(trip.routeId) && trip.shapeId && shapes[trip.shapeId]) {
+      candidateIds.add(trip.shapeId);
+    }
+  }
+  let bestId = null;
+  let bestLength = -1;
+  for (const shapeId of candidateIds) {
+    const pts = shapes[shapeId];
+    const dist = pts[pts.length - 1]?.[2] ?? pts.length;
+    if (dist > bestLength) {
+      bestLength = dist;
+      bestId = shapeId;
+    }
+  }
+  if (bestId) {
+    selectedShapes.set(line.id, shapes[bestId]);
+  }
+}
+
+// Compute planar aspect-preserving bounds over all stations + representative shapes.
+let minLat = Infinity;
+let maxLat = -Infinity;
+let minLng = Infinity;
+let maxLng = -Infinity;
+
+for (const st of stations) {
+  minLat = Math.min(minLat, st.lat);
+  maxLat = Math.max(maxLat, st.lat);
+  minLng = Math.min(minLng, st.lng);
+  maxLng = Math.max(maxLng, st.lng);
+}
+for (const pts of selectedShapes.values()) {
+  for (const [lat, lng] of pts) {
+    minLat = Math.min(minLat, lat);
+    maxLat = Math.max(maxLat, lat);
+    minLng = Math.min(minLng, lng);
+    maxLng = Math.max(maxLng, lng);
+  }
+}
+
+const centerLat = (minLat + maxLat) / 2;
+const cosLat = Math.cos((centerLat * Math.PI) / 180);
+
+const VIEWBOX_WIDTH = 800;
+const VIEWBOX_HEIGHT = 720;
+const PADDING = 40;
+
+const rawMinX = minLng * cosLat;
+const rawMaxX = maxLng * cosLat;
+const rawMinY = -maxLat;
+const rawMaxY = -minLat;
+
+const rawSpanX = rawMaxX - rawMinX || 1;
+const rawSpanY = rawMaxY - rawMinY || 1;
+
+const availW = VIEWBOX_WIDTH - PADDING * 2;
+const availH = VIEWBOX_HEIGHT - PADDING * 2;
+const scale = Math.min(availW / rawSpanX, availH / rawSpanY);
+
+const offsetX = (VIEWBOX_WIDTH - rawSpanX * scale) / 2;
+const offsetY = (VIEWBOX_HEIGHT - rawSpanY * scale) / 2;
+
+function project(lat, lng) {
+  const x = (lng * cosLat - rawMinX) * scale + offsetX;
+  const y = (-lat - rawMinY) * scale + offsetY;
+  return [Number(x.toFixed(1)), Number(y.toFixed(1))];
+}
+
+function perpDistSq(p, a, b) {
+  const dx = b[0] - a[0];
+  const dy = b[1] - a[1];
+  if (dx === 0 && dy === 0) {
+    return (p[0] - a[0]) ** 2 + (p[1] - a[1]) ** 2;
+  }
+  const t = ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / (dx * dx + dy * dy);
+  const clamped = Math.max(0, Math.min(1, t));
+  const projX = a[0] + clamped * dx;
+  const projY = a[1] + clamped * dy;
+  return (p[0] - projX) ** 2 + (p[1] - projY) ** 2;
+}
+
+function simplifyDouglasPeucker(points, tolerance) {
+  if (points.length <= 2) return points;
+  const tolSq = tolerance * tolerance;
+  const keep = new Uint8Array(points.length);
+  keep[0] = 1;
+  keep[points.length - 1] = 1;
+
+  const stack = [[0, points.length - 1]];
+  while (stack.length > 0) {
+    const [start, end] = stack.pop();
+    let maxDist = 0;
+    let maxIdx = -1;
+    for (let i = start + 1; i < end; i++) {
+      const d = perpDistSq(points[i], points[start], points[end]);
+      if (d > maxDist) {
+        maxDist = d;
+        maxIdx = i;
+      }
+    }
+    if (maxDist > tolSq && maxIdx !== -1) {
+      keep[maxIdx] = 1;
+      stack.push([start, maxIdx], [maxIdx, end]);
+    }
+  }
+
+  const out = [];
+  for (let i = 0; i < points.length; i++) {
+    if (keep[i]) out.push(points[i]);
+  }
+  return out;
+}
+
+function toSvgPath(points) {
+  if (points.length === 0) return "";
+  return points.map(([x, y], i) => `${i === 0 ? "M" : "L"} ${x} ${y}`).join(" ");
+}
+
+const networkLines = railLines.map((line) => {
+  const rawPts = selectedShapes.get(line.id) ?? [];
+  const projected = rawPts.map(([lat, lng]) => project(lat, lng));
+  const simplified = simplifyDouglasPeucker(projected, 1.8);
+  return {
+    id: line.id,
+    name: line.name,
+    color: line.color,
+    path: toSvgPath(simplified),
+  };
+});
+
+const networkStations = stations.map((st) => {
+  const [x, y] = project(st.lat, st.lng);
+  return {
+    id: st.id,
+    name: st.name,
+    x,
+    y,
+    lines: st.lines,
+    isTransfer: st.isTransfer,
+  };
+});
+
+const projection = {
+  width: VIEWBOX_WIDTH,
+  height: VIEWBOX_HEIGHT,
+  cosLat: Number(cosLat.toFixed(6)),
+  rawMinX: Number(rawMinX.toFixed(6)),
+  rawMinY: Number(rawMinY.toFixed(6)),
+  scale: Number(scale.toFixed(6)),
+  offsetX: Number(offsetX.toFixed(3)),
+  offsetY: Number(offsetY.toFixed(3)),
+};
+
+const content = `// Auto-generated by scripts/generate-network.mjs from @baybound/bart-data.
+// Do not hand-edit; run \`pnpm --filter @baybound/web generate:network\` to regenerate.
+
+export interface NetworkLinePath {
+  id: string;
+  name: string;
+  color: string;
+  path: string;
+}
+
+export interface NetworkStationNode {
+  id: string;
+  name: string;
+  x: number;
+  y: number;
+  lines: string[];
+  isTransfer: boolean;
+}
+
+export const NETWORK_PROJECTION = ${JSON.stringify(projection, null, 2)} as const;
+
+export const NETWORK_LINES: readonly NetworkLinePath[] = ${JSON.stringify(networkLines, null, 2)};
+
+export const NETWORK_STATIONS: readonly NetworkStationNode[] = ${JSON.stringify(networkStations, null, 2)};
+
+export function projectLatLng(lat: number, lng: number): [number, number] {
+  const x = (lng * NETWORK_PROJECTION.cosLat - NETWORK_PROJECTION.rawMinX) * NETWORK_PROJECTION.scale + NETWORK_PROJECTION.offsetX;
+  const y = (-lat - NETWORK_PROJECTION.rawMinY) * NETWORK_PROJECTION.scale + NETWORK_PROJECTION.offsetY;
+  return [Number(x.toFixed(1)), Number(y.toFixed(1))];
+}
+`;
+
+fs.mkdirSync(outDir, { recursive: true });
+fs.writeFileSync(outFile, content, "utf8");
+console.log(
+  `Generated ${networkLines.length} lines and ${networkStations.length} stations -> ${path.relative(repoRoot, outFile)} (${content.length} bytes)`,
+);
+
+// Real coordinates for the MapLibre map (DESIGN.md §11.5), in a separate module so the home
+// page's network SVG doesn't carry them. Simplified to ~4 m, about 1px at zoom 15.
+const round6 = (n) => Number(n.toFixed(6));
+const mapLines = railLines.map((line) => {
+  const pts = (selectedShapes.get(line.id) ?? []).map(([lat, lng]) => [lng * cosLat, lat, lng]);
+  return {
+    type: "Feature",
+    properties: { id: line.id, color: line.color },
+    geometry: {
+      type: "LineString",
+      coordinates: simplifyDouglasPeucker(pts, 0.00004).map(([, lat, lng]) => [
+        round6(lng),
+        round6(lat),
+      ]),
+    },
+  };
+});
+const mapStations = stations.map((st) => ({
+  type: "Feature",
+  properties: {
+    id: st.id,
+    label: st.name.split("/")[0].trim(),
+    isTransfer: st.isTransfer,
+  },
+  geometry: { type: "Point", coordinates: [round6(st.lng), round6(st.lat)] },
+}));
+const stationLngs = stations.map((st) => st.lng);
+const stationLats = stations.map((st) => st.lat);
+const mapBounds = [
+  [Math.min(...stationLngs), Math.min(...stationLats)],
+  [Math.max(...stationLngs), Math.max(...stationLats)],
+];
+
+const geoFile = path.join(outDir, "map-geo.ts");
+const geoContent = `// Auto-generated by scripts/generate-network.mjs from @baybound/bart-data.
+// Do not hand-edit; run \`pnpm --filter @baybound/web generate:network\` to regenerate.
+
+type Position = [number, number];
+
+export interface MapLineFeature {
+  type: "Feature";
+  properties: { id: string; color: string };
+  geometry: { type: "LineString"; coordinates: Position[] };
+}
+
+export interface MapStationFeature {
+  type: "Feature";
+  properties: { id: string; label: string; isTransfer: boolean };
+  geometry: { type: "Point"; coordinates: Position };
+}
+
+/** Station extent, [[west, south], [east, north]]. */
+export const MAP_BOUNDS: [Position, Position] = ${JSON.stringify(mapBounds)};
+
+export const MAP_LINES: { type: "FeatureCollection"; features: MapLineFeature[] } = ${JSON.stringify({ type: "FeatureCollection", features: mapLines })};
+
+export const MAP_STATIONS: { type: "FeatureCollection"; features: MapStationFeature[] } = ${JSON.stringify({ type: "FeatureCollection", features: mapStations })};
+`;
+fs.writeFileSync(geoFile, geoContent, "utf8");
+const pointCount = mapLines.reduce((n, f) => n + f.geometry.coordinates.length, 0);
+console.log(
+  `Generated map geometry (${pointCount} line points) -> ${path.relative(repoRoot, geoFile)}`,
+);

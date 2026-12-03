@@ -1,0 +1,134 @@
+.page {
+  padding-top: 32px;
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+}
+
+.header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.titleBlock {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.lineTagsRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+}
+
+.sectionsStack {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.sectionCard {
+  background-color: var(--surface-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-panel);
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+@media (min-width: 768px) {
+  .sectionCard {
+    padding: 24px;
+  }
+}
+
+.outagesStack {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.timetableControls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 20px;
+}
+
+.timetableFilters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+/* Long destinations ("Toward Millbrae (Caltrain Transfer Platform) (Yellow)") truncate; the
+   width cap is global (globals.css). */
+.select {
+  text-overflow: ellipsis;
+  height: 40px;
+  padding-inline: 12px;
+  border-radius: var(--radius-control);
+  background-color: var(--surface-2);
+  border: 1px solid var(--border-control);
+  color: var(--text-1);
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.timetableGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(88px, 1fr));
+  gap: 8px;
+  max-height: 280px;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.timeCell {
+  padding: 6px 8px;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--border);
+  background-color: var(--bg);
+  color: var(--text-2);
+  text-align: center;
+}
+
+.timeCellCurrentHour {
+  border-color: var(--border-strong);
+  color: var(--text-1);
+}
+
+.platformsList {
+  display: flex;
+  flex-direction: column;
+}
+
+.platformRow {
+  min-height: 48px;
+  padding-block: 10px;
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.platformRow:last-child {
+  border-bottom: none;
+}
+
+.platformLines {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+}

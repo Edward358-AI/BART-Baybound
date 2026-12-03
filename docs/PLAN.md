@@ -21,9 +21,9 @@ meet at a transfer station, and re-plans live as delays happen.
 | Phase 1a: GTFS data pipeline (`bart-data`) | ✅ done | `97a3bb6` · 2026-09-22 |
 | Phase 1b: transit logic (`bart-math`) | ✅ done | `05a217a` · 2026-11-19 |
 | Phase 1c: backend engine (`apps/backend`) | ✅ done (initial; live BART feed check pending) | 2026-11-19 |
-| Phase 2: web portal (`apps/web`) | ⏭ **next**, not started | — |
+| Phase 2: web portal (`apps/web`) | 🔄 UI design layer built on static data + fixtures; self-hosted street map live (backend wiring next) | 2026-12-02 |
 | Design spec ([`docs/DESIGN.md`](DESIGN.md)) | ✅ settled; all design questions answered | 2026-12-02 |
-| Brand kit / logo | logo locked (SVG masters in [`docs/design/`](design/)); `bart-ui` package not scaffolded | 2026-12-02 |
+| Brand kit / logo (`packages/bart-ui`) | ✅ scaffolded (`tokens.css`, `tokens.ts`, `copy.ts`, optimized SVGs) | 2026-12-02 |
 | Sync-flow UX | ✅ settled in `docs/DESIGN.md` §11.2 (auto-plan on join confirmed) | 2026-12-02 |
 
 CI is green on every commit. No work happened between 2026-09-22 and 2026-11-19, so the
@@ -34,11 +34,13 @@ September/October timeline below was missed and has been revised.
 1. **Refresh the GTFS data** (`pnpm refresh-data`) and verify live BART GTFS-RT / legacy feed
    endpoints against `apps/backend`, with the maintainer's go-ahead, because both contact
    BART's servers. The checked-in feed v72 covers service through **2027-01-10**.
-2. **Phase 2**: scaffold `bart-ui` (tokens, copy, logo assets), then build the web portal
-   (`apps/web`, see §8) to [`docs/DESIGN.md`](DESIGN.md). This includes one backend addition:
-   `upcomingStops` (the live arrival time at every remaining stop) on `GET /v1/trains/:tripId`
-   and `train:position`, which stop alarms need.
-3. **Hosting decision** before launch: the web app, the backend, and the map's PMTiles file.
+2. **Phase 2 completion (live integration)**: wire `apps/web` (already built as a
+   fixture-backed UI design layer against [`docs/DESIGN.md`](DESIGN.md), with the
+   self-hosted MapLibre/PMTiles street map already in place) to `apps/backend` REST +
+   `socket.io`, add `upcomingStops` to `GET /v1/trains/:tripId` and `train:position` for stop
+   alarms, and capture Playwright screenshots at 390px and 1440px in both themes for review.
+3. **Deploy the web app** to Vercel with the map tiles on Cloudflare R2 (decided 2026-12-02,
+   steps in `apps/web/README.md`). The backend's host is still open.
 
 ## 2. Timeline (revised 2026-11-19)
 
@@ -97,13 +99,13 @@ with a freeze around 2026-10-15. It was missed because no work happened that aut
 ├── docs/                          PLAN.md (this file), plan.html, DESIGN.md, design/, archive/
 ├── apps/
 │   ├── backend/                   Express + socket.io; single process, no external services
-│   ├── web/                       Phase 2 (Next.js App Router), not yet created
+│   ├── web/                       Phase 2 (Next.js App Router, UI design layer on fixtures)
 │   └── mobile/                    Phase 3 (Expo), not yet created
 └── packages/
     ├── bart-config/               shared tsconfig, ESLint flat config, Prettier
     ├── bart-data/                 GTFS refresh pipeline + checked-in generated dataset   ✅
-    ├── bart-math/                 pure transit logic (Phase 1b)
-    └── bart-ui/                   brand tokens + copy, incl. the disclaimer (not yet created)
+    ├── bart-math/                 pure transit logic (Phase 1b)                           ✅
+    └── bart-ui/                   brand tokens, copy, disclaimer, optimized logo assets   ✅
 ```
 
 **Principles**
@@ -277,7 +279,7 @@ Next.js App Router, consuming `bart-math`, `bart-data`, and `bart-ui`.
     2026-12-02), replit.com, and a BART system-map tote bag (black canvas, thin route lines,
     tiny white labels).
   - **Look:** dark by default (true-black background, off-white text), with a light theme the
-    rider can pick (Dark, Light, or Match system). Monochrome base, color used sparingly. Large headlines at *regular* weight with tight negative
+    rider can switch to with a one-click toggle. Monochrome base, color used sparingly. Large headlines at *regular* weight with tight negative
     letter-spacing ("large but quiet"). One font family throughout, hairline borders,
     generous whitespace. Radii follow a hierarchy with a 6px base: 6px controls, 12px cards,
     20px large containers, and pill buttons.
@@ -303,10 +305,16 @@ Next.js App Router, consuming `bart-math`, `bart-data`, and `bart-ui`.
 - **Sync-flow UX:** settled in `docs/DESIGN.md` §11.2. It covers creating or joining by code
   or link, a waiting state, auto-plan when the second rider joins, a status banner, a merge
   diagram, and silent handling of small `ADJUSTED` shifts.
-- **Deploy:** hosts not decided. Candidates are Vercel for the web app and Render or Fly for
-  the backend. The map's PMTiles file (expected to be tens of MB) also needs a static host
-  that supports HTTP range requests. The map credits OpenStreetMap, as its license (ODbL)
-  requires. Both the privacy policy and Terms of Service must exist before public launch.
+- **Deploy (decided 2026-12-02):**
+  - **Web app:** Vercel (Hobby), on its `.vercel.app` address until the maintainer buys a
+    domain. Public from the start, labeled as a sample-data preview until the backend is wired
+    in. Setup is in `apps/web/README.md`.
+  - **Map tiles:** the 195 MB PMTiles file on Cloudflare R2 (range requests, no bandwidth
+    fees), on its `r2.dev` address for now. That address is rate-limited, so move it to a
+    custom domain with the site's.
+  - **Backend:** still open (Render or Fly). Vercel can't run the poller or `socket.io`.
+  - The map credits OpenStreetMap, as its license (ODbL) requires. Both the privacy policy and
+    Terms of Service must exist before public launch (drafted 2026-12-02).
 - Playwright smoke tests.
 
 ## 9. Phase 3 — mobile (Expo) and Phase 4
@@ -356,12 +364,52 @@ Next.js App Router, consuming `bart-math`, `bart-data`, and `bart-ui`.
 Newest first. Record new decisions here when they're made.
 
 **2026-12-02**
+- Home: the network is larger on phones (it now spans the text column). Fixed the sample-data
+  bar's text sitting left of center on windows wider than 1200px.
+- Map on phones: the bottom sheet now lives inside the map area (fully open, it stops at the
+  header instead of sliding under it), opens to 40% of the map by default instead of 46% of
+  the screen, and its handle can be dragged. Zoom buttons move to the top right on phones.
+- Hosting: the web app goes on Vercel (`.vercel.app` until a domain is bought) and the map
+  tiles on Cloudflare R2. It goes public now as a clearly labeled sample-data preview: a
+  "Sample data only, not live BART service." bar on every page, and "Sample data" in place of
+  the "Live" pill. The backend's host is still open.
+- The map extract is trimmed to the maintainer's edges (Point Reyes, Stockton, Morgan Hill,
+  Napa): 236 MB to 195 MB. Visitors only download the tiles on screen (about 330 KB for the
+  first view), so the file size is a storage cost, not a per-visitor one.
+- Map: clicking empty map or the selected train lets go of it (dragging doesn't); the
+  furthest zoom-out is now the whole network instead of zoom 8 (which reached Stockton). The
+  home headline's leading opens to 72/78 (mobile 48/54) so "guessing" clears "BART".
+- Trains are now arrows instead of dots, on the map and the home network: a notched arrow in
+  the line color, rotated to the train's bearing, plus a one-line key in the map panel. The
+  maintainer said dots didn't read as trains. A plain triangle was ruled out because ▲ is the
+  attention signal.
+- The self-hosted street map is built: MapLibre 6 + `pmtiles` reading a 236 MB Bay Area
+  extract of the Protomaps daily build (zooms 0–15, gitignored, served from
+  `apps/web/public/map` in dev), styled from our tokens, with Manrope labels drawn from font
+  files through the style's `font-faces` (no glyph build step). Shared-track offsets wait;
+  overlapping strokes ship first.
+- Home hero gets a "bay glow": one static navy radial gradient (`--hero-glow`, `#0F2B70` dark
+  / `#D9E3F7` light) rising behind the network, after the maintainer's Gemini reference. It is
+  the only gradient besides the modal scrim. The header is now always solid.
+- The theme menu became a one-click Dark/Light toggle with a 500ms crossfade (View
+  Transitions API; instant with reduced motion). "Match system" is no longer offered.
+- Privacy and Terms drafted from what the code actually stores; the maintainer proofreads
+  them before launch.
+- `pnpm dev:host` works from phones: `next.config.mjs` allows this machine's LAN addresses
+  in `allowedDevOrigins` (Next 16 blocks dev scripts for other hosts, so pages never
+  hydrated).
+- Scaffolded `@baybound/bart-ui` (tokens, verbatim disclaimer & signage copy, WCAG AA contrast
+  tests, SVG geometry descriptors, and trimmed/icon logo SVGs) and built the transferable
+  `@baybound/web` UI design layer (Next.js 16 App Router, Manrope font, Dark/Light/System
+  theme switcher, build-time Douglas–Peucker GTFS network SVG generator, and all pages + OG
+  link previews backed by `bart-data` and typed fixtures). Live backend wiring, `upcomingStops`,
+  and self-hosted PMTiles integration remain for the next step.
 - Figma dropped: design happens in code against [`docs/DESIGN.md`](DESIGN.md), and review uses
   Playwright screenshots.
 - The design spec was written. It covers references (Vercel, Tailscale, x.company), a radius
   hierarchy, motion rules, the sync flow proposal, and page layouts.
-- Dark is the default theme. A light theme is available through a header menu (Dark, Light,
-  Match system), stored on the device. In the light theme, line strokes get a 1px grey
+- Dark is the default theme. A light theme is available through a header toggle,
+  stored on the device. In the light theme, line strokes get a 1px grey
   casing because Yellow, Orange, and Grey fail 3:1 on white.
 - Logo locked. The maintainer's SVG masters are `docs/design/baybound-mark.svg` and
   `baybound-app-icon.svg`: a train front in `#0099CC` and `#FFFF33` strokes on `#090B0E`. The

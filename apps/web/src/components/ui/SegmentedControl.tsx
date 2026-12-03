@@ -1,0 +1,59 @@
+"use client";
+
+import { motion } from "motion/react";
+import { useId } from "react";
+
+import { useHydratedReducedMotion } from "@/lib/motion";
+
+import styles from "./Controls.module.css";
+
+export interface SegmentedOption<T extends string> {
+  value: T;
+  label: string;
+}
+
+export interface SegmentedControlProps<T extends string> {
+  options: readonly SegmentedOption<T>[];
+  value: T;
+  onChange: (value: T) => void;
+  ariaLabel: string;
+  className?: string;
+}
+
+export function SegmentedControl<T extends string>({
+  options,
+  value,
+  onChange,
+  ariaLabel,
+  className = "",
+}: SegmentedControlProps<T>) {
+  const layoutGroupId = useId();
+  const reduced = useHydratedReducedMotion();
+
+  return (
+    <div className={`${styles.segmentedTrack} ${className}`} role="tablist" aria-label={ariaLabel}>
+      {options.map((option) => {
+        const active = option.value === value;
+        return (
+          <button
+            key={option.value}
+            type="button"
+            role="tab"
+            aria-selected={active}
+            onClick={() => onChange(option.value)}
+            className={`${styles.segmentOption} ${active ? styles.segmentOptionActive : ""}`}
+          >
+            {active && (
+              <motion.span
+                layoutId={reduced ? undefined : `segment-pill-${layoutGroupId}`}
+                className={styles.segmentPill}
+                transition={reduced ? { duration: 0 } : { duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
+              />
+            )}
+            <span>{option.label}</span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}

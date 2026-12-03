@@ -1,0 +1,206 @@
+.mapPage {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  overflow: hidden;
+}
+
+.desktopPanel {
+  display: none;
+}
+
+@media (min-width: 768px) {
+  .desktopPanel {
+    display: flex;
+    flex-direction: column;
+    position: absolute;
+    top: 16px;
+    left: 16px;
+    bottom: 16px;
+    width: 360px;
+    max-width: calc(100% - 32px);
+    z-index: 10;
+    background-color: var(--surface-1);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-panel);
+    overflow-y: auto;
+  }
+}
+
+/* Lives inside the map page, so even at full height it stops at the header's bottom edge. */
+.mobileSheet {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 20;
+  background-color: var(--surface-1);
+  border-top: 1px solid var(--border-strong);
+  border-top-left-radius: var(--radius-panel);
+  border-top-right-radius: var(--radius-panel);
+  display: flex;
+  flex-direction: column;
+  transition: height var(--dur-2) var(--ease-out);
+}
+
+@media (min-width: 768px) {
+  .mobileSheet {
+    display: none;
+  }
+}
+
+.sheetPeek {
+  height: 88px;
+}
+
+/* The default height. MapCanvas's SHEET_HALF keeps the camera's focus above it. */
+.sheetHalf {
+  height: 40%;
+}
+
+.sheetFull {
+  height: 100%;
+}
+
+.sheetHandleBar {
+  width: 100%;
+  padding-block: 12px;
+  /* The page mustn't scroll or pull-to-refresh while the handle is dragged. */
+  touch-action: none;
+  cursor: grab;
+  display: flex;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.sheetGrip {
+  width: 36px;
+  height: 4px;
+  border-radius: var(--radius-pill);
+  background-color: var(--border-strong);
+}
+
+.mobileSheetScroll {
+  flex: 1;
+  overflow-y: auto;
+}
+
+.panelInner {
+  padding: 16px 20px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-height: 100%;
+}
+
+.panelHeader {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.countRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+/* The map key: what a train and a station look like on the map. */
+.mapKey {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin: 0;
+  color: var(--text-2);
+}
+
+.mapKeyItem {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.chipsRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.trainCard {
+  border-top: 1px solid var(--border);
+  padding-top: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.trainCardTop {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.trainMeta {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.approxBox {
+  background-color: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.trainActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.trainList {
+  border-top: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+}
+
+.trainListRow {
+  width: 100%;
+  min-height: 48px;
+  padding: 10px 8px;
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  text-align: left;
+  border-radius: var(--radius-control);
+}
+
+.trainListRow:hover {
+  background-color: var(--surface-3);
+}
+
+.trainListRowActive {
+  background-color: var(--surface-2);
+}
+
+.trainListText {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.panelLegal {
+  margin-top: auto;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+  display: flex;
+  gap: 16px;
+}

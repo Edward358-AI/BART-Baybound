@@ -1,0 +1,272 @@
+.page {
+  display: flex;
+  flex-direction: column;
+}
+
+.heroSection {
+  position: relative;
+  isolation: isolate;
+  padding-top: 32px;
+  padding-bottom: 48px;
+  overflow-x: clip;
+}
+
+/* The Bay after dark (DESIGN.md §11.1): one static glow rising behind the network, ending at
+   the line-status hairline. The only gradient in the app besides the modal scrim. */
+.heroSection::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: radial-gradient(140% 80% at 50% 100%, var(--hero-glow), transparent 75%);
+}
+
+@media (min-width: 1024px) {
+  .heroSection::before {
+    background: radial-gradient(90% 85% at 68% 100%, var(--hero-glow), transparent 75%);
+  }
+}
+
+@media (min-width: 1024px) {
+  .heroSection {
+    padding-top: 56px;
+    padding-bottom: 64px;
+  }
+}
+
+.heroGrid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 32px;
+  align-items: center;
+}
+
+@media (min-width: 1024px) {
+  .heroGrid {
+    grid-template-columns: 5fr 7fr;
+    gap: 24px;
+  }
+}
+
+.heroCopy {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .heroReveal {
+    animation: heroReveal var(--dur-3) var(--ease-out) both;
+  }
+
+  .heroRevealDelay1 {
+    animation-delay: 120ms;
+  }
+
+  .heroRevealDelay2 {
+    animation-delay: 180ms;
+  }
+
+  @keyframes heroReveal {
+    from {
+      opacity: 0;
+      transform: translateY(12px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+}
+
+.subcopy {
+  max-width: 32rem;
+  color: var(--text-2);
+}
+
+.heroButtons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding-top: 4px;
+}
+
+.heroVisual {
+  min-height: 260px;
+  display: flex;
+  align-items: center;
+  /* An oversized network overflows both sides equally, so it stays centered. */
+  justify-content: center;
+}
+
+/* On phones the network spans the text column; the drawing's empty side margins run off-screen
+   (clipped by .heroSection). Capped so a tablet's single column doesn't get a giant map. */
+.heroNetwork {
+  flex: none;
+  width: min(150%, 760px);
+}
+
+@media (min-width: 1024px) {
+  .heroVisual {
+    max-height: 460px;
+  }
+
+  .heroNetwork {
+    width: 100%;
+  }
+}
+
+.savedSection {
+  padding-top: 48px;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.sectionHeader {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.savedBoardsGrid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 24px;
+}
+
+@media (min-width: 768px) {
+  .savedBoardsGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1024px) {
+  .savedBoardsGrid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+.savedBoardCol {
+  background-color: var(--surface-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.savedBoardHeader {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.featuresSection {
+  padding-top: 64px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.tabsRow {
+  display: flex;
+  justify-content: flex-start;
+}
+
+.featurePanel {
+  background-color: var(--surface-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-panel);
+  padding: 24px;
+}
+
+@media (min-width: 1024px) {
+  .featurePanel {
+    padding: 40px;
+  }
+}
+
+.featurePanelInner {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 32px;
+  align-items: start;
+}
+
+@media (min-width: 1024px) {
+  .featurePanelInner {
+    grid-template-columns: 5fr 7fr;
+    gap: 40px;
+  }
+}
+
+.featureTextCol {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.featureHeadingRow {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.markerList {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.markerItem {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.listDot {
+  width: 6px;
+  height: 6px;
+  margin-top: 9px;
+  border-radius: 50%;
+  border: 1.5px solid var(--text-3);
+  flex-shrink: 0;
+}
+
+.featureAction {
+  padding-top: 4px;
+}
+
+.featureDemoCol {
+  min-width: 0;
+}
+
+.demoCardFrame {
+  background-color: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.demoStationTitle {
+  padding-bottom: 4px;
+}
+
+.highlightedTrainCard {
+  border-top: 1px solid var(--border);
+  padding-top: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}

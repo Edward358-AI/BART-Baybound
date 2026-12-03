@@ -39,7 +39,7 @@ motion shows what just changed in the live data.
 
 | Reference | Take | Leave |
 | --- | --- | --- |
-| **vercel.com** | True-black ground with `#EDEDED` text and almost no color. A left-aligned, large headline at regular weight. One focal visual per screen. Pill buttons: filled primary, outlined secondary, never more than two together. A quiet text nav. A hairline-ruled strip under the hero. | The glow behind the focal visual (no gradients). The customer-logo strip; ours shows live line status instead. |
+| **vercel.com** | True-black ground with `#EDEDED` text and almost no color. A left-aligned, large headline at regular weight. One focal visual per screen. Pill buttons: filled primary, outlined secondary, never more than two together. A quiet text nav. A hairline-ruled strip under the hero. A single color glow behind the hero's focal visual (§11.1). | The customer-logo strip; ours shows live line status instead. |
 | **tailscale.com** | Real product UI as the showpiece instead of illustrations. Status written as dot plus word in a table ("● Online"). In a row of options, only the active one gets a solid fill. Large rounded containers that pair copy with a working piece of UI. A thin utility strip above the header for timely notices. Shape-coded markers (triangle, circle, square). | The warm-grey background, the centered hero, monospace uppercase text, colored per-tab icons. |
 | **x.company** | Lots of empty black. A narrow text column (about 32rem) with a white headline over grey body. UI elements arrive in a choreographed, staggered sequence with a long, soft ease-out and small travel. | The uppercase nav and the asymmetric photo-tile collage. We have no photography; our "tiles" are live data. |
 
@@ -109,6 +109,7 @@ There are two themes. **Dark is the default for everyone.** Light is a choice th
 | `--inverse-text` | `#000000` | Text on `--inverse-bg` | 17.9:1 |
 | `--line-casing` | `none` | No outline on line strokes; every line color reads on black | — |
 | `--scrim` | `#000000` at 72% | Behind modals | — |
+| `--hero-glow` | `#0F2B70` | Peak of the home hero glow (§11.1) | text-2 5.2:1, every line color ≥ 3.2:1 |
 
 ### Light theme
 
@@ -129,8 +130,9 @@ motion. Only the token values change.
 | `--text-3` | `#686D76` | Tertiary text. Same rule as dark: never on `surface-3` (4.4:1). | 5.2:1 |
 | `--inverse-bg` | `#111214` | Primary button, active tab or segment | — |
 | `--inverse-text` | `#FFFFFF` | Text on `--inverse-bg` | 18.7:1 |
-| `--line-casing` | `#808080` | 1px outline around every line stroke, bar, and train dot | 4.0:1 |
+| `--line-casing` | `#808080` | 1px outline around every line stroke, bar, and train arrow | 4.0:1 |
 | `--scrim` | `#000000` at 40% | Behind modals | — |
+| `--hero-glow` | `#D9E3F7` | Peak of the home hero glow (§11.1) | text-2 5.9:1 |
 
 **Why the casing:** on white, three line colors fall below the 3:1 that graphics need (Yellow
 1.07:1, Grey 1.9:1, Orange 2.1:1), and Blue drops under 3:1 on `surface-3`. Real transit maps
@@ -168,18 +170,19 @@ and dots there. The light theme adds `--line-casing` (above).
 
 ### Global rules
 
-- No gradients, glows, drop shadows, blur, or translucency. The single exception is the modal
-  `--scrim`.
+- No gradients, glows, drop shadows, blur, or translucency. Two exceptions: the modal
+  `--scrim`, and the home hero glow (§11.1, added at the maintainer's request 2026-12-02).
 
 ### Themes
 
-- **Setting:** a theme menu in the header (§10.1) with three options: Dark, Light, Match
-  system. The default is Dark, even when the device is set to light.
+- **Setting:** a one-click toggle in the header (§10.1) that flips between Dark and Light
+  with a 500ms crossfade (the maintainer's call, 2026-12-02; it replaced a Dark / Light /
+  Match system menu). The default is Dark, even when the device is set to light.
 - **Storage:** the choice lives in `localStorage` (`baybound.theme`), like every other
   preference.
 - **No flash:** a tiny inline script in `<head>` reads the setting and sets `data-theme` on
-  `<html>` before first paint. "Match system" follows `prefers-color-scheme` and updates live
-  when the device switches.
+  `<html>` before first paint. A stored `system` value (from the old menu) still resolves
+  through `prefers-color-scheme`, but the UI no longer offers it.
 - **Per theme:** set `color-scheme` (`dark` or `light`) and update
   `<meta name="theme-color">` to the theme's `--bg`.
 - **Map and SVG** code read colors from `tokens.ts` for the active theme and redraw when it
@@ -196,7 +199,7 @@ The scale steps follow the classic typographic scale (12, 14, 16, 18, 24, 30, 36
 
 | Token | Size / line height | Weight | Tracking | Use |
 | --- | --- | --- | --- | --- |
-| `display` | 72/72 (mobile 48/50) | 400 | −0.045em | Home hero headline only |
+| `display` | 72/78 (mobile 48/54) | 400 | −0.045em | Home hero headline only. Leading opened from 72/72 on 2026-12-02 so the descender in "guessing" clears "BART" below it |
 | `title` | 36/40 (mobile 30/34) | 400 | −0.03em | Page titles, station names, section heads on home |
 | `heading` | 24/30 | 500 | −0.02em | Itinerary time ranges, sync headline |
 | `subheading` | 18/26 | 500 | −0.01em | Card titles, platform headings |
@@ -248,11 +251,11 @@ This is where all the boldness goes. Use the motif only in the places listed her
 | Route stroke | 3px in UI and 2px on the map at low zoom. Line color, round caps, octilinear joins (0°, 45°, 90°) in diagrams. |
 | Shared track | Side-by-side strokes with 1px gaps, the way the tote draws them. |
 | Station dot | 8px ring, 2px `--text-1` stroke, filled with `--bg`. Transfer stations get a 12px ring. An itinerary's origin and destination are filled `--text-1` dots. |
-| Train | 8px filled circle in the line color with a 2px `--bg` ring so it separates from the stroke. |
+| Train | A notched arrow about 16px long in the line color, rotated to the train's bearing so it points the way the train is heading, with a 1.6px `--bg` ring so it separates from the stroke. The notch keeps it from reading as the ▲ attention signal. The shape lives in `apps/web/src/lib/train-arrow.ts`. (Was an 8px dot until 2026-12-02; the maintainer found dots didn't read as trains.) |
 | Line tag | A 16×3px rounded bar in the line color followed by the line name in `--text-1` ("▬ Yellow"). Compact form: the bar only, with `aria-label="Yellow line"`. Edge form: a 3px vertical bar along a row's left edge. |
 | List marker | A 6px `--text-3` ring (a station dot). Ordered lists use numbers, and only when the items really are steps. |
 
-In the light theme, every route stroke, line bar, and train dot also gets a 1px
+In the light theme, every route stroke, line bar, and train arrow also gets a 1px
 `--line-casing` outline (§4).
 
 **Used in:** the home hero network, the line-status strip, itinerary timelines, the sync merge
@@ -353,6 +356,12 @@ Write like station signage: terse, plain, sentence case. Lead with the action or
 
 ### 10.1 App shell
 
+**Preview bar (temporary).** While the site runs on sample data (`SAMPLE_DATA_ONLY` in
+`apps/web/src/lib/mock-data.ts`), a strip above everything says "Sample data only, not live
+BART service." in `small` `--text-2`, centered, on `--bg` with a bottom hairline, on every page
+and not dismissible. The header's freshness pill reads "Sample data" with a muted glyph instead
+of "Live". Both go when the app reads live data.
+
 **Advisory bar.** This is Tailscale's utility strip, repurposed. It appears above the header
 only when a service advisory (`source: "gtfs-rt"`) is active.
 
@@ -367,12 +376,13 @@ only when a service advisory (`source: "gtfs-rt"`) is active.
 - Height 64px (56px on mobile).
 - Left: the lockup. Then the desktop nav: Sync, Plan, Departures, Map, Alerts, in `small` 500
   `--text-2`. Hover turns `--text-1`; the current page is `--text-1` with `aria-current`.
-- Right: the freshness pill, then the theme icon button (lucide `moon` in dark, `sun` in
-  light; `aria-label="Theme"`). It opens a small menu with Dark, Light, and Match system, and
-  a check beside the current choice. The header shows on mobile too, so the menu is reachable
-  there.
-- At the top of the page the header has no fill. After 8px of scroll it fills with `--bg` and
-  gains a bottom hairline.
+- Right: the freshness pill, then the theme toggle (lucide `moon` in dark, `sun` in light;
+  `aria-label` "Switch to light theme" or "Switch to dark theme"). One click flips the theme
+  and the whole page crossfades over 500ms (`--ease-in-out`) through the View Transitions
+  API. With reduced motion, or in browsers without view transitions, it switches instantly.
+  The header shows on mobile too, so the toggle is reachable there.
+- The header always has a solid `--bg` fill, so content never shows through it. After 8px of
+  scroll it gains a bottom hairline.
 
 **Bottom nav** (below `md`).
 
@@ -413,7 +423,7 @@ off."
 | Secondary button | Pill, transparent, 1px `--border-strong`, `--text-1`. Hover fills `surface-2`. |
 | Quiet button | `--text-2` text with no border. Hover turns `--text-1`. For "Show all", "Later trains", "Leave sync". |
 | Icon button | 36px square (44px touch target), radius 6px. For copy, share, close, swap, and zoom. Needs an `aria-label`. |
-| Text input | 44px tall, radius 6px, `surface-1`, 1px `--border-control`, 16px text (prevents iOS zoom). Label above in `small` `--text-2`. On focus the border turns `--text-1`. |
+| Text input | 44px tall, radius 6px, `surface-1`, 1px `--border-control`, 16px text (prevents iOS zoom). Label above in `small` `--text-2`. On focus the border turns `--text-1`. Every input, select, and date or time field stays inside its box at any width (a global rule in `globals.css`); long select options truncate. Fields side by side use `minmax(0, 1fr)` columns, since plain `1fr` won't shrink below the field's own width. |
 | Segmented control | A pill track in `surface-1` with a hairline border. The active option gets the inverted fill, which slides between options (Tailscale's active card). |
 | Filter chip | Pill with a hairline border and a line tag or label inside. Selected: `--text-1` border and `surface-2` fill. |
 | Focus ring | 2px solid `--text-1`, 2px offset, on everything focusable. Never removed. |
@@ -702,8 +712,11 @@ Every page uses the shell (§10.1). The wireframes are desktop layouts unless ma
 
 **Hero**
 
-- The headline and copy take 5 columns; the network takes 7 and may bleed off the right edge.
-  On mobile the network sits below the buttons at full width, 280px tall.
+- The headline and copy take 5 columns; the network takes the other 7.
+  On phones the network sits below the buttons and spans the text column (its drawing's empty
+  side margins run off-screen), so it reads at the same scale as the rest of the page; on a
+  tablet's single column it's capped at 760px wide. Changed 2026-12-02: it used to fill only
+  the column's width, which left the network small on phones.
 - **Copy** (the maintainer's, 2026-12-02):
   - Headline: "Stop guessing your BART commute."
   - Sub-copy: "Ride smarter with Baybound." followed by the four promises in one sentence, as
@@ -712,6 +725,13 @@ Every page uses the shell (§10.1). The wireframes are desktop layouts unless ma
     whole commute, so the trip planner leads and Sync follows.
 - The network is an SVG generated at build time from `bart-data` shapes (§13). Live trains
   come from `GET /v1/trains`, projected the same way.
+- **Bay glow** (the maintainer's request, 2026-12-02, after Gemini's black-to-blue home
+  screen): the Bay after dark. One static radial gradient of `--hero-glow` rises from the
+  hero's bottom edge and fades to `--bg` by about three-quarters of the way up. On desktop
+  it centers under the network (68% across); on mobile, at the bottom center. It stops at
+  the line-status hairline, which reads as the horizon. It never animates. The navy is
+  deliberately darker than Blue line `#0099CC` and the logo, so it can't read as a line or
+  the brand.
 
 **Feature tabs** (Tailscale's tab row and container), one tab per promise (§1)
 
@@ -872,11 +892,17 @@ the empty Departures page, and the station picker's no-results state ("Browse al
       protocol, so visitors' browsers never call a third-party map service.
     - Keep only what riders need: land, water, roads, and street and place labels. Leave out
       buildings, parks, and points of interest. Max zoom 15; MapLibre scales up past that.
-    - Labels use Manrope glyphs generated once and hosted next to the tiles. No sprite sheet
-      is needed, since there are no icons.
-    - The attribution "© OpenStreetMap contributors" is required by the data license (ODbL)
-      and stays in the MapLibre attribution control.
-    - Until the tile file is hosted, the map ships lines only, the way the tote looks.
+    - Labels use Manrope through the style's `font-faces` property: MapLibre 6 draws them
+      from the TTFs in `apps/web/public/map/fonts` (SIL OFL), so there are no glyph files to
+      generate and no sprite sheet. Basemap labels drop Protomaps' all-caps and letter-spacing.
+    - The attribution "© OpenStreetMap contributors" is required by the data license (ODbL).
+      It sits at the bottom right in `micro` `--text-3`, linked to openstreetmap.org/copyright.
+    - If the tile file can't load, the map still draws lines, stations, and trains on `--bg`,
+      the way the tote looks.
+    - **Built 2026-12-02** from the Protomaps `20261202` daily build, then trimmed the same day
+      to the maintainer's edges: the box `-123.03,37.10,-121.25,38.32` (Point Reyes to Stockton, Morgan Hill to
+      Napa), zooms 0–15, 195 MB. The map can't pan or zoom out past it. Most of the size is
+      city streets at zoom 15; capping at zoom 14 would make it 77 MB.
   - **Basemap colors.** These are starting values; tune them on the Playwright screenshots.
     Streets must stay quieter than the 2px route strokes, so the BART lines remain the
     loudest thing on the map.
@@ -890,12 +916,24 @@ the empty Departures page, and the station picker's no-results state ("Browse al
     | Highways | `#2E333B` | `#CDD0D5` |
     | Street and place labels | `--text-3`, `micro` | `--text-3`, `micro` |
   - Layers: route strokes (2px below zoom 11, 3px above, with shared-track offsets), stations
-    (rings, with `micro` `--text-2` labels from zoom 11 and transfer stations always labeled),
-    and trains (§7).
-  - If per-segment offsets get hairy, ship overlapping strokes first.
+    (rings, with 13px Manrope SemiBold `--text-1` labels on a 2px `--bg` halo from zoom 11 and
+    transfer stations always labeled; the maintainer asked for station names to stand out,
+    2026-12-02; town names shrink to 11–14px so they stay quieter),
+    and trains (§7: arrows pointing the way each train is heading; on the map, the light
+    theme's ring is `--line-casing` alone, so arrows stay crisp on the light basemap). The
+    canvas draws each arrow image on demand through MapLibre's missing-image resolver, one per
+    line color and theme.
+  - Shipped 2026-12-02 with overlapping strokes, so on shared track (the Transbay Tube, for
+    example) the top line hides the others. Shared-track offsets are still to do.
 - **Panel** (desktop: 360px wide, inset 16px, `surface-1`, radius 20px, hairline border;
-  mobile: a bottom sheet that snaps to 88px, half, and full height).
+  mobile: a bottom sheet inside the map area that snaps to 88px, 40% of the map (the default),
+  or the whole map, so even fully open it stops at the header's bottom edge. Drag the handle
+  and it snaps to the nearest height on release; a tap or the keyboard steps through them. On
+  phones the camera centers the network above the 40% sheet. Changed 2026-12-02: the sheet
+  used to open to 46% of the screen by default and slid under the header when full).
   - Line filter chips and "47 trains running" (`count`).
+  - A one-line key under the count, `micro` `--text-2`: a `--text-1` train arrow pointing
+    right, "Train and its direction", and a station ring, "Station".
   - A "Show as list" toggle that lists trains in text, for screen readers and keyboard users.
   - Privacy and Terms links at the bottom.
 - **Train card** (when a train is selected):
@@ -908,9 +946,20 @@ the empty Departures page, and the station picker's no-results state ("Browse al
   - "Follow train" (primary): the camera follows the train and the client subscribes with
     `train:subscribe`. The button changes to "Following", with a quiet "Stop following".
   - "Set stop alarm" (secondary): opens the stop-alarm card (§10.13).
+- **Selecting:** click or tap a train to select it. Clicking the selected train again, or any
+  empty part of the map, lets go of it (and stops following it). Dragging the map never
+  changes the selection. With nothing selected, the panel says "Select a train to see where
+  it's headed." in `small` `--text-2`.
 - **The URL holds the state** (`/map?train=<tripId>&line=yellow`).
-- **Controls:** zoom +/− icon buttons at the bottom right. Keep the MapLibre attribution in
+- **Controls:** zoom +/− icon buttons pinned to the bottom-right corner of the map (the top
+  right on phones, where the sheet covers the bottom). The map page is exactly one screen tall, advisory bar or not, so
+  the map and its controls never run below the fold. Keep the OpenStreetMap attribution in
   `micro` `--text-3`.
+- **Zoom range:** the furthest out a rider can zoom is the whole network beside the panel,
+  recomputed on resize. The street extract is just big enough for that view on phones and 16:9
+  screens; on wider screens the map zooms in slightly rather than show past the data. A
+  visitor's browser fetches only the tiles on screen (about 330 KB for the first view), so the
+  extract's size costs hosting storage, not visitors.
 
 ### 11.6 Alerts `/alerts`
 
@@ -923,8 +972,11 @@ the empty Departures page, and the station picker's no-results state ("Browse al
 
 ### 11.7 System and legal pages
 
-- `/privacy` and `/terms`: the maintainer writes the content. Both are required before launch
-  (PLAN §3). Title in `title`, body at 68ch.
+- `/privacy` and `/terms`: drafted 2026-12-02 from what the code actually stores; the
+  maintainer proofreads before launch. Both are required before launch (PLAN §3). Title in
+  `title`, "Last updated" date in `small` `--text-3`, body at 68ch. Keep them in step with
+  the code: a new `localStorage` key, server field, or third-party request means a Privacy
+  edit.
 - 404: "This page doesn't exist." with links to Departures and Plan.
 - Expired or unknown sync code: "That code doesn't exist or has expired. Codes last 4 hours.",
   then the join panel.
@@ -963,13 +1015,19 @@ the empty Departures page, and the station picker's no-results state ("Browse al
 - **Motion:** `motion` (motion.dev), plus CSS transitions.
 - **Home network SVG:** a build-time script in `apps/web` simplifies `bart-data` shapes
   (Douglas–Peucker, roughly 1–2 KB per line) and writes the SVG paths. Never ship
-  `shapes.json` to the home page. Use the same projection for the live train dots.
-- **Map:** `maplibre-gl` plus `pmtiles`, with an in-repo style JSON and no external style URL.
-  - **Style:** start from the `@protomaps/basemaps` layers and recolor them with the tokens in
-    §11.5.
-  - **Tiles:** a script in `apps/web` cuts the Bay Area extract from a Protomaps daily build
-    using the `pmtiles extract` CLI. The file is too big for git, so gitignore it and upload it
-    to the host. Expect tens of MB; check the real size when it's first generated.
+  `shapes.json` to the home page. Use the same projection for the live train arrows.
+- **Map:** `maplibre-gl` 6 plus `pmtiles`, with the style built in code
+  (`apps/web/src/lib/map-style.ts`) and no external style URL.
+  - **Style:** the `@protomaps/basemaps` layers, filtered to land, water, roads, and labels
+    and recolored with the tokens in §11.5, with BART lines, stations, and trains on top. The
+    canvas rebuilds the whole style on every change and lets MapLibre diff it.
+  - **Tiles:** cut the Bay Area extract from a Protomaps daily build with the `pmtiles
+    extract` CLI (the command is in `apps/web/README.md`) into
+    `apps/web/public/map/bay-area.pmtiles`. The file is gitignored (195 MB), so it's uploaded
+    to the host separately.
+  - **Worker:** MapLibre 6 loads its worker from a URL next to its own module, which bundling
+    breaks. `apps/web/scripts/copy-map-worker.mjs` copies it into `public/map` on dev and
+    build.
   - **Refresh:** a few times a year is plenty, since streets change slowly.
 - **Realtime:** one `socket.io` connection per tab, subscribed on `/sync/[code]` and while
   following a train. Boards and alerts poll REST every 10s and 60s.
@@ -982,7 +1040,8 @@ the empty Departures page, and the station picker's no-results state ("Browse al
 
 - BART's logo, roundel-like shapes, the official map graphic, or anything else that implies the
   app is official.
-- Gradients, glows, drop shadows, blur or glassmorphism, and decorative translucency.
+- Gradients and glows (except the home hero glow, §11.1), drop shadows, blur or
+  glassmorphism, and decorative translucency.
 - Icon-card grids and grids of identical cards.
 - All-caps labels, tracked-out eyebrows, monospace data labels.
 - "A · B · C" meta strings, "→" in buttons or links, emoji, exclamation marks.

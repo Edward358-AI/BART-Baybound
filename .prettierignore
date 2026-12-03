@@ -8,3 +8,4 @@ logs/
 pnpm-lock.yaml
 packages/bart-data/generated/
 docs/archive/
+apps/web/public/map/maplibre-gl-worker.mjs

@@ -1,0 +1,68 @@
+import { describe, expect, it } from "vitest";
+
+import {
+  formatClockTime,
+  formatDelay,
+  formatDuration,
+  formatFreshness,
+  formatShareCode,
+  normalizeShareCodeInput,
+} from "./format";
+import { getPickerStations, mostConnectedStation } from "./bart-static";
+
+describe("web formatters and static lookups", () => {
+  it("formats service times including post-midnight trips cleanly", () => {
+    expect(formatClockTime(17 * 3600 + 42 * 60)).toBe("5:42 pm");
+    expect(formatClockTime(0)).toBe("12:00 am");
+    expect(formatClockTime(25 * 3600 + 5 * 60)).toBe("1:05 am");
+  });
+
+  it("formats durations and delays according to DESIGN.md §9 & §10.6", () => {
+    expect(formatDuration(35 * 60)).toBe("35 min");
+    expect(formatDuration(72 * 60)).toBe("1 hr 12 min");
+    expect(formatDelay(45)).toBeNull();
+    expect(formatDelay(180)).toBe("3 min late");
+  });
+
+  it("groups and normalizes 6-char share codes from text or URLs", () => {
+    expect(formatShareCode("k7p4m2")).toBe("K7P 4M2");
+    expect(normalizeShareCodeInput("k7p 4m2")).toBe("K7P4M2");
+    expect(normalizeShareCodeInput("k7p-4m2")).toBe("K7P4M2");
+    expect(normalizeShareCodeInput("https://baybound.app/sync/k7p4m2")).toBe("K7P4M2");
+  });
+
+  it("formats freshness pill states accurately", () => {
+    expect(formatFreshness({ version: 1, updatedAtMs: 0, ageMs: 4000, stale: false })).toEqual({
+      tone: "fine",
+      label: "Live",
+      tooltip: "Updated 4s ago",
+    });
+
+    expect(formatFreshness({ version: 1, updatedAtMs: 0, ageMs: 22000, stale: false })).toEqual({
+      tone: "fine",
+      label: "Updated 22s ago",
+      tooltip: "Updated 22s ago",
+    });
+
+    expect(formatFreshness({ version: 1, updatedAtMs: 0, ageMs: 75000, stale: true })).toEqual({
+      tone: "stale",
+      label: "Data 1 min old",
+      tooltip: "Live data is 1 min old",
+    });
+
+    expect(
+      formatFreshness({ version: 1, updatedAtMs: 0, ageMs: 4000, stale: false }, true).label,
+    ).toBe("Offline");
+  });
+
+  it("derives station matches and mostConnectedStation dynamically from data", () => {
+    expect(mostConnectedStation.lines.length).toBeGreaterThanOrEqual(4);
+    const matches = getPickerStations({
+      savedIds: ["EMBR"],
+      recentIds: ["FRMT"],
+      query: "embr",
+    });
+    expect(matches.saved.map((s) => s.id)).toEqual(["EMBR"]);
+    expect(matches.recent).toHaveLength(0);
+  });
+});

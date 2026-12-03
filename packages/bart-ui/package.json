@@ -1,0 +1,26 @@
+{
+  "name": "@baybound/bart-ui",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Platform-neutral Baybound brand tokens, design copy, and logo assets",
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "default": "./src/index.ts"
+    },
+    "./tokens.css": "./src/tokens.css",
+    "./assets/*": "./assets/*"
+  },
+  "scripts": {
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@baybound/bart-config": "workspace:*",
+    "eslint": "^9.9.0",
+    "typescript": "^5.5.0",
+    "vitest": "^3.0.0"
+  }
+}

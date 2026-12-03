@@ -1,0 +1,80 @@
+.card {
+  background-color: var(--surface-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.select {
+  width: 100%;
+  height: 44px;
+  padding-inline: 12px;
+  border-radius: var(--radius-control);
+  background-color: var(--surface-2);
+  border: 1px solid var(--border-control);
+  color: var(--text-1);
+  font-size: 16px;
+  line-height: 24px;
+}
+
+.select:focus {
+  border-color: var(--text-1);
+  outline: 2px solid var(--text-1);
+  outline-offset: 2px;
+}
+
+.timeReadout {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.firedBanner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: var(--radius-control);
+  background-color: var(--surface-2);
+  border: 1px solid var(--text-1);
+}
+
+.canceledBanner {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: var(--radius-control);
+  background-color: var(--surface-2);
+  border: 1px solid var(--signal-critical);
+}
+
+.canceledBody {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}

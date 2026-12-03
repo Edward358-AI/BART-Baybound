@@ -1,0 +1,46 @@
+.full {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+}
+
+.bar {
+  display: inline-block;
+  width: 16px;
+  height: 3px;
+  border-radius: var(--radius-control);
+  flex-shrink: 0;
+  outline: 1px solid var(--line-casing);
+}
+
+.barBus {
+  height: 0;
+  border-top: 3px dashed var(--text-2);
+  border-radius: 0;
+  outline: none;
+}
+
+.label {
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 400;
+  color: var(--text-1);
+}
+
+.edge {
+  display: block;
+  width: 3px;
+  align-self: stretch;
+  min-height: 24px;
+  border-radius: var(--radius-control);
+  flex-shrink: 0;
+  outline: 1px solid var(--line-casing);
+}
+
+.edgeBus {
+  width: 0;
+  border-left: 3px dashed var(--text-2);
+  border-radius: 0;
+  outline: none;
+}

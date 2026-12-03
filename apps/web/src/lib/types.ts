@@ -1,0 +1,115 @@
+import type { StationId } from "@baybound/bart-data";
+import type {
+  FareCategoryKey,
+  SyncBreakReason,
+  SyncItinerary,
+  SyncPadding,
+  TrainPosition,
+  TripItinerary,
+} from "@baybound/bart-math";
+
+export interface SnapshotMeta {
+  version: number;
+  updatedAtMs: number | null;
+  ageMs: number | null;
+  stale: boolean;
+}
+
+export interface ServiceAlert {
+  id: string;
+  source: "gtfs-rt" | "elevator";
+  header: string;
+  description: string;
+  cause?: string;
+  effect?: string;
+  url?: string;
+  activePeriods: Array<{ startEpochSec?: number; endEpochSec?: number }>;
+  affectedLineIds: string[];
+  affectedStationIds: string[];
+}
+
+export interface EnrichedDeparture {
+  id: string;
+  destinationStationId: string;
+  destinationName: string;
+  platformCode: string;
+  direction: string;
+  lineId: string;
+  length: number;
+  minutes: number;
+  isLeaving: boolean;
+  delaySec: number;
+  departureSec: number;
+  tripId: string | null;
+  realtime: boolean;
+}
+
+export interface ItineraryWithWarnings extends TripItinerary {
+  id: string;
+  warnings: ServiceAlert[];
+  allFares: Record<FareCategoryKey, number>;
+}
+
+export interface UpcomingStop {
+  stationId: StationId;
+  platformCode: string;
+  arrivalSec: number;
+  scheduledArrivalSec: number;
+  delaySec: number;
+}
+
+export interface TrackedTrain extends TrainPosition {
+  cars: number;
+  upcomingStops: UpcomingStop[];
+}
+
+export interface SyncSessionRider {
+  id: string;
+  label: string;
+  origin: StationId;
+  earliestDepartureSec?: number;
+  joinedAtMs: number;
+}
+
+export type SyncSessionStatus = "WAITING" | "SYNC_OK" | "ADJUSTED" | "BROKEN";
+
+export interface SyncChangedFields {
+  departureTime?: boolean;
+  platform?: boolean;
+  meetTime?: boolean;
+  arrivalTime?: boolean;
+}
+
+export interface SyncSession {
+  code: string;
+  createdAtMs: number;
+  updatedAtMs: number;
+  expiresAtMs: number;
+  riders: SyncSessionRider[];
+  destination?: StationId;
+  nexusHint?: StationId;
+  padding: SyncPadding;
+  status: SyncSessionStatus;
+  itinerary: SyncItinerary | null;
+  lastSnapshotVersion: number;
+  lastBreakReasons: SyncBreakReason[];
+  planChanged?: boolean;
+  maxTimeShiftSec?: number;
+  changedFields?: SyncChangedFields;
+  brokenReplacementItinerary?: SyncItinerary | null;
+}
+
+export interface StopAlarm {
+  id: string;
+  tripId: string;
+  lineId: string;
+  headsign: string;
+  stationId: StationId;
+  leadMinutes: 1 | 2 | 5;
+  arrivalSec: number;
+  delaySec: number;
+  alarmSec: number;
+  createdAtMs: number;
+  movedFromSec?: number;
+  state: "ARMED" | "FIRED" | "CANCELED";
+}

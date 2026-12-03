@@ -1,0 +1,163 @@
+.page {
+  padding-top: 32px;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.pageHeader {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.controlsBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 24px;
+}
+
+.searchWrap {
+  flex: 1;
+  min-width: 240px;
+  max-width: 360px;
+}
+
+.groupsStack {
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+}
+
+.letterHeading {
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 4px;
+}
+
+.rowsList {
+  display: flex;
+  flex-direction: column;
+}
+
+.stationRow {
+  min-height: 48px;
+  padding: 10px 8px;
+  border-bottom: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  transition: background-color var(--dur-1) var(--ease-out);
+}
+
+.stationRow:hover {
+  background-color: var(--surface-3);
+}
+
+.stationLeft {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+
+.stationRight {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.byLineSection {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.lineChipsRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.lineDirectionBar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--border);
+}
+
+.lineDiagram {
+  display: flex;
+  flex-direction: column;
+}
+
+.lineStopRow {
+  display: grid;
+  grid-template-columns: 20px 1fr;
+  gap: 14px;
+  padding-inline: 6px;
+  border-radius: var(--radius-control);
+  transition: background-color var(--dur-1) var(--ease-out);
+}
+
+.lineStopRow:hover {
+  background-color: var(--surface-3);
+}
+
+.lineNodeCol {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.dotRegular {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background-color: var(--bg);
+  border: 2px solid var(--text-1);
+  margin-top: 16px;
+  flex-shrink: 0;
+}
+
+.dotTransfer {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background-color: var(--bg);
+  border: 2px solid var(--text-1);
+  margin-top: 14px;
+  flex-shrink: 0;
+}
+
+.dotTerminal {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background-color: var(--text-1);
+  margin-top: 15px;
+  flex-shrink: 0;
+}
+
+.routeSegment {
+  width: 3px;
+  flex: 1;
+  min-height: 22px;
+  outline: 1px solid var(--line-casing);
+}
+
+.lineStopContent {
+  min-height: 44px;
+  padding-block: 10px;
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}

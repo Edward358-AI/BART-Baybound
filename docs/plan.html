@@ -205,8 +205,8 @@
       The original August 10 plan is archived verbatim in <code>docs/archive/</code>.
     </p>
     <div class="status-strip">
-      <span><strong>Done:</strong> Phase 0, Phase 1a (<code>97a3bb6</code>), Phase 1b (<code>05a217a</code>), Phase 1c (initial)</span>
-      <span><strong>Next:</strong> Phase 2 build to <code>docs/DESIGN.md</code> (plus live feed check)</span>
+      <span><strong>Done:</strong> Phase 0, Phase 1a (<code>97a3bb6</code>), Phase 1b (<code>05a217a</code>), Phase 1c (initial), <code>bart-ui</code> + web UI design layer</span>
+      <span><strong>Next:</strong> Phase 2 live backend wiring + <code>upcomingStops</code> + live feed check</span>
       <span><strong>Target:</strong> web app live by Jan 10, 2027</span>
     </div>
 
@@ -251,9 +251,9 @@
         <tr><td>Phase 1a: GTFS data pipeline (<code>bart-data</code>)</td><td class="state-done">Done</td><td><code>97a3bb6</code> · Sept 22, 2026</td></tr>
         <tr><td>Phase 1b: transit logic (<code>bart-math</code>)</td><td class="state-done">Done</td><td><code>05a217a</code> · Nov 19, 2026</td></tr>
         <tr><td>Phase 1c: backend engine</td><td class="state-done">Done (initial; live feed check pending)</td><td>Nov 19, 2026</td></tr>
-        <tr><td>Phase 2: web portal</td><td class="state-next">Next, not started</td><td>—</td></tr>
+        <tr><td>Phase 2: web portal (<code>apps/web</code>)</td><td class="state-next">UI design layer built on static data + fixtures; self-hosted street map live (backend wiring next)</td><td>Dec 2, 2026</td></tr>
         <tr><td>Design spec (<code>docs/DESIGN.md</code>)</td><td class="state-done">Settled; all design questions answered</td><td>Dec 2, 2026</td></tr>
-        <tr><td>Brand kit / logo</td><td>Logo locked (SVG masters in <code>docs/design/</code>); <code>bart-ui</code> not scaffolded</td><td>Dec 2, 2026</td></tr>
+        <tr><td>Brand kit / logo (<code>packages/bart-ui</code>)</td><td class="state-done">Scaffolded (<code>tokens.css</code>, <code>tokens.ts</code>, <code>copy.ts</code>, optimized SVGs)</td><td>Dec 2, 2026</td></tr>
         <tr><td>Sync-flow UX</td><td class="state-done">Settled in <code>docs/DESIGN.md</code> §11.2 (auto-plan on join confirmed)</td><td>Dec 2, 2026</td></tr>
       </tbody>
     </table>
@@ -264,8 +264,8 @@
     <div class="label">Next actions, in order</div>
     <ol>
       <li><strong>Refresh the GTFS data</strong> (<code>pnpm refresh-data</code>) and verify live BART GTFS-RT / legacy feed endpoints against <code>apps/backend</code>, once you give the go-ahead, because both contact BART's servers. The checked-in feed v72 covers service through <strong>January 10, 2027</strong>.</li>
-      <li><strong>Phase 2</strong>: scaffold <code>bart-ui</code> (tokens, copy, logo assets), then build the web portal to <code>docs/DESIGN.md</code>. This includes one backend addition: <code>upcomingStops</code> (the live arrival time at every remaining stop) on <code>GET /v1/trains/:tripId</code> and <code>train:position</code>, which stop alarms need.</li>
-      <li><strong>Hosting decision</strong> before launch: the web app, the backend, and the map's PMTiles file.</li>
+      <li><strong>Phase 2 completion (live integration)</strong>: wire <code>apps/web</code> (already built as a fixture-backed UI design layer against <code>docs/DESIGN.md</code>, with the self-hosted MapLibre/PMTiles street map already in place) to <code>apps/backend</code> REST + <code>socket.io</code>, add <code>upcomingStops</code> to <code>GET /v1/trains/:tripId</code> and <code>train:position</code> for stop alarms, and capture Playwright screenshots at 390px and 1440px in both themes for review.</li>
+      <li><strong>Deploy the web app</strong> to Vercel with the map tiles on Cloudflare R2 (decided 2026-12-02, steps in <code>apps/web/README.md</code>). The backend's host is still open.</li>
     </ol>
   </div>
 
@@ -311,13 +311,13 @@
 ├── docs/                          PLAN.md, plan.html (this page), DESIGN.md, design/, archive/
 ├── apps/
 │   ├── backend/                   Express + socket.io; single process, no external services
-│   ├── web/                       Phase 2 (Next.js App Router), not yet created
+│   ├── web/                       Phase 2 (Next.js App Router, UI design layer on fixtures)
 │   └── mobile/                    Phase 3 (Expo), not yet created
 └── packages/
     ├── bart-config/               shared tsconfig, ESLint flat config, Prettier
     ├── bart-data/                 GTFS refresh pipeline + checked-in generated dataset   ✓
-    ├── bart-math/                 pure transit logic (Phase 1b)
-    └── bart-ui/                   brand tokens + copy, incl. the disclaimer (not yet created)</code></pre>
+    ├── bart-math/                 pure transit logic (Phase 1b)                           ✓
+    └── bart-ui/                   brand tokens, copy, disclaimer, optimized logo assets   ✓</code></pre>
   <ol>
     <li><strong>All transit logic lives in <code>bart-math</code> as pure, deterministic functions:</strong> <code>(staticData, realtimeSnapshot, params) → result</code>. Backend, web, and mobile share one implementation, and tests run on fixtures with no network. Mobile later reuses <code>bart-math</code> and <code>bart-data</code> unchanged.</li>
     <li><strong>The backend has zero infrastructure:</strong> one Node process with an in-process poller. Its only state is the realtime snapshot (in memory), anonymous sync sessions (in memory, with time-to-live), and append-only log files. There is no Redis, no Postgres, and no Docker. Storage sits behind small interfaces (<code>SnapshotStore</code>, <code>SessionStore</code>), so Redis can be dropped in if scale ever requires more than one instance.</li>
@@ -395,7 +395,7 @@
     <li><strong>Design direction</strong> (yours). The full spec, covering tokens, motion, components, page layouts, and copy, is <code>docs/DESIGN.md</code>:
       <ul>
         <li><strong>References:</strong> vercel.com, tailscale.com, x.company (added or reaffirmed Dec 2), replit.com, and the BART system-map tote.</li>
-        <li><strong>Look:</strong> dark by default (true black, off-white text), with a light theme the rider can pick (Dark, Light, or Match system). Monochrome base, color used sparingly. Large headlines at regular weight with tight letter-spacing. One font family, hairline borders. Radii follow a hierarchy with a 6px base: 6px controls, 12px cards, 20px containers, pill buttons.</li>
+        <li><strong>Look:</strong> dark by default (true black, off-white text), with a light theme the rider can switch to with a one-click toggle. Monochrome base, color used sparingly. Large headlines at regular weight with tight letter-spacing. One font family, hairline borders. Radii follow a hierarchy with a 6px base: 6px controls, 12px cards, 20px containers, pill buttons.</li>
         <li><strong>Motion:</strong> one orchestrated home-page opening (the network draws itself), plus motion that shows what changed in live data. Reduced motion respected.</li>
         <li><strong>Logo:</strong> locked Dec 2 (SVG masters in <code>docs/design/</code>). Its blue and yellow are the exact Blue and Yellow line colors, so they appear only inside the mark.</li>
         <li><strong>Home copy:</strong> "Stop guessing your BART commute. Ride smarter with Baybound." The four promises are live arrival math, individual train tracking, delay-proof stop alarms, and multi-station train syncing.</li>
@@ -407,7 +407,14 @@
     </li>
     <li><strong>Brand kit</strong> (<code>bart-ui</code>): logo system (wordmark plus app icon in dark, light, and single-color versions, clearly distinct from BART's roundel), type roles, color tokens, motif, and a terse signage-style voice ("Board in 4 min"). <code>bart-ui</code> holds only platform-neutral tokens, copy, and assets so the Expo app can reuse them.</li>
     <li><strong>Sync-flow UX:</strong> settled in <code>docs/DESIGN.md</code> §11.2. It covers creating or joining by code or link, a waiting state, auto-plan when the second rider joins, a status banner, a merge diagram, and silent handling of small <code>ADJUSTED</code> shifts.</li>
-    <li><strong>Deploy:</strong> hosts not decided. Candidates are Vercel for the web app and Render or Fly for the backend. The map's PMTiles file (expected to be tens of MB) also needs a static host that supports HTTP range requests. The map credits OpenStreetMap, as its license (ODbL) requires. The privacy policy and ToS must exist before public launch.</li>
+    <li><strong>Deploy (decided 2026-12-02):</strong>
+      <ul>
+        <li><strong>Web app:</strong> Vercel (Hobby), on its <code>.vercel.app</code> address until the maintainer buys a domain. Public from the start, labeled as a sample-data preview until the backend is wired in. Setup is in <code>apps/web/README.md</code>.</li>
+        <li><strong>Map tiles:</strong> the 195 MB PMTiles file on Cloudflare R2 (range requests, no bandwidth fees), on its <code>r2.dev</code> address for now. That address is rate-limited, so move it to a custom domain with the site's.</li>
+        <li><strong>Backend:</strong> still open (Render or Fly). Vercel can't run the poller or <code>socket.io</code>.</li>
+        <li>The map credits OpenStreetMap, as its license (ODbL) requires. Both the privacy policy and Terms of Service must exist before public launch (drafted 2026-12-02).</li>
+      </ul>
+    </li>
   </ul>
 
   <h2>9. Phase 3 — mobile, and Phase 4</h2>
@@ -437,9 +444,21 @@
   <h2>12. Decision log</h2>
   <div class="log-date">Dec 2, 2026</div>
   <ul>
+    <li>Home: the network is larger on phones (it now spans the text column). Fixed the sample-data bar's text sitting left of center on windows wider than 1200px.</li>
+    <li>Map on phones: the bottom sheet now lives inside the map area (fully open, it stops at the header instead of sliding under it), opens to 40% of the map by default instead of 46% of the screen, and its handle can be dragged. Zoom buttons move to the top right on phones.</li>
+    <li>Hosting: the web app goes on Vercel (<code>.vercel.app</code> until a domain is bought) and the map tiles on Cloudflare R2. It goes public now as a clearly labeled sample-data preview: a "Sample data only, not live BART service." bar on every page, and "Sample data" in place of the "Live" pill. The backend's host is still open.</li>
+    <li>The map extract is trimmed to the maintainer's edges (Point Reyes, Stockton, Morgan Hill, Napa): 236 MB to 195 MB. Visitors only download the tiles on screen (about 330 KB for the first view), so the file size is a storage cost, not a per-visitor one.</li>
+    <li>Map: clicking empty map or the selected train lets go of it (dragging doesn't); the furthest zoom-out is now the whole network instead of zoom 8 (which reached Stockton). The home headline's leading opens to 72/78 (mobile 48/54) so "guessing" clears "BART".</li>
+    <li>Trains are now arrows instead of dots, on the map and the home network: a notched arrow in the line color, rotated to the train's bearing, plus a one-line key in the map panel. The maintainer said dots didn't read as trains. A plain triangle was ruled out because ▲ is the attention signal.</li>
+    <li>The self-hosted street map is built: MapLibre 6 + <code>pmtiles</code> reading a 236 MB Bay Area extract of the Protomaps daily build (zooms 0–15, gitignored, served from <code>apps/web/public/map</code> in dev), styled from our tokens, with Manrope labels drawn from font files through the style's <code>font-faces</code> (no glyph build step). Shared-track offsets wait; overlapping strokes ship first.</li>
+    <li>Home hero gets a "bay glow": one static navy radial gradient (<code>--hero-glow</code>, <code>#0F2B70</code> dark / <code>#D9E3F7</code> light) rising behind the network, after the maintainer's Gemini reference. It is the only gradient besides the modal scrim. The header is now always solid.</li>
+    <li>The theme menu became a one-click Dark/Light toggle with a 500ms crossfade (View Transitions API; instant with reduced motion). "Match system" is no longer offered.</li>
+    <li>Privacy and Terms drafted from what the code actually stores; the maintainer proofreads them before launch.</li>
+    <li><code>pnpm dev:host</code> works from phones: <code>next.config.mjs</code> allows this machine's LAN addresses in <code>allowedDevOrigins</code> (Next 16 blocks dev scripts for other hosts, so pages never hydrated).</li>
+    <li>Scaffolded <code>@baybound/bart-ui</code> (tokens, verbatim disclaimer &amp; signage copy, WCAG AA contrast tests, SVG geometry descriptors, and trimmed/icon logo SVGs) and built the transferable <code>@baybound/web</code> UI design layer (Next.js 16 App Router, Manrope font, Dark/Light/System theme switcher, build-time Douglas–Peucker GTFS network SVG generator, and all pages + OG link previews backed by <code>bart-data</code> and typed fixtures). Live backend wiring, <code>upcomingStops</code>, and self-hosted PMTiles integration remain for the next step.</li>
     <li>Figma dropped: design happens in code against <code>docs/DESIGN.md</code>, and review uses Playwright screenshots.</li>
     <li>The design spec was written. It covers references (Vercel, Tailscale, x.company), a radius hierarchy, motion rules, the sync flow proposal, and page layouts.</li>
-    <li>Dark is the default theme. A light theme is available through a header menu (Dark, Light, Match system), stored on the device. In the light theme, line strokes get a 1px grey casing because Yellow, Orange, and Grey fail 3:1 on white.</li>
+    <li>Dark is the default theme. A light theme is available through a header toggle, stored on the device. In the light theme, line strokes get a 1px grey casing because Yellow, Orange, and Grey fail 3:1 on white.</li>
     <li>Logo locked. Your SVG masters are <code>docs/design/baybound-mark.svg</code> and <code>baybound-app-icon.svg</code>: a train front in <code>#0099CC</code> and <code>#FFFF33</code> strokes on <code>#090B0E</code>. The lowercase wordmark is "baybound".</li>
     <li>Home headline set by you: "Stop guessing your BART commute. Ride smarter with Baybound." The four promises (live arrival math, individual train tracking, delay-proof stop alarms, multi-station train syncing) become the home feature tabs.</li>
     <li>Web stop alarm approved: it works while the tab is open, and the background version is mobile. It needs <code>upcomingStops</code> added to the train payload.</li>

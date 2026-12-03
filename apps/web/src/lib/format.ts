@@ -1,0 +1,108 @@
+import { formatServiceTime } from "@baybound/bart-math";
+
+import type { SnapshotMeta } from "./types";
+
+/**
+ * Formats seconds since service-day midnight into 12-hour lowercase signage format,
+ * e.g. "5:42 pm" or "12:05 am" (supporting post-midnight >= 86400 via formatServiceTime).
+ */
+export function formatClockTime(timeSec: number): string {
+  const hhmm = formatServiceTime(timeSec);
+  const [rawHour = "00", rawMin = "00"] = hhmm.split(":");
+  const hour24 = Number(rawHour) % 24;
+  const suffix = hour24 >= 12 ? "pm" : "am";
+  const hour12 = hour24 % 12 === 0 ? 12 : hour24 % 12;
+  return `${hour12}:${rawMin} ${suffix}`;
+}
+
+/**
+ * Formats a Unix epoch timestamp (in seconds) into Pacific 12-hour lowercase time.
+ */
+export function formatEpochClockTime(epochMs: number): string {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: "America/Los_Angeles",
+    hour: "numeric",
+    minute: "2-digit",
+    hour12: true,
+  }).formatToParts(new Date(epochMs));
+
+  const hour = parts.find((p) => p.type === "hour")?.value ?? "12";
+  const minute = parts.find((p) => p.type === "minute")?.value ?? "00";
+  const dayPeriod = (parts.find((p) => p.type === "dayPeriod")?.value ?? "pm").toLowerCase();
+  return `${hour}:${minute} ${dayPeriod}`;
+}
+
+export function formatDuration(durationSec: number): string {
+  const totalMin = Math.max(0, Math.round(durationSec / 60));
+  if (totalMin < 60) {
+    return `${totalMin} min`;
+  }
+  const hours = Math.floor(totalMin / 60);
+  const mins = totalMin % 60;
+  return mins === 0 ? `${hours} hr` : `${hours} hr ${mins} min`;
+}
+
+export function formatDelay(delaySec: number): string | null {
+  if (delaySec < 60) {
+    return null;
+  }
+  const mins = Math.round(delaySec / 60);
+  return `${mins} min late`;
+}
+
+/** Formats 6-char share codes as two 3-char groups ("K7P 4M2") for reading aloud. */
+export function formatShareCode(code: string): string {
+  const clean = code.trim().toUpperCase();
+  if (clean.length === 6) {
+    return `${clean.slice(0, 3)} ${clean.slice(3)}`;
+  }
+  return clean;
+}
+
+/** Accepts raw codes, spaced/hyphenated codes, or full `/sync/K7P4M2` URLs. */
+export function normalizeShareCodeInput(raw: string): string {
+  const trimmed = raw.trim();
+  const syncPathMatch = /\/sync\/([a-zA-Z0-9\s-]+)/i.exec(trimmed);
+  const candidate = syncPathMatch?.[1] ?? trimmed;
+  return candidate
+    .replace(/[^a-zA-Z0-9]/g, "")
+    .toUpperCase()
+    .slice(0, 6);
+}
+
+export interface FreshnessDisplay {
+  tone: "fine" | "stale" | "critical";
+  label: string;
+  tooltip: string;
+}
+
+export function formatFreshness(snapshot: SnapshotMeta, offline = false): FreshnessDisplay {
+  if (offline) {
+    return {
+      tone: "critical",
+      label: "Offline",
+      tooltip: "Can't reach Baybound",
+    };
+  }
+  const ageSec = snapshot.ageMs === null ? 0 : Math.max(0, Math.round(snapshot.ageMs / 1000));
+  if (snapshot.stale || ageSec > 30) {
+    const mins = Math.max(1, Math.round(ageSec / 60));
+    return {
+      tone: "stale",
+      label: `Data ${mins} min old`,
+      tooltip: `Live data is ${mins} min old`,
+    };
+  }
+  if (ageSec >= 15) {
+    return {
+      tone: "fine",
+      label: `Updated ${ageSec}s ago`,
+      tooltip: `Updated ${ageSec}s ago`,
+    };
+  }
+  return {
+    tone: "fine",
+    label: "Live",
+    tooltip: `Updated ${ageSec}s ago`,
+  };
+}

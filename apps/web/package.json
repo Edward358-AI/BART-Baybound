@@ -1,0 +1,42 @@
+{
+  "name": "@baybound/web",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Baybound Next.js App Router web portal (UI design layer)",
+  "engines": {
+    "node": "24.x"
+  },
+  "scripts": {
+    "generate:network": "node scripts/generate-network.mjs",
+    "dev": "node scripts/copy-map-worker.mjs && next dev --port 3000",
+    "dev:host": "node scripts/copy-map-worker.mjs && next dev --hostname 0.0.0.0 --port 3000",
+    "build": "node scripts/generate-network.mjs && node scripts/copy-map-worker.mjs && next build",
+    "start": "next start",
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@baybound/bart-data": "workspace:*",
+    "@baybound/bart-math": "workspace:*",
+    "@baybound/bart-ui": "workspace:*",
+    "@protomaps/basemaps": "^5.7.2",
+    "lucide-react": "^0.511.0",
+    "maplibre-gl": "^6.20.0",
+    "motion": "^12.12.1",
+    "next": "^16.5.0",
+    "pmtiles": "^4.5.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@baybound/bart-config": "workspace:*",
+    "@types/node": "^24.0.0",
+    "@types/react": "^19.1.2",
+    "@types/react-dom": "^19.1.2",
+    "eslint": "^9.9.0",
+    "typescript": "^5.5.0",
+    "vitest": "^3.0.0"
+  }
+}

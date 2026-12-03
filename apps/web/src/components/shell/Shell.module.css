@@ -1,0 +1,361 @@
+/* Says the site runs on sample data (PreviewBar). Quieter than the advisory bar below it. */
+.previewBar {
+  width: 100%;
+  border-bottom: 1px solid var(--border);
+}
+
+.previewText {
+  /* Only the block margins: `.container` centers the text with auto side margins. */
+  margin-block: 0;
+  padding-block: 6px;
+  color: var(--text-2);
+  text-align: center;
+}
+
+.advisoryBar {
+  width: 100%;
+  min-height: 40px;
+  background-color: var(--surface-1);
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+}
+
+.advisoryInner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-block: 6px;
+}
+
+.advisoryContent {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  flex: 1;
+}
+
+.advisoryText {
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--text-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.advisoryActions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+.header {
+  position: sticky;
+  top: 0;
+  z-index: var(--z-nav);
+  height: 56px;
+  display: flex;
+  align-items: center;
+  background-color: var(--bg);
+  border-bottom: 1px solid transparent;
+  transition: border-color var(--dur-1) var(--ease-out);
+}
+
+@media (min-width: 768px) {
+  .header {
+    height: 64px;
+  }
+}
+
+.headerScrolled {
+  border-bottom-color: var(--border);
+}
+
+.headerInner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+}
+
+.headerLeft {
+  display: flex;
+  align-items: center;
+  gap: 32px;
+}
+
+.desktopNav {
+  display: none;
+}
+
+@media (min-width: 768px) {
+  .desktopNav {
+    display: flex;
+    align-items: center;
+    gap: 20px;
+  }
+}
+
+.navLink {
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 500;
+  color: var(--text-2);
+  padding-block: 6px;
+  transition: color var(--dur-1) var(--ease-out);
+}
+
+.navLink:hover {
+  color: var(--text-1);
+}
+
+.navLinkActive {
+  color: var(--text-1);
+}
+
+.headerRight {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.freshnessPill {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 28px;
+  padding-inline: 10px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border);
+  background-color: var(--surface-1);
+  color: var(--text-2);
+  font-size: 14px;
+  line-height: 20px;
+  white-space: nowrap;
+}
+
+.freshnessDotPulse {
+  display: inline-flex;
+  animation: freshnessBrighten 600ms var(--ease-out) 1;
+}
+
+@keyframes freshnessBrighten {
+  0% {
+    opacity: 0.4;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .freshnessDotPulse {
+    animation: none;
+  }
+}
+
+/* Bottom nav (below md) */
+.bottomNav {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  z-index: var(--z-nav);
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  min-height: 64px;
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  background-color: var(--bg);
+  border-top: 1px solid var(--border);
+}
+
+@media (min-width: 768px) {
+  .bottomNav {
+    display: none;
+  }
+}
+
+.bottomNavItem {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 56px;
+  color: var(--text-3);
+  transition: color var(--dur-1) var(--ease-out);
+}
+
+.bottomNavItemActive {
+  color: var(--text-1);
+}
+
+/* Footer */
+.footer {
+  border-top: 1px solid var(--border);
+  padding-top: 32px;
+  padding-bottom: calc(40px + 72px);
+  margin-top: 64px;
+  color: var(--text-3);
+  font-size: 14px;
+  line-height: 20px;
+}
+
+@media (min-width: 768px) {
+  .footer {
+    padding-bottom: 48px;
+  }
+}
+
+.footerStack {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.footerBrandRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-2);
+}
+
+.footerLinksRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 24px;
+}
+
+.footerLinks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+}
+
+.footerLink {
+  color: var(--text-2);
+  min-height: 36px;
+  display: inline-flex;
+  align-items: center;
+  transition: color var(--dur-1) var(--ease-out);
+}
+
+.footerLink:hover {
+  color: var(--text-1);
+}
+
+/* Main wrapper reserves bottom-nav space on mobile */
+.main {
+  flex: 1;
+  padding-bottom: 80px;
+}
+
+.mainMap {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  /* Clears the bottom nav, which grows by the home-indicator inset. */
+  padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px));
+}
+
+@media (min-width: 768px) {
+  .main,
+  .mainMap {
+    padding-bottom: 0;
+  }
+}
+
+/* Modal */
+.scrim {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-modal);
+  background-color: var(--scrim);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+
+.modalPanel {
+  width: 100%;
+  max-width: 480px;
+  background-color: var(--surface-2);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-panel);
+  padding: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+@media (min-width: 768px) {
+  .modalPanel {
+    padding: 32px;
+  }
+}
+
+.modalHeader {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.modalActions {
+  display: flex;
+  justify-content: flex-start;
+  padding-top: 8px;
+}
+
+/* Toast */
+.toastWrap {
+  position: fixed;
+  z-index: var(--z-toast);
+  left: 20px;
+  right: 20px;
+  bottom: calc(76px + env(safe-area-inset-bottom, 0px));
+  pointer-events: none;
+  display: flex;
+  justify-content: flex-start;
+}
+
+@media (min-width: 768px) {
+  .toastWrap {
+    left: 24px;
+    right: auto;
+    bottom: 24px;
+  }
+}
+
+.toast {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  padding: 10px 16px;
+  background-color: var(--surface-2);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-card);
+  color: var(--text-1);
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.toastUndo {
+  font-weight: 500;
+  color: var(--text-1);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  min-height: 36px;
+  padding-inline: 4px;
+}

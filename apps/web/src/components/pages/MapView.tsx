@@ -1,0 +1,327 @@
+"use client";
+
+import { APPROXIMATE_POSITION_EXPLANATION, APPROXIMATE_POSITION_TITLE } from "@baybound/bart-ui";
+import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
+import { useEffect, useMemo, useRef, useState } from "react";
+
+import { MapCanvas, SHEET_HALF } from "@/components/transit/MapCanvas";
+import { StopAlarmCard } from "@/components/transit/StopAlarmCard";
+import { Button } from "@/components/ui/Button";
+import { FilterChip } from "@/components/ui/FilterChip";
+import { LineTag } from "@/components/ui/LineTag";
+import { getStationName, railLines } from "@/lib/bart-static";
+import { formatDelay } from "@/lib/format";
+import { MOCK_TRAINS } from "@/lib/mock-data";
+import { TRAIN_ARROW_PATH } from "@/lib/train-arrow";
+
+import styles from "./MapView.module.css";
+
+type SheetSnap = "peek" | "half" | "full";
+
+const SHEET_PEEK_PX = 88;
+const nextSnap = (s: SheetSnap): SheetSnap =>
+  s === "peek" ? "half" : s === "half" ? "full" : "peek";
+
+export function MapView() {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+
+  const initialTrain = searchParams.get("train");
+  const initialLine = searchParams.get("line");
+
+  const [selectedLineFilter, setSelectedLineFilter] = useState<string | null>(initialLine);
+  const [selectedTripId, setSelectedTripId] = useState<string | null>(
+    initialTrain ?? MOCK_TRAINS[0]?.tripId ?? null,
+  );
+  const [followedTripId, setFollowedTripId] = useState<string | null>(null);
+  const [showList, setShowList] = useState(false);
+  const [showAlarm, setShowAlarm] = useState(false);
+  const [sheetSnap, setSheetSnap] = useState<SheetSnap>("half");
+  // While the handle is dragged, the sheet follows the finger at this height (px).
+  const [dragHeight, setDragHeight] = useState<number | null>(null);
+  const sheetRef = useRef<HTMLElement>(null);
+  const drag = useRef<{ startY: number; startHeight: number; moved: boolean } | null>(null);
+
+  const sheetHeightAt = (clientY: number) => {
+    const d = drag.current;
+    const mapHeight = sheetRef.current?.parentElement?.clientHeight ?? 0;
+    if (!d) return 0;
+    return Math.min(mapHeight, Math.max(SHEET_PEEK_PX, d.startHeight + d.startY - clientY));
+  };
+
+  const snapSheet = (height: number) => {
+    const mapHeight = sheetRef.current?.parentElement?.clientHeight ?? 0;
+    const snaps: [SheetSnap, number][] = [
+      ["peek", SHEET_PEEK_PX],
+      ["half", mapHeight * SHEET_HALF],
+      ["full", mapHeight],
+    ];
+    const [nearest] = snaps.reduce((a, b) =>
+      Math.abs(b[1] - height) < Math.abs(a[1] - height) ? b : a,
+    );
+    setSheetSnap(nearest);
+  };
+
+  // Sync URL state (`/map?train=<tripId>&line=<lineId>`).
+  useEffect(() => {
+    const params = new URLSearchParams();
+    if (selectedTripId) params.set("train", selectedTripId);
+    if (selectedLineFilter) params.set("line", selectedLineFilter);
+    const qs = params.toString();
+    router.replace(qs ? `/map?${qs}` : "/map", { scroll: false });
+  }, [router, selectedLineFilter, selectedTripId]);
+
+  const filteredTrains = useMemo(
+    () =>
+      selectedLineFilter ? MOCK_TRAINS.filter((t) => t.lineId === selectedLineFilter) : MOCK_TRAINS,
+    [selectedLineFilter],
+  );
+
+  const selectedTrain = useMemo(
+    () => MOCK_TRAINS.find((t) => t.tripId === selectedTripId) ?? null,
+    [selectedTripId],
+  );
+
+  const activeLines = selectedLineFilter ? [selectedLineFilter] : [];
+
+  const handleSelectTrain = (tripId: string) => {
+    setSelectedTripId(tripId);
+    setShowAlarm(false);
+    setSheetSnap("half");
+  };
+
+  // Clicking empty map, or the selected train again, lets go of the train.
+  const handleMapClick = (tripId: string | null) => {
+    if (tripId && tripId !== selectedTripId) {
+      handleSelectTrain(tripId);
+      return;
+    }
+    setSelectedTripId(null);
+    setFollowedTripId(null);
+    setShowAlarm(false);
+  };
+
+  const renderSelectedTrainCard = () => {
+    if (!selectedTrain) {
+      return (
+        <p className="type-small" style={{ margin: 0, color: "var(--text-2)" }}>
+          Select a train to see where it&apos;s headed.
+        </p>
+      );
+    }
+    const isFollowing = followedTripId === selectedTrain.tripId;
+    const delayLabel = formatDelay(selectedTrain.delaySec);
+    const etaMin = Math.max(1, Math.round(selectedTrain.etaNextSec / 60));
+
+    const positionText =
+      selectedTrain.status === "AT_STATION"
+        ? `At ${getStationName(selectedTrain.previousStationId)}`
+        : `Between ${getStationName(selectedTrain.previousStationId)} and ${getStationName(selectedTrain.nextStationId)}`;
+
+    return (
+      <div className={styles.trainCard}>
+        <div className={styles.trainCardTop}>
+          <LineTag lineId={selectedTrain.lineId} variant="full" />
+          <span className="type-subheading">Toward {selectedTrain.headsign}</span>
+        </div>
+
+        <div className={styles.trainMeta}>
+          <p className="type-body">{positionText}</p>
+          <p className="type-small tnum" style={{ color: "var(--text-2)" }}>
+            Next: {getStationName(selectedTrain.nextStationId)} in{" "}
+            {selectedTrain.status === "AT_STATION" && selectedTrain.etaNextSec === 0
+              ? "now"
+              : `${etaMin} min`}
+            , Platform {selectedTrain.nextPlatformCode}
+          </p>
+          {delayLabel && (
+            <p className="type-small" style={{ color: "var(--signal-attention)" }}>
+              {delayLabel}
+            </p>
+          )}
+        </div>
+
+        <div className={styles.approxBox}>
+          <p className="type-small-strong">{APPROXIMATE_POSITION_TITLE}</p>
+          <p className="type-small" style={{ color: "var(--text-2)" }}>
+            {APPROXIMATE_POSITION_EXPLANATION}
+          </p>
+        </div>
+
+        <div className={styles.trainActions}>
+          {isFollowing ? (
+            <>
+              <Button variant="primary" disabled>
+                Following
+              </Button>
+              <Button variant="quiet" onClick={() => setFollowedTripId(null)}>
+                Stop following
+              </Button>
+            </>
+          ) : (
+            <Button variant="primary" onClick={() => setFollowedTripId(selectedTrain.tripId)}>
+              Follow train
+            </Button>
+          )}
+
+          <Button variant="secondary" onClick={() => setShowAlarm((v) => !v)}>
+            {showAlarm ? "Hide alarm" : "Set stop alarm"}
+          </Button>
+        </div>
+
+        {showAlarm && <StopAlarmCard train={selectedTrain} />}
+      </div>
+    );
+  };
+
+  const renderPanelBody = () => (
+    <div className={styles.panelInner}>
+      <div className={styles.panelHeader}>
+        <div className={styles.countRow}>
+          <h1 className="type-subheading tnum">
+            {filteredTrains.length} {filteredTrains.length === 1 ? "train" : "trains"} running
+          </h1>
+          <Button variant="quiet" onClick={() => setShowList((v) => !v)}>
+            {showList ? "Show map focus" : "Show as list"}
+          </Button>
+        </div>
+
+        <p className={`type-micro ${styles.mapKey}`}>
+          <span className={styles.mapKeyItem}>
+            <svg width="18" height="18" viewBox="-9 -9 18 18" aria-hidden="true">
+              <path d={TRAIN_ARROW_PATH} transform="rotate(90)" fill="var(--text-1)" />
+            </svg>
+            Train and its direction
+          </span>
+          <span className={styles.mapKeyItem}>
+            <svg width="10" height="10" viewBox="-5 -5 10 10" aria-hidden="true">
+              <circle r={3.2} fill="var(--bg)" stroke="var(--text-1)" strokeWidth={1.6} />
+            </svg>
+            Station
+          </span>
+        </p>
+
+        <div className={styles.chipsRow} role="group" aria-label="Filter trains by line">
+          {railLines.map((line) => {
+            const active = selectedLineFilter === line.id;
+            return (
+              <FilterChip
+                key={line.id}
+                selected={active}
+                onClick={() => setSelectedLineFilter(active ? null : line.id)}
+              >
+                <LineTag lineId={line.id} variant="full" />
+              </FilterChip>
+            );
+          })}
+        </div>
+      </div>
+
+      {showList ? (
+        <div className={styles.trainList} role="list" aria-label="Active trains">
+          {filteredTrains.map((train) => (
+            <button
+              key={train.tripId}
+              type="button"
+              role="listitem"
+              className={`${styles.trainListRow} ${train.tripId === selectedTripId ? styles.trainListRowActive : ""}`}
+              onClick={() => {
+                handleSelectTrain(train.tripId);
+                setShowList(false);
+              }}
+            >
+              <LineTag lineId={train.lineId} variant="bar" />
+              <div className={styles.trainListText}>
+                <span className="type-small-strong">Toward {train.headsign}</span>
+                <span className="type-small tnum" style={{ color: "var(--text-2)" }}>
+                  Next {getStationName(train.nextStationId)}, Platform {train.nextPlatformCode}
+                </span>
+              </div>
+            </button>
+          ))}
+        </div>
+      ) : (
+        renderSelectedTrainCard()
+      )}
+
+      <div className={styles.panelLegal}>
+        <Link href="/privacy" className="type-micro" style={{ color: "var(--text-3)" }}>
+          Privacy
+        </Link>
+        <Link href="/terms" className="type-micro" style={{ color: "var(--text-3)" }}>
+          Terms
+        </Link>
+      </div>
+    </div>
+  );
+
+  return (
+    <div className={styles.mapPage}>
+      <MapCanvas
+        trains={MOCK_TRAINS}
+        activeLineIds={activeLines}
+        selectedTripId={selectedTripId}
+        followedTripId={followedTripId}
+        onMapClick={handleMapClick}
+      />
+
+      {/* Desktop floating 360px panel */}
+      <aside className={styles.desktopPanel} aria-label="Train map panel">
+        {renderPanelBody()}
+      </aside>
+
+      {/* Mobile bottom sheet: 88px, 40% of the map (default), or the whole map below the header */}
+      <aside
+        ref={sheetRef}
+        style={dragHeight === null ? undefined : { height: dragHeight, transition: "none" }}
+        className={`${styles.mobileSheet} ${
+          sheetSnap === "peek"
+            ? styles.sheetPeek
+            : sheetSnap === "full"
+              ? styles.sheetFull
+              : styles.sheetHalf
+        }`}
+        aria-label="Train map details"
+      >
+        <button
+          type="button"
+          className={styles.sheetHandleBar}
+          aria-label="Resize the panel"
+          // Drag to resize (snaps to the nearest height on release); a tap steps through heights.
+          onPointerDown={(e) => {
+            drag.current = {
+              startY: e.clientY,
+              startHeight: sheetRef.current?.offsetHeight ?? 0,
+              moved: false,
+            };
+            e.currentTarget.setPointerCapture(e.pointerId);
+          }}
+          onPointerMove={(e) => {
+            const d = drag.current;
+            if (!d || (!d.moved && Math.abs(d.startY - e.clientY) < 6)) return;
+            d.moved = true;
+            setDragHeight(sheetHeightAt(e.clientY));
+          }}
+          onPointerUp={(e) => {
+            if (drag.current?.moved) snapSheet(sheetHeightAt(e.clientY));
+            else setSheetSnap(nextSnap);
+            drag.current = null;
+            setDragHeight(null);
+          }}
+          onPointerCancel={() => {
+            drag.current = null;
+            setDragHeight(null);
+          }}
+          // Pointer taps are handled above; this catches the keyboard and screen readers.
+          onClick={(e) => {
+            if (e.detail === 0) setSheetSnap(nextSnap);
+          }}
+        >
+          <span className={styles.sheetGrip} aria-hidden="true" />
+        </button>
+        <div className={styles.mobileSheetScroll}>{renderPanelBody()}</div>
+      </aside>
+    </div>
+  );
+}
