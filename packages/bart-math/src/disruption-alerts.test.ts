@@ -1,0 +1,106 @@
+import { describe, expect, it } from "vitest";
+
+import { matchDisruptionAlerts } from "./disruption-alerts";
+import type { Disruption } from "./disruptions";
+import { createSyntheticData } from "./test-fixtures";
+
+// Sentences written for these tests in the style of BART's alerts, using the synthetic network.
+const data = createSyntheticData();
+
+function mark(partial: Partial<Disruption>): Disruption {
+  return {
+    id: "x",
+    kind: "delayed",
+    cause: "late-trains",
+    lineId: "yellow",
+    directionId: 1,
+    stationIds: ["WOAK", "EMBR", "DALY"],
+    alertIds: [],
+    sinceMs: 0,
+    ...partial,
+  };
+}
+
+const alert = (id: string, description: string) => ({ id, header: "BART.gov Alert", description });
+
+describe("matchDisruptionAlerts", () => {
+  it("links a delay alert that names the line and direction", () => {
+    const [d] = matchDisruptionAlerts(
+      data,
+      [mark({})],
+      [
+        alert(
+          "a1",
+          "There is a 10-minute delay on the Rockridge line in the Daly City direction due to an equipment problem.",
+        ),
+      ],
+    );
+    expect(d!.alertIds).toEqual(["a1"]);
+  });
+
+  it("never links a delay alert to a closure, or a closure alert to a delay", () => {
+    const delay = alert("a1", "There is a 10-minute delay on the Yellow line.");
+    const closure = alert(
+      "a2",
+      "No train service on the Yellow line between West Oakland and Daly City.",
+    );
+    const [shut] = matchDisruptionAlerts(
+      data,
+      [mark({ kind: "no-service", cause: "schedule" })],
+      [delay],
+    );
+    expect(shut!.alertIds).toEqual([]);
+    const [late] = matchDisruptionAlerts(data, [mark({})], [closure]);
+    expect(late!.alertIds).toEqual([]);
+  });
+
+  it("links a systemwide delay to every delayed line", () => {
+    const ds = matchDisruptionAlerts(
+      data,
+      [mark({ id: "y" }), mark({ id: "o", lineId: "orange", stationIds: ["RICH", "MCAR"] })],
+      [alert("a1", "Major delays systemwide due to a power problem.")],
+    );
+    expect(ds.map((d) => d.alertIds)).toEqual([["a1"], ["a1"]]);
+  });
+
+  it("prefers the stretch that includes the stations an alert names", () => {
+    const ds = matchDisruptionAlerts(
+      data,
+      [
+        mark({ id: "north", stationIds: ["MCAR", "19TH"] }),
+        mark({ id: "south", stationIds: ["EMBR", "DALY"] }),
+      ],
+      [
+        alert(
+          "a1",
+          "10-minute delay on the Yellow line due to a medical emergency at Embarcadero.",
+        ),
+      ],
+    );
+    expect(ds.find((d) => d.id === "south")!.alertIds).toEqual(["a1"]);
+    expect(ds.find((d) => d.id === "north")!.alertIds).toEqual([]);
+  });
+
+  it("links a closure alert that names two of its stations without naming a line", () => {
+    const [d] = matchDisruptionAlerts(
+      data,
+      [mark({ kind: "no-service", cause: "schedule" })],
+      [
+        alert(
+          "a1",
+          "No train service between West Oakland and Daly City. A bus bridge is in place.",
+        ),
+      ],
+    );
+    expect(d!.alertIds).toEqual(["a1"]);
+  });
+
+  it("ignores alerts about other lines", () => {
+    const [d] = matchDisruptionAlerts(
+      data,
+      [mark({})],
+      [alert("a1", "There is a 15-minute delay on the Orange line in the Richmond direction.")],
+    );
+    expect(d!.alertIds).toEqual([]);
+  });
+});
