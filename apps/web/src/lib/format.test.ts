@@ -7,6 +7,7 @@ import {
   formatFreshness,
   formatShareCode,
   normalizeShareCodeInput,
+  snapshotAgeMs,
 } from "./format";
 import { getPickerStations, mostConnectedStation } from "./bart-static";
 
@@ -53,6 +54,22 @@ describe("web formatters and static lookups", () => {
     expect(
       formatFreshness({ version: 1, updatedAtMs: 0, ageMs: 4000, stale: false }, true).label,
     ).toBe("Offline");
+  });
+
+  it("ages a snapshot on the device's own clock, so a clock set hours off doesn't matter", () => {
+    const serverUpdatedAtMs = 1_796_288_938_974;
+    const deviceArrivalMs = serverUpdatedAtMs + 4_000 + 12 * 3_600_000; // device runs 12 h ahead
+    const snapshot = {
+      version: 7,
+      updatedAtMs: serverUpdatedAtMs,
+      ageMs: 4_000,
+      stale: false,
+      receivedAtMs: deviceArrivalMs,
+    };
+    expect(snapshotAgeMs(snapshot, deviceArrivalMs + 10_000)).toBe(14_000);
+    // Before the browser stamps a snapshot (or before the clock ticks), fall back to the server's age.
+    expect(snapshotAgeMs({ ...snapshot, receivedAtMs: undefined }, deviceArrivalMs)).toBe(4_000);
+    expect(snapshotAgeMs(snapshot, 0)).toBe(4_000);
   });
 
   it("derives station matches and mostConnectedStation dynamically from data", () => {

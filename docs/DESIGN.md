@@ -402,7 +402,10 @@ only when a service advisory (`source: "gtfs-rt"`) is active.
 ### 10.2 Freshness pill
 
 A 28px pill with a hairline border and `small` text. It reads `snapshot` (`ageMs`, `stale`)
-from the latest realtime response.
+from the latest realtime response. Between responses it adds the time since that response
+arrived, timed on the device's own clock (`snapshotAgeMs`). It never compares the device clock
+with the server's `updatedAtMs`, because a device clock set hours off would show data hours
+old.
 
 | State                                | Glyph                 | Text                                        |
 | ------------------------------------ | --------------------- | ------------------------------------------- |

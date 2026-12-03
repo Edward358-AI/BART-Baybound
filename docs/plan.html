@@ -966,6 +966,11 @@
   <div class="log-date">Dec 3, 2026</div>
   <ul>
     <li>
+      The freshness pill no longer trusts the device clock. It adds the time since a response
+      arrived to the server's <code>ageMs</code>, so a laptop with its clock 12 hours ahead stopped
+      showing "Data 720 min old" next to fresh data.
+    </li>
+    <li>
       Hosting: the backend runs on Northflank's free Sandbox as one always-on instance (US Central),
       built from <code>main</code> with the Heroku buildpack. Railway wasn't available, and Fly.io
       costs about $2.19 a month. The buildpack builds only the backend (the root

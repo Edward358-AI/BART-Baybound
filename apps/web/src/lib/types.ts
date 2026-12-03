@@ -13,6 +13,8 @@ export interface SnapshotMeta {
   updatedAtMs: number | null;
   ageMs: number | null;
   stale: boolean;
+  /** Set by the browser: its own clock when this snapshot arrived. Never sent by the server. */
+  receivedAtMs?: number;
 }
 
 export interface ServiceAlert {

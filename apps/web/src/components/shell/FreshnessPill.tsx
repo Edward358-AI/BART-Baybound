@@ -1,7 +1,7 @@
 "use client";
 
 import { SignalGlyph } from "@/components/ui/SignalGlyph";
-import { formatFreshness } from "@/lib/format";
+import { formatFreshness, snapshotAgeMs } from "@/lib/format";
 import { useLiveData } from "@/lib/live-data";
 import { SAMPLE_DATA_ONLY } from "@/lib/mock-data";
 import { useClockNowMs } from "@/lib/preferences";
@@ -21,10 +21,7 @@ export function FreshnessPill() {
     );
   }
 
-  const liveAgeMs =
-    snapshot.updatedAtMs !== null && nowMs > 0
-      ? Math.max(0, nowMs - snapshot.updatedAtMs)
-      : snapshot.ageMs;
+  const liveAgeMs = snapshotAgeMs(snapshot, nowMs);
   const effectiveSnapshot = {
     ...snapshot,
     ageMs: liveAgeMs,

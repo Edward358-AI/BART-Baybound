@@ -52,7 +52,7 @@ export function LiveDataProvider({ children }: { children: ReactNode }) {
   const reportSnapshot = useCallback((next: SnapshotMeta) => {
     setSnapshot((prev) => {
       if (next.version > prev.version || next.updatedAtMs !== prev.updatedAtMs) {
-        return next;
+        return { ...next, receivedAtMs: Date.now() };
       }
       return prev;
     });

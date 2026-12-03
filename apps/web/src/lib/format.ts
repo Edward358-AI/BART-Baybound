@@ -76,6 +76,18 @@ export interface FreshnessDisplay {
   tooltip: string;
 }
 
+/**
+ * How old the snapshot is now: the server's `ageMs` plus the time since it arrived, both read on
+ * this device's clock. Comparing the device clock with the server's `updatedAtMs` would be off
+ * by however wrong the device clock is (a laptop set 12 hours ahead showed "720 min old").
+ */
+export function snapshotAgeMs(snapshot: SnapshotMeta, nowMs: number): number | null {
+  if (snapshot.ageMs === null || snapshot.receivedAtMs === undefined || nowMs <= 0) {
+    return snapshot.ageMs;
+  }
+  return snapshot.ageMs + Math.max(0, nowMs - snapshot.receivedAtMs);
+}
+
 export function formatFreshness(snapshot: SnapshotMeta, offline = false): FreshnessDisplay {
   if (offline) {
     return {
