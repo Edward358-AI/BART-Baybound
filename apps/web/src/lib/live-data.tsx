@@ -21,10 +21,17 @@ import {
   getMockDeparturesForStation,
 } from "./mock-data";
 import { normalizeSocketTrain, subscribeTrain } from "./realtime";
-import type { EnrichedDeparture, ServiceAlert, SnapshotMeta, TrackedTrain } from "./types";
+import type {
+  EnrichedDeparture,
+  PlannedAdvisory,
+  ServiceAlert,
+  SnapshotMeta,
+  TrackedTrain,
+} from "./types";
 
 interface LiveDataContextValue {
   alerts: readonly ServiceAlert[];
+  planned: readonly PlannedAdvisory[];
   snapshot: SnapshotMeta;
   offline: boolean;
   reportSnapshot: (meta: SnapshotMeta) => void;
@@ -44,6 +51,7 @@ export function LiveDataProvider({ children }: { children: ReactNode }) {
   const [alerts, setAlerts] = useState<readonly ServiceAlert[]>(
     SAMPLE_DATA_ONLY ? MOCK_ALERTS : [],
   );
+  const [planned, setPlanned] = useState<readonly PlannedAdvisory[]>([]);
   const [snapshot, setSnapshot] = useState<SnapshotMeta>(
     SAMPLE_DATA_ONLY ? MOCK_SNAPSHOT : INITIAL_LIVE_SNAPSHOT,
   );
@@ -73,6 +81,7 @@ export function LiveDataProvider({ children }: { children: ReactNode }) {
         const res = await fetchAlerts({ signal: controller.signal });
         if (cancelled) return;
         setAlerts(res.alerts);
+        setPlanned(res.planned ?? []);
         reportSnapshot(res.snapshot);
       } catch (err) {
         if (cancelled || (err instanceof Error && err.name === "AbortError")) return;
@@ -103,12 +112,13 @@ export function LiveDataProvider({ children }: { children: ReactNode }) {
   const value = useMemo<LiveDataContextValue>(
     () => ({
       alerts,
+      planned,
       snapshot,
       offline,
       reportSnapshot,
       setOffline,
     }),
-    [alerts, offline, reportSnapshot, snapshot],
+    [alerts, offline, planned, reportSnapshot, snapshot],
   );
 
   return <LiveDataContext.Provider value={value}>{children}</LiveDataContext.Provider>;

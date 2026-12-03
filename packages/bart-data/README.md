@@ -22,9 +22,13 @@ The pipeline (`src/pipeline/`) parses the zip strictly (`csv.ts`, `gtfs.ts`), tr
 backwards, a fare with no price), it throws and writes nothing. After refreshing, run
 `pnpm check`. `src/generated.test.ts` checks invariants over the real data.
 
-Refresh whenever BART publishes a new feed. Compare `meta.feedVersion`, and watch
-`meta.calendarEndDate`: the timetable stops having service after that date. The currently
-checked-in dataset is feed version `72` (`20260810`–`20270110`, 50 stations, 6,644 trips).
+Refresh whenever BART publishes a new feed. BART's permalink redirects to a dated file such as
+`google_transit_20260810-20270108_v04.zip`: the schedule period, then the revision. That name,
+recorded as `meta.sourceFile`, is what tells feeds apart; `meta.feedVersion` stays `72` across
+revisions. When refreshing from a local zip, keep BART's file name, since `--from-file` records
+it. Also watch `meta.calendarEndDate`: the timetable stops having service after that date. The
+checked-in dataset is `google_transit_20260810-20270108_v04.zip` (service `20260810`–`20270110`,
+50 stations, 6,644 trips).
 
 ## Files
 
@@ -36,7 +40,7 @@ checked-in dataset is feed version `72` (`20260810`–`20270110`, 50 stations, 6
 | `fares.json`     | `categories[]` (`clipper` base, `youth`, `senior`, `start`). `fares` maps fareId → { category → **cents** }. `od[origin][destination]` → fareId; it covers all 50×50 pairs                                                                                                   |
 | `shapes.json`    | **Minified.** shapeId → ordered `[lat, lng, distTraveled]` points along the track                                                                                                                                                                                            |
 | `transfers.json` | Platform-level GTFS transfer rules (`fromStopId`, `toStopId`, type, min time, route pair)                                                                                                                                                                                    |
-| `meta.json`      | Format version, feed version, publisher, feed and calendar date windows, fetch time, source URL, zip SHA-256, counts                                                                                                                                                         |
+| `meta.json`      | Format version, feed version, publisher, feed and calendar date windows, fetch time, source URL, BART's file name (`sourceFile`), zip SHA-256, counts                                                                                                                        |
 
 ### Stop-time tuples
 

@@ -38,6 +38,30 @@
   gap: 8px;
 }
 
+.planned {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-width: 800px;
+  padding-top: 8px;
+}
+
+.plannedList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.plannedItem {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px 0;
+  border-top: 1px solid var(--border);
+}
+
 .alertsStack {
   display: flex;
   flex-direction: column;

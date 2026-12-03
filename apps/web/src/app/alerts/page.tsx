@@ -6,7 +6,7 @@ import { AppShell } from "@/components/shell/AppShell";
 
 export const metadata: Metadata = {
   title: "Alerts",
-  description: "Active BART service advisories and elevator or escalator outages.",
+  description: "Active BART service advisories, elevator outages, and planned work.",
 };
 
 export default function AlertsPage() {

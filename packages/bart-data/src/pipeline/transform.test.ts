@@ -122,6 +122,7 @@ function syntheticFeed(): GtfsFeed {
 const OPTS = {
   fetchedAt: "2026-09-22T00:00:00.000Z",
   sourceUrl: "https://example.test/gtfs.zip",
+  sourceFile: "google_transit_20260810-20270108_v04.zip",
   zipSha256: "0".repeat(64),
 };
 

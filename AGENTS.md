@@ -13,7 +13,7 @@ TypeScript. One maintainer works on it with AI coding agents.
 
 ## Where things stand
 
-See **PLAN.md §1 (Status)** for the current state. In short: Phases 0, 1a (`bart-data`, refreshed to GTFS v72 through `2027-01-10`), 1b
+See **PLAN.md §1 (Status)** for the current state. In short: Phases 0, 1a (`bart-data`, on BART's `google_transit_20260810-20270108_v04.zip`, service through `2027-01-10`), 1b
 (`bart-math` including `deriveUpcomingStops`), 1c (`apps/backend`, verified against live BART GTFS-RT & legacy feeds), `packages/bart-ui`, and `apps/web` (built to [`docs/DESIGN.md`](docs/DESIGN.md) with live `apps/backend` REST + `socket.io` wiring, shared-track map offsets, 10s map tweening verified on live weekday peak traffic, visual-review fixes `T-09`–`T-15`, and `StopAlarmMonitor`) are complete. Remaining for Phase 2 launch:
 
 - the maintainer's final read of the Privacy / Terms copy before public launch (plus ongoing work in `TASKS.md`).

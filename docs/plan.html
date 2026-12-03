@@ -311,9 +311,9 @@
     </p>
     <div class="status-strip">
       <span
-        ><strong>Done:</strong> Phase 0, Phase 1a (<code>97a3bb6</code>, GTFS v72), Phase 1b
-        (<code>05a217a</code>), Phase 1c (live-verified), <code>bart-ui</code> +
-        <code>apps/web</code> wired to backend</span
+        ><strong>Done:</strong> Phase 0, Phase 1a (<code>97a3bb6</code>, BART's
+        <code>_v04</code> file), Phase 1b (<code>05a217a</code>), Phase 1c (live-verified),
+        <code>bart-ui</code> + <code>apps/web</code> wired to backend</span
       >
       <span
         ><strong>Next:</strong> Choose backend host &amp; set <code>NEXT_PUBLIC_API_URL</code> +
@@ -385,7 +385,9 @@
         </tr>
         <tr>
           <td>Phase 1a: GTFS data pipeline (<code>bart-data</code>)</td>
-          <td class="state-done">Done (refreshed to v72 through Jan 10, 2027)</td>
+          <td class="state-done">
+            Done (BART's <code>_v04</code> file, service through Jan 10, 2027)
+          </td>
           <td><code>97a3bb6</code> · Sept 22 / Dec 3, 2026</td>
         </tr>
         <tr>
@@ -577,7 +579,7 @@
   <h2>4. Architecture</h2>
   <pre><code>/ (BART-Baybound)                  Turborepo + pnpm workspaces, TypeScript strict, Node 24
 ├── .github/workflows/ci.yml       pnpm install → turbo lint typecheck test build
-├── docs/                          PLAN.md, plan.html (this page), DESIGN.md, design/, archive/
+├── docs/                          PLAN.md, plan.html (this page), DESIGN.md, OFFLINE.md, design/, archive/
 ├── apps/
 │   ├── backend/                   Express + socket.io; single process, no external services
 │   ├── web/                       Phase 2 (Next.js App Router, UI design layer on fixtures)
@@ -622,7 +624,10 @@
       <strong>GTFS static:</strong>
       <code>https://www.bart.gov/dev/schedules/google_transit.zip</code>. This is the source of
       truth for stations, platforms, timetable, fares, shapes, and transfers. It's ingested by
-      <code>pnpm refresh-data</code>.
+      <code>pnpm refresh-data</code>. The permalink redirects to a dated file such as
+      <code>google_transit_20260810-20270108_v04.zip</code> (service period, then revision), which
+      <code>meta.sourceFile</code> records. The zip's own <code>feed_version</code> stays
+      <code>72</code> across revisions.
     </li>
     <li>
       <strong>GTFS-RT:</strong>
@@ -639,9 +644,15 @@
       <code>BART_API_KEY</code> from the gitignored <code>.env</code>.
     </li>
     <li>
+      <strong>Planned advisories:</strong> bart.gov's RSS feeds for planned service, elevator, and
+      escalator work (<code>https://www.bart.gov/rss/news/planned-*-advisories.xml</code>). The
+      feeds give titles, links, and posting dates only, so the alerts page lists them as links to
+      bart.gov.
+    </li>
+    <li>
       <strong>Polling etiquette:</strong> TripUpdates and ETD every 10 seconds, alerts every 60
-      seconds. Use jittered exponential backoff on failure. Always serve the last good snapshot
-      along with its age rather than an error.
+      seconds. Planned advisories every 15 minutes. Use jittered exponential backoff on failure.
+      Always serve the last good snapshot along with its age rather than an error.
     </li>
   </ul>
   <h3>Dataset facts (feed v72, generated Sept 22, 2026)</h3>
@@ -975,6 +986,24 @@
   <h2>12. Decision log</h2>
   <div class="log-date">Dec 3, 2026</div>
   <ul>
+    <li>
+      Planned advisories (<code>T-25</code>): the backend reads bart.gov's planned service,
+      elevator, and escalator RSS feeds every 15 minutes, and the alerts page lists them under
+      "Planned work" as links to bart.gov. The feeds repeat items, keep them for months, and give no
+      structured dates, so items posted over 45 days ago are dropped. The maintainer approved the
+      new feeds. BART's other developer pages were checked the same day:
+      <ul>
+        <li>The geo files (stations, tracks, entrances) duplicate what GTFS already gives us.</li>
+        <li>The current-alert and elevator RSS feeds duplicate GTFS-RT and the legacy API.</li>
+      </ul>
+    </li>
+    <li>
+      Schedule naming (<code>T-26</code>): BART's permalink redirects to a dated file
+      (<code>google_transit_20260810-20270108_v04.zip</code>: service period, then revision). The
+      zip's <code>feed_version</code> stays <code>72</code> across revisions, so it can't tell them
+      apart. <code>meta.sourceFile</code> now records the file name. Re-downloading confirmed the
+      checked-in data is the <code>_v04</code> file (identical SHA-256).
+    </li>
     <li>
       Offline mode (<code>T-16</code>; spec in <code>docs/OFFLINE.md</code>, build tasks
       <code>T-17</code>–<code>T-24</code>). With no signal, the app keeps computing departures,

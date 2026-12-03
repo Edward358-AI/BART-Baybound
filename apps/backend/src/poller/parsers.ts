@@ -11,7 +11,12 @@ import {
 } from "@baybound/bart-math";
 import type { transit_realtime as TransitRealtimeNs } from "gtfs-realtime-bindings";
 
-import type { RawEtdEstimate, ServiceAlert } from "../stores/types";
+import type {
+  PlannedAdvisory,
+  PlannedAdvisoryKind,
+  RawEtdEstimate,
+  ServiceAlert,
+} from "../stores/types";
 
 const require = createRequire(import.meta.url);
 const { transit_realtime } = require("gtfs-realtime-bindings") as {
@@ -378,4 +383,62 @@ export function parseLegacyElevatorsJson(
   }
 
   return alerts;
+}
+
+/** Planned advisories older than this are dropped; BART's feeds keep items for months. */
+export const PLANNED_ADVISORY_MAX_AGE_MS = 45 * 24 * 60 * 60 * 1000;
+
+function rssTag(item: string, name: string): string {
+  const raw = new RegExp(`<${name}[^>]*>([\\s\\S]*?)</${name}>`).exec(item)?.[1] ?? "";
+  return raw.replace(/^\s*<!\[CDATA\[([\s\S]*?)\]\]>\s*$/, "$1");
+}
+
+function cleanRssText(text: string): string {
+  return (
+    text
+      // BART double-escapes some entities ("&amp;amp;nbsp;").
+      .replace(/&amp;/g, "&")
+      .replace(/&amp;/g, "&")
+      .replace(/&nbsp;/g, " ")
+      .replace(/&quot;/g, '"')
+      .replace(/&#0?39;|&rsquo;/g, "’")
+      .replace(/&lt;/g, "<")
+      .replace(/&gt;/g, ">")
+      // bart.gov's apostrophes arrive as U+FFFD ("BART�s").
+      .replace(/�/g, "’")
+      .replace(/\s+/g, " ")
+      .trim()
+  );
+}
+
+/** BART writes `pubDate` as "11.25.26"; RFC 822 dates are accepted too, in case that's fixed. */
+function parseRssDate(text: string): string | null {
+  const trimmed = text.trim();
+  const bart = /^(\d{2})\.(\d{2})\.(\d{2})$/.exec(trimmed);
+  if (bart) return `20${bart[3]}-${bart[1]}-${bart[2]}`;
+  const ms = Date.parse(trimmed);
+  return Number.isNaN(ms) ? null : new Date(ms).toISOString().slice(0, 10);
+}
+
+/**
+ * Parses one of bart.gov's planned-advisory RSS feeds. Items repeat and linger for months, and
+ * their descriptions arrive cut off and double-escaped, so this keeps the title, the bart.gov
+ * link, and the posting date; drops repeats; and drops items posted over 45 days before `nowMs`.
+ */
+export function parsePlannedAdvisoriesRss(
+  xml: string,
+  kind: PlannedAdvisoryKind,
+  nowMs: number,
+): PlannedAdvisory[] {
+  const byUrl = new Map<string, PlannedAdvisory>();
+  for (const [, item = ""] of xml.matchAll(/<item>([\s\S]*?)<\/item>/g)) {
+    const title = cleanRssText(rssTag(item, "title"));
+    const url = (rssTag(item, "guid") || rssTag(item, "link")).trim().replace(/\?rss$/, "");
+    // The URL becomes a link in the web app, so only bart.gov pages get through.
+    if (!title || !url.startsWith("https://www.bart.gov/") || byUrl.has(url)) continue;
+    const publishedDate = parseRssDate(rssTag(item, "pubDate"));
+    if (publishedDate && nowMs - Date.parse(publishedDate) > PLANNED_ADVISORY_MAX_AGE_MS) continue;
+    byUrl.set(url, { id: url, kind, title, url, publishedDate });
+  }
+  return [...byUrl.values()];
 }

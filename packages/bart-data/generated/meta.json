@@ -6,8 +6,9 @@
   "feedEndDate": "20260830",
   "calendarStartDate": "20260810",
   "calendarEndDate": "20270110",
-  "fetchedAt": "2026-12-03T07:43:53.943Z",
+  "fetchedAt": "2026-12-03T16:19:51.399Z",
   "sourceUrl": "https://www.bart.gov/dev/schedules/google_transit.zip",
+  "sourceFile": "google_transit_20260810-20270108_v04.zip",
   "zipSha256": "4615d50a164acc8e6e99fee42b74ffd9663e9db40aa9cdb7c556d62a9beefd05",
   "counts": {
     "stations": 50,

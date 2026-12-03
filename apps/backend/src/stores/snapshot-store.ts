@@ -28,6 +28,7 @@ export function createInitialSnapshot(): RealtimeSnapshot {
     overlay: EMPTY_OVERLAY,
     etdByStation: {},
     alerts: [],
+    plannedAdvisories: [],
     lastErrors: {},
   };
 }

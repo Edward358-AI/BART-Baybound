@@ -1007,6 +1007,11 @@ the empty Departures page, and the station picker's no-results state ("Browse al
 - Cards are sorted with service alerts first, then by most recent.
 - "Checked at 5:41 pm" in `small` `--text-3`, taken from `snapshot`.
 - Empty state: "No alerts right now."
+- Below the cards, a "Planned work" section lists upcoming work from BART's planned-advisory
+  feeds (`planned` in `GET /v1/alerts`). Each row is the title as a link to bart.gov, then
+  `small` `--text-3` "Escalators, posted Nov 12". It follows the All / Service / Elevators
+  control (Elevators covers escalators too) but not the line or station filters, because BART's
+  feeds don't say which lines or stations. It's hidden when empty.
 
 ### 11.7 System and legal pages
 

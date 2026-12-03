@@ -375,6 +375,8 @@ export function createV1Router(deps: V1RouterDeps): Router {
     res.json({
       alerts,
       count: alerts.length,
+      // Upcoming work from bart.gov's RSS. It carries no line or station data, so it's unfiltered.
+      planned: snapshot.plannedAdvisories,
       snapshot: buildSnapshotMeta(snapshot, now),
     });
   });

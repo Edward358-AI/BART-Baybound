@@ -28,6 +28,7 @@ export interface GeneratedData {
 export interface TransformOptions {
   fetchedAt: string;
   sourceUrl: string;
+  sourceFile: string;
   zipSha256: string;
 }
 
@@ -486,6 +487,7 @@ export function transformGtfs(feed: GtfsFeed, opts: TransformOptions): Generated
     calendarEndDate: calendarEnds.sort(byString).at(-1) as string,
     fetchedAt: opts.fetchedAt,
     sourceUrl: opts.sourceUrl,
+    sourceFile: opts.sourceFile,
     zipSha256: opts.zipSha256,
     counts: {
       stations: stations.length,

@@ -18,7 +18,7 @@ meet at a transfer station, and re-plans live as delays happen.
 | ------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------- |
 | Phase 0: monorepo scaffold                  | ✅ done                                                                                                                                                        | `dec7651` · 2026-08-10              |
 | Node 24 toolchain                           | ✅ done                                                                                                                                                        | `0aff20b` · 2026-08-27              |
-| Phase 1a: GTFS data pipeline (`bart-data`)  | ✅ done (refreshed to v72 through `2027-01-10`)                                                                                                                | `97a3bb6` · 2026-09-22 / 2026-12-03 |
+| Phase 1a: GTFS data pipeline (`bart-data`)  | ✅ done (BART's `_v04` file, service through `2027-01-10`)                                                                                                     | `97a3bb6` · 2026-09-22 / 2026-12-03 |
 | Phase 1b: transit logic (`bart-math`)       | ✅ done (added `deriveUpcomingStops`)                                                                                                                          | `05a217a` · 2026-11-19 / 2026-12-03 |
 | Phase 1c: backend engine (`apps/backend`)   | ✅ done (verified against live BART GTFS-RT & legacy feeds; `upcomingStops` wired)                                                                             | 2026-12-03                          |
 | Phase 2: web portal (`apps/web`)            | ✅ live (`apps/backend` REST + `socket.io`, stop alarms, 10s map tweening, T-09–T-15 visual fixes, shared-track line offsets, and peak crowding verified live) | 2026-12-03                          |
@@ -93,7 +93,7 @@ with a freeze around 2026-10-15. It was missed because no work happened that aut
 ```
 / (BART-Baybound)                  Turborepo + pnpm workspaces, TypeScript strict, Node 24
 ├── .github/workflows/ci.yml       pnpm install → turbo lint typecheck test build
-├── docs/                          PLAN.md (this file), plan.html, DESIGN.md, design/, archive/
+├── docs/                          PLAN.md (this file), plan.html, DESIGN.md, OFFLINE.md, design/, archive/
 ├── apps/
 │   ├── backend/                   Express + socket.io; single process, no external services
 │   ├── web/                       Phase 2 (Next.js App Router, UI design layer on fixtures)
@@ -129,7 +129,9 @@ with a freeze around 2026-10-15. It was missed because no work happened that aut
 
 - **GTFS static:** `https://www.bart.gov/dev/schedules/google_transit.zip`. This is the source
   of truth for stations, platforms, timetable, fares, shapes, and transfers. It's ingested by
-  `pnpm refresh-data`.
+  `pnpm refresh-data`. The permalink redirects to a dated file such as
+  `google_transit_20260810-20270108_v04.zip` (service period, then revision), which
+  `meta.sourceFile` records. The zip's own `feed_version` stays `72` across revisions.
 - **GTFS-RT:** `https://api.bart.gov/gtfsrt/tripupdate.aspx` (TripUpdates) and `.../alerts.aspx`
   (service alerts). Both are protobuf; decode with `gtfs-realtime-bindings`. **BART publishes no
   VehiclePositions feed**, so train positions are derived (§6.3). Verify the feed inventory
@@ -139,7 +141,11 @@ with a freeze around 2026-10-15. It was missed because no work happened that aut
   manual spot checks only), and the elevator advisories (`bsa.aspx`, `cmd=elev`; verify in
   Phase 1c). It needs `BART_API_KEY` from the gitignored `.env`; the public demo key in
   `.env.example` works for development.
+- **Planned advisories:** bart.gov's RSS feeds for planned service, elevator, and escalator
+  work (`https://www.bart.gov/rss/news/planned-*-advisories.xml`). The feeds give titles,
+  links, and posting dates only, so the alerts page lists them as links to bart.gov.
 - **Polling etiquette:** TripUpdates and ETD every 10 seconds, alerts every 60 seconds.
+  Planned advisories every 15 minutes.
   Use jittered exponential backoff on failure. Always serve the last good snapshot along with
   its age rather than an error.
 
@@ -365,6 +371,18 @@ Newest first. Record new decisions here when they're made.
 
 **2026-12-03**
 
+- Planned advisories (`T-25`): the backend reads bart.gov's planned service, elevator, and
+  escalator RSS feeds every 15 minutes, and the alerts page lists them under "Planned work"
+  as links to bart.gov. The feeds repeat items, keep them for months, and give no structured
+  dates, so items posted over 45 days ago are dropped. The maintainer approved the new feeds.
+  BART's other developer pages were checked the same day:
+  - The geo files (stations, tracks, entrances) duplicate what GTFS already gives us.
+  - The current-alert and elevator RSS feeds duplicate GTFS-RT and the legacy API.
+- Schedule naming (`T-26`): BART's permalink redirects to a dated file
+  (`google_transit_20260810-20270108_v04.zip`: service period, then revision). The zip's
+  `feed_version` stays `72` across revisions, so it can't tell them apart. `meta.sourceFile`
+  now records the file name. Re-downloading confirmed the checked-in data is the `_v04` file
+  (identical SHA-256).
 - Offline mode (`T-16`; spec in [`docs/OFFLINE.md`](OFFLINE.md), build tasks `T-17`–`T-24`).
   With no signal, the app keeps computing departures, train positions, trip plans, and stop
   alarms on the device. It uses `bart-math` with the schedule plus the last live delays, and

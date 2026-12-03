@@ -79,7 +79,7 @@ APIs directly.
 ## Roadmap
 
 - [x] **Phase 0** — monorepo scaffold (Turborepo, shared configs, CI)
-- [x] **Phase 1** — `bart-data` pipeline ✅ (GTFS v72), `bart-math` core ✅, `apps/backend` polling engine + REST + `socket.io` sync ✅ _(verified against live BART feeds)_
+- [x] **Phase 1** — `bart-data` pipeline ✅ (BART's `_v04` schedule file), `bart-math` core ✅, `apps/backend` polling engine + REST + `socket.io` sync ✅ _(verified against live BART feeds)_
 - [ ] **Phase 2** — web portal (`bart-ui` ✅ + `apps/web` wired to `apps/backend` REST + `socket.io` ✅ + self-hosted street map ✅ + live at [baybound.vercel.app](https://baybound.vercel.app) ✅ + backend on Northflank ✅; offline mode next, see [`docs/OFFLINE.md`](docs/OFFLINE.md))
 - [ ] **Phase 3** — mobile app (background geofencing, automated sync, push)
 - [ ] **Phase 4** — optimization (field tuning, learned data from logged feeds)

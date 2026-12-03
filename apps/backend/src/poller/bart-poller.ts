@@ -1,11 +1,12 @@
 import type { BartStaticData } from "@baybound/bart-math";
 
 import type { BackendConfig } from "../config";
-import type { FeedKind, ServiceAlert, SnapshotStore } from "../stores/types";
+import type { FeedKind, PlannedAdvisoryKind, ServiceAlert, SnapshotStore } from "../stores/types";
 import {
   parseAlertsProtobuf,
   parseLegacyElevatorsJson,
   parseLegacyEtdJson,
+  parsePlannedAdvisoriesRss,
   parseTripUpdatesProtobuf,
 } from "./parsers";
 import type { RawFeedLogger } from "./raw-logger";
@@ -22,6 +23,15 @@ export interface BartPollerOptions {
 }
 
 const MAX_BACKOFF_MS = 120_000;
+
+// bart.gov's planned-advisory RSS feeds change a few times a week; checking every 15 minutes
+// is plenty and keeps load on BART's website low.
+export const PLANNED_POLL_MS = 15 * 60_000;
+export const PLANNED_ADVISORY_FEEDS: ReadonlyArray<{ kind: PlannedAdvisoryKind; url: string }> = [
+  { kind: "service", url: "https://www.bart.gov/rss/news/planned-service-advisories.xml" },
+  { kind: "elevator", url: "https://www.bart.gov/rss/news/planned-elevator-advisories.xml" },
+  { kind: "escalator", url: "https://www.bart.gov/rss/news/planned-escalator-advisories.xml" },
+];
 
 /**
  * Compute jittered exponential backoff delay:
@@ -51,6 +61,7 @@ export class BartPoller {
 
   private gtfsRtAlerts: ServiceAlert[] = [];
   private elevatorAlerts: ServiceAlert[] = [];
+  private plannedAttemptedAtMs: number | null = null;
 
   private running = false;
   private fastTimer: ReturnType<typeof setTimeout> | null = null;
@@ -199,6 +210,30 @@ export class BartPoller {
     }
   }
 
+  async pollPlanned(): Promise<boolean> {
+    const receivedAtMs = this.nowMs();
+    // Stamped on every attempt, so a failing feed is retried in 15 minutes, not every minute.
+    this.plannedAttemptedAtMs = receivedAtMs;
+    try {
+      const texts = await Promise.all(PLANNED_ADVISORY_FEEDS.map((f) => this.fetchText(f.url)));
+      await this.rawLogger.append("planned", receivedAtMs, texts.join("\n"));
+      const planned = PLANNED_ADVISORY_FEEDS.flatMap((f, i) =>
+        parsePlannedAdvisoriesRss(texts[i] ?? "", f.kind, receivedAtMs),
+      );
+
+      this.snapshotStore.update((cur) => ({
+        ...cur,
+        version: cur.version + 1,
+        plannedAdvisories: planned,
+        lastErrors: this.clearError(cur.lastErrors, "planned"),
+      }));
+      return true;
+    } catch (err) {
+      this.recordError("planned", receivedAtMs, err);
+      return false;
+    }
+  }
+
   async pollFastOnce(): Promise<boolean> {
     const [tuOk, etdOk] = await Promise.all([this.pollTripUpdates(), this.pollEtd()]);
     return tuOk && etdOk;
@@ -242,6 +277,13 @@ export class BartPoller {
 
   private async runSlowCycle(): Promise<void> {
     if (!this.running) return;
+    // Kept out of the slow cycle's success, so a bart.gov outage doesn't back off the alerts.
+    if (
+      this.plannedAttemptedAtMs === null ||
+      this.nowMs() - this.plannedAttemptedAtMs >= PLANNED_POLL_MS
+    ) {
+      void this.pollPlanned();
+    }
     const ok = await this.pollSlowOnce();
     this.slowFailures = ok ? 0 : this.slowFailures + 1;
     this.scheduleSlow();

@@ -3,11 +3,11 @@
  * it, validate every output against the schemas, and write generated/*.json.
  *
  *   pnpm --filter @baybound/bart-data refresh              # download from BART
- *   pnpm --filter @baybound/bart-data refresh -- --from-file path/to.zip
+ *   pnpm --filter @baybound/bart-data refresh -- --from-file path/to/google_transit_<dates>_v<NN>.zip
  */
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import {
@@ -33,9 +33,13 @@ async function main(): Promise<void> {
 
   let zipBytes: Uint8Array;
   let sourceUrl: string;
+  // BART's permalink redirects to a dated file such as google_transit_20260810-20270108_v04.zip.
+  // That name is the only thing that tells revisions apart, so keep the local copy's name too.
+  let sourceFile: string;
   if (fromFile) {
     zipBytes = new Uint8Array(readFileSync(fromFile));
     sourceUrl = url; // data still originates from BART's feed
+    sourceFile = basename(fromFile);
     console.log(`Read ${zipBytes.length.toLocaleString()} bytes from ${fromFile}`);
   } else {
     console.log(`Downloading ${url} ...`);
@@ -45,6 +49,7 @@ async function main(): Promise<void> {
     }
     zipBytes = new Uint8Array(await response.arrayBuffer());
     sourceUrl = url;
+    sourceFile = basename(new URL(response.url).pathname);
     console.log(`Downloaded ${zipBytes.length.toLocaleString()} bytes`);
   }
 
@@ -53,6 +58,7 @@ async function main(): Promise<void> {
   const data = transformGtfs(feed, {
     fetchedAt: new Date().toISOString(),
     sourceUrl,
+    sourceFile,
     zipSha256,
   });
 
@@ -79,7 +85,7 @@ async function main(): Promise<void> {
   console.log(
     [
       "",
-      `Feed version ${data.meta.feedVersion} (${data.meta.calendarStartDate}–${data.meta.calendarEndDate})`,
+      `${data.meta.sourceFile} (service ${data.meta.calendarStartDate}–${data.meta.calendarEndDate})`,
       `  stations     ${c.stations} (${c.platforms} platforms, ${c.entrances} entrances)`,
       `  lines        ${c.lines}`,
       `  services     ${c.services}`,

@@ -6,7 +6,7 @@ import type {
   SyncPadding,
 } from "@baybound/bart-math";
 
-export type FeedKind = "tripUpdates" | "etd" | "alerts" | "elevators";
+export type FeedKind = "tripUpdates" | "etd" | "alerts" | "elevators" | "planned";
 
 export interface RawEtdEstimate {
   destinationStationId?: string;
@@ -35,6 +35,19 @@ export interface ServiceAlert {
   affectedStationIds: string[];
 }
 
+export type PlannedAdvisoryKind = "service" | "elevator" | "escalator";
+
+/** Upcoming work from bart.gov's planned-advisory RSS feeds. BART gives no structured dates. */
+export interface PlannedAdvisory {
+  id: string;
+  kind: PlannedAdvisoryKind;
+  title: string;
+  /** Always an https://www.bart.gov/ page. */
+  url: string;
+  /** The day BART posted it, `YYYY-MM-DD`, when the feed's date parses. */
+  publishedDate: string | null;
+}
+
 export interface FeedError {
   atMs: number;
   message: string;
@@ -49,6 +62,7 @@ export interface RealtimeSnapshot {
   overlay: RealtimeOverlay;
   etdByStation: Record<string, RawEtdEstimate[]>;
   alerts: ServiceAlert[];
+  plannedAdvisories: PlannedAdvisory[];
   lastErrors: Partial<Record<FeedKind, FeedError>>;
 }
 

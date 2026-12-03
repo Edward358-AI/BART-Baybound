@@ -4,7 +4,8 @@
  * The JSON under `generated/` is produced from BART's GTFS feed by the
  * refresh pipeline (`pnpm refresh-data`) and checked in, so consumers and
  * tests are deterministic and need no network. Regenerate when BART
- * publishes schedule changes (compare `meta.feedVersion`).
+ * publishes schedule changes (compare `meta.sourceFile`, BART's file name, which
+ * carries the schedule period and revision; `meta.feedVersion` never changes).
  */
 import faresJson from "../generated/fares.json";
 import linesJson from "../generated/lines.json";

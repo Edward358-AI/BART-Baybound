@@ -12,6 +12,7 @@ import { fareTable } from "./bart-static";
 import type {
   EnrichedDeparture,
   ItineraryWithWarnings,
+  PlannedAdvisory,
   ServiceAlert,
   SnapshotMeta,
   SyncSession,
@@ -87,12 +88,15 @@ interface RawBackendDeparture {
   } | null;
 }
 
-export async function fetchAlerts(opts?: {
-  signal?: AbortSignal;
-}): Promise<{ alerts: ServiceAlert[]; snapshot: SnapshotMeta }> {
-  return requestJson<{ alerts: ServiceAlert[]; snapshot: SnapshotMeta }>("/v1/alerts", {
-    signal: opts?.signal,
-  });
+interface AlertsResponse {
+  alerts: ServiceAlert[];
+  /** Missing from backends deployed before planned advisories existed. */
+  planned?: PlannedAdvisory[];
+  snapshot: SnapshotMeta;
+}
+
+export async function fetchAlerts(opts?: { signal?: AbortSignal }): Promise<AlertsResponse> {
+  return requestJson<AlertsResponse>("/v1/alerts", { signal: opts?.signal });
 }
 
 export async function fetchDepartures(

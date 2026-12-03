@@ -156,6 +156,11 @@ export const metaSchema = z.object({
   calendarEndDate: gtfsDateSchema,
   fetchedAt: z.string().datetime(),
   sourceUrl: z.string().min(1),
+  /**
+   * BART's own file name, e.g. `google_transit_20260810-20270108_v04.zip` (schedule period and
+   * revision). It identifies the feed; `feedVersion` doesn't, because BART leaves it at 72.
+   */
+  sourceFile: z.string().min(1),
   zipSha256: z.string().regex(/^[0-9a-f]{64}$/),
   counts: z.object({
     stations: z.number().int().nonnegative(),

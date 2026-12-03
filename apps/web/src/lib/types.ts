@@ -30,6 +30,17 @@ export interface ServiceAlert {
   affectedStationIds: string[];
 }
 
+/** Upcoming work from bart.gov's planned-advisory feeds (`planned` in `GET /v1/alerts`). */
+export interface PlannedAdvisory {
+  id: string;
+  kind: "service" | "elevator" | "escalator";
+  title: string;
+  /** Always an https://www.bart.gov/ page; the server drops anything else. */
+  url: string;
+  /** `YYYY-MM-DD` the day BART posted it, if known. */
+  publishedDate: string | null;
+}
+
 export interface EnrichedDeparture {
   id: string;
   destinationStationId: string;

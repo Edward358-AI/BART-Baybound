@@ -13,6 +13,7 @@ import { StationPicker } from "@/components/ui/StationPicker";
 import { railLines, stationById } from "@/lib/bart-static";
 import { formatEpochClockTime } from "@/lib/format";
 import { useLiveData } from "@/lib/live-data";
+import type { PlannedAdvisory } from "@/lib/types";
 
 import styles from "./AlertsView.module.css";
 
@@ -27,7 +28,7 @@ const TYPE_OPTIONS = [
 export function AlertsView() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { alerts, snapshot } = useLiveData();
+  const { alerts, planned, snapshot } = useLiveData();
 
   const paramType = searchParams.get("type");
   const paramLine = searchParams.get("line");
@@ -68,6 +69,13 @@ export function AlertsView() {
         return bTime - aTime;
       });
   }, [alerts, lineFilter, sourceFilter, stationFilter]);
+
+  // BART's planned feeds carry no line or station data, so only the source filter applies.
+  const filteredPlanned = planned.filter(
+    (item) =>
+      sourceFilter === "all" ||
+      (sourceFilter === "gtfs-rt" ? item.kind === "service" : item.kind !== "service"),
+  );
 
   const checkedTime = snapshot.updatedAtMs
     ? formatEpochClockTime(snapshot.updatedAtMs)
@@ -130,6 +138,50 @@ export function AlertsView() {
           ))}
         </div>
       )}
+
+      {filteredPlanned.length > 0 && (
+        <section className={styles.planned} aria-labelledby="planned-work-heading">
+          <div>
+            <h2 id="planned-work-heading" className="type-subheading">
+              Planned work
+            </h2>
+            <p className="type-small" style={{ color: "var(--text-3)" }}>
+              Upcoming work BART has announced. Each one opens on bart.gov.
+            </p>
+          </div>
+          <ul className={styles.plannedList}>
+            {filteredPlanned.map((item) => (
+              <li key={item.id} className={styles.plannedItem}>
+                <a
+                  href={item.url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="type-body hairline-link"
+                >
+                  {item.title}
+                </a>
+                <span className="type-small" style={{ color: "var(--text-3)" }}>
+                  {plannedMeta(item)}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
     </div>
   );
+}
+
+const POSTED_DATE = new Intl.DateTimeFormat("en-US", {
+  month: "short",
+  day: "numeric",
+  timeZone: "UTC",
+});
+
+function plannedMeta(item: PlannedAdvisory): string {
+  const kind =
+    item.kind === "elevator" ? "Elevators" : item.kind === "escalator" ? "Escalators" : "Service";
+  return item.publishedDate
+    ? `${kind}, posted ${POSTED_DATE.format(Date.parse(item.publishedDate))}`
+    : kind;
 }
