@@ -40,6 +40,7 @@ paths restarts it, which ends active syncs.
 | `docs/plan.html`       | The maintainer's published plan page; must render the same content as PLAN.md                                                                                                             |
 | `docs/DESIGN.md`       | Web design spec: tokens, motion, components, page layouts, copy. Build UI to this; there is no Figma                                                                                      |
 | `docs/OFFLINE.md`      | Offline mode spec: what works with no signal, the estimates computed on the device, and the saved street map                                                                              |
+| `docs/REAL-WORLD.md`   | Checklist of what only real BART, phones, or riders can confirm; add a check whenever you build something that depends on them                                                            |
 | `docs/DISRUPTIONS.md`  | Map disruptions spec (T-29): closed and delayed stretches, minutes badges, elevator badges, and the backend watcher                                                                       |
 | `docs/design/`         | Locked logo vector masters (`tidebound-mark.svg` transparent, `tidebound-app-icon.svg` on `#090B0E`). Shipped/optimized copies go in `bart-ui/assets/`                                    |
 | `docs/archive/`        | Superseded documents, kept verbatim for history                                                                                                                                           |

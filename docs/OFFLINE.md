@@ -266,5 +266,6 @@ this if needed.
   3. The pill reads "Estimated". Fake an old stored time and it reads "Schedule only".
   4. Back online, it returns to "Live" within one poll.
 - **Devices:** iPhone Safari and Android Chrome, both installed to the home screen and not.
+  The device and ride checks are tracked in [`REAL-WORLD.md`](REAL-WORLD.md).
 - **`T-24`:** the maintainer rides through the Transbay Tube with departures, the map, and a
   stop alarm open, and files what breaks.

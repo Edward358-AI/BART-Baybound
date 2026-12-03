@@ -349,7 +349,7 @@ already polls this endpoint every 10 s.
   - a whole-line slice is as long as the line, within 1%
   - the style has the new layers, and badges filter to late live-tracked trains
 
-**On the real map**
+**On the real map** (tracked in [`REAL-WORLD.md`](REAL-WORLD.md))
 
 - **Sunday, Dec 6:** Red and Green should be ghosted all day with "No Red trains today" and
   "No Green trains today". This only works if it lands before Sunday.

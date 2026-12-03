@@ -1,0 +1,185 @@
+# Real-world checks
+
+Things the tests can't prove, because they depend on how BART, phones, or riders actually
+behave. Each one needs someone to look at the live app (and sometimes ride BART) and compare it
+with what really happens.
+
+**How to use this file**
+
+- Check against the live site (https://tidebound.org), not a dev server. That way nothing on
+  the dev machine calls BART (AGENTS.md rule 1).
+- Tick the box, add the date, and note anything off. If something fails, add a task to
+  [`TASKS.md`](../TASKS.md) and link it here.
+- **Agents:** when you build something whose correctness depends on real BART, phones, or
+  riders, add its check here in the same commit.
+
+**Where:** 🏠 from anywhere on the live site · 🚉 at a station · 🚆 riding a train ·
+👥 needs two people
+
+## Coming up soon
+
+These have a date attached, so do them first.
+
+- [ ] **Red and Green off all day, Sunday Dec 6** 🏠
+  - Departures, the planner, and the map shouldn't offer any Red or Green train that day.
+  - If T-29 has landed by then: both lines show as dashed ghosts with "No Red trains today"
+    and "No Green trains today".
+  - Pass if no Red or Green trains appear anywhere, and other lines look normal.
+- [ ] **New schedule before Jan 10, 2027** 🏠
+  - The checked-in timetable runs out on 2027-01-10. The daily `Refresh schedule` GitHub job
+    should land BART's next file on `main` by itself when BART posts it.
+  - Check in late December that a new file has landed (`sourceFile` in
+    `packages/bart-data/generated/meta.json`) and that its `calendarEndDate` is after
+    `20270110`.
+  - Pass if a new file is on `main` before Jan 10. If BART hasn't posted one by early
+    January, the app will show no scheduled trains after the 10th.
+- [ ] **Christmas (Dec 25) and New Year's Day run the Sunday timetable** 🏠
+  - Departures and the planner should show Sunday service. If T-29 has landed, the map
+    should show no closure marks: a holiday isn't a shutdown.
+
+## Live departures
+
+- [ ] **Countdowns match the platform signs** 🚉
+  - Stand under a platform sign for a few minutes and compare.
+  - Pass if the same trains are listed, minutes agree within 1, and platform numbers match,
+    including during single-tracking, when BART's live platforms override the schedule's.
+- [ ] **Countdowns ignore a wrong phone clock** 🏠
+  - Set the phone's clock 10 minutes fast (turn off automatic time), then open Departures.
+  - Pass if countdowns still match the platform signs and nothing says "Leaving" early.
+    Fixed in `ebfa765` but not yet checked on a real phone.
+- [ ] **A departure opens the right train** 🚉
+  - At rush hour on a busy stretch (downtown SF, where Yellow, Red, Blue, and Green bunch up),
+    tap a departure.
+  - Pass if the train card that opens shows the same line, destination, and next stops as the
+    train that actually pulls in. The app matches BART's countdowns to scheduled trips within
+    7 minutes, so bunched trains are where it can mix them up.
+- [ ] **Antioch extension (Pittsburg Center, Antioch)** 🚉
+  - Live data for these trains doesn't match BART's schedule, so the app marks them as not
+    live on the map. Their departures still come from BART's live countdowns.
+  - Pass if the departures there are right, and the map's train card says "Scheduled time".
+- [ ] **OAK airport connector** 🚉
+  - It has no live data, so its departure rows come from the timetable and say "Scheduled".
+  - Pass if the scheduled rows match when the connector actually leaves Coliseum or OAK.
+- [ ] **After midnight** 🏠
+  - Around 12:30 am, open Departures and the map. Trips after midnight count past 24 hours in
+    the schedule, and the service day rolls over at 3 am.
+  - Pass if the last trains of the night show correctly, with no trains from the next day
+    and none missing.
+
+## Map
+
+- [x] **Rush-hour crowding** (`T-06`, 2026-12-03): 56–58 trains, no errors, no jumps.
+- [ ] **Train positions vs reality** 🚉
+  - Positions are estimated, because BART publishes no train locations, only arrival
+    predictions.
+  - Watch the arrow for an arriving train while you're on the platform.
+  - Pass if it reaches the station within about a minute of the real train. Note how far off
+    it gets during a delay.
+- [ ] **Late night and service start** 🏠
+  - Check the map around 5 am as trains start, and after the last trains end.
+  - Pass if trains appear and disappear cleanly, with none stuck at the end of a line.
+- [ ] **Street map loads from `map.tidebound.org`** 🏠
+  - On a phone, open the map and check the network requests (or ask an agent to check).
+  - Pass if tiles load from `map.tidebound.org`. Once that's confirmed, the old `r2.dev`
+    address can be turned off.
+
+## Alerts
+
+- [ ] **Current alerts read well** 🏠
+  - BART's alerts all have the same generic title, so the app shows their text instead.
+  - Pass if what the Alerts page shows matches bart.gov's current advisories and reads cleanly.
+- [ ] **Elevator alerts land on the right stations** 🏠
+  - BART names stations in plain text, and the app matches the names to its station list.
+  - Compare with bart.gov's elevator status page.
+  - Pass if every outage shows on the right station and none is missing.
+- [ ] **Planned work** 🏠
+  - Pass if the "Planned work" list matches bart.gov's planned service, elevator, and
+    escalator advisories from the last 45 days.
+
+## Trip planner and fares
+
+- [ ] **A trip with a transfer, ridden for real** 🚆
+  - Plan a trip that needs a transfer and ride it.
+  - Pass if the transfer is doable in the time the plan allows (BART's transfer times, or
+    1 minute for the same platform and 2 across platforms), and the arrival time is right
+    within a couple of minutes.
+- [ ] **Fares match Clipper** 🚆
+  - Compare the app's fare with what Clipper actually charged, for one or two trips.
+  - Pass if they're equal to the cent.
+
+## Train Sync
+
+- [ ] **Two riders end up on the same train** 👥🚆
+  - Two people start at different stations, join one sync by code, and follow its
+    instructions.
+  - Pass if both end up on the same train at the meeting station.
+- [ ] **Re-planning during a real delay** 👥🚆
+  - Ideally during a delay that's posted in BART's alerts.
+  - Pass if both phones get the new plan at the same time, the new plan still works, and a
+    sync that can't be saved clearly says so.
+- [ ] **A backend restart mid-sync** 👥
+  - Any push that touches the backend restarts it and ends active syncs.
+  - Pass if both phones clearly show the sync ended, rather than freezing.
+
+## Stop alarms
+
+- [ ] **The alarm goes off before your stop** 🚆
+  - Set an alarm, ride, and keep the tab open.
+  - Pass if it chimes and notifies early enough to get ready, and not after the doors open.
+- [ ] **Locked screen and installed app** 🚆
+  - Repeat on iPhone Safari and on Android Chrome, each with the screen locked, and with
+    Tidebound added to the home screen and not.
+  - Note what happens. iPhone shows website notifications only for sites added to the home
+    screen.
+
+## Disruptions on the map (after T-29 lands)
+
+See [`DISRUPTIONS.md`](DISRUPTIONS.md).
+
+- [ ] **A weekday delay** 🏠
+  - When BART posts a delay alert, open the map.
+  - Pass if the glow, its label, the "+N" badges on trains, and the linked alert all agree with
+    BART's alert.
+- [ ] **No false alarms for a week** 🏠
+  - Glance at the map a few times a day for a week.
+  - Pass if every mark matches a real delay or closure. A false mark is worse than a missed one.
+- [ ] **Elevator badges** 🏠
+  - Pass if the badges match bart.gov's elevator status.
+- [ ] **A held train** 🏠🚆
+  - When a train is held (often announced as a "medical emergency" or "police activity"
+    delay), check that the map marks it within about 5 minutes.
+- [ ] **Bus bridges** 🏠
+  - The next time BART runs a bus bridge, check that the closure's label adds "bus bridge".
+    It depends on BART's bus stops matching our station list, which hasn't been checked.
+- [ ] **Does BART ever cancel trips or skip stops in its live feed?** 🏠
+  - The closure rule for canceled trips stays quiet if BART never sends them. Finding out means
+    saving BART's raw feed during a disruption, which needs the maintainer's OK first.
+
+## Offline mode (after T-20 to T-23 land)
+
+See [`OFFLINE.md`](OFFLINE.md).
+
+- [ ] **Through the Transbay Tube** (`T-24`) 🚆
+  - Ride through with departures, the map, and a stop alarm open.
+  - Pass if all three keep working with "Estimated" labels, and return to "Live" after the
+    Tube.
+- [ ] **iPhone keeps the saved data** 🏠
+  - Safari can delete a site's saved data after 7 days without a visit, unless the site is
+    on the home screen.
+  - Check after a week away, both on the home screen and not.
+- [ ] **The saved street map** 🚆
+  - Save it, then ride somewhere with no signal.
+  - Pass if the streets around BART still draw, and the BART lines and trains draw wherever
+    the saved map doesn't cover.
+
+## Hosting
+
+- [ ] **The backend stays up for a whole day** 🏠
+  - Northflank's free Sandbox runs one instance.
+  - Check `https://api.tidebound.org/health` in the morning, at rush hour, and late at night.
+  - Pass if it answers every time and the data age stays under about 15 seconds.
+
+## Later: the mobile app (Phase 3–4)
+
+Boarding detection, station geofences, and battery use can only be tuned by riding with the
+app (PLAN.md §9). Their checks go here once that work starts.
