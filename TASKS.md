@@ -34,10 +34,8 @@ in the repo, including the worktree each agent works in.
 
 ## In progress
 
-| ID   | Task                                                                                                                                                                                                                                    | Owner  | Notes                                                                                                           |
-| ---- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ | --------------------------------------------------------------------------------------------------------------- |
-| T-17 | Offline mode: `deriveScheduledDepartures` in `bart-math`, giving a station's upcoming trains from the timetable shifted by an overlay's delays.                                                                                         | Claude | Started 2026-12-03. Also fills the empty OAK departure board (T-27). [`docs/OFFLINE.md`](docs/OFFLINE.md) §4.2. |
-| T-27 | Mark trains with no live data as "Scheduled": OAK trains, and trains on the Pittsburg Center–Antioch stretch, which BART's live feed reports under IDs that match no scheduled trip. On the map, and OAK departures from the timetable. | Claude | Started 2026-12-03. Maintainer OK'd a one-time check of BART's live feed, which confirmed the mismatch.         |
+| ID  | Task | Owner | Notes |
+| --- | ---- | ----- | ----- |
 
 ## Blocked
 
@@ -51,7 +49,7 @@ in the repo, including the worktree each agent works in.
 | T-08 | Refresh the GTFS data as soon as BART publishes a feed newer than v72; the bundled timetable expires on 2027-01-10.                         | Neon       | `pnpm refresh-data` contacts BART, so ask the maintainer first (AGENTS.md rule 1). BART keeps `feed_version` at 72 across revisions, so watch the file name the permalink redirects to instead (T-26). |
 | T-18 | Offline mode: `GET /v1/overlay` on the backend, sending the raw per-train delays with snapshot meta.                                        | —          | OFFLINE.md §4.3. A backend push restarts Northflank and ends live syncs, so land it outside rush hour.                                                                                                 |
 | T-19 | Offline mode: a service worker and web app manifest, so the app's pages and code open with no signal.                                       | —          | OFFLINE.md §4.4. Includes the Privacy page line.                                                                                                                                                       |
-| T-20 | Offline mode: departures, map trains, and train details computed on the device when the server can't be reached, plus the "Estimated" pill. | —          | OFFLINE.md §3 and §4.5. Needs T-17, T-18, and T-19.                                                                                                                                                    |
+| T-20 | Offline mode: departures, map trains, and train details computed on the device when the server can't be reached, plus the "Estimated" pill. | —          | OFFLINE.md §3 and §4.5. Needs T-18 and T-19.                                                                                                                                                           |
 | T-21 | Offline mode: trip planning on the device, stop alarms that keep counting with the socket down, and Train Sync's offline note.              | —          | OFFLINE.md §3 and §4.5. Needs T-20.                                                                                                                                                                    |
 | T-22 | Offline mode: cut the offline street map file (zoom 14 and below, around BART) from `bay-area.pmtiles` and upload it to R2.                 | Maintainer | OFFLINE.md §4.6. An agent can cut it if you OK downloading the `pmtiles` tool; the R2 upload and Vercel env var are yours.                                                                             |
 | T-23 | Offline mode: "Save offline map" on the map page, and the map falls back to the saved file tile by tile.                                    | —          | OFFLINE.md §4.6. Needs T-19 and T-22.                                                                                                                                                                  |
@@ -69,6 +67,8 @@ Deferred by the maintainer and not assigned yet:
 
 | ID   | Task                                                                                                                                                | Owner  | Landed                |
 | ---- | --------------------------------------------------------------------------------------------------------------------------------------------------- | ------ | --------------------- |
+| T-27 | Label trains and departures with no live data "Scheduled": OAK trains (board filled from the timetable) and the Pittsburg Center–Antioch stretch.   | Claude | `c9be88c`, 2026-12-03 |
+| T-17 | Offline mode: `deriveScheduledDepartures` in `bart-math` (a station's upcoming trains from the timetable, shifted by an overlay's delays).          | Claude | `c9be88c`, 2026-12-03 |
 | T-26 | Name the bundled schedule by BART's file name (`meta.sourceFile`, now `google_transit_20260810-20270108_v04.zip`) instead of `feed_version` 72.     | Claude | `fdc87d0`, 2026-12-03 |
 | T-25 | Planned advisories: bart.gov's planned service, elevator, and escalator RSS feeds, polled every 15 min and listed on the alerts page.               | Claude | `fdc87d0`, 2026-12-03 |
 | T-06 | Check the crowded map on live data at a weekday peak (lanes, the train picker, and the 10s tweening together) and retune the numbers if needed.     | Neon   | `aa7a0c1`, 2026-12-03 |
@@ -77,5 +77,3 @@ Deferred by the maintainer and not assigned yet:
 | T-09 | Fix duplicate `"Share this code"` cards on mobile (`<1024px`) in `SyncRoomView` while `status === "WAITING"`.                                       | Neon   | `88f35fc`, 2026-12-03 |
 | T-10 | Format `MergeDiagram` instructions (`sync-ok`) with full station names and 12-hour times instead of raw codes and `09:19` (`DESIGN.md §14`).        | Neon   | `88f35fc`, 2026-12-03 |
 | T-11 | Sort `DeparturesView` sidebar `SavedStationSummary` by earliest `departureSec`/`minutes` instead of raw ETD group order (`departures[0]`).          | Neon   | `88f35fc`, 2026-12-03 |
-| T-12 | Fall back to `alert.description` in `AdvisoryBar` and `ItineraryCard` when BART sends a generic `"BART.gov Alert"` `header`.                        | Neon   | `88f35fc`, 2026-12-03 |
-| T-13 | Normalize all-caps `"ELEVATOR Advisory"` headings from `parseLegacyElevatorsJson` to sentence case (`"Elevator advisory"`, `DESIGN.md §14`).        | Neon   | `88f35fc`, 2026-12-03 |
