@@ -40,7 +40,7 @@ paths restarts it, which ends active syncs.
 | `docs/plan.html`       | The maintainer's published plan page; must render the same content as PLAN.md                                                                                                             |
 | `docs/DESIGN.md`       | Web design spec: tokens, motion, components, page layouts, copy. Build UI to this; there is no Figma                                                                                      |
 | `docs/OFFLINE.md`      | Offline mode spec: what works with no signal, the estimates computed on the device, and the saved street map                                                                              |
-| `docs/design/`         | Locked logo vector masters (`tidebound-mark.svg` transparent, `tidebound-app-icon.svg` on `#090B0E`). Shipped/optimized copies go in `bart-ui/assets/`                                      |
+| `docs/design/`         | Locked logo vector masters (`tidebound-mark.svg` transparent, `tidebound-app-icon.svg` on `#090B0E`). Shipped/optimized copies go in `bart-ui/assets/`                                    |
 | `docs/archive/`        | Superseded documents, kept verbatim for history                                                                                                                                           |
 
 ## Two agents, two worktrees
@@ -48,8 +48,8 @@ paths restarts it, which ends active syncs.
 Two AI agents work on Tidebound at the same time, each in its own git worktree, so neither
 edits files the other has open:
 
-| Who                  | Folder                  | Branch   | Web port | API port |
-| -------------------- | ----------------------- | -------- | -------- | -------- |
+| Who                  | Folder              | Branch   | Web port | API port |
+| -------------------- | ------------------- | -------- | -------- | -------- |
 | Maintainer           | `Tidebound/`        | `main`   | 3000     | 4000     |
 | Neon (Antigravity)   | `Tidebound-neon/`   | `neon`   | 3100     | 4100     |
 | Claude (Claude Code) | `Tidebound-claude/` | `claude` | 3200     | 4200     |
@@ -143,9 +143,10 @@ pnpm --filter @tidebound/bart-data check-schedule   # which file BART's link poi
 - If `turbo` fails on Windows with `Unable to find package manager binary` due to a malformed
   system `PATH` entry ahead of npm's global bin, prepend `$env:APPDATA\npm` first:
   `$env:PATH = "$env:APPDATA\npm;$env:PATH"; pnpm check`.
-- Testing on a phone: `pnpm dev:host`, then open `http://<this PC's IP>:3000`. `apps/web/next.config.mjs`
-  allows the machine's LAN IPs (read at startup) in `allowedDevOrigins`; restart the dev server
-  after switching networks, or the page loads but never becomes interactive.
+- Testing on a phone: `pnpm dev:host`, then open `http://<this PC's IP>:3000`, or use
+  Tailscale Serve (`**.ts.net`) in front of ports `3000` / `3100` / `3200`. `apps/web/next.config.mjs`
+  allows the machine's LAN IPs (read at startup) plus `**.ts.net` in `allowedDevOrigins`;
+  restart the dev server after switching networks, or the page loads but never becomes interactive.
 - `.prettierignore` excludes `packages/bart-data/generated/` and `logs/` so `pnpm format`
   never rewrites generated dataset files.
 - Windows PowerShell 5.1's `Set-Content`/`Out-File` add a UTF-8 BOM. Don't rewrite JSON or
