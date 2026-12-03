@@ -178,3 +178,20 @@ export function filterRelevantItineraryWarnings(warnings: readonly ServiceAlert[
     (alert) => alert.affectedLineIds.length > 0 || alert.affectedStationIds.length > 0,
   );
 }
+
+/**
+ * Extracts a concise leading category prefix ending in a colon (e.g.
+ * `"Single Tracking Alert:"` or `"Reduced service alert:"`) so UI rows can emphasize it.
+ */
+export function splitAdvisoryTitle(title: string): { prefix: string | null; rest: string } {
+  const trimmed = title.trim();
+  const match = trimmed.match(/^([A-Za-z0-9][A-Za-z0-9 /&-]{1,46}:)\s+(.+)$/);
+  if (!match) {
+    return { prefix: null, rest: trimmed };
+  }
+  const [, rawPrefix, rest] = match;
+  if (!rawPrefix || !rest || /^https?:$/i.test(rawPrefix)) {
+    return { prefix: null, rest: trimmed };
+  }
+  return { prefix: rawPrefix, rest };
+}

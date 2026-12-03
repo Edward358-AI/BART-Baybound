@@ -170,11 +170,18 @@ export function DeparturesView() {
     </LayoutGroup>
   );
 
+  // Avoid flashing the empty state before client preferences hydrate from localStorage.
+  if (!hydrated) {
+    return <div className={`container ${styles.page}`} />;
+  }
+
   // No saved stations empty state (§11.4)
-  if (hydrated && savedStations.length === 0) {
+  if (savedStations.length === 0) {
     return (
       <div className={`container ${styles.page}`}>
-        <h1 className="type-title">Departures</h1>
+        <header className={styles.pageHeader}>
+          <h1 className="type-title">Departures</h1>
+        </header>
         <div className={styles.emptyBox}>
           <StationPicker
             label="Save a station"

@@ -67,7 +67,7 @@ interface PreferencesContextValue {
   snapshot: SnapshotMeta;
 }
 
-const DEFAULT_SAVED_STATIONS: StationId[] = ["EMBR", "FRMT", "MCAR"];
+const DEFAULT_SAVED_STATIONS: StationId[] = [];
 const MAX_SAVED_STATIONS = 10;
 const MAX_RECENT_STATIONS = 5;
 
@@ -143,7 +143,7 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
   const [disclaimerFirstVisit, setDisclaimerFirstVisit] = useState(false);
 
   const [savedStations, setSavedStations] = useState<StationId[]>(DEFAULT_SAVED_STATIONS);
-  const [recentStations, setRecentStations] = useState<StationId[]>(["BAYF", "WOAK"]);
+  const [recentStations, setRecentStations] = useState<StationId[]>([]);
   const [dismissedAlerts, setDismissedAlerts] = useState<string[]>([]);
   const [fareCategory, setFareCategoryState] = useState<FareCategoryKey>("clipper");
   const [stopAlarms, setStopAlarms] = useState<StopAlarm[]>([]);
@@ -171,11 +171,9 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
     const storedSavedRaw = window.localStorage.getItem(STORAGE_KEYS.savedStations);
     if (storedSavedRaw !== null) {
       setSavedStations(readJson<StationId[]>(STORAGE_KEYS.savedStations, []));
-    } else {
-      writeJson(STORAGE_KEYS.savedStations, DEFAULT_SAVED_STATIONS);
     }
 
-    setRecentStations(readJson<StationId[]>(STORAGE_KEYS.recentStations, ["BAYF", "WOAK"]));
+    setRecentStations(readJson<StationId[]>(STORAGE_KEYS.recentStations, []));
     setDismissedAlerts(readJson<string[]>(STORAGE_KEYS.dismissedAlerts, []));
 
     const storedFare = window.localStorage.getItem(

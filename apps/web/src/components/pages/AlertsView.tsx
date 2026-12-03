@@ -2,7 +2,7 @@
 
 import type { StationId } from "@tidebound/bart-data";
 import { EMPTY_COPY } from "@tidebound/bart-ui";
-import { SlidersHorizontal, X } from "lucide-react";
+import { ExternalLink, SlidersHorizontal, X } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 
@@ -14,7 +14,7 @@ import { LineTag } from "@/components/ui/LineTag";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { StationPicker } from "@/components/ui/StationPicker";
 import { getStationName, railLines, stationById } from "@/lib/bart-static";
-import { formatEpochClockTime } from "@/lib/format";
+import { formatEpochClockTime, splitAdvisoryTitle } from "@/lib/format";
 import { useLiveData } from "@/lib/live-data";
 import { usePreferences } from "@/lib/preferences";
 import type { PlannedAdvisory } from "@/lib/types";
@@ -252,8 +252,12 @@ export function AlertsView() {
 
       {filteredPlanned.length > 0 && (
         <section className={styles.planned} aria-labelledby="planned-work-heading">
-          <div>
-            <h2 id="planned-work-heading" className="type-subheading">
+          <div className={styles.plannedHeader}>
+            <h2
+              id="planned-work-heading"
+              className="type-subheading"
+              style={{ color: "var(--text-2)" }}
+            >
               Planned work
             </h2>
             <p className="type-small" style={{ color: "var(--text-3)" }}>
@@ -261,21 +265,36 @@ export function AlertsView() {
             </p>
           </div>
           <ul className={styles.plannedList}>
-            {filteredPlanned.map((item) => (
-              <li key={item.id} className={styles.plannedItem}>
-                <a
-                  href={item.url}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="type-body hairline-link"
-                >
-                  {item.title}
-                </a>
-                <span className="type-small" style={{ color: "var(--text-3)" }}>
-                  {plannedMeta(item)}
-                </span>
-              </li>
-            ))}
+            {filteredPlanned.map((item) => {
+              const { prefix, rest } = splitAdvisoryTitle(item.title);
+              return (
+                <li key={item.id} className={styles.plannedItem}>
+                  <a
+                    href={item.url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className={styles.plannedLink}
+                  >
+                    <div className={styles.plannedContent}>
+                      <span className={styles.plannedTitle}>
+                        {prefix && <strong className={styles.plannedPrefix}>{prefix}</strong>}
+                        {prefix ? " " : ""}
+                        {rest}
+                      </span>
+                      <span className={`type-small ${styles.plannedMeta}`}>
+                        {plannedMeta(item)}
+                      </span>
+                    </div>
+                    <ExternalLink
+                      size={15}
+                      strokeWidth={1.5}
+                      className={styles.plannedExternalIcon}
+                      aria-hidden="true"
+                    />
+                  </a>
+                </li>
+              );
+            })}
           </ul>
         </section>
       )}

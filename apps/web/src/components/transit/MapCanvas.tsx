@@ -31,6 +31,8 @@ export interface MapCanvasProps {
   activeLineIds: readonly string[];
   selectedTripId: string | null;
   followedTripId: string | null;
+  /** Width of the desktop side panel (0 when collapsed) so camera padding adapts cleanly. */
+  desktopPanelWidth?: number;
   /** A click on a train gives its trip id; a click anywhere else on the map gives null. */
   onMapClick: (tripId: string | null) => void;
 }
@@ -40,17 +42,26 @@ let pmtilesRegistered = false;
 /** The mobile sheet's default peek height + buffer, keeping ~85% open map above it. */
 export const SHEET_HALF = 0.4;
 const MOBILE_PEEK_PADDING_PX = 88;
+const DEFAULT_DESKTOP_PANEL_WIDTH_PX = 340;
 
-/** Keeps the camera's focus clear of the 360px desktop panel and the mobile peek sheet. */
-function panelPadding() {
-  return window.matchMedia("(min-width: 768px)").matches
-    ? { top: 40, right: 40, bottom: 40, left: 400 }
-    : {
-        top: 20,
-        right: 20,
-        bottom: MOBILE_PEEK_PADDING_PX,
-        left: 20,
-      };
+/** Keeps the camera's focus clear of the desktop panel (if open) and the mobile peek sheet. */
+function panelPadding(desktopPanelWidth = DEFAULT_DESKTOP_PANEL_WIDTH_PX, containerWidth?: number) {
+  if (!window.matchMedia("(min-width: 768px)").matches) {
+    return {
+      top: 20,
+      right: 20,
+      bottom: MOBILE_PEEK_PADDING_PX,
+      left: 20,
+    };
+  }
+  const desiredLeft =
+    desktopPanelWidth > 0
+      ? Math.min(
+          desktopPanelWidth + 32,
+          containerWidth ? Math.floor(containerWidth * 0.48) : desktopPanelWidth + 32,
+        )
+      : 40;
+  return { top: 40, right: 40, bottom: 40, left: desiredLeft };
 }
 
 interface Chooser {
@@ -70,7 +81,7 @@ function chooserPlacement(
   count: number,
   container: HTMLElement,
 ): CSSProperties {
-  const pad = panelPadding();
+  const pad = panelPadding(DEFAULT_DESKTOP_PANEL_WIDTH_PX, container.clientWidth);
   const left = Math.min(
     Math.max(8, pad.left - 24, x - CHOOSER_WIDTH / 2),
     container.clientWidth - CHOOSER_WIDTH - 8,
@@ -151,12 +162,16 @@ export function MapCanvas({
   activeLineIds,
   selectedTripId,
   followedTripId,
+  desktopPanelWidth = DEFAULT_DESKTOP_PANEL_WIDTH_PX,
   onMapClick,
 }: MapCanvasProps) {
   const { resolvedTheme } = usePreferences();
   const reduced = useHydratedReducedMotion();
   const containerRef = useRef<HTMLDivElement>(null);
   const onClickRef = useRef(onMapClick);
+  const desktopPanelWidthRef = useRef(desktopPanelWidth);
+  desktopPanelWidthRef.current = desktopPanelWidth;
+  const prevCollapsedRef = useRef(desktopPanelWidth === 0);
   const [map, setMap] = useState<MapLibreMap | null>(null);
   // Several trains under one tap: the rider picks one from a short list at the tap.
   const [chooser, setChooser] = useState<Chooser | null>(null);
@@ -207,7 +222,9 @@ export function MapCanvas({
           container,
           style: { version: 8, sources: {}, layers: [] },
           bounds: MAP_BOUNDS,
-          fitBoundsOptions: { padding: panelPadding() },
+          fitBoundsOptions: {
+            padding: panelPadding(desktopPanelWidthRef.current, container.clientWidth),
+          },
           // Never pan or zoom out past the street data, so no empty strip shows.
           maxBounds: MAP_TILE_BOUNDS,
           minZoom: 8,
@@ -222,7 +239,9 @@ export function MapCanvas({
 
         // The furthest a rider can zoom out is the whole network; the streets around it are margin.
         const fitNetworkMinZoom = () => {
-          const fit = m.cameraForBounds(MAP_BOUNDS, { padding: panelPadding() });
+          const fit = m.cameraForBounds(MAP_BOUNDS, {
+            padding: panelPadding(desktopPanelWidthRef.current, container.clientWidth),
+          });
           if (fit?.zoom !== undefined) m.setMinZoom(fit.zoom);
         };
         fitNetworkMinZoom();
@@ -363,6 +382,32 @@ export function MapCanvas({
     };
   }, [map, trains, reduced]);
 
+  // Recompute minimum zoom on panel resize/collapse and re-center overview when toggling collapsed.
+  useEffect(() => {
+    if (!map) return;
+    const isCollapsed = desktopPanelWidth === 0;
+    const collapsedToggled = prevCollapsedRef.current !== isCollapsed;
+    prevCollapsedRef.current = isCollapsed;
+
+    const padding = panelPadding(desktopPanelWidth, containerRef.current?.clientWidth);
+    const fit = map.cameraForBounds(MAP_BOUNDS, { padding });
+    if (fit?.zoom !== undefined) {
+      map.setMinZoom(fit.zoom);
+    }
+
+    if (
+      collapsedToggled &&
+      !followedTripId &&
+      window.matchMedia("(min-width: 768px)").matches &&
+      map.getZoom() <= map.getMinZoom() + 0.6
+    ) {
+      map.fitBounds(MAP_BOUNDS, {
+        padding,
+        duration: reduced ? 0 : 220,
+      });
+    }
+  }, [map, desktopPanelWidth, followedTripId, reduced]);
+
   // Follow the train. MapLibre skips the animation when the rider prefers reduced motion.
   useEffect(() => {
     if (!map || !followedTripId) return;
@@ -371,7 +416,7 @@ export function MapCanvas({
     map.easeTo({
       center: [train.lng, train.lat],
       zoom: Math.max(map.getZoom(), 13),
-      padding: panelPadding(),
+      padding: panelPadding(desktopPanelWidthRef.current, containerRef.current?.clientWidth),
     });
   }, [map, followedTripId, trains]);
 

@@ -85,9 +85,17 @@
 .planned {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 14px;
   max-width: 800px;
-  padding-top: 8px;
+  margin-top: 12px;
+  padding-top: 24px;
+  border-top: 1px solid var(--border);
+}
+
+.plannedHeader {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
 }
 
 .plannedList {
@@ -96,14 +104,60 @@
   padding: 0;
   display: flex;
   flex-direction: column;
+  gap: 10px;
 }
 
 .plannedItem {
+  background-color: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  overflow: hidden;
+  transition:
+    background-color var(--dur-1) var(--ease-out),
+    border-color var(--dur-1) var(--ease-out);
+}
+
+.plannedItem:hover {
+  background-color: var(--surface-1);
+  border-color: var(--border-strong);
+}
+
+.plannedLink {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  text-decoration: none;
+  color: inherit;
+}
+
+.plannedContent {
   display: flex;
   flex-direction: column;
   gap: 4px;
-  padding: 12px 0;
-  border-top: 1px solid var(--border);
+  min-width: 0;
+}
+
+.plannedTitle {
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--text-2);
+}
+
+.plannedPrefix {
+  font-weight: 600;
+  color: var(--text-1);
+}
+
+.plannedMeta {
+  color: var(--text-3);
+}
+
+.plannedExternalIcon {
+  flex-shrink: 0;
+  margin-top: 2px;
+  color: var(--text-3);
 }
 
 .alertsStack {

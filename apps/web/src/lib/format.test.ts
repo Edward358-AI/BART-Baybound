@@ -12,6 +12,7 @@ import {
   isGenericAlertHeader,
   normalizeShareCodeInput,
   snapshotAgeMs,
+  splitAdvisoryTitle,
 } from "./format";
 import { getPickerStations, mostConnectedStation } from "./bart-static";
 
@@ -145,5 +146,40 @@ describe("web formatters and static lookups", () => {
     expect(
       filterRelevantItineraryWarnings([systemWide, targetedLine, targetedStation]).map((w) => w.id),
     ).toEqual(["l1", "s1"]);
+  });
+
+  it("splits leading advisory category labels ending with a colon", () => {
+    expect(
+      splitAdvisoryTitle(
+        "Single Tracking Alert: Late night rail work on the Yellow Line in Contra Costa County",
+      ),
+    ).toEqual({
+      prefix: "Single Tracking Alert:",
+      rest: "Late night rail work on the Yellow Line in Contra Costa County",
+    });
+    expect(
+      splitAdvisoryTitle(
+        "Reduced service alert: Expect 9-minute average waits for BART to OAK service",
+      ),
+    ).toEqual({
+      prefix: "Reduced service alert:",
+      rest: "Expect 9-minute average waits for BART to OAK service",
+    });
+    expect(splitAdvisoryTitle("Planned elevator maintenance at Embarcadero")).toEqual({
+      prefix: null,
+      rest: "Planned elevator maintenance at Embarcadero",
+    });
+    expect(splitAdvisoryTitle("https://www.bart.gov advisory details")).toEqual({
+      prefix: null,
+      rest: "https://www.bart.gov advisory details",
+    });
+    expect(
+      splitAdvisoryTitle(
+        "This sentence is way too long to be a short category label before a colon: actual body text",
+      ),
+    ).toEqual({
+      prefix: null,
+      rest: "This sentence is way too long to be a short category label before a colon: actual body text",
+    });
   });
 });

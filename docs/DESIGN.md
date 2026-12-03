@@ -884,8 +884,9 @@ affectedStationIds.length === 0`) via `filterRelevantItineraryWarnings()`, keepi
   `BottomSheet` ("Saved stations") to switch, reorder/remove (`Edit`), add a station, or jump to
   "Browse all stations"; below `768px`, each platform group renders inside its own `surface-1` card
   (`12px` gap) directly on `--bg`.
-- **No saved stations:** the picker, then "Saved stations stay on this device." and a quiet
-  "Browse all stations" link to `/stations`.
+- **No saved stations:** starts empty by default on a fresh device (`[]`), showing the picker in a
+  `surface-1` card, "Saved stations stay on this device.", and a quiet "Browse all stations" link
+  to `/stations`.
 - **Saved stations** are an ordered list of station IDs in `localStorage`
   (`tidebound.savedStations`), capped at 10. That order drives this page, the home page's "Your
   stations", and the picker's saved group.
@@ -1001,8 +1002,10 @@ the empty Departures page, and the station picker's no-results state ("Browse al
       its lane.
     - **Never hidden:** no train is dropped to make room. A missing train is worse than a
       crowded map.
-- **Panel** (desktop `>= 768px`: 360px wide, inset 16px, `surface-1`, radius 20px, hairline
-  border; mobile `< 768px`: a bottom sheet inside the map area that snaps to `peek` 76px [the
+- **Panel** (desktop `>= 768px`: collapsible and horizontally resizable side panel defaulting to
+  `340px` [`280px` min, `480px` max] via right-edge drag handle or `←`/`→`, collapsing to a
+  floating `<N> trains` pill at top-left so narrow desktop viewports stay clear; mobile `< 768px`: a
+  bottom sheet inside the map area that snaps to `peek` 76px [the
   default, keeping ~85% of the map clear], `half` 42% of the map, or `full` so even fully open it
   stops at the header's bottom edge. The `peek` bar shows `<N> trains` plus quiet `Filter` and
   `List` actions; tapping a train, `Filter`, or `List` raises to `half`, and deselecting drops back
@@ -1064,11 +1067,14 @@ the empty Departures page, and the station picker's no-results state ("Browse al
 - Cards are sorted with service alerts first, then by most recent.
 - "Checked at 5:41 pm" in `small` `--text-3`, taken from `snapshot`.
 - Empty state: "No alerts right now."
-- Below the cards, a "Planned work" section lists upcoming work from BART's planned-advisory
-  feeds (`planned` in `GET /v1/alerts`). Each row is the title as a link to bart.gov, then
-  `small` `--text-3` "Escalators, posted Nov 12". It follows the All / Service / Elevators
-  control (Elevators covers escalators too) but not the line or station filters, because BART's
-  feeds don't say which lines or stations. It's hidden when empty.
+- Below the active cards, separated by a top hairline divider, a lower-emphasis "Planned work"
+  section lists upcoming work from BART's planned-advisory feeds (`planned` in `GET /v1/alerts`).
+  Each item renders inside a recessed `--bg` card (quieter than active `surface-1` alerts) with any
+  leading category prefix before a colon (e.g. **Single Tracking Alert:**, **Reduced service
+  alert:**) auto-bolded (`splitAdvisoryTitle`), followed by `small` `--text-3` metadata
+  ("Escalators, posted Nov 12") and an external-link icon opening bart.gov. It follows the All /
+  Service / Elevators control (Elevators covers escalators too) but not the line or station
+  filters, because BART's feeds don't say which lines or stations. It's hidden when empty.
 
 ### 11.7 System and legal pages
 

@@ -6,8 +6,20 @@
   overflow: hidden;
 }
 
-.desktopPanel {
+.desktopPanel,
+.desktopCollapsedPill {
   display: none;
+}
+
+.desktopCollapseBtn {
+  display: none;
+}
+
+.countActions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
 }
 
 @media (min-width: 768px) {
@@ -18,13 +30,85 @@
     top: 16px;
     left: 16px;
     bottom: 16px;
-    width: 360px;
-    max-width: calc(100% - 32px);
+    min-width: 280px;
+    max-width: min(480px, calc(100% - 32px));
     z-index: 10;
     background-color: var(--surface-1);
     border: 1px solid var(--border);
     border-radius: var(--radius-panel);
+    overflow: visible;
+    transition: width var(--dur-1) var(--ease-out);
+  }
+
+  .desktopPanelResizing {
+    transition: none;
+  }
+
+  .desktopPanelScroll {
+    flex: 1;
+    min-height: 0;
     overflow-y: auto;
+    border-radius: inherit;
+  }
+
+  .desktopResizeHandle {
+    position: absolute;
+    top: 16px;
+    bottom: 16px;
+    right: -5px;
+    width: 10px;
+    cursor: col-resize;
+    touch-action: none;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 2;
+  }
+
+  .desktopResizeHandle::after {
+    content: "";
+    width: 3px;
+    height: 32px;
+    border-radius: var(--radius-pill);
+    background-color: var(--border-strong);
+    transition:
+      background-color var(--dur-1) var(--ease-out),
+      height var(--dur-1) var(--ease-out);
+  }
+
+  .desktopResizeHandle:hover::after,
+  .desktopResizeHandle:focus-visible::after,
+  .desktopResizeHandle:active::after {
+    height: 44px;
+    background-color: var(--text-2);
+  }
+
+  .desktopCollapsedPill {
+    position: absolute;
+    top: 16px;
+    left: 16px;
+    z-index: 10;
+    min-height: 44px;
+    padding: 8px 14px;
+    border-radius: var(--radius-pill);
+    background-color: var(--surface-1);
+    border: 1px solid var(--border-strong);
+    color: var(--text-1);
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    transition:
+      background-color var(--dur-1) var(--ease-out),
+      border-color var(--dur-1) var(--ease-out);
+  }
+
+  .desktopCollapsedPill:hover {
+    background-color: var(--surface-2);
+    border-color: var(--text-2);
+  }
+
+  .desktopCollapseBtn {
+    display: inline-flex;
   }
 }
 

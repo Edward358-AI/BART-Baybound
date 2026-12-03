@@ -1,13 +1,14 @@
 "use client";
 
 import { APPROXIMATE_POSITION_EXPLANATION, APPROXIMATE_POSITION_TITLE } from "@tidebound/bart-ui";
+import { PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { type PointerEvent, useEffect, useMemo, useRef, useState } from "react";
+import { type KeyboardEvent, type PointerEvent, useEffect, useMemo, useRef, useState } from "react";
 
 import { MapAttribution, MapCanvas, SHEET_HALF } from "@/components/transit/MapCanvas";
 import { StopAlarmCard } from "@/components/transit/StopAlarmCard";
-import { Button } from "@/components/ui/Button";
+import { Button, IconButton } from "@/components/ui/Button";
 import { FilterChip } from "@/components/ui/FilterChip";
 import { LineTag } from "@/components/ui/LineTag";
 import { getStationName, railLines } from "@/lib/bart-static";
@@ -19,6 +20,9 @@ import { TRAIN_ARROW_PATH } from "@/lib/train-arrow";
 import styles from "./MapView.module.css";
 
 const SHEET_PEEK_PX = 76;
+const DESKTOP_PANEL_MIN_PX = 280;
+const DESKTOP_PANEL_DEFAULT_PX = 340;
+const DESKTOP_PANEL_MAX_PX = 480;
 const nextSnap = (s: MapSheetSnap): MapSheetSnap =>
   s === "peek" ? "half" : s === "half" ? "full" : "peek";
 
@@ -43,6 +47,49 @@ export function MapView() {
   // While the handle or top header is dragged, the sheet follows the finger at this height (px).
   const [dragHeight, setDragHeight] = useState<number | null>(null);
   const sheetRef = useRef<HTMLElement>(null);
+
+  const [desktopCollapsed, setDesktopCollapsed] = useState(false);
+  const [desktopWidth, setDesktopWidth] = useState(DESKTOP_PANEL_DEFAULT_PX);
+  const [resizingDesktop, setResizingDesktop] = useState(false);
+  const desktopResizeDrag = useRef<{ startX: number; startWidth: number } | null>(null);
+
+  const clampDesktopWidth = (rawWidth: number) => {
+    const viewportCap =
+      typeof window !== "undefined"
+        ? Math.max(DESKTOP_PANEL_MIN_PX, Math.floor(window.innerWidth * 0.55))
+        : DESKTOP_PANEL_MAX_PX;
+    const maxW = Math.min(DESKTOP_PANEL_MAX_PX, viewportCap);
+    return Math.round(Math.min(maxW, Math.max(DESKTOP_PANEL_MIN_PX, rawWidth)));
+  };
+
+  const startDesktopResize = (e: PointerEvent<HTMLDivElement>) => {
+    if (e.pointerType === "mouse" && e.button !== 0) return;
+    e.preventDefault();
+    desktopResizeDrag.current = { startX: e.clientX, startWidth: desktopWidth };
+    setResizingDesktop(true);
+    e.currentTarget.setPointerCapture(e.pointerId);
+  };
+
+  const moveDesktopResize = (e: PointerEvent<HTMLDivElement>) => {
+    const d = desktopResizeDrag.current;
+    if (!d) return;
+    setDesktopWidth(clampDesktopWidth(d.startWidth + (e.clientX - d.startX)));
+  };
+
+  const endDesktopResize = () => {
+    desktopResizeDrag.current = null;
+    setResizingDesktop(false);
+  };
+
+  const handleDesktopResizeKey = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (e.key === "ArrowLeft") {
+      e.preventDefault();
+      setDesktopWidth((w) => clampDesktopWidth(w - 20));
+    } else if (e.key === "ArrowRight") {
+      e.preventDefault();
+      setDesktopWidth((w) => clampDesktopWidth(w + 20));
+    }
+  };
   const drag = useRef<{
     startSnap: MapSheetSnap;
     startY: number;
@@ -168,6 +215,7 @@ export function MapView() {
   const handleSelectTrain = (tripId: string) => {
     setSelectedTripId(tripId);
     setShowAlarm(false);
+    setDesktopCollapsed(false);
     setSheetSnap("half");
   };
 
@@ -308,9 +356,19 @@ export function MapView() {
             <h1 className="type-subheading tnum">
               {filteredTrains.length} {filteredTrains.length === 1 ? "train" : "trains"} running
             </h1>
-            <Button variant="quiet" onClick={() => setShowList((v) => !v)}>
-              {showList ? "Show map focus" : "Show as list"}
-            </Button>
+            <div className={styles.countActions}>
+              <Button variant="quiet" onClick={() => setShowList((v) => !v)}>
+                {showList ? "Show map focus" : "Show as list"}
+              </Button>
+              <IconButton
+                className={styles.desktopCollapseBtn}
+                aria-label="Collapse train panel"
+                title="Collapse panel"
+                onClick={() => setDesktopCollapsed(true)}
+              >
+                <PanelLeftClose size={18} strokeWidth={1.5} />
+              </IconButton>
+            </div>
           </div>
 
           <p className={`type-micro ${styles.mapKey}`}>
@@ -399,13 +457,48 @@ export function MapView() {
         activeLineIds={activeLines}
         selectedTripId={selectedTripId}
         followedTripId={followedTripId}
+        desktopPanelWidth={desktopCollapsed ? 0 : desktopWidth}
         onMapClick={handleMapClick}
       />
 
-      {/* Desktop floating 360px panel */}
-      <aside className={styles.desktopPanel} aria-label="Train map panel">
-        {renderPanelBody()}
-      </aside>
+      {/* Desktop floating collapsible & resizable panel */}
+      {desktopCollapsed ? (
+        <button
+          type="button"
+          className={styles.desktopCollapsedPill}
+          aria-label="Expand train panel"
+          onClick={() => setDesktopCollapsed(false)}
+        >
+          <PanelLeftOpen size={16} strokeWidth={1.75} aria-hidden="true" />
+          <span className="type-small-strong tnum">
+            {filteredTrains.length} {filteredTrains.length === 1 ? "train" : "trains"}
+          </span>
+          {selectedLineFilter && <LineTag lineId={selectedLineFilter} variant="bar" />}
+        </button>
+      ) : (
+        <aside
+          className={`${styles.desktopPanel} ${resizingDesktop ? styles.desktopPanelResizing : ""}`}
+          style={{ width: desktopWidth }}
+          aria-label="Train map panel"
+        >
+          <div className={styles.desktopPanelScroll}>{renderPanelBody()}</div>
+          <div
+            role="separator"
+            aria-orientation="vertical"
+            aria-label="Resize train panel"
+            aria-valuemin={DESKTOP_PANEL_MIN_PX}
+            aria-valuemax={DESKTOP_PANEL_MAX_PX}
+            aria-valuenow={desktopWidth}
+            tabIndex={0}
+            className={styles.desktopResizeHandle}
+            onPointerDown={startDesktopResize}
+            onPointerMove={moveDesktopResize}
+            onPointerUp={endDesktopResize}
+            onPointerCancel={endDesktopResize}
+            onKeyDown={handleDesktopResizeKey}
+          />
+        </aside>
+      )}
 
       {/* Mobile bottom sheet: 76px peek (default), 40% of the map, or the whole map below the header */}
       <aside
