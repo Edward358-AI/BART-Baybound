@@ -34,11 +34,10 @@ in the repo, including the worktree each agent works in.
 
 ## In progress
 
-| ID   | Task                                                                                                                                               | Owner  | Notes                                                                     |
-| ---- | -------------------------------------------------------------------------------------------------------------------------------------------------- | ------ | ------------------------------------------------------------------------- |
-| T-06 | Check the crowded map on live data at a weekday peak (lanes, the train picker, and the 10s tweening together) and retune the numbers if needed.    | Neon   | Started 2026-12-03. Testing live 8am weekday peak on baybound.vercel.app. |
-| T-25 | Planned advisories: poll BART's planned service, elevator, and escalator RSS feeds on the server and list them on the alerts page.                 | Claude | Started 2026-12-03. Maintainer OK'd the new feeds.                        |
-| T-26 | Name the bundled schedule by BART's file name (`google_transit_20260810-20270108_v04.zip`) instead of `feed_version` 72, which BART never changes. | Claude | Started 2026-12-03.                                                       |
+| ID   | Task                                                                                                                                               | Owner  | Notes                                              |
+| ---- | -------------------------------------------------------------------------------------------------------------------------------------------------- | ------ | -------------------------------------------------- |
+| T-25 | Planned advisories: poll BART's planned service, elevator, and escalator RSS feeds on the server and list them on the alerts page.                 | Claude | Started 2026-12-03. Maintainer OK'd the new feeds. |
+| T-26 | Name the bundled schedule by BART's file name (`google_transit_20260810-20270108_v04.zip`) instead of `feed_version` 72, which BART never changes. | Claude | Started 2026-12-03.                                |
 
 ## Blocked
 
@@ -71,6 +70,7 @@ Deferred by the maintainer and not assigned yet:
 
 | ID   | Task                                                                                                                                                | Owner  | Landed                |
 | ---- | --------------------------------------------------------------------------------------------------------------------------------------------------- | ------ | --------------------- |
+| T-06 | Check the crowded map on live data at a weekday peak (lanes, the train picker, and the 10s tweening together) and retune the numbers if needed.     | Neon   | `aa7a0c1`, 2026-12-03 |
 | T-16 | Offline mode spec: how the app behaves with no signal ([`docs/OFFLINE.md`](docs/OFFLINE.md)), split into T-17 to T-24.                              | Claude | `90695a1`, 2026-12-03 |
 | T-07 | Shared-track line offsets on the map: draw routes that share track side by side instead of stacked, with the shared segments derived from the data. | Neon   | `1c1e294`, 2026-12-03 |
 | T-09 | Fix duplicate `"Share this code"` cards on mobile (`<1024px`) in `SyncRoomView` while `status === "WAITING"`.                                       | Neon   | `88f35fc`, 2026-12-03 |
@@ -80,4 +80,3 @@ Deferred by the maintainer and not assigned yet:
 | T-13 | Normalize all-caps `"ELEVATOR Advisory"` headings from `parseLegacyElevatorsJson` to sentence case (`"Elevator advisory"`, `DESIGN.md §14`).        | Neon   | `88f35fc`, 2026-12-03 |
 | T-14 | Format `PlanView` mobile collapsible summary time in 12-hour format (`depart 8:30 am`) instead of raw `<input type="time">` `"08:30"`.              | Neon   | `88f35fc`, 2026-12-03 |
 | T-15 | Avoid leaving tall mobile `HomeView` `<ScrollReveal>` sections invisible (`opacity: 0`) before scrolling (`threshold: 0.15` on `390px`).            | Neon   | `88f35fc`, 2026-12-03 |
-| T-04 | Visual review of the wired web app at `390px` and `1440px` (dark & light) against live `:4100`/`:3100`; filed `T-09`..`T-15`.                       | Neon   | `2026-12-03`          |
