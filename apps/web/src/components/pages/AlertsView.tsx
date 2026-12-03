@@ -16,6 +16,7 @@ import { StationPicker } from "@/components/ui/StationPicker";
 import { getStationName, railLines, stationById } from "@/lib/bart-static";
 import { formatEpochClockTime } from "@/lib/format";
 import { useLiveData } from "@/lib/live-data";
+import { usePreferences } from "@/lib/preferences";
 import type { PlannedAdvisory } from "@/lib/types";
 
 import styles from "./AlertsView.module.css";
@@ -32,6 +33,18 @@ export function AlertsView() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { alerts, planned, snapshot } = useLiveData();
+  const { hydrated, dismissedAlerts, dismissAlert } = usePreferences();
+
+  // Visiting /alerts acknowledges active service advisories so the mobile bottom-tab dot clears
+  // until a new advisory arrives, while still keeping all alerts visible on this page.
+  useEffect(() => {
+    if (!hydrated) return;
+    for (const alert of alerts) {
+      if (alert.source === "gtfs-rt" && !dismissedAlerts.includes(alert.id)) {
+        dismissAlert(alert.id);
+      }
+    }
+  }, [alerts, dismissAlert, dismissedAlerts, hydrated]);
 
   const paramType = searchParams.get("type");
   const paramLine = searchParams.get("line");

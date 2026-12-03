@@ -1,14 +1,17 @@
 .card {
-  background: transparent;
-  border: none;
-  border-bottom: 1px solid var(--border);
-  border-radius: 0;
+  background-color: var(--surface-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
   overflow: hidden;
+}
+
+.cardExpanded {
+  border-color: var(--border-strong);
 }
 
 .headerBtn {
   width: 100%;
-  padding: 14px 0;
+  padding: 14px 16px;
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
@@ -19,7 +22,7 @@
 
 .warningsList {
   border-top: 1px solid var(--border);
-  padding: 10px 0;
+  padding: 10px 16px;
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -27,17 +30,15 @@
 
 .details {
   border-top: 1px solid var(--border);
-  padding: 14px 0 18px;
+  padding: 14px 16px 14px;
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 14px;
 }
 
 @media (min-width: 768px) {
-  .card {
-    background-color: var(--surface-1);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-card);
+  .cardExpanded {
+    border-color: var(--border);
   }
 
   .headerBtn {
@@ -54,6 +55,7 @@
 
   .details {
     padding: 16px 20px 20px;
+    gap: 16px;
   }
 }
 
@@ -183,17 +185,60 @@
 }
 
 .legMetaCol {
-  padding-block: 6px 10px;
+  padding-block: 6px 12px;
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 6px;
 }
 
 .legSubMeta {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 12px;
+  gap: 8px 12px;
+}
+
+.delayText {
+  color: var(--signal-attention);
+  font-weight: 500;
+}
+
+.alarmBtn {
+  height: auto;
+  min-height: 30px;
+  padding: 4px 10px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-strong);
+  background-color: var(--surface-2);
+  color: var(--text-1);
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 500;
+}
+
+.alarmIcon {
+  flex-shrink: 0;
+}
+
+@media (min-width: 768px) {
+  .delayText {
+    color: var(--text-2);
+    font-weight: 400;
+  }
+
+  .alarmBtn {
+    padding-inline: 0;
+    min-height: 28px;
+    border: none;
+    background-color: transparent;
+    color: var(--text-2);
+    font-size: 14px;
+    line-height: 20px;
+  }
+
+  .alarmIcon {
+    display: none;
+  }
 }
 
 .transferMeta {
@@ -211,13 +256,39 @@
 
 .faresFooter {
   border-top: 1px solid var(--border);
-  padding-top: 12px;
+  padding-top: 8px;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.faresToggle {
+  padding-inline: 0;
+  min-height: 32px;
+  font-size: 13px;
+}
+
+@media (min-width: 768px) {
+  .faresFooter {
+    align-items: stretch;
+    padding-top: 12px;
+    gap: 10px;
+  }
+
+  .faresToggle {
+    padding-inline: var(--space-2);
+    min-height: 36px;
+    font-size: 14px;
+  }
+
+  .faresGrid {
+    width: 100%;
+  }
 }
 
 .faresGrid {
+  width: 100%;
   margin: 0;
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));

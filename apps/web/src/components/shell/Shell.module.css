@@ -181,7 +181,8 @@
 }
 
 .freshnessPillCompact {
-  padding-inline: 6px;
+  gap: 6px;
+  padding-inline: 4px;
   border-color: transparent;
   background-color: transparent;
 }
@@ -190,8 +191,17 @@
   display: none;
 }
 
+.freshnessMobileLive {
+  display: inline;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 500;
+  color: var(--text-2);
+}
+
 @media (min-width: 768px) {
   .freshnessPillCompact {
+    gap: 8px;
     padding-inline: 10px;
     border-color: var(--border);
     background-color: var(--surface-1);
@@ -199,6 +209,10 @@
 
   .freshnessPillCompact .freshnessLabel {
     display: inline;
+  }
+
+  .freshnessMobileLive {
+    display: none;
   }
 }
 

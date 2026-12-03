@@ -383,11 +383,11 @@ whenever undismissed live advisories exist.
 - **Mobile (`< 768px`):** left holds the 20px `BrandMark` and the active route's concise title
   (`Tidebound` on `/`, `Train Sync`, `Plan`, `Departures`, `Stations`, `Live map`, `Alerts`,
   `Privacy`, `Terms`) so sub-pages do not repeat a large page `<h1>` + subtitle above content.
-- Right: the freshness pill (dot-only below `768px` when live/fine), then the theme toggle (lucide
-  `moon` in dark, `sun` in light; `aria-label` "Switch to light theme" or "Switch to dark theme").
-  One click flips the theme and the whole page crossfades over 500ms (`--ease-in-out`) through
-  the View Transitions API. With reduced motion, or in browsers without view transitions, it
-  switches instantly.
+- Right: the freshness pill (borderless `● Live` below `768px` when live/fine, expanding on
+  stale/offline), then the theme toggle (lucide `moon` in dark, `sun` in light; `aria-label`
+  "Switch to light theme" or "Switch to dark theme"). One click flips the theme and the whole
+  page crossfades over 500ms (`--ease-in-out`) through the View Transitions API. With reduced
+  motion, or in browsers without view transitions, it switches instantly.
 - The header always has a solid `--bg` fill, so content never shows through it. After 8px of
   scroll it gains a bottom hairline.
 
@@ -396,7 +396,9 @@ whenever undismissed live advisories exist.
 - Fixed, 56px tall plus the safe-area inset, `--bg` with a top hairline.
 - Five items, each a lucide icon (20px, 1.5 stroke) above a `micro` label: Sync `merge`, Plan
   `route`, Departures `clock`, Map `map`, Alerts `triangle-alert`.
-- `Alerts` renders a 6px `--signal-attention` dot when undismissed `gtfs-rt` advisories exist.
+- `Alerts` renders a 6px `--signal-attention` dot when undismissed `gtfs-rt` advisories exist;
+  visiting `/alerts` marks active `gtfs-rt` advisories as seen and clears the dot until a new
+  advisory ID appears.
 - The active item is `--text-1`; the others are `--text-3`.
 
 **Footer** (every page except Map).
@@ -411,11 +413,12 @@ whenever undismissed live advisories exist.
 
 A 28px pill with a hairline border and `small` text on desktop (`>= 768px`). Below `768px`, when
 the feed is live and healthy (`ageMs < STALE_SNAPSHOT_MS` and online), it collapses to a borderless
-dot with `aria-label` / tooltip so the mobile bar stays uncluttered; stale or offline states still
-expand the compact label (`Data 1 min old` / `Offline`). It reads `snapshot` (`ageMs`, `stale`) from
-the latest realtime response. Between responses it adds the time since that response arrived, timed
-on the device's own clock (`snapshotAgeMs`). It never compares the device clock with the server's
-`updatedAtMs`, because a device clock set hours off would show data hours old.
+`● Live` indicator with `aria-label` / tooltip so the mobile bar stays compact yet clear; stale or
+offline states still expand the bordered pill (`Data 1 min old` / `Offline`). It reads `snapshot`
+(`ageMs`, `stale`) from the latest realtime response. Between responses it adds the time since that
+response arrived, timed on the device's own clock (`snapshotAgeMs`). It never compares the device
+clock with the server's `updatedAtMs`, because a device clock set hours off would show data hours
+old.
 
 | State                                | Glyph                 | Text                                        |
 | ------------------------------------ | --------------------- | ------------------------------------------- |
@@ -841,8 +844,9 @@ card after the instructions.
 - **Mobile (`< 1024px`):** a prominent stacked From/To route card with a vertical origin-to-destination
   connector rail, inline swap button, and a shaded timing/fare footer (`Leave now · Clipper` +
   `Edit`) that opens a native `BottomSheet` ("Trip search") holding the full form and sticky primary
-  "Done" footer button. Below `768px`, results render directly as hairline-separated list rows
-  rather than nested cards.
+  "Done" footer button. Below `768px`, each itinerary sits in its own `surface-1` card (`12px`
+  gap, `--border-strong` when expanded) with left-aligned `Other fares` and a pill `Set stop
+alarm` trigger so trips remain clearly separated without an outer wrapper box.
 - **Form:**
   - From, the swap icon button, To.
   - A segmented control: Leave now, Depart at, Arrive by. Date and time inputs appear for the

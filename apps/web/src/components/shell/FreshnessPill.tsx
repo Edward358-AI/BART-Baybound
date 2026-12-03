@@ -45,6 +45,11 @@ export function FreshnessPill() {
         <SignalGlyph tone={glyphTone} size={8} />
       </span>
       <span className={styles.freshnessLabel}>{display.label}</span>
+      {compactOnMobile && (
+        <span className={styles.freshnessMobileLive} aria-hidden="true">
+          Live
+        </span>
+      )}
     </span>
   );
 }

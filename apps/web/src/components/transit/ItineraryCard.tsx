@@ -1,7 +1,7 @@
 "use client";
 
 import type { FareCategoryKey, TripLeg } from "@tidebound/bart-math";
-import { ChevronDown, ChevronUp } from "lucide-react";
+import { Bell, ChevronDown, ChevronUp } from "lucide-react";
 import Link from "next/link";
 import { Fragment, useState } from "react";
 
@@ -44,7 +44,7 @@ export function ItineraryCard({
         : `${itinerary.transferCount} transfers`;
 
   return (
-    <article className={styles.card}>
+    <article className={`${styles.card} ${expanded ? styles.cardExpanded : ""}`}>
       <button
         type="button"
         className={styles.headerBtn}
@@ -154,9 +154,7 @@ export function ItineraryCard({
                       </p>
                       <div className={styles.legSubMeta}>
                         {delayLabel && (
-                          <span className="type-small" style={{ color: "var(--text-2)" }}>
-                            {delayLabel}
-                          </span>
+                          <span className={`type-small ${styles.delayText}`}>{delayLabel}</span>
                         )}
                         {!leg.realtime && (
                           <span className="type-small" style={{ color: "var(--text-3)" }}>
@@ -166,9 +164,15 @@ export function ItineraryCard({
                         {onSetStopAlarm && (
                           <Button
                             variant="quiet"
+                            className={styles.alarmBtn}
                             onClick={() => onSetStopAlarm(leg)}
-                            style={{ paddingInline: 0, minHeight: "28px" }}
                           >
+                            <Bell
+                              size={13}
+                              strokeWidth={1.75}
+                              className={styles.alarmIcon}
+                              aria-hidden="true"
+                            />
                             Set stop alarm
                           </Button>
                         )}
@@ -234,7 +238,11 @@ export function ItineraryCard({
 
           {/* Other fares disclosure */}
           <div className={styles.faresFooter}>
-            <Button variant="quiet" onClick={() => setFaresOpen((v) => !v)}>
+            <Button
+              variant="quiet"
+              className={styles.faresToggle}
+              onClick={() => setFaresOpen((v) => !v)}
+            >
               {faresOpen ? "Hide other fares" : "Other fares"}
             </Button>
 
