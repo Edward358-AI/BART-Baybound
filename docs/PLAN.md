@@ -250,8 +250,8 @@ reference is in [`apps/backend/README.md`](../apps/backend/README.md).
   warning. Automatic rerouting only ever uses TripUpdates; free-text advisories are never
   parsed into routing.
 - **REST (`/v1`):** `GET /stations`, `GET /fare?orig&dest&category`,
-  `GET /departures/:station`, `POST /trip`, `GET /trains`, `GET /trains/:tripId`, and
-  `GET /alerts`. Every realtime response includes the snapshot's age.
+  `GET /departures/:station`, `POST /trip`, `GET /trains`, `GET /trains/:tripId`,
+  `GET /alerts`, and `GET /overlay`. Every realtime response includes the snapshot's age.
 - **Sync sessions** (`SessionStore` in memory, 6-character share code, about a 4-hour
   time-to-live): `POST /sync`, `POST /sync/:code/join`, `GET /sync/:code`,
   `POST /sync/:code/plan`.

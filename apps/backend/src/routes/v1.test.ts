@@ -227,6 +227,27 @@ describe("REST /v1 routes", () => {
       const alertsBody = (await alertsRes.json()) as { alerts: Array<{ id: string }> };
       expect(alertsBody.alerts.map((a) => a.id)).toEqual(["a-elev"]);
 
+      // 6b. GET /v1/overlay
+      const overlayRes = await fetch(`${baseUrl}/v1/overlay`);
+      expect(overlayRes.status).toBe(200);
+      const overlayBody = (await overlayRes.json()) as {
+        overlay: {
+          updatedAtMs?: number;
+          trips: Record<string, { tripId: string; serviceDate?: string; delaySec?: number }>;
+        };
+        snapshot: { version: number; ageMs: number; stale: boolean };
+      };
+      expect(overlayBody.overlay.trips[embrTrip.tripId]).toMatchObject({
+        tripId: embrTrip.tripId,
+        serviceDate,
+        delaySec,
+      });
+      expect(overlayBody.snapshot).toMatchObject({
+        version: 1,
+        ageMs: 4_000,
+        stale: false,
+      });
+
       // 7. Sync REST lifecycle: create -> join -> get -> plan -> TTL expiry
       const createSyncRes = await fetch(`${baseUrl}/v1/sync`, {
         method: "POST",

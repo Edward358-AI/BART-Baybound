@@ -397,6 +397,16 @@ export function createV1Router(deps: V1RouterDeps): Router {
     });
   });
 
+  // GET /v1/overlay
+  router.get("/overlay", (_req, res) => {
+    const now = nowMs();
+    const snapshot = snapshotStore.get();
+    res.json({
+      overlay: snapshot.overlay,
+      snapshot: buildSnapshotMeta(snapshot, now),
+    });
+  });
+
   // POST /v1/sync
   router.post("/sync", (req, res) => {
     const parsed = createSyncSchema.safeParse(req.body);

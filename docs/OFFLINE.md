@@ -1,8 +1,10 @@
 # Offline mode
 
-**Status:** agreed with the maintainer on 2026-12-03 (`T-16`). The build is split into
-`T-17` to `T-24` in [`TASKS.md`](../TASKS.md). [`PLAN.md`](PLAN.md) covers scope and status, and
-[`DESIGN.md`](DESIGN.md) covers the look. This file covers how Tidebound behaves with no signal.
+**Status:** agreed with the maintainer on 2026-12-03 (`T-16`), revised on 2026-12-03 to match the
+current Next.js 16 + MapLibre codebase. `T-17` landed in `c9be88c`; the remaining build is split
+into `T-18` to `T-24` in [`TASKS.md`](../TASKS.md). [`PLAN.md`](PLAN.md) covers scope and status,
+and [`DESIGN.md`](DESIGN.md) covers the look. This file covers how Tidebound behaves with no
+signal.
 
 ## 1. Why
 
@@ -100,7 +102,7 @@ asking) and making the rider save everything (most people won't think to before 
     those pieces (the Cache API refuses 206 partial responses).
   - It would only cover places the rider already looked at.
 
-### 4.2 `bart-math`: departures from the schedule (`T-17`)
+### 4.2 `bart-math`: departures from the schedule (`T-17` — landed in `c9be88c`)
 
 Add a pure function, `deriveScheduledDepartures(data, overlay, { stationId, now, limit?,
 windowSec? })`. It returns the upcoming departures at a station from the timetable:
@@ -138,20 +140,25 @@ production builds only. That's Claude's call: it's about a hundred lines, and Ne
 
 How it treats each kind of request:
 
-- **Page loads:** try the network first, and fall back to the saved copy after about
-  3 seconds, since weak signal often hangs instead of failing. On install it
-  saves `/`, `/departures`, `/map`, `/plan`, `/alerts`, `/stations`, and `/sync`. Other pages
-  are saved when visited. Check that tapping an in-app link offline falls back to the saved
-  page.
-- **Hashed build files (`/_next/static/`) and fonts:** use the saved copy first.
+- **Page loads (`navigate`) and Next.js App Router transitions (`RSC: 1`):** try the network
+  first, and fall back to the saved copy after about 3 seconds, since weak signal often hangs
+  instead of failing. On install it saves `/`, `/departures`, `/map`, `/plan`, `/alerts`,
+  `/stations`, and `/sync`. Other pages are saved when visited. Because Next.js `<Link>`
+  navigation fetches `RSC: 1` payloads against the same pathname instead of full HTML `navigate`
+  requests, `sw.js` must keep HTML `navigate` cache keys separate from `RSC: 1` keys (either
+  caching `RSC: 1` separately or letting it fail fast offline so Next.js falls back cleanly to the
+  saved HTML page). Check that tapping an in-app link offline opens the destination page.
+- **Hashed build files (`/_next/static/`), `/map/maplibre-gl-worker.mjs`, and `/map/fonts/*.ttf`:**
+  use the saved copy first so the map worker and station-label fonts work with no signal.
 - **Never saved:**
   - backend API calls and socket.io, because the app keeps its own copy of live data with
     its arrival time (§4.5), and a saved API response would look fresh to the freshness
     pill;
-  - the PMTiles file, and any request for part of a file (a byte range).
+  - `.pmtiles` files, and any request for part of a file (a `206` byte range).
 
-Each deploy installs a new worker, because the build's version is passed in the registration
-URL (`/sw.js?v=…`). When a new version activates, it deletes the caches from older builds.
+Each deploy installs a new worker, because a build-time env var set in
+`apps/web/next.config.mjs` passes the build version in the registration URL (`/sw.js?v=…`).
+When a new version activates, it deletes the caches from older builds.
 
 The manifest (`app/manifest.ts`) has the name, the icons from `bart-ui/assets`, the dark theme
 color, and `display: "standalone"`, so riders can add Tidebound to their home screen. On iPhone
@@ -170,9 +177,9 @@ for offline use, and that nothing about the rider leaves the device.
   `ageMs`, and the clock offset. Store the last alerts the same way.
 
 **The clock.** Offline "now" is the device clock plus the offset measured at the last response:
-server time (`updatedAtMs + ageMs`) minus device time at arrival. Then a phone whose clock is
-off doesn't skew the estimates. Online countdowns already work this way
-(`apps/web/src/lib/server-clock.ts`); offline mode only needs to store the offset.
+server time (`updatedAtMs + ageMs`) minus device time at arrival. Online countdowns already work
+this way (`apps/web/src/lib/server-clock.ts`); offline mode persists `offsetMs` in `localStorage`
+so a page reload with no signal still keeps an accurate clock and doesn't skew estimates.
 
 **When a live request fails** (`useLiveDepartures`, `useLiveTrains`, and `useLiveTrainDetail` in
 `apps/web/src/lib/live-data.tsx`):
@@ -180,15 +187,18 @@ off doesn't skew the estimates. Online countdowns already work this way
 - Compute the answer on the device with `deriveScheduledDepartures`, `deriveTrainPositions`, or
   `deriveUpcomingStops`. They take the bundled timetable plus the stored overlay, or
   `EMPTY_OVERLAY` if the stored one is missing or more than 30 minutes old.
-- Recompute every 10 seconds, the same pace as live polling, and retry the server each time.
-- Count a request that takes more than about 5 seconds as failed, since weak signal often
-  hangs.
+- Poll with chained `setTimeout` calls scheduled after each attempt settles (rather than a blind
+  `setInterval` aborting slow in-flight requests), retrying every 10 seconds (or recomputing every
+  10 seconds locally while offline). Count a request taking more than about 5 seconds as failed,
+  since weak signal often hangs, so the fallback triggers reliably.
 - Switch back to live answers as soon as a request succeeds.
 - The schedule has no train lengths, so estimated departure rows leave them out.
 
-**Saving the code ahead of time.** After the first page loads, load the estimate code
-(`bart-math` with the timetable and fares) in the background, so the service worker saves it
-before the signal drops.
+**Saving the code ahead of time.** Keep on-device estimation (`bart-math` with the timetable and
+fares) behind a dedicated lazy-loaded `offline-engine.ts` module and warm it after the first page
+loads, so the service worker caches it before signal drops while keeping it off the initial
+critical path once `@tidebound/bart-data` subpath exports (tracked in `docs/PERFORMANCE.md`)
+land.
 
 **`T-21` covers the rest:**
 
