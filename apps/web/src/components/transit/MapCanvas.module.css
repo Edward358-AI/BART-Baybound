@@ -6,7 +6,10 @@
   background-color: var(--bg);
 }
 
-.map {
+/* Two classes so this beats maplibre-gl.css's `.maplibregl-map { position: relative }` whatever
+   order the stylesheets load in. After in-app navigation MapLibre's sheet loads last, and with a
+   single class the map collapsed to 0px tall until a full reload. */
+.canvasWrap .map {
   position: absolute;
   inset: 0;
 }
