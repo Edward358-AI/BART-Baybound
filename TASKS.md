@@ -34,9 +34,8 @@ in the repo, including the worktree each agent works in.
 
 ## In progress
 
-| ID   | Task                                                                                                                                       | Owner | Notes                                             |
-| ---- | ------------------------------------------------------------------------------------------------------------------------------------------ | ----- | ------------------------------------------------- |
-| T-30 | Mobile UI refactor (shared spec for mobile web + Expo app): minimalist, full-width native-app layout below 768px, documented in DESIGN.md. | Neon  | Started 2026-12-03. Desktop (>= 768px) unchanged. |
+| ID  | Task | Owner | Notes |
+| --- | ---- | ----- | ----- |
 
 ## Blocked
 
@@ -68,6 +67,7 @@ Deferred by the maintainer and not assigned yet:
 
 | ID   | Task                                                                                                                                                                                             | Owner  | Landed                |
 | ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------ | --------------------- |
+| T-30 | Mobile UI refactor (shared spec for mobile web + Expo app): minimalist, full-width native-app layout below 768px, documented in DESIGN.md.                                                       | Neon   | `2b50b17`, 2026-12-03 |
 | T-28 | Refresh the schedule automatically: a daily GitHub job lands BART's next schedule file on `main` after `pnpm check` passes, and fails (emailing the maintainer) 7 days before the data runs out. | Claude | `038a253`, 2026-12-03 |
 | T-27 | Label trains and departures with no live data "Scheduled": OAK trains (board filled from the timetable) and the Pittsburg Center–Antioch stretch.                                                | Claude | `c9be88c`, 2026-12-03 |
 | T-17 | Offline mode: `deriveScheduledDepartures` in `bart-math` (a station's upcoming trains from the timetable, shifted by an overlay's delays).                                                       | Claude | `c9be88c`, 2026-12-03 |
@@ -77,4 +77,3 @@ Deferred by the maintainer and not assigned yet:
 | T-16 | Offline mode spec: how the app behaves with no signal ([`docs/OFFLINE.md`](docs/OFFLINE.md)), split into T-17 to T-24.                                                                           | Claude | `90695a1`, 2026-12-03 |
 | T-07 | Shared-track line offsets on the map: draw routes that share track side by side instead of stacked, with the shared segments derived from the data.                                              | Neon   | `1c1e294`, 2026-12-03 |
 | T-09 | Fix duplicate `"Share this code"` cards on mobile (`<1024px`) in `SyncRoomView` while `status === "WAITING"`.                                                                                    | Neon   | `88f35fc`, 2026-12-03 |
-| T-10 | Format `MergeDiagram` instructions (`sync-ok`) with full station names and 12-hour times instead of raw codes and `09:19` (`DESIGN.md §14`).                                                     | Neon   | `88f35fc`, 2026-12-03 |
