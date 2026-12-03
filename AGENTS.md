@@ -66,15 +66,19 @@ edits files the other has open:
 - **Setting up a worktree:** `node scripts/worktree.mjs <name> <web port> <api port>`. It adds
   the worktree beside the main checkout on branch `<name>` from `origin/main`, copies `.env`
   with the API port, points the web app at that port in `apps/web/.env.local`, links the map
-  tile file, and runs `pnpm install`. Start the web app with
+  tile file, and runs `pnpm install`. Before starting a dev server (for testing or review), check
+  whether your worktree port (`3100` / `3200`) is already running—if a dev server is already
+  running on your checkout, access and reuse that one (`http://localhost:<web port>`) instead of
+  starting a new one; otherwise start it with
   `pnpm --filter @tidebound/web dev --port <web port>`.
 - **Landing work,** all from your own worktree:
   1. Commit your changes on your own worktree branch (`neon` / `claude`).
   2. Run `pnpm check`. It must be green.
   3. **Wait for the maintainer to review before pushing to `origin/main`** (unless the maintainer
      explicitly asks you to push, or for a standalone `TASKS.md`-only claim commit). If your
-     change affects the web app, leave or start the worktree dev server on your port (`3100` /
-     `3200`) so the maintainer can preview it before approving the push.
+     change affects the web app, leave the worktree dev server running on your port (`3100` /
+     `3200`)—or start it only if nothing is listening there yet—so the maintainer can preview it
+     before approving the push.
   4. Once approved, run `git fetch origin && git rebase origin/main`, re-run `pnpm check` if
      anything changed during rebase, and run `git push origin HEAD:main`. GitHub only accepts a
      fast-forward, so if the other agent landed first, the push is rejected; repeat this step.
