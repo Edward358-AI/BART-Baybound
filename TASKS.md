@@ -39,6 +39,7 @@ in the repo, including the worktree each agent works in.
 
 | ID  | Task | Owner | Notes |
 | --- | ---- | ----- | ----- |
+| T-18 | Offline mode: `GET /v1/overlay` on the backend, sending the raw per-train delays with snapshot meta. | Neon | OFFLINE.md §4.3. A backend push restarts Northflank and ends live syncs, so land it outside rush hour. |
 
 ## Blocked
 
@@ -50,7 +51,6 @@ in the repo, including the worktree each agent works in.
 | ID   | Task                                                                                                                                                      | Owner      | Notes                                                                                                                      |
 | ---- | --------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- | -------------------------------------------------------------------------------------------------------------------------- |
 | T-29 | Show disruptions on the map: where BART's alerts (plain text, no structured stations) or the live trains themselves show service is cut or badly delayed. | Claude     | The maintainer asked for this 2026-12-03. Design it with the maintainer first.                                             |
-| T-18 | Offline mode: `GET /v1/overlay` on the backend, sending the raw per-train delays with snapshot meta.                                                      | —          | OFFLINE.md §4.3. A backend push restarts Northflank and ends live syncs, so land it outside rush hour.                     |
 | T-19 | Offline mode: a service worker and web app manifest, so the app's pages and code open with no signal.                                                     | —          | OFFLINE.md §4.4. Includes the Privacy page line.                                                                           |
 | T-20 | Offline mode: departures, map trains, and train details computed on the device when the server can't be reached, plus the "Estimated" pill.               | —          | OFFLINE.md §3 and §4.5. Needs T-18 and T-19.                                                                               |
 | T-21 | Offline mode: trip planning on the device, stop alarms that keep counting with the socket down, and Train Sync's offline note.                            | —          | OFFLINE.md §3 and §4.5. Needs T-20.                                                                                        |
