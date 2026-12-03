@@ -36,7 +36,7 @@ September/October timeline below was missed and has been revised.
 1. **Legal copy final read**: the Privacy / Terms pages were checked against the live-wired code on
    2026-12-03; the maintainer gives them a final read before public launch.
 2. **Offline mode** (`T-17`–`T-24`): build what [`docs/OFFLINE.md`](OFFLINE.md) specifies.
-3. **Schedule refresh** (`T-08`, automated by `T-28`): the daily `Refresh schedule` job lands
+3. **Schedule refresh** (automated by `T-28`): the daily `Refresh schedule` job lands
    BART's next file on its own. The current dataset expires `2027-01-10`; from 7 days before
    that, the job fails (and GitHub emails the maintainer) until BART posts a newer file.
 
