@@ -369,11 +369,13 @@ export function PlanView() {
             open={mobileFormOpen}
             onClose={() => setMobileFormOpen(false)}
             title="Trip search"
+            footer={
+              <Button variant="primary" mobileLarge onClick={() => setMobileFormOpen(false)}>
+                Done
+              </Button>
+            }
           >
             {renderFormControls()}
-            <Button variant="primary" mobileLarge onClick={() => setMobileFormOpen(false)}>
-              Done
-            </Button>
           </BottomSheet>
         </div>
       )}

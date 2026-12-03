@@ -189,6 +189,11 @@ export function AlertsView() {
             </Button>
           ) : undefined
         }
+        footer={
+          <Button variant="primary" mobileLarge onClick={() => setFilterSheetOpen(false)}>
+            Done
+          </Button>
+        }
       >
         <StationPicker
           label="Station"
@@ -218,10 +223,6 @@ export function AlertsView() {
             })}
           </div>
         </div>
-
-        <Button variant="primary" mobileLarge onClick={() => setFilterSheetOpen(false)}>
-          Done
-        </Button>
       </BottomSheet>
 
       {filteredAlerts.length === 0 ? (

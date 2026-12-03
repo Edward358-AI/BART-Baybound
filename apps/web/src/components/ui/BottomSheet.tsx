@@ -11,15 +11,23 @@ export interface BottomSheetProps {
   onClose: () => void;
   title: string;
   headerAction?: ReactNode;
+  footer?: ReactNode;
   children: ReactNode;
 }
 
 /**
  * Shared slide-up modal sheet used by mobile web and the Phase 3 mobile spec
  * (`docs/DESIGN.md`): dark scrim, 36x4 top grip, title + optional action + close button,
- * and a safe-area-padded scrolling body.
+ * a scrolling body, and an optional sticky safe-area-padded footer.
  */
-export function BottomSheet({ open, onClose, title, headerAction, children }: BottomSheetProps) {
+export function BottomSheet({
+  open,
+  onClose,
+  title,
+  headerAction,
+  footer,
+  children,
+}: BottomSheetProps) {
   const sheetRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -67,7 +75,9 @@ export function BottomSheet({ open, onClose, title, headerAction, children }: Bo
           </div>
         </div>
 
-        <div className={styles.body}>{children}</div>
+        <div className={`${styles.body} ${footer ? styles.bodyWithFooter : ""}`}>{children}</div>
+
+        {footer && <div className={styles.footer}>{footer}</div>}
       </div>
     </div>
   );
