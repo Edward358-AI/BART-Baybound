@@ -13,6 +13,25 @@ pnpm --filter @baybound/backend test      # run offline Vitest suite (mocks + st
 
 > **Note:** Unit and integration tests run completely offline against synthetic protobuf/JSON fixtures and never hit `api.bart.gov`. Running `dev` or `start` enables live BART polling (`enablePoller: true`), which requires the maintainer's go-ahead per [`AGENTS.md`](../../AGENTS.md).
 
+## Deploying (Northflank)
+
+The backend runs on Northflank as a combined service: it builds from `main` with the Heroku
+buildpack (`heroku/builder:26`, build context `/`) and runs one instance, because syncs live in
+memory. Settings that matter:
+
+- The buildpack runs the root `heroku-build` script instead of `build`, so it builds only the
+  backend. The web app can't build there: the buildpack keeps packages outside `/workspace`,
+  and Turbopack won't read them. Vercel builds the web app.
+- Root `engines.node` is `24.x`, so the buildpack installs the Node we develop on.
+- Start command (custom command, launcher process): `node apps/backend/dist/index.js`. Port
+  `4000`, HTTP, public; health check `/health`.
+- Runtime variables: `BART_API_KEY` (the maintainer's key), `CORS_ORIGIN` (the web origin),
+  `RAW_LOG_DIR=off` (the container disk isn't kept), `PORT=4000`.
+- Path rules allow only `apps/backend/`, `packages/bart-math/`, `packages/bart-data/`,
+  `packages/bart-config/`, and the root `package.json`, `pnpm-lock.yaml`,
+  `pnpm-workspace.yaml`, and `turbo.json`. Pushes that only touch the web app or docs don't
+  restart the server and end active syncs.
+
 ## Environment variables
 
 | Variable                | Default                                       | Purpose                                                                                |

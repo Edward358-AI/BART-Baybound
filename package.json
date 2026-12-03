@@ -6,10 +6,11 @@
   "license": "GPL-3.0-only",
   "packageManager": "pnpm@10.34.5",
   "engines": {
-    "node": ">=24"
+    "node": "24.x"
   },
   "scripts": {
     "build": "turbo run build",
+    "heroku-build": "pnpm --filter @baybound/backend build",
     "dev": "turbo run dev",
     "dev:host": "pnpm --filter @baybound/web dev:host",
     "lint": "turbo run lint",
