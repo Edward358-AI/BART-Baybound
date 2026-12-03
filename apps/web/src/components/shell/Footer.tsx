@@ -1,6 +1,6 @@
 "use client";
 
-import { DATA_ATTRIBUTION, UNOFFICIAL_NOTICE } from "@baybound/bart-ui";
+import { DATA_ATTRIBUTION, UNOFFICIAL_NOTICE } from "@tidebound/bart-ui";
 import Link from "next/link";
 
 import { usePreferences } from "@/lib/preferences";
@@ -25,7 +25,7 @@ export function Footer() {
               color: "var(--text-1)",
             }}
           >
-            baybound
+            tidebound
           </span>
         </div>
 
@@ -44,7 +44,7 @@ export function Footer() {
               Disclaimer
             </button>
             <a
-              href="https://github.com/Edward358-AI/BART-Baybound"
+              href="https://github.com/Edward358-AI/Tidebound"
               target="_blank"
               rel="noreferrer"
               className={styles.footerLink}

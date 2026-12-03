@@ -1,3 +1,3 @@
-import config from "@baybound/bart-config/eslint";
+import config from "@tidebound/bart-config/eslint";
 
 export default config;

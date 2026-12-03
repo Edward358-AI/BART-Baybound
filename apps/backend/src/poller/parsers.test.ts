@@ -1,4 +1,4 @@
-import { serviceClockToEpochSec } from "@baybound/bart-math";
+import { serviceClockToEpochSec } from "@tidebound/bart-math";
 import { transit_realtime } from "gtfs-realtime-bindings";
 import { describe, expect, it } from "vitest";
 

@@ -1,5 +1,5 @@
-import { fares, lines, shapes, stations, timetable, transfers } from "@baybound/bart-data";
-import type { BartStaticData } from "@baybound/bart-math";
+import { fares, lines, shapes, stations, timetable, transfers } from "@tidebound/bart-data";
+import type { BartStaticData } from "@tidebound/bart-math";
 
 const STATIC_DATA: BartStaticData = {
   stations,

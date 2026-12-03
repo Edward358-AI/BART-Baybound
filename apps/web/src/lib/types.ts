@@ -1,4 +1,4 @@
-import type { StationId } from "@baybound/bart-data";
+import type { StationId } from "@tidebound/bart-data";
 import type {
   FareCategoryKey,
   SyncBreakReason,
@@ -6,7 +6,7 @@ import type {
   SyncPadding,
   TrainPosition,
   TripItinerary,
-} from "@baybound/bart-math";
+} from "@tidebound/bart-math";
 
 export interface SnapshotMeta {
   version: number;

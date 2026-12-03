@@ -2,7 +2,7 @@
  * Asks BART's permalink which schedule file is current, without downloading it, and compares it
  * with the checked-in data. Run daily by .github/workflows/refresh-schedule.yml (T-28).
  *
- *   pnpm --filter @baybound/bart-data check-schedule
+ *   pnpm --filter @tidebound/bart-data check-schedule
  *
  * Contacts BART, so outside that workflow ask the maintainer first (AGENTS.md rule 1).
  */

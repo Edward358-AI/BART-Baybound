@@ -1,11 +1,11 @@
-import { meta } from "@baybound/bart-data";
+import { meta } from "@tidebound/bart-data";
 import {
   getTransitIndex,
   gtfsWeekdayIndex,
   isServiceActiveOnDate,
   shiftGtfsDate,
   type BartStaticData,
-} from "@baybound/bart-math";
+} from "@tidebound/bart-math";
 
 export function findActiveWeekday(data: BartStaticData): string {
   const services = Object.values(data.timetable.services);

@@ -1,5 +1,5 @@
 {
-  "extends": "@baybound/bart-config/tsconfig.base.json",
+  "extends": "@tidebound/bart-config/tsconfig.base.json",
   "compilerOptions": {
     "lib": ["ES2022", "DOM", "DOM.Iterable"],
     "jsx": "preserve",

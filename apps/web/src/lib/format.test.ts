@@ -32,7 +32,7 @@ describe("web formatters and static lookups", () => {
     expect(formatShareCode("k7p4m2")).toBe("K7P 4M2");
     expect(normalizeShareCodeInput("k7p 4m2")).toBe("K7P4M2");
     expect(normalizeShareCodeInput("k7p-4m2")).toBe("K7P4M2");
-    expect(normalizeShareCodeInput("https://baybound.app/sync/k7p4m2")).toBe("K7P4M2");
+    expect(normalizeShareCodeInput("https://tidebound.app/sync/k7p4m2")).toBe("K7P4M2");
   });
 
   it("formats freshness pill states accurately", () => {

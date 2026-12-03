@@ -4,7 +4,7 @@ import { ScrollReveal } from "@/components/ui/ScrollReveal";
 
 import styles from "./LegalPage.module.css";
 
-export const SOURCE_REPO_URL = "https://github.com/Edward358-AI/BART-Baybound";
+export const SOURCE_REPO_URL = "https://github.com/Edward358-AI/Tidebound";
 export const ISSUES_URL = `${SOURCE_REPO_URL}/issues`;
 
 export interface LegalSection {

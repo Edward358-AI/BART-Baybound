@@ -1,9 +1,9 @@
-# @baybound/bart-math
+# @tidebound/bart-math
 
-Pure, deterministic transit logic shared by `@baybound/backend` and future web/mobile clients. Every core function takes `(staticData, overlay, params) => result` with zero network calls, zero I/O, and zero hardcoded stations, lines, or transfer hubs.
+Pure, deterministic transit logic shared by `@tidebound/backend` and future web/mobile clients. Every core function takes `(staticData, overlay, params) => result` with zero network calls, zero I/O, and zero hardcoded stations, lines, or transfer hubs.
 
 ```ts
-import { fares, lines, shapes, stations, timetable, transfers } from "@baybound/bart-data";
+import { fares, lines, shapes, stations, timetable, transfers } from "@tidebound/bart-data";
 import {
   calculateFare,
   deriveTrainPositions,
@@ -14,7 +14,7 @@ import {
   replanSync,
   resolveDepartures,
   type BartStaticData,
-} from "@baybound/bart-math";
+} from "@tidebound/bart-math";
 
 const staticData: BartStaticData = {
   stations,

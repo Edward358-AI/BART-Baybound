@@ -1,6 +1,6 @@
 "use client";
 
-import { APPROXIMATE_POSITION_EXPLANATION, APPROXIMATE_POSITION_TITLE } from "@baybound/bart-ui";
+import { APPROXIMATE_POSITION_EXPLANATION, APPROXIMATE_POSITION_TITLE } from "@tidebound/bart-ui";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";

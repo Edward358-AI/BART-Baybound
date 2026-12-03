@@ -1,4 +1,4 @@
-import { formatServiceTime } from "@baybound/bart-math";
+import { formatServiceTime } from "@tidebound/bart-math";
 
 import type { SnapshotMeta } from "./types";
 
@@ -93,7 +93,7 @@ export function formatFreshness(snapshot: SnapshotMeta, offline = false): Freshn
     return {
       tone: "critical",
       label: "Offline",
-      tooltip: "Can't reach Baybound",
+      tooltip: "Can't reach Tidebound",
     };
   }
   const ageSec = snapshot.ageMs === null ? 0 : Math.max(0, Math.round(snapshot.ageMs / 1000));

@@ -7,5 +7,5 @@ export default defineConfig({
   clean: true,
   sourcemap: true,
   // Workspace packages ship TypeScript source, so bundle them in.
-  noExternal: [/^@baybound\//],
+  noExternal: [/^@tidebound\//],
 });

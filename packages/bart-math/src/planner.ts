@@ -1,4 +1,4 @@
-import type { StationId } from "@baybound/bart-data";
+import type { StationId } from "@tidebound/bart-data";
 
 import { calculateFare, type FareCategoryKey } from "./fares";
 import {

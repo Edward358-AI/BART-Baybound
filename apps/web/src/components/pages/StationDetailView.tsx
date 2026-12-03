@@ -1,8 +1,8 @@
 "use client";
 
-import type { Station } from "@baybound/bart-data";
-import { toServiceClock } from "@baybound/bart-math";
-import { EMPTY_COPY } from "@baybound/bart-ui";
+import type { Station } from "@tidebound/bart-data";
+import { toServiceClock } from "@tidebound/bart-math";
+import { EMPTY_COPY } from "@tidebound/bart-ui";
 import { useMemo, useState } from "react";
 
 import { AlertCard } from "@/components/transit/AlertCard";

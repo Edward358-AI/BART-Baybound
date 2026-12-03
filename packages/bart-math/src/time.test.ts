@@ -1,4 +1,4 @@
-import type { ServiceCalendar } from "@baybound/bart-data";
+import type { ServiceCalendar } from "@tidebound/bart-data";
 import { describe, expect, it } from "vitest";
 
 import {

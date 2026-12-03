@@ -2,7 +2,7 @@
 
 **Status:** agreed with the maintainer on 2026-12-03 (`T-16`). The build is split into
 `T-17` to `T-24` in [`TASKS.md`](../TASKS.md). [`PLAN.md`](PLAN.md) covers scope and status, and
-[`DESIGN.md`](DESIGN.md) covers the look. This file covers how Baybound behaves with no signal.
+[`DESIGN.md`](DESIGN.md) covers the look. This file covers how Tidebound behaves with no signal.
 
 ## 1. Why
 
@@ -154,11 +154,11 @@ Each deploy installs a new worker, because the build's version is passed in the 
 URL (`/sw.js?v=…`). When a new version activates, it deletes the caches from older builds.
 
 The manifest (`app/manifest.ts`) has the name, the icons from `bart-ui/assets`, the dark theme
-color, and `display: "standalone"`, so riders can add Baybound to their home screen. On iPhone
+color, and `display: "standalone"`, so riders can add Tidebound to their home screen. On iPhone
 that also protects what's saved: Safari clears a site's saved data after 7 days without a visit
 unless the site is on the home screen.
 
-The Privacy page gets a line saying Baybound saves its pages and BART's schedule on the device
+The Privacy page gets a line saying Tidebound saves its pages and BART's schedule on the device
 for offline use, and that nothing about the rider leaves the device.
 
 ### 4.5 Offline estimates in the web app (`T-20`, `T-21`)
@@ -219,8 +219,8 @@ MapLibre stretches zoom-14 tiles when the rider zooms in further, so streets sta
 3. Once saved, it reads "Offline map saved", with a Remove button.
 
 - It calls `navigator.storage.persist()` before saving.
-- On iPhone Safari, when Baybound isn't on the home screen, add: "Safari may delete it after a
-  week without a visit. Add Baybound to your Home Screen to keep it."
+- On iPhone Safari, when Tidebound isn't on the home screen, add: "Safari may delete it after a
+  week without a visit. Add Tidebound to your Home Screen to keep it."
 - The file goes in Cache Storage or the browser's private file storage (OPFS), whichever the
   builder finds works on iPhone Safari. Drawing the map must not read the whole file into
   memory.

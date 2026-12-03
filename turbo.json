@@ -8,8 +8,8 @@
     },
     "lint": {},
     "typecheck": {},
-    "@baybound/web#typecheck": {
-      "dependsOn": ["@baybound/web#build"]
+    "@tidebound/web#typecheck": {
+      "dependsOn": ["@tidebound/web#build"]
     },
     "test": {},
     "dev": {

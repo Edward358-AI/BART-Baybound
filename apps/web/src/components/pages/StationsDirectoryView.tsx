@@ -1,6 +1,6 @@
 "use client";
 
-import { EMPTY_COPY } from "@baybound/bart-ui";
+import { EMPTY_COPY } from "@tidebound/bart-ui";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 

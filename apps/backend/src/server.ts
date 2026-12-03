@@ -1,7 +1,7 @@
 import { createServer, type Server as HttpServer } from "node:http";
 import type { AddressInfo } from "node:net";
 
-import type { BartStaticData } from "@baybound/bart-math";
+import type { BartStaticData } from "@tidebound/bart-math";
 import type { Express } from "express";
 import type { Server as SocketIOServer } from "socket.io";
 

@@ -1,4 +1,4 @@
-import { SITE_METADATA } from "@baybound/bart-ui";
+import { SITE_METADATA } from "@tidebound/bart-ui";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 

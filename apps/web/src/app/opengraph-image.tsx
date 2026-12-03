@@ -1,4 +1,4 @@
-import { SITE_METADATA } from "@baybound/bart-ui";
+import { SITE_METADATA } from "@tidebound/bart-ui";
 import { ImageResponse } from "next/og";
 
 import { railLines } from "@/lib/bart-static";
@@ -11,7 +11,7 @@ export const contentType = "image/png";
 export default function OpenGraphImage() {
   return new ImageResponse(
     <OgFrame
-      headline="Baybound"
+      headline="Tidebound"
       subline={SITE_METADATA.defaultDescription}
       rightVisual={
         <svg width="360" height="440" viewBox="0 0 360 440" fill="none">

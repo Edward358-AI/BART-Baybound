@@ -1,4 +1,4 @@
-import type { Line, Station, StationId, TransferRule, Trip } from "@baybound/bart-data";
+import type { Line, Station, StationId, TransferRule, Trip } from "@tidebound/bart-data";
 
 import { isServiceActiveOnDate } from "./time";
 import type { BartStaticData, RealtimeOverlay, StopTimeUpdate } from "./types";

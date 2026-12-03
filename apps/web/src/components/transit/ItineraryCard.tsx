@@ -1,6 +1,6 @@
 "use client";
 
-import type { FareCategoryKey, TripLeg } from "@baybound/bart-math";
+import type { FareCategoryKey, TripLeg } from "@tidebound/bart-math";
 import { ChevronDown, ChevronUp } from "lucide-react";
 import Link from "next/link";
 import { Fragment, useState } from "react";

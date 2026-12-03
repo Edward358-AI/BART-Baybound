@@ -1,6 +1,6 @@
 "use client";
 
-import { formatSyncBreakReason } from "@baybound/bart-ui";
+import { formatSyncBreakReason } from "@tidebound/bart-ui";
 import { Check, Copy, Share2 } from "lucide-react";
 import { useEffect, useState } from "react";
 
@@ -165,8 +165,8 @@ export function ShareCard({
     if (!navigator.share) return;
     try {
       await navigator.share({
-        title: "Join my Baybound sync",
-        text: `Code ${spacedCode}. Pick your station and Baybound puts you both on the same train.`,
+        title: "Join my Tidebound sync",
+        text: `Code ${spacedCode}. Pick your station and Tidebound puts you both on the same train.`,
         url: `${window.location.origin}/sync/${code}`,
       });
     } catch {

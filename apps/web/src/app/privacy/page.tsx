@@ -5,7 +5,7 @@ import { AppShell } from "@/components/shell/AppShell";
 
 export const metadata: Metadata = {
   title: "Privacy",
-  description: "Baybound has no accounts or tracking, and your settings stay on your device.",
+  description: "Tidebound has no accounts or tracking, and your settings stay on your device.",
 };
 
 // Checked against the code on 2026-12-03; the maintainer approves it before launch (DESIGN.md
@@ -15,7 +15,7 @@ const SECTIONS: readonly LegalSection[] = [
     heading: "What stays on your device",
     body: (
       <>
-        <p>Baybound remembers these in your browser&apos;s local storage, not on our server:</p>
+        <p>Tidebound remembers these in your browser&apos;s local storage, not on our server:</p>
         <ul>
           <li>Your theme: dark or light</li>
           <li>Your saved stations and the stations you searched for recently</li>
@@ -25,7 +25,7 @@ const SECTIONS: readonly LegalSection[] = [
           <li>Which rider you are in each Train Sync you joined</li>
           <li>Whether the home page animation already played, for the current visit only</li>
         </ul>
-        <p>Clearing your browser&apos;s site data for Baybound removes all of it.</p>
+        <p>Clearing your browser&apos;s site data for Tidebound removes all of it.</p>
       </>
     ),
   },
@@ -60,12 +60,12 @@ const SECTIONS: readonly LegalSection[] = [
     body: (
       <>
         <p>
-          Baybound has no accounts, ads, analytics, tracking cookies, or tracking pixels. We never
+          Tidebound has no accounts, ads, analytics, tracking cookies, or tracking pixels. We never
           sell or share anything the app handles.
         </p>
         <p>
-          The app&apos;s fonts and map are served from Baybound&apos;s own hosting, so opening
-          Baybound doesn&apos;t contact Google or a map company. BART&apos;s schedules are built
+          The app&apos;s fonts and map are served from Tidebound&apos;s own hosting, so opening
+          Tidebound doesn&apos;t contact Google or a map company. BART&apos;s schedules are built
           into the app, and our server fetches its live data. Your browser only contacts BART if you
           follow a link to bart.gov.
         </p>
@@ -76,9 +76,9 @@ const SECTIONS: readonly LegalSection[] = [
     heading: "Location and notifications",
     body: (
       <>
-        <p>Baybound never asks for your location. Stop alarms follow your train, not you.</p>
+        <p>Tidebound never asks for your location. Stop alarms follow your train, not you.</p>
         <p>
-          When you set your first stop alarm, your browser may ask whether Baybound can show
+          When you set your first stop alarm, your browser may ask whether Tidebound can show
           notifications. Your browser keeps that choice, and alarms run in your browser tab, not on
           our server.
         </p>
@@ -98,7 +98,7 @@ const SECTIONS: readonly LegalSection[] = [
     heading: "Hosting logs",
     body: (
       <p>
-        Like any website, the companies that host Baybound&apos;s website, map, and server may
+        Like any website, the companies that host Tidebound&apos;s website, map, and server may
         record standard technical details, such as IP addresses, browser types, and the pages
         requested, to run and secure their services. We don&apos;t use these details to identify
         anyone or combine them with anything else.
@@ -109,7 +109,7 @@ const SECTIONS: readonly LegalSection[] = [
     heading: "Children",
     body: (
       <p>
-        Baybound isn&apos;t directed at children under 13. It doesn&apos;t collect personal
+        Tidebound isn&apos;t directed at children under 13. It doesn&apos;t collect personal
         information from anyone, including children.
       </p>
     ),
@@ -133,7 +133,7 @@ export default function PrivacyPage() {
         updated="December 3, 2026"
         intro={
           <p>
-            Baybound has no accounts and no tracking. Your settings stay on your device. The only
+            Tidebound has no accounts and no tracking. Your settings stay on your device. The only
             thing our server holds about you is a Train Sync you start or join, and it&apos;s
             deleted within 4 hours. This page explains the details.
           </p>

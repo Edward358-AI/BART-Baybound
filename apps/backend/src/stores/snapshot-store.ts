@@ -1,4 +1,4 @@
-import { EMPTY_OVERLAY } from "@baybound/bart-math";
+import { EMPTY_OVERLAY } from "@tidebound/bart-math";
 
 import type { RealtimeSnapshot, SnapshotMeta, SnapshotStore } from "./types";
 

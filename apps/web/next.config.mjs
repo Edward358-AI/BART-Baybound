@@ -20,7 +20,7 @@ const nextConfig = {
   turbopack: {
     root: repoRoot,
   },
-  transpilePackages: ["@baybound/bart-data", "@baybound/bart-math", "@baybound/bart-ui"],
+  transpilePackages: ["@tidebound/bart-data", "@tidebound/bart-math", "@tidebound/bart-ui"],
 };
 
 export default nextConfig;

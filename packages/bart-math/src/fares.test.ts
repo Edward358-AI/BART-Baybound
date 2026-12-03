@@ -1,4 +1,4 @@
-import { fares, stations } from "@baybound/bart-data";
+import { fares, stations } from "@tidebound/bart-data";
 import { describe, expect, it } from "vitest";
 
 import { calculateAllFares, calculateFare, formatCents } from "./fares";

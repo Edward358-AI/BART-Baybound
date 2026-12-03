@@ -1,6 +1,6 @@
 "use client";
 
-import { APP_ICON_VIEWBOX, BRAND_COLORS, MARK_GEOMETRY, MARK_VIEWBOX } from "@baybound/bart-ui";
+import { APP_ICON_VIEWBOX, BRAND_COLORS, MARK_GEOMETRY, MARK_VIEWBOX } from "@tidebound/bart-ui";
 
 import { usePreferences } from "@/lib/preferences";
 
@@ -108,7 +108,7 @@ export function BrandLockup({ className = "" }: { className?: string }) {
           color: "var(--text-1)",
         }}
       >
-        baybound
+        tidebound
       </span>
     </span>
   );

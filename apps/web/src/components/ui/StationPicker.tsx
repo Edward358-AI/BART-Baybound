@@ -1,6 +1,6 @@
 "use client";
 
-import type { Station, StationId } from "@baybound/bart-data";
+import type { Station, StationId } from "@tidebound/bart-data";
 import { X } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";

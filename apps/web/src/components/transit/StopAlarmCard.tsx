@@ -1,7 +1,7 @@
 "use client";
 
-import type { StationId } from "@baybound/bart-data";
-import { STOP_ALARM_LIMIT_COPY } from "@baybound/bart-ui";
+import type { StationId } from "@tidebound/bart-data";
+import { STOP_ALARM_LIMIT_COPY } from "@tidebound/bart-ui";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 

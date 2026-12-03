@@ -1,6 +1,6 @@
 "use client";
 
-import { toServiceClock } from "@baybound/bart-math";
+import { toServiceClock } from "@tidebound/bart-math";
 import { useEffect, useMemo, useRef } from "react";
 
 import { Button } from "@/components/ui/Button";
@@ -46,7 +46,7 @@ function sendStopNotification(title: string, body: string): void {
   if (typeof window === "undefined" || typeof Notification === "undefined") return;
   if (Notification.permission !== "granted") return;
   try {
-    new Notification(title, { body, tag: "baybound-stop-alarm" });
+    new Notification(title, { body, tag: "tidebound-stop-alarm" });
   } catch {
     // Ignore browser notification errors.
   }

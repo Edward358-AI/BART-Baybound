@@ -1,4 +1,4 @@
-import type { BartStaticData } from "@baybound/bart-math";
+import type { BartStaticData } from "@tidebound/bart-math";
 import cors from "cors";
 import express, { type Express } from "express";
 

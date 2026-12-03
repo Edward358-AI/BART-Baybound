@@ -1,4 +1,4 @@
-import * as bartData from "@baybound/bart-data";
+import * as bartData from "@tidebound/bart-data";
 import type {
   FareTable,
   Line,
@@ -8,7 +8,7 @@ import type {
   Timetable,
   TransferRule,
   Trip,
-} from "@baybound/bart-data";
+} from "@tidebound/bart-data";
 
 import { gtfsWeekdayIndex, isServiceActiveOnDate, shiftGtfsDate } from "./time";
 import type { BartStaticData } from "./types";
@@ -494,7 +494,7 @@ export function createSyntheticData(): BartStaticData {
 /** Canonical weekday service date inside `createSyntheticData()`'s calendar. */
 export const SYNTHETIC_WEEKDAY = "20261119";
 
-/** Real checked-in `@baybound/bart-data` bundle assembled as `BartStaticData`. */
+/** Real checked-in `@tidebound/bart-data` bundle assembled as `BartStaticData`. */
 export function getRealBartStaticData(): BartStaticData {
   return {
     stations: bartData.stations,

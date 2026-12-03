@@ -1,4 +1,4 @@
-import { serviceClockToEpochSec } from "@baybound/bart-math";
+import { serviceClockToEpochSec } from "@tidebound/bart-math";
 import { describe, expect, it } from "vitest";
 
 import { loadConfig } from "../config";

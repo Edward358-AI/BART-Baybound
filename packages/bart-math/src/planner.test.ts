@@ -1,4 +1,4 @@
-import { transfers } from "@baybound/bart-data";
+import { transfers } from "@tidebound/bart-data";
 import { describe, expect, it } from "vitest";
 
 import { planTrip, reevaluateTripItinerary } from "./planner";

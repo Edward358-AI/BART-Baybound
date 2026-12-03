@@ -5,7 +5,7 @@ import {
   type Line,
   type Station,
   type StationId,
-} from "@baybound/bart-data";
+} from "@tidebound/bart-data";
 
 export const RAIL_LINE_ORDER = ["yellow", "orange", "red", "green", "blue", "grey"] as const;
 

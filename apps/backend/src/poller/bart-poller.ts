@@ -1,4 +1,4 @@
-import type { BartStaticData } from "@baybound/bart-math";
+import type { BartStaticData } from "@tidebound/bart-math";
 
 import type { BackendConfig } from "../config";
 import type { FeedKind, PlannedAdvisoryKind, ServiceAlert, SnapshotStore } from "../stores/types";

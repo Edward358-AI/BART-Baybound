@@ -1,14 +1,14 @@
-# @baybound/backend
+# @tidebound/backend
 
-Single-process Node 24 API and realtime fan-out server (Express 5 + `socket.io` + Zod + `gtfs-realtime-bindings`), consuming `@baybound/bart-data` and `@baybound/bart-math`. There is no database, Redis, or Docker: snapshots and short-lived Train Sync sessions live in memory behind `SnapshotStore` and `SessionStore`, and raw BART feed payloads are appended as daily NDJSON logs before decoding.
+Single-process Node 24 API and realtime fan-out server (Express 5 + `socket.io` + Zod + `gtfs-realtime-bindings`), consuming `@tidebound/bart-data` and `@tidebound/bart-math`. There is no database, Redis, or Docker: snapshots and short-lived Train Sync sessions live in memory behind `SnapshotStore` and `SessionStore`, and raw BART feed payloads are appended as daily NDJSON logs before decoding.
 
 ## Commands
 
 ```bash
-pnpm --filter @baybound/backend dev       # tsx watch src/index.ts
-pnpm --filter @baybound/backend build     # bundle ESM output into dist/index.js via tsup
-pnpm --filter @baybound/backend start     # run compiled dist/index.js
-pnpm --filter @baybound/backend test      # run offline Vitest suite (mocks + static data)
+pnpm --filter @tidebound/backend dev       # tsx watch src/index.ts
+pnpm --filter @tidebound/backend build     # bundle ESM output into dist/index.js via tsup
+pnpm --filter @tidebound/backend start     # run compiled dist/index.js
+pnpm --filter @tidebound/backend test      # run offline Vitest suite (mocks + static data)
 ```
 
 > **Note:** Unit and integration tests run completely offline against synthetic protobuf/JSON fixtures and never hit `api.bart.gov`. Running `dev` or `start` enables live BART polling (`enablePoller: true`), which requires the maintainer's go-ahead per [`AGENTS.md`](../../AGENTS.md).
@@ -60,7 +60,7 @@ All query/body inputs are validated with Zod (`400 { error, details }` on invali
 
 | Method & Path                 | Query / Body                                                                                                                                   | Response (`200` unless noted)                                                                                                                                                                                                                                                                                         |
 | ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GET /health`                 | —                                                                                                                                              | `{ status: "ok", service: "baybound-backend", dataVersion, time }`                                                                                                                                                                                                                                                    |
+| `GET /health`                 | —                                                                                                                                              | `{ status: "ok", service: "tidebound-backend", dataVersion, time }`                                                                                                                                                                                                                                                    |
 | `GET /v1/stations`            | `?transferOnly=true\|false`                                                                                                                    | `{ stations, lines, meta }`                                                                                                                                                                                                                                                                                           |
 | `GET /v1/fare`                | `?orig=<STN>&dest=<STN>&category=clipper\|youth\|senior\|start`                                                                                | `{ fare, allCategories }` (`400` if station/category unknown)                                                                                                                                                                                                                                                         |
 | `GET /v1/departures/:station` | —                                                                                                                                              | `{ stationId, stationName, departures, scheduled, alerts, snapshot }` — each entry in `departures` merges raw ETD fields with `resolved` from `resolveDepartures`; `scheduled` holds `deriveScheduledDepartures` rows for lines with `realtime: false` (the OAK connector), otherwise `[]` (`404` if station unknown) |

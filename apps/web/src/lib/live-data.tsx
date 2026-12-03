@@ -1,6 +1,6 @@
 "use client";
 
-import type { StationId } from "@baybound/bart-data";
+import type { StationId } from "@tidebound/bart-data";
 import {
   createContext,
   useCallback,

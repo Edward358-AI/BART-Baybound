@@ -1,8 +1,8 @@
 "use client";
 
-import type { StationId } from "@baybound/bart-data";
-import { toServiceClock, type FareCategoryKey, type TripLeg } from "@baybound/bart-math";
-import { ERROR_COPY } from "@baybound/bart-ui";
+import type { StationId } from "@tidebound/bart-data";
+import { toServiceClock, type FareCategoryKey, type TripLeg } from "@tidebound/bart-math";
+import { ERROR_COPY } from "@tidebound/bart-ui";
 import { ArrowUpDown, ChevronDown, ChevronUp, X } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";

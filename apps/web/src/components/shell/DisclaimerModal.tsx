@@ -1,6 +1,6 @@
 "use client";
 
-import { DISCLAIMER_ACCEPT_LABEL, DISCLAIMER_TEXT, DISCLAIMER_TITLE } from "@baybound/bart-ui";
+import { DISCLAIMER_ACCEPT_LABEL, DISCLAIMER_TEXT, DISCLAIMER_TITLE } from "@tidebound/bart-ui";
 import { X } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useRef } from "react";

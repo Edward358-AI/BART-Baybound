@@ -1,6 +1,6 @@
 # Tasks
 
-Who is doing what right now. [`docs/PLAN.md`](docs/PLAN.md) says what Baybound needs and why;
+Who is doing what right now. [`docs/PLAN.md`](docs/PLAN.md) says what Tidebound needs and why;
 this file splits it into tasks and assigns them. [`AGENTS.md`](AGENTS.md) covers how to work
 in the repo, including the worktree each agent works in.
 

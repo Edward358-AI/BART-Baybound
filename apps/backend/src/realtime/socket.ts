@@ -5,7 +5,7 @@ import {
   deriveUpcomingStops,
   replanSync,
   type BartStaticData,
-} from "@baybound/bart-math";
+} from "@tidebound/bart-math";
 import { Server as SocketIOServer } from "socket.io";
 
 import type { BackendConfig } from "../config";

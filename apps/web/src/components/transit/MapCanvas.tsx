@@ -2,7 +2,7 @@
 
 import "maplibre-gl/dist/maplibre-gl.css";
 
-import { OSM_ATTRIBUTION } from "@baybound/bart-ui";
+import { OSM_ATTRIBUTION } from "@tidebound/bart-ui";
 import { Minus, Plus } from "lucide-react";
 import type { GeoJSONSource, Map as MapLibreMap } from "maplibre-gl";
 import { useEffect, useRef, useState, type CSSProperties } from "react";

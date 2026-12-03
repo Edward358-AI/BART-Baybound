@@ -1,4 +1,4 @@
-import type { ServiceCalendar } from "@baybound/bart-data";
+import type { ServiceCalendar } from "@tidebound/bart-data";
 
 import type { ServiceClock } from "./types";
 

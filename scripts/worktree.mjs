@@ -76,5 +76,5 @@ execSync("pnpm install", { cwd: dir, stdio: "inherit" });
 
 console.log(`
 Worktree ready: ${dir} (branch ${name})
-  Web app: pnpm --filter @baybound/web dev --port ${webPort}
-  Backend: pnpm --filter @baybound/backend dev   (port ${apiPort}; it polls BART, so ask first)`);
+  Web app: pnpm --filter @tidebound/web dev --port ${webPort}
+  Backend: pnpm --filter @tidebound/backend dev   (port ${apiPort}; it polls BART, so ask first)`);

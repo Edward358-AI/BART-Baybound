@@ -5,7 +5,7 @@ import type {
   Station,
   Timetable,
   TransferRule,
-} from "@baybound/bart-data";
+} from "@tidebound/bart-data";
 
 /** Static BART dataset bundle passed into bart-math pure functions. */
 export interface BartStaticData {

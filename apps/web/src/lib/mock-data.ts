@@ -1,4 +1,4 @@
-import type { StationId } from "@baybound/bart-data";
+import type { StationId } from "@tidebound/bart-data";
 import {
   calculateAllFares,
   calculateFare,
@@ -6,7 +6,7 @@ import {
   type FareCategoryKey,
   type SyncItinerary,
   type TripLeg,
-} from "@baybound/bart-math";
+} from "@tidebound/bart-math";
 
 import { fareTable, getStationName, stationById } from "./bart-static";
 import { formatClockTime } from "./format";
@@ -14,7 +14,7 @@ import { formatClockTime } from "./format";
 /**
  * True when running fixture-only preview builds (explicit NEXT_PUBLIC_SAMPLE_DATA=true or a
  * production build without NEXT_PUBLIC_API_URL configured). When false, the app talks to
- * the Baybound backend via NEXT_PUBLIC_API_URL (defaulting to http(s)://<host>:4000 in dev).
+ * the Tidebound backend via NEXT_PUBLIC_API_URL (defaulting to http(s)://<host>:4000 in dev).
  */
 export const SAMPLE_DATA_ONLY =
   process.env.NEXT_PUBLIC_SAMPLE_DATA === "true" ||

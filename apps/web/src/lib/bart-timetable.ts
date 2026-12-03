@@ -1,4 +1,4 @@
-import { lines, stations, timetable, type Station, type StationId } from "@baybound/bart-data";
+import { lines, stations, timetable, type Station, type StationId } from "@tidebound/bart-data";
 
 import { RAIL_LINE_ORDER, lineById, railLines, stationById } from "./bart-static";
 

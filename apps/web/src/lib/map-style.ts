@@ -3,7 +3,7 @@ import {
   getThemeTokens,
   OSM_ATTRIBUTION,
   type ResolvedTheme,
-} from "@baybound/bart-ui";
+} from "@tidebound/bart-ui";
 import { layers, namedFlavor, type Flavor } from "@protomaps/basemaps";
 import type {
   ExpressionSpecification,

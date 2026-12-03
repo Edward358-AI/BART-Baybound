@@ -1,4 +1,4 @@
-# @baybound/bart-data
+# @tidebound/bart-data
 
 Static BART system data, generated from BART's GTFS feed and checked in. Because the data is
 in the repo, consumers and tests are deterministic and work offline. The data model is
@@ -6,15 +6,15 @@ defined by the Zod schemas in [`src/schemas.ts`](src/schemas.ts); everything bel
 summary of them.
 
 ```ts
-import { stations, lines, timetable, fares, shapes, transfers, meta } from "@baybound/bart-data";
+import { stations, lines, timetable, fares, shapes, transfers, meta } from "@tidebound/bart-data";
 ```
 
 ## Refreshing
 
 ```bash
 pnpm refresh-data                                                    # download from bart.gov
-pnpm --filter @baybound/bart-data refresh -- --from-file feed.zip    # use a local zip
-pnpm --filter @baybound/bart-data check-schedule                     # is BART's file newer?
+pnpm --filter @tidebound/bart-data refresh -- --from-file feed.zip    # use a local zip
+pnpm --filter @tidebound/bart-data check-schedule                     # is BART's file newer?
 ```
 
 A daily GitHub job (`.github/workflows/refresh-schedule.yml`, T-28) runs `check-schedule`.

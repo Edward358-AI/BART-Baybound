@@ -1,8 +1,8 @@
 "use client";
 
-import type { StationId } from "@baybound/bart-data";
-import { toServiceClock, type SyncItinerary } from "@baybound/bart-math";
-import { ERROR_COPY, STORAGE_KEYS } from "@baybound/bart-ui";
+import type { StationId } from "@tidebound/bart-data";
+import { toServiceClock, type SyncItinerary } from "@tidebound/bart-math";
+import { ERROR_COPY, STORAGE_KEYS } from "@tidebound/bart-ui";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
@@ -227,18 +227,18 @@ export function SyncRoomView({ code }: { code: string }) {
   // Mirror state in document.title (DESIGN.md §10.8).
   useEffect(() => {
     if (!session) {
-      document.title = `Sync ${formatShareCode(normalized)} | Baybound`;
+      document.title = `Sync ${formatShareCode(normalized)} | Tidebound`;
       return;
     }
 
     if (session.status === "WAITING") {
-      document.title = "Waiting for your friend | Baybound";
+      document.title = "Waiting for your friend | Tidebound";
     } else if (session.status === "SYNC_OK" && boardInMinutes !== null) {
-      document.title = `In sync, board in ${boardInMinutes} min | Baybound`;
+      document.title = `In sync, board in ${boardInMinutes} min | Tidebound`;
     } else if (session.status === "ADJUSTED" && boardInMinutes !== null) {
-      document.title = `Plan updated, board in ${boardInMinutes} min | Baybound`;
+      document.title = `Plan updated, board in ${boardInMinutes} min | Tidebound`;
     } else if (session.status === "BROKEN") {
-      document.title = "Plan no longer works | Baybound";
+      document.title = "Plan no longer works | Tidebound";
     }
   }, [boardInMinutes, normalized, session]);
 

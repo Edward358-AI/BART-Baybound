@@ -1,4 +1,4 @@
-import { meta } from "@baybound/bart-data";
+import { meta } from "@tidebound/bart-data";
 import {
   calculateAllFares,
   calculateFare,
@@ -15,7 +15,7 @@ import {
   type BartStaticData,
   type EtdEstimate,
   type ServiceClock,
-} from "@baybound/bart-math";
+} from "@tidebound/bart-math";
 import { Router, type Response } from "express";
 import { z } from "zod";
 

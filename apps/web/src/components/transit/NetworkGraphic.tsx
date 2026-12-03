@@ -1,6 +1,6 @@
 "use client";
 
-import { STORAGE_KEYS } from "@baybound/bart-ui";
+import { STORAGE_KEYS } from "@tidebound/bart-ui";
 import { motion } from "motion/react";
 import { useEffect, useState } from "react";
 

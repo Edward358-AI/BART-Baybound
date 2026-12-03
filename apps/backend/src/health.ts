@@ -1,8 +1,8 @@
-import { DATA_VERSION } from "@baybound/bart-data";
+import { DATA_VERSION } from "@tidebound/bart-data";
 
 export interface HealthPayload {
   status: "ok";
-  service: "baybound-backend";
+  service: "tidebound-backend";
   dataVersion: string;
   time: string;
 }
@@ -10,7 +10,7 @@ export interface HealthPayload {
 export function buildHealthPayload(now: Date = new Date()): HealthPayload {
   return {
     status: "ok",
-    service: "baybound-backend",
+    service: "tidebound-backend",
     dataVersion: DATA_VERSION,
     time: now.toISOString(),
   };

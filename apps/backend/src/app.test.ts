@@ -10,7 +10,7 @@ describe("buildHealthPayload", () => {
     const payload = buildHealthPayload(new Date("2026-08-01T12:00:00Z"));
     expect(payload).toEqual({
       status: "ok",
-      service: "baybound-backend",
+      service: "tidebound-backend",
       dataVersion: expect.any(String),
       time: "2026-08-01T12:00:00.000Z",
     });

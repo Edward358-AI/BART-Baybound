@@ -1,8 +1,8 @@
 "use client";
 
-import type { StationId } from "@baybound/bart-data";
-import { toServiceClock } from "@baybound/bart-math";
-import { EMPTY_COPY } from "@baybound/bart-ui";
+import type { StationId } from "@tidebound/bart-data";
+import { toServiceClock } from "@tidebound/bart-math";
+import { EMPTY_COPY } from "@tidebound/bart-ui";
 import { Accessibility } from "lucide-react";
 import { AnimatePresence, LayoutGroup, motion } from "motion/react";
 import Link from "next/link";

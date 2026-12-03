@@ -1,6 +1,6 @@
 "use client";
 
-import { HOME_COPY, type HomePromiseTab } from "@baybound/bart-ui";
+import { HOME_COPY, type HomePromiseTab } from "@tidebound/bart-ui";
 import { AnimatePresence, motion } from "motion/react";
 import Link from "next/link";
 import { useMemo, useState } from "react";
@@ -110,7 +110,7 @@ export function HomeView() {
         <section className={`container ${styles.featuresSection}`} aria-label="Capabilities">
           <div className={styles.tabsRow}>
             <SegmentedControl
-              ariaLabel="Baybound features"
+              ariaLabel="Tidebound features"
               options={FEATURE_TABS}
               value={activeTabId}
               onChange={(val) => setActiveTabId(val as HomePromiseTab["id"])}

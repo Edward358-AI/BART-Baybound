@@ -1,13 +1,13 @@
 "use client";
 
-import type { StationId } from "@baybound/bart-data";
-import type { FareCategoryKey } from "@baybound/bart-math";
+import type { StationId } from "@tidebound/bart-data";
+import type { FareCategoryKey } from "@tidebound/bart-math";
 import {
   DISCLAIMER_VERSION,
   STORAGE_KEYS,
   type ResolvedTheme,
   type ThemeMode,
-} from "@baybound/bart-ui";
+} from "@tidebound/bart-ui";
 import {
   createContext,
   useCallback,

@@ -1,4 +1,4 @@
-import { SITE_METADATA, STORAGE_KEYS } from "@baybound/bart-ui";
+import { SITE_METADATA, STORAGE_KEYS } from "@tidebound/bart-ui";
 import type { Metadata } from "next";
 import { Manrope } from "next/font/google";
 import type { ReactNode } from "react";
@@ -25,7 +25,7 @@ export const metadata: Metadata = {
   ),
   title: {
     default: SITE_METADATA.defaultTitle,
-    template: "%s | Baybound",
+    template: "%s | Tidebound",
   },
   description: SITE_METADATA.defaultDescription,
 };

@@ -1,4 +1,4 @@
-import { DISCLAIMER_TEXT, UNOFFICIAL_NOTICE } from "@baybound/bart-ui";
+import { DISCLAIMER_TEXT, UNOFFICIAL_NOTICE } from "@tidebound/bart-ui";
 import type { Metadata } from "next";
 
 import {
@@ -11,14 +11,14 @@ import { AppShell } from "@/components/shell/AppShell";
 
 export const metadata: Metadata = {
   title: "Terms",
-  description: "Terms of use and transit data disclaimer for Baybound.",
+  description: "Terms of use and transit data disclaimer for Tidebound.",
 };
 
 // Checked against the code on 2026-12-03; the maintainer approves it before launch (DESIGN.md
 // §11.7).
 const SECTIONS: readonly LegalSection[] = [
   {
-    heading: "Baybound is unofficial",
+    heading: "Tidebound is unofficial",
     body: (
       <p>
         {UNOFFICIAL_NOTICE} &quot;BART&quot; is a trademark of the San Francisco Bay Area Rapid
@@ -33,7 +33,7 @@ const SECTIONS: readonly LegalSection[] = [
         <p style={{ color: "var(--text-1)" }}>{DISCLAIMER_TEXT}</p>
         <p>
           Arrival times, train positions, fares, and plans are estimates built from BART&apos;s
-          data. Train positions are approximate, because BART doesn&apos;t publish them. Baybound is
+          data. Train positions are approximate, because BART doesn&apos;t publish them. Tidebound is
           provided as is, without any warranty of accuracy, availability, or fitness for a
           particular purpose.
         </p>
@@ -44,7 +44,7 @@ const SECTIONS: readonly LegalSection[] = [
     heading: "Stop alarms",
     body: (
       <p>
-        Stop alarms are a convenience, not a guarantee. On the web they only work while the Baybound
+        Stop alarms are a convenience, not a guarantee. On the web they only work while the Tidebound
         tab stays open, and your phone may pause them in the background. Keep track of your stop
         yourself.
       </p>
@@ -55,7 +55,7 @@ const SECTIONS: readonly LegalSection[] = [
     body: (
       <p>
         Anyone with a sync code can join that sync and see its riders, stations, and plan, so share
-        codes only with people you know. Baybound only suggests trains. You&apos;re responsible for
+        codes only with people you know. Tidebound only suggests trains. You&apos;re responsible for
         your own safety and plans when meeting someone.
       </p>
     ),
@@ -74,7 +74,7 @@ const SECTIONS: readonly LegalSection[] = [
     heading: "Availability",
     body: (
       <p>
-        Baybound is a free, independent project. It may change, pause, or shut down at any time.
+        Tidebound is a free, independent project. It may change, pause, or shut down at any time.
         Live data stops whenever BART&apos;s feeds or our server are down.
       </p>
     ),
@@ -83,7 +83,7 @@ const SECTIONS: readonly LegalSection[] = [
     heading: "Limitation of liability",
     body: (
       <p>
-        To the fullest extent the law allows, Baybound and its maintainer aren&apos;t liable for any
+        To the fullest extent the law allows, Tidebound and its maintainer aren&apos;t liable for any
         loss or damage from using the app or being unable to use it, including missed trains, missed
         connections, or fare differences.
       </p>
@@ -94,7 +94,7 @@ const SECTIONS: readonly LegalSection[] = [
     body: (
       <>
         <p>
-          Baybound&apos;s <a href={SOURCE_REPO_URL}>source code</a> is released under the GNU
+          Tidebound&apos;s <a href={SOURCE_REPO_URL}>source code</a> is released under the GNU
           General Public License v3.0, which covers copying and changing the code. These terms cover
           using the hosted app.
         </p>
@@ -110,7 +110,7 @@ const SECTIONS: readonly LegalSection[] = [
     heading: "Changes and questions",
     body: (
       <p>
-        We may update these terms. The date at the top shows the current version, and using Baybound
+        We may update these terms. The date at the top shows the current version, and using Tidebound
         after a change means you accept it. For questions, open an issue on{" "}
         <a href={ISSUES_URL}>GitHub</a>.
       </p>
@@ -126,7 +126,7 @@ export default function TermsPage() {
         updated="December 3, 2026"
         intro={
           <p>
-            By using Baybound, you agree to these terms. If you don&apos;t agree, please don&apos;t
+            By using Tidebound, you agree to these terms. If you don&apos;t agree, please don&apos;t
             use the app.
           </p>
         }

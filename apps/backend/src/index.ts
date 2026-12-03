@@ -9,7 +9,7 @@ async function main(): Promise<void> {
   });
 
   const boundPort = await server.start(config.port);
-  console.log(`baybound-backend listening on http://localhost:${boundPort}`);
+  console.log(`tidebound-backend listening on http://localhost:${boundPort}`);
 
   const shutdown = async (signal: string) => {
     console.log(`Received ${signal}, shutting down...`);

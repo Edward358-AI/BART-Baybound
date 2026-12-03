@@ -1,30 +1,30 @@
-# @baybound/web
+# @tidebound/web
 
-Next.js App Router web portal for Baybound, built to [`docs/DESIGN.md`](../../docs/DESIGN.md) on top of [`@baybound/bart-ui`](../../packages/bart-ui/README.md), [`@baybound/bart-data`](../../packages/bart-data/README.md), and [`@baybound/bart-math`](../../packages/bart-math/README.md).
+Next.js App Router web portal for Tidebound, built to [`docs/DESIGN.md`](../../docs/DESIGN.md) on top of [`@tidebound/bart-ui`](../../packages/bart-ui/README.md), [`@tidebound/bart-data`](../../packages/bart-data/README.md), and [`@tidebound/bart-math`](../../packages/bart-math/README.md).
 
 ## Current scope (live-wired web portal)
 
-`apps/web` implements the full design system, pages, motion choreography, light/dark themes, Open Graph link previews, and interactive client preferences backed by `@baybound/bart-data`, `@baybound/bart-math`, and live `apps/backend` REST + `socket.io` integration (`src/lib/api.ts`, `src/lib/realtime.ts`, `src/lib/live-data.tsx`, `src/components/shell/StopAlarmMonitor.tsx`). The map (`/map`) renders a live MapLibre map over our self-hosted street tiles (below) with 10-second linear marker tweening over `GeoJSONSource.setData()`.
+`apps/web` implements the full design system, pages, motion choreography, light/dark themes, Open Graph link previews, and interactive client preferences backed by `@tidebound/bart-data`, `@tidebound/bart-math`, and live `apps/backend` REST + `socket.io` integration (`src/lib/api.ts`, `src/lib/realtime.ts`, `src/lib/live-data.tsx`, `src/components/shell/StopAlarmMonitor.tsx`). The map (`/map`) renders a live MapLibre map over our self-hosted street tiles (below) with 10-second linear marker tweening over `GeoJSONSource.setData()`.
 
 By default, `SAMPLE_DATA_ONLY` (`src/lib/mock-data.ts`) is `false` in development (connecting to `NEXT_PUBLIC_API_URL` or `<protocol>//<hostname>:4000`) and `true` in static production builds unless `NEXT_PUBLIC_API_URL` is configured (or `NEXT_PUBLIC_SAMPLE_DATA=true` is set).
 
 ## Commands
 
 ```bash
-pnpm --filter @baybound/web dev               # run Next.js dev server on http://localhost:3000
-pnpm --filter @baybound/web dev:host          # run Next.js dev server bound to 0.0.0.0:3000 (LAN-accessible)
-pnpm --filter @baybound/web generate:network  # regenerate the network SVG paths and map geometry from bart-data
-pnpm --filter @baybound/web build             # generate network SVG + run next build
-pnpm --filter @baybound/web start             # serve production Next.js build
-pnpm --filter @baybound/web lint              # eslint .
-pnpm --filter @baybound/web typecheck         # tsc --noEmit
-pnpm --filter @baybound/web test              # run Vitest unit tests
+pnpm --filter @tidebound/web dev               # run Next.js dev server on http://localhost:3000
+pnpm --filter @tidebound/web dev:host          # run Next.js dev server bound to 0.0.0.0:3000 (LAN-accessible)
+pnpm --filter @tidebound/web generate:network  # regenerate the network SVG paths and map geometry from bart-data
+pnpm --filter @tidebound/web build             # generate network SVG + run next build
+pnpm --filter @tidebound/web start             # serve production Next.js build
+pnpm --filter @tidebound/web lint              # eslint .
+pnpm --filter @tidebound/web typecheck         # tsc --noEmit
+pnpm --filter @tidebound/web test              # run Vitest unit tests
 ```
 
 ## Architecture & production transfer path
 
-- **Static BART lookups:** Station metadata, rail line colors, fares (`@baybound/bart-math`), and `/stations` line order/timetables come straight from `@baybound/bart-data`. Heavy timetable derivation stays server-side in `src/lib/bart-timetable.ts`.
-- **Network SVG & shared-track generator:** `scripts/generate-network.mjs` runs Douglas–Peucker simplification over `@baybound/bart-data` track shapes to write compact SVG paths + matching lat/lng projection bounds (`src/generated/network-data.ts`), and delegates to `scripts/shared-track.mjs` to derive canonical shared-track corridors and symmetric line offsets into `src/generated/map-geo.ts`.
+- **Static BART lookups:** Station metadata, rail line colors, fares (`@tidebound/bart-math`), and `/stations` line order/timetables come straight from `@tidebound/bart-data`. Heavy timetable derivation stays server-side in `src/lib/bart-timetable.ts`.
+- **Network SVG & shared-track generator:** `scripts/generate-network.mjs` runs Douglas–Peucker simplification over `@tidebound/bart-data` track shapes to write compact SVG paths + matching lat/lng projection bounds (`src/generated/network-data.ts`), and delegates to `scripts/shared-track.mjs` to derive canonical shared-track corridors and symmetric line offsets into `src/generated/map-geo.ts`.
 - **Live API & `socket.io` client (`src/lib/api.ts`, `src/lib/realtime.ts`, `src/lib/live-data.tsx`, `src/components/shell/StopAlarmMonitor.tsx`):** Polls `/v1/alerts` (60s), `/v1/departures/:station` (15s), and `/v1/trains` (10s) with `document.hidden` pause/resume and 300ms delayed loading placeholders; streams `train:position` and `sync:*` updates over one ref-counted `socket.io-client` connection per tab; and runs delay-tracking browser Stop Alarms with Web Audio chime and click-requested Notifications.
 - **Map (`src/components/transit/MapCanvas.tsx`, `src/lib/map-style.ts`):** MapLibre 6 + `pmtiles` behind `MapCanvasProps`. `buildMapStyle()` is a pure, tested function that filters the `@protomaps/basemaps` layers to land, water, roads, and labels, recolors them from `bart-ui` tokens, and draws offset BART corridors (1px gaps via `line-offset`), stations, and trains from `src/generated/map-geo.ts` (written by `generate-network.mjs`). Train markers smoothly tween linearly over 10 seconds via `GeoJSONSource.setData()` (snapping on reduced motion, hidden tab, or >2 km jump). Labels use the Manrope TTFs in `public/map/fonts` through the style's `font-faces`. `scripts/copy-map-worker.mjs` copies MapLibre's worker into `public/map` on dev and build (gitignored), because bundling breaks the URL MapLibre would load it from.
 
@@ -40,7 +40,7 @@ Add `--dry-run` first to see the size. If you change the box, update `MAP_TILE_B
 
 ## Deploy (Vercel + Cloudflare R2)
 
-The site runs on Vercel at https://baybound.vercel.app. The tile file is too big for git, so it lives on Cloudflare R2, which serves the byte ranges MapLibre asks for and doesn't charge for bandwidth. Until the app reads live data, every page shows a "Sample data only" bar (`SAMPLE_DATA_ONLY` in `src/lib/mock-data.ts`).
+The site runs on Vercel at https://tidebound-1.vercel.app. The tile file is too big for git, so it lives on Cloudflare R2, which serves the byte ranges MapLibre asks for and doesn't charge for bandwidth. Until the app reads live data, every page shows a "Sample data only" bar (`SAMPLE_DATA_ONLY` in `src/lib/mock-data.ts`).
 
 **Map tiles on R2:**
 
@@ -62,7 +62,7 @@ The site runs on Vercel at https://baybound.vercel.app. The tile file is too big
 
 **Web app on Vercel:**
 
-1. Import the GitHub repo (`apps/web` must be committed and pushed first). Name the project `baybound`, not `bart-...`: the address must not suggest BART runs the site. Set the Root Directory to `apps/web`; the preset becomes Next.js. Leave the build, output, and install commands on their defaults (the build runs `pnpm run build` in `apps/web`, which also writes the network data and copies the map worker), and keep "Include files outside the root directory" on, since the build reads `packages/bart-data`. Node 24 comes from `engines` in `package.json`.
+1. Import the GitHub repo (`apps/web` must be committed and pushed first). Name the project `tidebound`, not `bart-...`: the address must not suggest BART runs the site. Set the Root Directory to `apps/web`; the preset becomes Next.js. Leave the build, output, and install commands on their defaults (the build runs `pnpm run build` in `apps/web`, which also writes the network data and copies the map worker), and keep "Include files outside the root directory" on, since the build reads `packages/bart-data`. Node 24 comes from `engines` in `package.json`.
    Don't use "Import .env": the repo's `.env` holds the backend's `BART_API_KEY`, which must never reach Vercel.
 2. Add the environment variable `NEXT_PUBLIC_MAP_TILES_URL` = `https://pub-<id>.r2.dev/bay-area.pmtiles`. Once there's a custom domain, also set `NEXT_PUBLIC_SITE_URL` to it; until then, link previews use the Vercel production address.
 3. Deploy. Every push to `main` redeploys. The web app needs no secrets. Until the tiles are on R2, the map draws BART lines on a blank ground.

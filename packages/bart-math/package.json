@@ -1,5 +1,5 @@
 {
-  "name": "@baybound/bart-math",
+  "name": "@tidebound/bart-math",
   "version": "0.0.0",
   "private": true,
   "type": "module",
@@ -16,10 +16,10 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@baybound/bart-data": "workspace:*"
+    "@tidebound/bart-data": "workspace:*"
   },
   "devDependencies": {
-    "@baybound/bart-config": "workspace:*",
+    "@tidebound/bart-config": "workspace:*",
     "@types/node": "^24.0.0",
     "eslint": "^9.9.0",
     "typescript": "^5.5.0",

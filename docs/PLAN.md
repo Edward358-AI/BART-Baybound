@@ -1,11 +1,11 @@
-# Baybound — Project Plan
+# Tidebound — Project Plan
 
 **Last updated:** 2026-12-03 · **Canonical:** this file is the source of truth for scope, architecture,
 status, and decisions. The maintainer's published plan page renders the same content from
 [`docs/plan.html`](plan.html); keep the two in sync. The original 2026-08-10 plan is preserved
 verbatim in [`docs/archive/`](archive/original-plan-2026-08-10.md).
 
-Baybound is an unofficial BART (Bay Area Rapid Transit) utility app: trip planning, fares,
+Tidebound is an unofficial BART (Bay Area Rapid Transit) utility app: trip planning, fares,
 timetables, live departures, a live train map, service alerts, and the flagship **Train Sync**.
 Train Sync coordinates two riders from different origins so they end up on the same train, or
 meet at a transfer station, and re-plans live as delays happen.
@@ -22,7 +22,7 @@ meet at a transfer station, and re-plans live as delays happen.
 | Phase 1b: transit logic (`bart-math`)       | ✅ done (added `deriveUpcomingStops`)                                                                                                                          | `05a217a` · 2026-11-19 / 2026-12-03 |
 | Phase 1c: backend engine (`apps/backend`)   | ✅ done (verified against live BART GTFS-RT & legacy feeds; `upcomingStops` wired)                                                                             | 2026-12-03                          |
 | Phase 2: web portal (`apps/web`)            | ✅ live (`apps/backend` REST + `socket.io`, stop alarms, 10s map tweening, T-09–T-15 visual fixes, shared-track line offsets, and peak crowding verified live) | 2026-12-03                          |
-| Web deploy                                  | ✅ live at https://baybound.vercel.app with live BART data (Vercel; map tiles on Cloudflare R2)                                                                | 2026-12-03                          |
+| Web deploy                                  | ✅ live at https://tidebound-1.vercel.app with live BART data (Vercel; map tiles on Cloudflare R2)                                                             | 2026-12-03                          |
 | Backend deploy                              | ✅ live on Northflank's free Sandbox, one always-on instance (settings in `apps/backend/README.md`)                                                            | `a55974b` · 2026-12-03              |
 | Design spec ([`docs/DESIGN.md`](DESIGN.md)) | ✅ settled; all design questions answered                                                                                                                      | 2026-12-02                          |
 | Brand kit / logo (`packages/bart-ui`)       | ✅ scaffolded (`tokens.css`, `tokens.ts`, `copy.ts`, optimized SVGs)                                                                                           | 2026-12-02                          |
@@ -92,7 +92,7 @@ with a freeze around 2026-10-15. It was missed because no work happened that aut
 ## 4. Architecture
 
 ```
-/ (BART-Baybound)                  Turborepo + pnpm workspaces, TypeScript strict, Node 24
+/ (Tidebound)                  Turborepo + pnpm workspaces, TypeScript strict, Node 24
 ├── .github/workflows/ci.yml       pnpm install → turbo lint typecheck test build
 ├── docs/                          PLAN.md (this file), plan.html, DESIGN.md, OFFLINE.md, design/, archive/
 ├── apps/
@@ -301,7 +301,7 @@ Next.js App Router, consuming `bart-math`, `bart-data`, and `bart-ui`.
     motion that shows what changed in live data. Reduced motion is respected.
   - **Logo:** locked 2026-12-02 (SVG masters in [`docs/design/`](design/)). Its blue and
     yellow are the exact Blue and Yellow line colors, so they appear only inside the mark.
-  - **Home copy:** "Stop guessing your BART commute. Ride smarter with Baybound." The four
+  - **Home copy:** "Stop guessing your BART commute. Ride smarter with Tidebound." The four
     promises are live arrival math, individual train tracking, delay-proof stop alarms, and
     multi-station train syncing.
   - **Type:** Manrope via `next/font/google` (self-hosted at build). Tabular figures for every
@@ -322,7 +322,7 @@ Next.js App Router, consuming `bart-math`, `bart-data`, and `bart-ui`.
 - **Deploy (decided 2026-12-02):**
   - **Web app:** Vercel (Hobby), on its `.vercel.app` address until the maintainer buys a
     domain. Public from the start, labeled as a sample-data preview until the backend is wired
-    in. Setup is in `apps/web/README.md`. Live at https://baybound.vercel.app since 2026-12-02.
+    in. Setup is in `apps/web/README.md`. Live at https://tidebound-1.vercel.app since 2026-12-02.
   - **Map tiles:** the 195 MB PMTiles file on Cloudflare R2 (range requests, no bandwidth
     fees), on its `r2.dev` address for now. That address is rate-limited, so move it to a
     custom domain with the site's.
@@ -379,6 +379,10 @@ Newest first. Record new decisions here when they're made.
 
 **2026-12-03**
 
+- Rebranded to **Tidebound** for trademark reasons: renamed the app, UI copy, `@tidebound/*`
+  workspace packages, `tidebound.*` localStorage keys, `tidebound-backend` service, design SVGs
+  (`docs/design/tidebound-*.svg`), repo (`https://github.com/Edward358-AI/Tidebound`), and web URL
+  (`https://tidebound-1.vercel.app`).
 - Automatic schedule refresh (`T-28`): the maintainer gave a standing OK for a daily GitHub
   job to check BART's schedule link and land a new file on `main` without asking.
   - It runs at 2:30 AM Pacific, so the backend restart a data change causes ends no syncs.
@@ -445,27 +449,27 @@ Newest first. Record new decisions here when they're made.
   folder; Node is pinned to 24.x. Raw feed logs are off there (`RAW_LOG_DIR=off`) because
   the container's disk isn't kept. Path rules rebuild it only for backend changes, since each
   restart ends active syncs. Vercel's `NEXT_PUBLIC_API_URL` points at it, so
-  https://baybound.vercel.app now shows live data instead of the sample-data preview.
+  https://tidebound-1.vercel.app now shows live data instead of the sample-data preview.
 - Two agents now work in parallel, each in its own git worktree on its own branch: Neon
   (Antigravity) and Claude (Claude Code). Each agent lands work by pushing a fast-forward to
   `origin/main` after `pnpm check`, and the maintainer pulls it into the main checkout.
   [`TASKS.md`](../TASKS.md) assigns the work, and
   every agent reads and updates it (AGENTS.md, "Two agents, two worktrees").
 - Track 1 (`apps/web` ↔ `apps/backend` live wiring): Added `UpcomingStop` and
-  `deriveUpcomingStops` to `@baybound/bart-math`, exposed `upcomingStops` on
+  `deriveUpcomingStops` to `@tidebound/bart-math`, exposed `upcomingStops` on
   `GET /v1/trains/:tripId` and `socket.io` `train:position`, and wired all pages,
   departures, planner, alerts, `/map` (10s `GeoJSONSource.setData()` linear tweening),
   browser `StopAlarmMonitor` (Web Audio chime + click-requested Notifications), and
   two-client Train Sync (including quiet `<60s` `ADJUSTED` suppression). `SAMPLE_DATA_ONLY`
   defaults to live mode in dev (`<host>:4000`) and fixture preview in production until
   `NEXT_PUBLIC_API_URL` is configured.
-- Track 2 (GTFS refresh + live BART verification): Refreshed `@baybound/bart-data` to GTFS
+- Track 2 (GTFS refresh + live BART verification): Refreshed `@tidebound/bart-data` to GTFS
   feed v72 (`20260810`–`20270110`) with regenerated `apps/web` network/map geometry; loaded
   `gtfs-realtime-bindings` via `createRequire` for Node 24 ESM execution; normalized legacy
   ETD `"BEIGE"` colors to `"grey"` and dropped benign `"All elevators are in service"`
   banners; and verified live `TripUpdates`, `Alerts`, legacy ETD, and elevator advisories
   against `api.bart.gov`.
-- Peak crowded-map check (`T-06`): verified `https://baybound.vercel.app/map` live at 8:10 am
+- Peak crowded-map check (`T-06`): verified `https://tidebound-1.vercel.app/map` live at 8:10 am
   weekday rush (`56`–`58` trains running, `0` console errors, `0` tween snaps `> 2000 m`, desktop
   and mobile train pickers + follow flow + `7px` lanes alongside shared-track offsets); no retuning
   needed.
@@ -481,7 +485,7 @@ Newest first. Record new decisions here when they're made.
 
 **2026-12-02**
 
-- The web preview is live at https://baybound.vercel.app (Vercel, with the map tiles on Cloudflare R2),
+- The web preview is live at https://tidebound-1.vercel.app (Vercel, with the map tiles on Cloudflare R2),
   still on sample data.
 - Train Sync diagram: each rider's name now sits above their own first stop instead of both
   centered in one row, where they overlapped on phones.
@@ -521,9 +525,9 @@ Newest first. Record new decisions here when they're made.
 - `pnpm dev:host` works from phones: `next.config.mjs` allows this machine's LAN addresses
   in `allowedDevOrigins` (Next 16 blocks dev scripts for other hosts, so pages never
   hydrated).
-- Scaffolded `@baybound/bart-ui` (tokens, verbatim disclaimer & signage copy, WCAG AA contrast
+- Scaffolded `@tidebound/bart-ui` (tokens, verbatim disclaimer & signage copy, WCAG AA contrast
   tests, SVG geometry descriptors, and trimmed/icon logo SVGs) and built the transferable
-  `@baybound/web` UI design layer (Next.js 16 App Router, Manrope font, Dark/Light/System
+  `@tidebound/web` UI design layer (Next.js 16 App Router, Manrope font, Dark/Light/System
   theme switcher, build-time Douglas–Peucker GTFS network SVG generator, and all pages + OG
   link previews backed by `bart-data` and typed fixtures). Live backend wiring, `upcomingStops`,
   and self-hosted PMTiles integration remain for the next step.
@@ -534,11 +538,11 @@ Newest first. Record new decisions here when they're made.
 - Dark is the default theme. A light theme is available through a header toggle,
   stored on the device. In the light theme, line strokes get a 1px grey
   casing because Yellow, Orange, and Grey fail 3:1 on white.
-- Logo locked. The maintainer's SVG masters are `docs/design/baybound-mark.svg` and
-  `baybound-app-icon.svg`: a train front in `#0099CC` and `#FFFF33` strokes on `#090B0E`. The
-  lowercase wordmark is "baybound".
+- Logo locked. The maintainer's SVG masters are `docs/design/tidebound-mark.svg` and
+  `tidebound-app-icon.svg`: a train front in `#0099CC` and `#FFFF33` strokes on `#090B0E`. The
+  lowercase wordmark is "tidebound".
 - Home headline set by the maintainer: "Stop guessing your BART commute. Ride smarter with
-  Baybound." The four promises (live arrival math, individual train tracking, delay-proof
+  Tidebound." The four promises (live arrival math, individual train tracking, delay-proof
   stop alarms, multi-station train syncing) become the home feature tabs.
 - Web stop alarm approved: it works while the tab is open, and the background version is
   mobile. It needs `upcomingStops` added to the train payload.

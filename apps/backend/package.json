@@ -1,9 +1,9 @@
 {
-  "name": "@baybound/backend",
+  "name": "@tidebound/backend",
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "Baybound API server: BART polling engine, realtime fan-out, sync sessions",
+  "description": "Tidebound API server: BART polling engine, realtime fan-out, sync sessions",
   "scripts": {
     "dev": "tsx watch src/index.ts",
     "build": "tsup",
@@ -13,8 +13,8 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@baybound/bart-data": "workspace:*",
-    "@baybound/bart-math": "workspace:*",
+    "@tidebound/bart-data": "workspace:*",
+    "@tidebound/bart-math": "workspace:*",
     "cors": "^2.8.6",
     "express": "^5.1.0",
     "gtfs-realtime-bindings": "^3.0.0",
@@ -22,7 +22,7 @@
     "zod": "^3.25.76"
   },
   "devDependencies": {
-    "@baybound/bart-config": "workspace:*",
+    "@tidebound/bart-config": "workspace:*",
     "@types/cors": "^2.8.19",
     "@types/express": "^5.0.0",
     "@types/node": "^24.0.0",

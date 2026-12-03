@@ -1,5 +1,5 @@
 /**
- * Platform-neutral Baybound design tokens (docs/DESIGN.md §3–§8, §11.5).
+ * Platform-neutral Tidebound design tokens (docs/DESIGN.md §3–§8, §11.5).
  * Shared across web CSS/SVG/MapLibre and future mobile UI.
  */
 

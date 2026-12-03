@@ -8,7 +8,7 @@ importers:
 
   .:
     devDependencies:
-      '@baybound/bart-config':
+      '@tidebound/bart-config':
         specifier: workspace:*
         version: link:packages/bart-config
       prettier:
@@ -20,10 +20,10 @@ importers:
 
   apps/backend:
     dependencies:
-      '@baybound/bart-data':
+      '@tidebound/bart-data':
         specifier: workspace:*
         version: link:../../packages/bart-data
-      '@baybound/bart-math':
+      '@tidebound/bart-math':
         specifier: workspace:*
         version: link:../../packages/bart-math
       cors:
@@ -42,7 +42,7 @@ importers:
         specifier: ^3.25.76
         version: 3.25.76
     devDependencies:
-      '@baybound/bart-config':
+      '@tidebound/bart-config':
         specifier: workspace:*
         version: link:../../packages/bart-config
       '@types/cors':
@@ -75,18 +75,18 @@ importers:
 
   apps/web:
     dependencies:
-      '@baybound/bart-data':
-        specifier: workspace:*
-        version: link:../../packages/bart-data
-      '@baybound/bart-math':
-        specifier: workspace:*
-        version: link:../../packages/bart-math
-      '@baybound/bart-ui':
-        specifier: workspace:*
-        version: link:../../packages/bart-ui
       '@protomaps/basemaps':
         specifier: ^5.7.2
         version: 5.7.2
+      '@tidebound/bart-data':
+        specifier: workspace:*
+        version: link:../../packages/bart-data
+      '@tidebound/bart-math':
+        specifier: workspace:*
+        version: link:../../packages/bart-math
+      '@tidebound/bart-ui':
+        specifier: workspace:*
+        version: link:../../packages/bart-ui
       lucide-react:
         specifier: ^0.511.0
         version: 0.511.0(react@19.3.1)
@@ -112,7 +112,7 @@ importers:
         specifier: ^4.8.4
         version: 4.8.4
     devDependencies:
-      '@baybound/bart-config':
+      '@tidebound/bart-config':
         specifier: workspace:*
         version: link:../../packages/bart-config
       '@types/node':
@@ -155,7 +155,7 @@ importers:
         specifier: ^3.24.1
         version: 3.25.76
     devDependencies:
-      '@baybound/bart-config':
+      '@tidebound/bart-config':
         specifier: workspace:*
         version: link:../bart-config
       '@types/node':
@@ -179,11 +179,11 @@ importers:
 
   packages/bart-math:
     dependencies:
-      '@baybound/bart-data':
+      '@tidebound/bart-data':
         specifier: workspace:*
         version: link:../bart-data
     devDependencies:
-      '@baybound/bart-config':
+      '@tidebound/bart-config':
         specifier: workspace:*
         version: link:../bart-config
       '@types/node':
@@ -201,7 +201,7 @@ importers:
 
   packages/bart-ui:
     devDependencies:
-      '@baybound/bart-config':
+      '@tidebound/bart-config':
         specifier: workspace:*
         version: link:../bart-config
       eslint:

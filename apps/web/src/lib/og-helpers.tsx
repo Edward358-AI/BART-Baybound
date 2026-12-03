@@ -1,4 +1,4 @@
-import { BRAND_COLORS, DARK_TOKENS, MARK_GEOMETRY } from "@baybound/bart-ui";
+import { BRAND_COLORS, DARK_TOKENS, MARK_GEOMETRY } from "@tidebound/bart-ui";
 import type { ReactNode } from "react";
 
 export const OG_SIZE = {

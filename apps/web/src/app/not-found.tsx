@@ -1,4 +1,4 @@
-import { ERROR_COPY } from "@baybound/bart-ui";
+import { ERROR_COPY } from "@tidebound/bart-ui";
 import Link from "next/link";
 
 import { AppShell } from "@/components/shell/AppShell";

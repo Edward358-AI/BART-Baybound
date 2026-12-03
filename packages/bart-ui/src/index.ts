@@ -1,5 +1,5 @@
 /**
- * @baybound/bart-ui — platform-neutral brand tokens, signage copy, and logo geometry.
+ * @tidebound/bart-ui — platform-neutral brand tokens, signage copy, and logo geometry.
  */
 
 export * from "./tokens";

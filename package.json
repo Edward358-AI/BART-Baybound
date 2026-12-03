@@ -1,5 +1,5 @@
 {
-  "name": "baybound",
+  "name": "tidebound",
   "version": "0.0.0",
   "private": true,
   "description": "BART general utility & train sync app — Turborepo monorepo",
@@ -10,20 +10,20 @@
   },
   "scripts": {
     "build": "turbo run build",
-    "heroku-build": "pnpm --filter @baybound/backend build",
+    "heroku-build": "pnpm --filter @tidebound/backend build",
     "dev": "turbo run dev",
-    "dev:host": "pnpm --filter @baybound/web dev:host",
+    "dev:host": "pnpm --filter @tidebound/web dev:host",
     "lint": "turbo run lint",
     "typecheck": "turbo run typecheck",
     "test": "turbo run test",
     "check": "turbo run lint typecheck test build",
-    "refresh-data": "pnpm --filter @baybound/bart-data refresh",
+    "refresh-data": "pnpm --filter @tidebound/bart-data refresh",
     "format": "prettier --write .",
     "format:check": "prettier --check ."
   },
-  "prettier": "@baybound/bart-config/prettier",
+  "prettier": "@tidebound/bart-config/prettier",
   "devDependencies": {
-    "@baybound/bart-config": "workspace:*",
+    "@tidebound/bart-config": "workspace:*",
     "prettier": "^3.3.3",
     "turbo": "^2.5.0"
   }

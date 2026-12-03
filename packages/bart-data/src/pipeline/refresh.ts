@@ -2,8 +2,8 @@
  * GTFS refresh pipeline: download (or read) BART's static GTFS zip, transform
  * it, validate every output against the schemas, and write generated/*.json.
  *
- *   pnpm --filter @baybound/bart-data refresh              # download from BART
- *   pnpm --filter @baybound/bart-data refresh -- --from-file path/to/google_transit_<dates>_v<NN>.zip
+ *   pnpm --filter @tidebound/bart-data refresh              # download from BART
+ *   pnpm --filter @tidebound/bart-data refresh -- --from-file path/to/google_transit_<dates>_v<NN>.zip
  */
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";

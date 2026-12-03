@@ -1,4 +1,4 @@
-# Agent guide — Baybound
+# Agent guide — Tidebound
 
 Read this first, then [`TASKS.md`](TASKS.md) and [`docs/PLAN.md`](docs/PLAN.md). The plan is
 the source of truth for scope, architecture, status, next actions, and the decision log.
@@ -6,7 +6,7 @@ TASKS.md says who is doing what right now. This file covers how to work in the r
 
 ## What this is
 
-Baybound is an unofficial BART transit app (trip planner, fares, live departures, train map,
+Tidebound is an unofficial BART transit app (trip planner, fares, live departures, train map,
 alerts) whose flagship feature is **Train Sync**: two riders from different stations end up on
 the same train, with live re-planning when delays happen. It's a Turborepo + pnpm monorepo in
 TypeScript. One maintainer works on it with AI coding agents.
@@ -20,7 +20,7 @@ See **PLAN.md §1 (Status)** for the current state. In short: Phases 0, 1a (`bar
 
 Offline mode is specified in [`docs/OFFLINE.md`](docs/OFFLINE.md) and split into T-17 to T-24.
 
-Both halves are live: the web app at https://baybound.vercel.app (Vercel, map tiles on
+Both halves are live: the web app at https://tidebound-1.vercel.app (Vercel, map tiles on
 Cloudflare R2) and `apps/backend` on Northflank's free Sandbox, which Vercel's
 `NEXT_PUBLIC_API_URL` points at. The backend's deploy settings are in
 [`apps/backend/README.md`](apps/backend/README.md). A push that touches the backend's
@@ -40,19 +40,19 @@ paths restarts it, which ends active syncs.
 | `docs/plan.html`       | The maintainer's published plan page; must render the same content as PLAN.md                                                                                                             |
 | `docs/DESIGN.md`       | Web design spec: tokens, motion, components, page layouts, copy. Build UI to this; there is no Figma                                                                                      |
 | `docs/OFFLINE.md`      | Offline mode spec: what works with no signal, the estimates computed on the device, and the saved street map                                                                              |
-| `docs/design/`         | Locked logo vector masters (`baybound-mark.svg` transparent, `baybound-app-icon.svg` on `#090B0E`). Shipped/optimized copies go in `bart-ui/assets/`                                      |
+| `docs/design/`         | Locked logo vector masters (`tidebound-mark.svg` transparent, `tidebound-app-icon.svg` on `#090B0E`). Shipped/optimized copies go in `bart-ui/assets/`                                      |
 | `docs/archive/`        | Superseded documents, kept verbatim for history                                                                                                                                           |
 
 ## Two agents, two worktrees
 
-Two AI agents work on Baybound at the same time, each in its own git worktree, so neither
+Two AI agents work on Tidebound at the same time, each in its own git worktree, so neither
 edits files the other has open:
 
 | Who                  | Folder                  | Branch   | Web port | API port |
 | -------------------- | ----------------------- | -------- | -------- | -------- |
-| Maintainer           | `BART-Baybound/`        | `main`   | 3000     | 4000     |
-| Neon (Antigravity)   | `BART-Baybound-neon/`   | `neon`   | 3100     | 4100     |
-| Claude (Claude Code) | `BART-Baybound-claude/` | `claude` | 3200     | 4200     |
+| Maintainer           | `Tidebound/`        | `main`   | 3000     | 4000     |
+| Neon (Antigravity)   | `Tidebound-neon/`   | `neon`   | 3100     | 4100     |
+| Claude (Claude Code) | `Tidebound-claude/` | `claude` | 3200     | 4200     |
 
 - **Read [`TASKS.md`](TASKS.md) at the start of every session, and keep it current** as you
   claim, block, and finish tasks; its top section says how.
@@ -61,13 +61,13 @@ edits files the other has open:
   maintainer, who runs `git pull` there to get what has landed.
 - **`origin/main` is where work lands.** Base your branch on it, never on the local `main`
   branch, which only moves when the maintainer pulls.
-- **Claude Code sessions start in the main checkout.** Switch into `../BART-Baybound-claude`
+- **Claude Code sessions start in the main checkout.** Switch into `../Tidebound-claude`
   with `EnterWorktree` (its `path` option) before doing anything else.
 - **Setting up a worktree:** `node scripts/worktree.mjs <name> <web port> <api port>`. It adds
   the worktree beside the main checkout on branch `<name>` from `origin/main`, copies `.env`
   with the API port, points the web app at that port in `apps/web/.env.local`, links the map
   tile file, and runs `pnpm install`. Start the web app with
-  `pnpm --filter @baybound/web dev --port <web port>`.
+  `pnpm --filter @tidebound/web dev --port <web port>`.
 - **Landing work,** all from your own worktree:
   1. Run `git fetch origin`, then `git rebase origin/main`.
   2. Run `pnpm check`. It must be green.
@@ -82,8 +82,8 @@ node scripts/worktree.mjs <name> <web port> <api port>   # set up an agent's wor
 pnpm check          # lint + typecheck + test + build across the workspace (what CI runs)
 pnpm test           # tests only
 pnpm refresh-data   # re-download BART GTFS and regenerate packages/bart-data/generated (network!)
-pnpm --filter @baybound/bart-data refresh -- --from-file path/to/google_transit.zip   # offline
-pnpm --filter @baybound/bart-data check-schedule   # which file BART's link points to (network!)
+pnpm --filter @tidebound/bart-data refresh -- --from-file path/to/google_transit.zip   # offline
+pnpm --filter @tidebound/bart-data check-schedule   # which file BART's link points to (network!)
 ```
 
 ## Working agreements

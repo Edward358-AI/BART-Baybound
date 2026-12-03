@@ -8,7 +8,7 @@ import {
   type RealtimeOverlay,
   type StopTimeUpdate,
   type TripUpdateOverlay,
-} from "@baybound/bart-math";
+} from "@tidebound/bart-math";
 import type { transit_realtime as TransitRealtimeNs } from "gtfs-realtime-bindings";
 
 import type {

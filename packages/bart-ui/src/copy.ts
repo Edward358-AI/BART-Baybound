@@ -14,7 +14,7 @@ export const DISCLAIMER_TEXT =
 export const DISCLAIMER_ACCEPT_LABEL = "I understand";
 
 export const UNOFFICIAL_NOTICE =
-  "Baybound is an unofficial app, not affiliated with or endorsed by BART.";
+  "Tidebound is an unofficial app, not affiliated with or endorsed by BART.";
 
 export const DATA_ATTRIBUTION = "Schedules and live data from BART's public feeds.";
 
@@ -23,7 +23,7 @@ export const OSM_ATTRIBUTION = "© OpenStreetMap contributors";
 export const APPROXIMATE_POSITION_TITLE = "Approximate position";
 
 export const APPROXIMATE_POSITION_EXPLANATION =
-  "BART doesn't publish train locations. Baybound estimates them from schedules and live predictions.";
+  "BART doesn't publish train locations. Tidebound estimates them from schedules and live predictions.";
 
 export const STOP_ALARM_LIMIT_COPY = "Keep this tab open. Phones may pause it in the background.";
 
@@ -39,7 +39,7 @@ export interface HomePromiseTab {
 
 export const HOME_COPY = {
   headline: "Stop guessing your BART commute.",
-  lead: "Ride smarter with Baybound.",
+  lead: "Ride smarter with Tidebound.",
   subcopy:
     "Live arrival math, individual train tracking, delay-proof stop alarms, and multi-station train syncing.",
   primaryAction: { label: "Plan a trip", href: "/plan" },
@@ -137,7 +137,7 @@ export function formatSyncBreakReason(
 }
 
 export const ERROR_COPY = {
-  offlineWithAge: (ageLabel: string) => `Can't reach Baybound. Showing trains from ${ageLabel}.`,
+  offlineWithAge: (ageLabel: string) => `Can't reach Tidebound. Showing trains from ${ageLabel}.`,
   invalidOrExpiredSyncCode: "That code doesn't exist or has expired. Codes last 4 hours.",
   sameStations: "Pick two different stations.",
   noTripsFound: "No trains found in the next 4 hours. Try a different time.",
@@ -153,23 +153,23 @@ export const EMPTY_COPY = {
 } as const;
 
 export const STORAGE_KEYS = {
-  theme: "baybound.theme",
-  disclaimer: "baybound.disclaimer",
-  savedStations: "baybound.savedStations",
-  recentStations: "baybound.recentStations",
-  dismissedAlerts: "baybound.dismissedAlerts",
-  fareCategory: "baybound.fareCategory",
-  syncRiders: "baybound.syncRiders",
-  stopAlarms: "baybound.stopAlarms",
-  heroPlayed: "baybound.heroPlayed",
+  theme: "tidebound.theme",
+  disclaimer: "tidebound.disclaimer",
+  savedStations: "tidebound.savedStations",
+  recentStations: "tidebound.recentStations",
+  dismissedAlerts: "tidebound.dismissedAlerts",
+  fareCategory: "tidebound.fareCategory",
+  syncRiders: "tidebound.syncRiders",
+  stopAlarms: "tidebound.stopAlarms",
+  heroPlayed: "tidebound.heroPlayed",
 } as const;
 
 export const SITE_METADATA = {
-  defaultTitle: "Baybound",
-  defaultDescription: "Stop guessing your BART commute. Ride smarter with Baybound.",
-  syncTitle: "Join my Baybound sync",
+  defaultTitle: "Tidebound",
+  defaultDescription: "Stop guessing your BART commute. Ride smarter with Tidebound.",
+  syncTitle: "Join my Tidebound sync",
   syncDescription: (spacedCode: string) =>
-    `Code ${spacedCode}. Pick your station and Baybound puts you both on the same train.`,
+    `Code ${spacedCode}. Pick your station and Tidebound puts you both on the same train.`,
   stationTitle: (stationName: string) => `${stationName} departures`,
   stationDescription: "Live trains, platforms, and timetable.",
   planTitle: (originName: string, destinationName: string) => `${originName} to ${destinationName}`,

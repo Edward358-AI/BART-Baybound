@@ -1,8 +1,8 @@
 "use client";
 
-import type { StationId } from "@baybound/bart-data";
-import { DEFAULT_SYNC_PADDING, type SyncPadding } from "@baybound/bart-math";
-import { STORAGE_KEYS } from "@baybound/bart-ui";
+import type { StationId } from "@tidebound/bart-data";
+import { DEFAULT_SYNC_PADDING, type SyncPadding } from "@tidebound/bart-math";
+import { STORAGE_KEYS } from "@tidebound/bart-ui";
 import { ChevronDown, ChevronUp } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";

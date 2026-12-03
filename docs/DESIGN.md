@@ -1,4 +1,4 @@
-# Baybound design spec (web, Phase 2)
+# Tidebound design spec (web, Phase 2)
 
 **Status:** settled 2026-12-02. The maintainer has answered every open question (§16).
 Change it by updating this file and logging the change in PLAN §12. **Scope:** `packages/bart-ui` (tokens, copy, assets) and `apps/web`.
@@ -12,7 +12,7 @@ pages. Review happens on Playwright screenshots at 390px and 1440px (§13).
 
 ## 1. The idea
 
-Baybound should look like the BART map tote: a black field, thin colored route lines, and small
+Tidebound should look like the BART map tote: a black field, thin colored route lines, and small
 white labels. **The route line is the only ornament.** It draws the network on the home page,
 runs down the side of every itinerary, marks every departure row, and in Train Sync it shows two
 riders' lines merging into one train.
@@ -50,8 +50,8 @@ crossbar in blue, and a rounded windshield with two filled headlights in yellow.
 
 **Master files** (the maintainer's vector sources, kept as-is in `docs/design/`):
 
-- [`baybound-mark.svg`](design/baybound-mark.svg): the mark on a transparent background.
-- [`baybound-app-icon.svg`](design/baybound-app-icon.svg): the mark on a full-bleed `#090B0E`
+- [`tidebound-mark.svg`](design/tidebound-mark.svg): the mark on a transparent background.
+- [`tidebound-app-icon.svg`](design/tidebound-app-icon.svg): the mark on a full-bleed `#090B0E`
   square.
 
 | Token            | Hex       | Source                                                      |
@@ -68,7 +68,7 @@ scaffolded):
 - `mark-mono.svg`: the same paths with every stroke and fill set to `currentColor`.
 - `app-icon.svg`: the app-icon master with corners rounded at 22% of its width. Export the
   favicon (32), Apple touch icon (180), and PWA icon (512) from it.
-- Wordmark: the text "baybound", always lowercase, Manrope 600, tracking −0.03em. The header
+- Wordmark: the text "tidebound", always lowercase, Manrope 600, tracking −0.03em. The header
   lockup is the mark at 24px, an 8px gap, then the wordmark at 20px.
 
 **Rules**
@@ -155,7 +155,7 @@ Red Line. Every signal also has a **shape** and a **word**, so it never relies o
 
 ### Lines
 
-Read `line.color` from `@baybound/bart-data` at runtime and never hard-code it. Current values,
+Read `line.color` from `@tidebound/bart-data` at runtime and never hard-code it. Current values,
 for reference only: Yellow `#FFFF33`, Orange `#FF9933`, Red `#FF0000`, Green `#339933`, Blue
 `#0099CC`, Grey `#B0BEC7`. All are at least 5.2:1 on the dark `--bg`, so they work as strokes
 and dots there. The light theme adds `--line-casing` (above).
@@ -178,7 +178,7 @@ and dots there. The light theme adds `--line-casing` (above).
 - **Setting:** a one-click toggle in the header (§10.1) that flips between Dark and Light
   with a 500ms crossfade (the maintainer's call, 2026-12-02; it replaced a Dark / Light /
   Match system menu). The default is Dark, even when the device is set to light.
-- **Storage:** the choice lives in `localStorage` (`baybound.theme`), like every other
+- **Storage:** the choice lives in `localStorage` (`tidebound.theme`), like every other
   preference.
 - **No flash:** a tiny inline script in `<head>` reads the setting and sets `data-theme` on
   `<html>` before first paint. A stored `system` value (from the old menu) still resolves
@@ -342,7 +342,7 @@ Write like station signage: terse, plain, sentence case. Lead with the action or
   "Join" to "Joined"; "Copy link" to "Link copied"; "Save station" to "Saved"; "Follow train"
   to "Following".
 - **Errors** say what happened and what to do, without apologizing:
-  - "Can't reach Baybound. Showing trains from 2 min ago."
+  - "Can't reach Tidebound. Showing trains from 2 min ago."
   - "That code doesn't exist or has expired. Codes last 4 hours."
   - "Pick two different stations."
 - **Empty states** invite an action: "No saved stations yet. Search for one to pin it here."
@@ -397,7 +397,7 @@ only when a service advisory (`source: "gtfs-rt"`) is active.
 - Row 1: `mark-mono` at 16px and the wordmark.
 - Row 2: links to All stations, Privacy, Terms, Disclaimer (reopens the modal), and Source
   code, followed by the plain-text line "Schedules and live data from BART's public feeds."
-- Row 3: "Baybound is an unofficial app, not affiliated with or endorsed by BART."
+- Row 3: "Tidebound is an unofficial app, not affiliated with or endorsed by BART."
 
 ### 10.2 Freshness pill
 
@@ -539,7 +539,7 @@ border takes the state color.
 - If the event carries a non-null `itinerary`, show it right away as the new plan. Otherwise
   show a "Find a new plan" primary button, which calls `POST /v1/sync/:code/plan`.
 - Announce `BROKEN` with `aria-live="assertive"` and `ADJUSTED` with `"polite"`.
-- Mirror the state in `document.title`, for example "In sync, board in 6 min | Baybound".
+- Mirror the state in `document.title`, for example "In sync, board in 6 min | Tidebound".
 
 **Countdown.** "Board in **6** min" with the number in `numeric-xl`, directly under the
 banner. Below it in `small` `--text-2`: the station and platform.
@@ -590,7 +590,7 @@ On mobile the tracks sit 16px apart. Under the diagram, each rider's `instructio
 ### 10.10 Disclaimer modal
 
 - Opens on the first visit and blocks the app until accepted. Store the accepted version in
-  `localStorage` (`baybound.disclaimer`).
+  `localStorage` (`tidebound.disclaimer`).
 - `surface-2`, radius 20px, max width 480px, `--border-strong` edge.
 - Contents: the mark (32px), the title "Before you ride" in `heading`, the exact disclaimer
   constant in `body` `--text-1`, and the primary button "I understand".
@@ -619,7 +619,7 @@ A row under the hero with hairlines above and below.
 ### 10.13 Stop alarm (web version approved 2026-12-02)
 
 "Wake me before my stop", tied to a specific train, so a delay moves the alarm with it. PLAN §3
-puts background alarms on mobile. The web version below **only works while the Baybound tab
+puts background alarms on mobile. The web version below **only works while the Tidebound tab
 stays open**, and it says so. The mobile app later reuses the same card with a real background
 alarm.
 
@@ -657,7 +657,7 @@ alarm.
 ### 10.14 Link previews and page titles
 
 Sync codes spread by text message, so the card that iMessage, Discord, or Slack draws for a
-Baybound link is part of the UI.
+Tidebound link is part of the UI.
 
 - **How:** Next.js `generateMetadata` for titles and descriptions, and `opengraph-image.tsx`
   (`ImageResponse`) for the images.
@@ -665,8 +665,8 @@ Baybound link is part of the UI.
   - Load Manrope into `ImageResponse` from the same font files the app uses.
   - Preview images are **always dark**: a preview is a picture, so it can't follow the
     viewer's theme, and dark is the default.
-- **Page titles:** "{Page} | Baybound", for example "Embarcadero departures | Baybound". The
-  home page is just "Baybound". A live sync tab mirrors its status (§10.8).
+- **Page titles:** "{Page} | Tidebound", for example "Embarcadero departures | Tidebound". The
+  home page is just "Tidebound". A live sync tab mirrors its status (§10.8).
 - **Card layout:**
   - `--bg` background, 64px padding, the mark (app-icon tile, 72px) at top left.
   - A `title` headline (rendered at 64px), one `body` line in `--text-2`, and a route-motif
@@ -675,8 +675,8 @@ Baybound link is part of the UI.
 
 | Link                                   | Title / description                                                                                       | Image                                                                                 |
 | -------------------------------------- | --------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
-| Home and any page without its own card | "Baybound" / "Stop guessing your BART commute. Ride smarter with Baybound."                               | The six lines as parallel strokes, the way the tote draws them                        |
-| `/sync/[code]`                         | "Join my Baybound sync" / "Code K7P 4M2. Pick your station and Baybound puts you both on the same train." | Two strokes merging into one (the merge-diagram motif), with the code in `numeric-xl` |
+| Home and any page without its own card | "Tidebound" / "Stop guessing your BART commute. Ride smarter with Tidebound."                               | The six lines as parallel strokes, the way the tote draws them                        |
+| `/sync/[code]`                         | "Join my Tidebound sync" / "Code K7P 4M2. Pick your station and Tidebound puts you both on the same train." | Two strokes merging into one (the merge-diagram motif), with the code in `numeric-xl` |
 | `/stations/[id]`                       | "{Station} departures" / "Live trains, platforms, and timetable."                                         | The station name, with line bars for the lines serving it                             |
 | `/plan?from&to`                        | "{Origin} to {Destination}" / "Trip times and fares on BART."                                             | The two station names joined by a stroke                                              |
 
@@ -695,13 +695,13 @@ Every page uses the shell (§10.1). The wireframes are desktop layouts unless ma
 ┌ advisory bar (only when active) ──────────────────────────────────────────┐
 │ ▬ Red  Delays up to 15 min between Daly City and Balboa Park.     Details │
 └───────────────────────────────────────────────────────────────────────────┘
- [mark] baybound   Sync  Plan  Departures  Map  Alerts              ( ● Live )
+ [mark] tidebound   Sync  Plan  Departures  Map  Alerts              ( ● Live )
 
  Stop guessing                          ──────●───────●────╮
  your BART                                    ╲            │      live network,
  commute.                                      ●────●──────●──    drawn from GTFS
                                           ●═══●            │      shapes, trains
- Ride smarter with Baybound. Live arrival     ╲            ●      moving
+ Ride smarter with Tidebound. Live arrival     ╲            ●      moving
  math, individual train tracking, delay-proof
  stop alarms, and multi-station train syncing.
 
@@ -733,7 +733,7 @@ Every page uses the shell (§10.1). The wireframes are desktop layouts unless ma
   the column's width, which left the network small on phones.
 - **Copy** (the maintainer's, 2026-12-02):
   - Headline: "Stop guessing your BART commute."
-  - Sub-copy: "Ride smarter with Baybound." followed by the four promises in one sentence, as
+  - Sub-copy: "Ride smarter with Tidebound." followed by the four promises in one sentence, as
     shown above.
   - Buttons: "Plan a trip" (primary) and "Start a sync" (secondary). The headline is about the
     whole commute, so the trip planner leads and Sync follows.
@@ -848,7 +848,7 @@ card after the instructions.
 - **No saved stations:** the picker, then "Saved stations stay on this device." and a quiet
   "Browse all stations" link to `/stations`.
 - **Saved stations** are an ordered list of station IDs in `localStorage`
-  (`baybound.savedStations`), capped at 10. That order drives this page, the home page's "Your
+  (`tidebound.savedStations`), capped at 10. That order drives this page, the home page's "Your
   stations", and the picker's saved group.
 - **Editing saved stations:**
   - A quiet "Edit" button sits above the saved list on desktop and at the end of the chip row
@@ -976,7 +976,7 @@ the empty Departures page, and the station picker's no-results state ("Browse al
   - When `realtime` is false (the OAK connector, the Antioch extension, or a train with no live
     update), "Scheduled time. BART has no live data for this train." in `small` `--text-2`.
   - An "Approximate position" note with the explanation: "BART doesn't publish train
-    locations. Baybound estimates them from schedules and live predictions."
+    locations. Tidebound estimates them from schedules and live predictions."
   - "Follow train" (primary): the camera follows the train and the client subscribes with
     `train:subscribe`. The button changes to "Following", with a quiet "Stop following".
   - "Set stop alarm" (secondary): opens the stop-alarm card (§10.13).

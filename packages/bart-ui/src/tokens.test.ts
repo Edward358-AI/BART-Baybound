@@ -28,7 +28,7 @@ function contrastRatio(hexA: string, hexB: string): number {
   return (lighter + 0.05) / (darker + 0.05);
 }
 
-describe("@baybound/bart-ui tokens and copy", () => {
+describe("@tidebound/bart-ui tokens and copy", () => {
   it("preserves exact verbatim disclaimer copy", () => {
     expect(DISCLAIMER_VERSION).toBe("2026-12-02");
     expect(DISCLAIMER_TEXT).toBe(

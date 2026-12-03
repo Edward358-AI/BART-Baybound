@@ -1,4 +1,4 @@
-import { deriveTrainPositions, EMPTY_OVERLAY, serviceClockToEpochSec } from "@baybound/bart-math";
+import { deriveTrainPositions, EMPTY_OVERLAY, serviceClockToEpochSec } from "@tidebound/bart-math";
 import { io as createClient, type Socket } from "socket.io-client";
 import { describe, expect, it } from "vitest";
 

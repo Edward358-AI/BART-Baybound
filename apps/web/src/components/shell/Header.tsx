@@ -41,7 +41,7 @@ export function Header() {
     <header className={`${styles.header} ${scrolled ? styles.headerScrolled : ""}`}>
       <div className={`container ${styles.headerInner}`}>
         <div className={styles.headerLeft}>
-          <Link href="/" aria-label="Baybound home">
+          <Link href="/" aria-label="Tidebound home">
             <BrandLockup />
           </Link>
 

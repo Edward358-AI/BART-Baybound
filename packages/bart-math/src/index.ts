@@ -1,5 +1,5 @@
 /**
- * @baybound/bart-math — pure transit logic shared by backend, web, and mobile.
+ * @tidebound/bart-math — pure transit logic shared by backend, web, and mobile.
  *
  * Everything in this package stays deterministic and side-effect free:
  * `(staticData, overlay, params) => result`.

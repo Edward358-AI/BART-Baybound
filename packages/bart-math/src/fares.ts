@@ -1,4 +1,4 @@
-import type { FareTable, StationId } from "@baybound/bart-data";
+import type { FareTable, StationId } from "@tidebound/bart-data";
 
 export type FareCategoryKey = "clipper" | "youth" | "senior" | "start" | (string & {});
 

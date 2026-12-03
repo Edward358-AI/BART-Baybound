@@ -1,4 +1,4 @@
-# Baybound — BART Utility & Train Sync App: Implementation Plan
+# Tidebound — BART Utility & Train Sync App: Implementation Plan
 
 > **Archived.** This is the plan as approved on 2026-08-10, kept verbatim for history.
 > Many parts are superseded (Redis, Postgres, Docker, accounts, Node 22). The current plan is
@@ -6,7 +6,7 @@
 
 ## Context
 
-The repo (`BART-Baybound`) is a blank slate: one commit containing a GPL-3.0 LICENSE. The user supplied an architecture doc (v2.0) for a BART transit utility with a flagship "Multiplayer Train Syncing" feature, split across a Next.js web portal, a React Native (Expo) mobile app, and a Node backend, sharing logic through a Turborepo monorepo. This plan turns that doc into an executable build plan.
+The repo (`Tidebound`) is a blank slate: one commit containing a GPL-3.0 LICENSE. The user supplied an architecture doc (v2.0) for a BART transit utility with a flagship "Multiplayer Train Syncing" feature, split across a Next.js web portal, a React Native (Expo) mobile app, and a Node backend, sharing logic through a Turborepo monorepo. This plan turns that doc into an executable build plan.
 
 **Decisions confirmed with the user:**
 1. **Backend: Node.js + TypeScript** — so the shared `bart-math` package is written once and imported by backend, web, and mobile.
@@ -33,7 +33,7 @@ These shape the architecture and differ slightly from the doc's assumptions:
 Turborepo + pnpm workspaces, TypeScript strict everywhere, Node 22+ LTS.
 
 ```
-/ (BART-Baybound)
+/ (Tidebound)
 ├── turbo.json / pnpm-workspace.yaml / package.json
 ├── docker-compose.yml            # Postgres 16 + Redis 7 for local dev
 ├── .github/workflows/ci.yml      # pnpm install → turbo lint typecheck test build
@@ -49,7 +49,7 @@ Turborepo + pnpm workspaces, TypeScript strict everywhere, Node 22+ LTS.
 └── scripts/                      # GTFS download/ingest → bart-data/generated/*.json
 ```
 
-Package names scoped `@baybound/*` (e.g. `@baybound/bart-math`). Vitest for unit tests across packages.
+Package names scoped `@tidebound/*` (e.g. `@tidebound/bart-math`). Vitest for unit tests across packages.
 
 Key principle from the doc, preserved: **all transit math lives in `bart-math` as pure, deterministic functions** `(staticData, realtimeSnapshot, params) → result`, so backend/web/mobile share one implementation and tests run on fixtures with no network.
 
@@ -58,7 +58,7 @@ Key principle from the doc, preserved: **all transit math lives in `bart-math` a
 ## Milestone 1 — Phase 0: Scaffold
 
 1. Init pnpm workspace + Turborepo; pipelines for `build`, `dev`, `lint`, `typecheck`, `test`.
-2. `@baybound/bart-config`: base `tsconfig.json` (strict), ESLint flat config, Prettier.
+2. `@tidebound/bart-config`: base `tsconfig.json` (strict), ESLint flat config, Prettier.
 3. Empty-but-wired `bart-data`, `bart-math`, `apps/backend` packages that build and pass a trivial test.
 4. `docker-compose.yml` (Postgres + Redis), `.env.example` (`BART_API_KEY`, `DATABASE_URL`, `REDIS_URL`).
 5. GitHub Actions CI running the full turbo pipeline.

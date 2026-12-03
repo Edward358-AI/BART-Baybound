@@ -1,4 +1,4 @@
-import type { StationId } from "@baybound/bart-data";
+import type { StationId } from "@tidebound/bart-data";
 import {
   calculateAllFares,
   toServiceClock,
@@ -8,7 +8,7 @@ import {
   type SyncPadding,
   type TrainPosition,
   type TripItinerary,
-} from "@baybound/bart-math";
+} from "@tidebound/bart-math";
 
 import { fareTable, getStationName } from "./bart-static";
 import { serverNowMs } from "./server-clock";

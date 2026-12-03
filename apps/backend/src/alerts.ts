@@ -1,5 +1,5 @@
-import type { StationId } from "@baybound/bart-data";
-import type { TripItinerary } from "@baybound/bart-math";
+import type { StationId } from "@tidebound/bart-data";
+import type { TripItinerary } from "@tidebound/bart-math";
 
 import type { ServiceAlert } from "./stores/types";
 

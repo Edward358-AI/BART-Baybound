@@ -1,10 +1,10 @@
-import type { StationId } from "@baybound/bart-data";
+import type { StationId } from "@tidebound/bart-data";
 import type {
   RealtimeOverlay,
   SyncBreakReason,
   SyncItinerary,
   SyncPadding,
-} from "@baybound/bart-math";
+} from "@tidebound/bart-math";
 
 export type FeedKind = "tripUpdates" | "etd" | "alerts" | "elevators" | "planned";
 

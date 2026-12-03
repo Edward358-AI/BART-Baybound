@@ -2,7 +2,7 @@ import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 
-import { serviceClockToEpochSec } from "@baybound/bart-math";
+import { serviceClockToEpochSec } from "@tidebound/bart-math";
 import { transit_realtime } from "gtfs-realtime-bindings";
 import { describe, expect, it } from "vitest";
 
@@ -18,7 +18,7 @@ describe("BartPoller", () => {
   const serviceDate = findActiveWeekday(staticData);
 
   it("logs raw payloads before parsing, populates SnapshotStore, and preserves stale snapshot on outage", async () => {
-    const tempDir = await mkdtemp(path.join(os.tmpdir(), "baybound-poller-"));
+    const tempDir = await mkdtemp(path.join(os.tmpdir(), "tidebound-poller-"));
     try {
       const sample = findActiveTripOnCorridor(staticData, serviceDate, "ROCK", "EMBR", 8 * 3600);
       let currentMs = serviceClockToEpochSec({ serviceDate, timeSec: 8 * 3600 }) * 1000;

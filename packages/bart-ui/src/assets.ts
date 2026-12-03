@@ -1,6 +1,6 @@
 /**
- * Platform-neutral SVG geometry descriptors for the locked Baybound mark
- * (`docs/design/baybound-mark.svg` and `docs/design/baybound-app-icon.svg`).
+ * Platform-neutral SVG geometry descriptors for the locked Tidebound mark
+ * (`docs/design/tidebound-mark.svg` and `docs/design/tidebound-app-icon.svg`).
  */
 
 import { BRAND_COLORS } from "./tokens";

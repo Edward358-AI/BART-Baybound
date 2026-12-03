@@ -1,6 +1,6 @@
 "use client";
 
-import type { SyncItinerary } from "@baybound/bart-math";
+import type { SyncItinerary } from "@tidebound/bart-math";
 import { useEffect, useState } from "react";
 
 import { ChangedValue } from "@/components/ui/ChangedValue";

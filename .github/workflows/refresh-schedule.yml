@@ -37,7 +37,7 @@ jobs:
       # Fails, so GitHub emails the maintainer, if BART's link stops pointing at a GTFS zip or
       # our schedule ends within 7 days with nothing newer posted.
       - id: status
-        run: pnpm --filter @baybound/bart-data check-schedule
+        run: pnpm --filter @tidebound/bart-data check-schedule
 
       - if: steps.status.outputs.changed == 'true'
         run: pnpm refresh-data

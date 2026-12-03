@@ -1,4 +1,4 @@
-import type { SyncBreakReason, SyncItinerary, TrainPosition } from "@baybound/bart-math";
+import type { SyncBreakReason, SyncItinerary, TrainPosition } from "@tidebound/bart-math";
 import { io, type Socket } from "socket.io-client";
 
 import { getApiBaseUrl } from "./api";

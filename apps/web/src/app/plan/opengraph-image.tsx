@@ -1,4 +1,4 @@
-import { DARK_TOKENS, SITE_METADATA } from "@baybound/bart-ui";
+import { DARK_TOKENS, SITE_METADATA } from "@tidebound/bart-ui";
 import { ImageResponse } from "next/og";
 
 import { railLines } from "@/lib/bart-static";

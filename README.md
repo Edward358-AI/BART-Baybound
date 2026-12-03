@@ -1,4 +1,4 @@
-# Baybound
+# Tidebound
 
 An unofficial utility and sync app for BART (Bay Area Rapid Transit): trip planning, fares,
 timetables, live departures, a live train map, service alerts, and multiplayer **Train Sync**.
@@ -9,7 +9,7 @@ same train.
 > While we update every 10 seconds, transit is unpredictable. Always trust the physical
 > platform signs, and when in doubt, cross-reference with official BART channels.
 
-Baybound is not affiliated with or endorsed by BART.
+Tidebound is not affiliated with or endorsed by BART.
 
 **Plan, status, and decisions:** [`docs/PLAN.md`](docs/PLAN.md) · **Design spec:**
 [`docs/DESIGN.md`](docs/DESIGN.md) · **Contributing as an agent:** [`AGENTS.md`](AGENTS.md)
@@ -31,7 +31,7 @@ scripts/
 TASKS.md          Who is doing what right now; every agent reads and updates it
 ```
 
-All transit math lives in `@baybound/bart-math` as pure, deterministic functions
+All transit math lives in `@tidebound/bart-math` as pure, deterministic functions
 (`(static data, realtime snapshot, params) => result`), so the backend, web, and mobile
 clients share a single implementation.
 
@@ -56,7 +56,7 @@ pnpm dev
 | Command             | What it does                                                                                                   |
 | ------------------- | -------------------------------------------------------------------------------------------------------------- |
 | `pnpm dev`          | Run every app's dev server via Turborepo                                                                       |
-| `pnpm dev:host`     | Run `@baybound/web` dev server bound to `0.0.0.0:3000` (LAN-accessible)                                        |
+| `pnpm dev:host`     | Run `@tidebound/web` dev server bound to `0.0.0.0:3000` (LAN-accessible)                                        |
 | `pnpm build`        | Build all packages/apps                                                                                        |
 | `pnpm test`         | Run all Vitest suites                                                                                          |
 | `pnpm lint`         | ESLint across the workspace                                                                                    |
@@ -80,7 +80,7 @@ APIs directly.
 
 - [x] **Phase 0** — monorepo scaffold (Turborepo, shared configs, CI)
 - [x] **Phase 1** — `bart-data` pipeline ✅ (BART's `_v04` schedule file), `bart-math` core ✅, `apps/backend` polling engine + REST + `socket.io` sync ✅ _(verified against live BART feeds)_
-- [ ] **Phase 2** — web portal (`bart-ui` ✅ + `apps/web` wired to `apps/backend` REST + `socket.io` ✅ + self-hosted street map ✅ + live at [baybound.vercel.app](https://baybound.vercel.app) ✅ + backend on Northflank ✅; offline mode next, see [`docs/OFFLINE.md`](docs/OFFLINE.md))
+- [ ] **Phase 2** — web portal (`bart-ui` ✅ + `apps/web` wired to `apps/backend` REST + `socket.io` ✅ + self-hosted street map ✅ + live at [tidebound-1.vercel.app](https://tidebound-1.vercel.app) ✅ + backend on Northflank ✅; offline mode next, see [`docs/OFFLINE.md`](docs/OFFLINE.md))
 - [ ] **Phase 3** — mobile app (background geofencing, automated sync, push)
 - [ ] **Phase 4** — optimization (field tuning, learned data from logged feeds)
 

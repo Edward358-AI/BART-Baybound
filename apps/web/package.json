@@ -1,9 +1,9 @@
 {
-  "name": "@baybound/web",
+  "name": "@tidebound/web",
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "Baybound Next.js App Router web portal (UI design layer)",
+  "description": "Tidebound Next.js App Router web portal (UI design layer)",
   "engines": {
     "node": "24.x"
   },
@@ -18,9 +18,9 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@baybound/bart-data": "workspace:*",
-    "@baybound/bart-math": "workspace:*",
-    "@baybound/bart-ui": "workspace:*",
+    "@tidebound/bart-data": "workspace:*",
+    "@tidebound/bart-math": "workspace:*",
+    "@tidebound/bart-ui": "workspace:*",
     "@protomaps/basemaps": "^5.7.2",
     "lucide-react": "^0.511.0",
     "maplibre-gl": "^6.20.0",
@@ -32,7 +32,7 @@
     "socket.io-client": "^4.8.4"
   },
   "devDependencies": {
-    "@baybound/bart-config": "workspace:*",
+    "@tidebound/bart-config": "workspace:*",
     "@types/node": "^24.0.0",
     "@types/react": "^19.1.2",
     "@types/react-dom": "^19.1.2",

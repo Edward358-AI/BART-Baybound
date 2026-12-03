@@ -1,5 +1,5 @@
 /**
- * @baybound/bart-data — static BART system data.
+ * @tidebound/bart-data — static BART system data.
  *
  * The JSON under `generated/` is produced from BART's GTFS feed by the
  * refresh pipeline (`pnpm refresh-data`) and checked in, so consumers and

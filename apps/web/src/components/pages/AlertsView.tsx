@@ -1,7 +1,7 @@
 "use client";
 
-import type { StationId } from "@baybound/bart-data";
-import { EMPTY_COPY } from "@baybound/bart-ui";
+import type { StationId } from "@tidebound/bart-data";
+import { EMPTY_COPY } from "@tidebound/bart-ui";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 
