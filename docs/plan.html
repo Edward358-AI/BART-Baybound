@@ -404,7 +404,8 @@
           <td>Phase 2: web portal (<code>apps/web</code>)</td>
           <td class="state-done">
             Live (<code>apps/backend</code> REST + <code>socket.io</code>, stop alarms, 10s map
-            tweening, T-09–T-15 visual fixes done; map crowding/line offsets in progress)
+            tweening, T-09–T-15 visual fixes, and shared-track line offsets done; peak map crowding
+            check open)
           </td>
           <td>Dec 3, 2026</td>
         </tr>
@@ -456,9 +457,8 @@
     <div class="label">Next actions, in order</div>
     <ol>
       <li>
-        <strong>Map crowding &amp; shared-track offsets</strong> (<code>T-06</code>,
-        <code>T-07</code>): verify crowded peak lanes and add data-derived shared-track offsets on
-        <code>/map</code>.
+        <strong>Map crowding check</strong> (<code>T-06</code>): verify crowded peak lanes on live
+        data at a weekday rush.
       </li>
       <li>
         <strong>Legal copy final read</strong>: the Privacy / Terms pages were checked against the
@@ -1019,6 +1019,13 @@
       normalized legacy ETD <code>"BEIGE"</code> colors to <code>"grey"</code> and dropped benign
       all-elevators-in-service banners; and verified live BART feeds against
       <code>api.bart.gov</code>.
+    </li>
+    <li>
+      Shared-track map offsets (<code>T-07</code>):
+      <code>apps/web/scripts/shared-track.mjs</code> derives canonical shared corridors from GTFS
+      track shapes, stitches junctions, minimizes crossings, and assigns symmetric
+      <code>offset</code> properties rendered via MapLibre <code>line-offset</code> with 1px gaps
+      (3px pitch below zoom 11, 4px above).
     </li>
     <li>
       Map crowding: arrows ride in lanes by direction (7px to the right of travel), shrink to 65%

@@ -209,8 +209,16 @@ export function buildMapStyle(
   const lineOpacity: ExpressionSpecification | number = filtering
     ? ["case", ["in", ["get", "id"], ["literal", [...activeLineIds]]], 1, 0.18]
     : 1;
-  // DESIGN.md §11.5: 2px route strokes below zoom 11, 3px above.
+  // DESIGN.md §7 & §11.5: 2px route strokes below zoom 11, 3px above, with 1px gaps on
+  // shared track (3px center-to-center pitch below zoom 11, 4px above).
   const lineWidth: ExpressionSpecification = ["step", ["zoom"], 2, 11, 3];
+  const lineOffset: ExpressionSpecification = [
+    "step",
+    ["zoom"],
+    ["*", ["get", "offset"], 3],
+    11,
+    ["*", ["get", "offset"], 4],
+  ];
 
   const trainsData = buildTrainsGeoJson(theme, overlayState);
 
@@ -244,6 +252,7 @@ export function buildMapStyle(
             paint: {
               "line-color": t.lineCasing,
               "line-width": ["step", ["zoom"], 4, 11, 5],
+              "line-offset": lineOffset,
               "line-opacity": lineOpacity,
             },
           } satisfies LayerSpecification,
@@ -257,6 +266,7 @@ export function buildMapStyle(
       paint: {
         "line-color": ["get", "color"],
         "line-width": lineWidth,
+        "line-offset": lineOffset,
         "line-opacity": lineOpacity,
       },
     },

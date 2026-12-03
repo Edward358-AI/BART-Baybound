@@ -53,6 +53,24 @@ describe("buildMapStyle", () => {
     expect(ids("dark")).not.toContain("bart-lines-casing");
   });
 
+  it("offsets shared route strokes by 1px gaps using a top-level zoom step", () => {
+    for (const theme of ["dark", "light"] as const) {
+      const style = buildMapStyle(theme, "http://localhost:3000", state);
+      const lineLayerIds = theme === "light" ? ["bart-lines-casing", "bart-lines"] : ["bart-lines"];
+      for (const layerId of lineLayerIds) {
+        const layer = style.layers.find((l) => l.id === layerId);
+        if (!layer || layer.type !== "line") throw new Error(layerId);
+        expect(layer.paint?.["line-offset"]).toEqual([
+          "step",
+          ["zoom"],
+          ["*", ["get", "offset"], 3],
+          11,
+          ["*", ["get", "offset"], 4],
+        ]);
+      }
+    }
+  });
+
   it("names each train arrow by the colors the canvas needs to draw it", () => {
     expect(parseTrainIconId(trainIconId("#FFC20E", "#808080", null))).toEqual({
       fill: "#FFC20E",

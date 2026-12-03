@@ -3,6 +3,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { deriveSharedTrackFeatures, simplifyDouglasPeucker } from "./shared-track.mjs";
+
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(__dirname, "../../..");
 const generatedDataDir = path.join(repoRoot, "packages/bart-data/generated");
@@ -99,51 +101,6 @@ function project(lat, lng) {
   return [Number(x.toFixed(1)), Number(y.toFixed(1))];
 }
 
-function perpDistSq(p, a, b) {
-  const dx = b[0] - a[0];
-  const dy = b[1] - a[1];
-  if (dx === 0 && dy === 0) {
-    return (p[0] - a[0]) ** 2 + (p[1] - a[1]) ** 2;
-  }
-  const t = ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / (dx * dx + dy * dy);
-  const clamped = Math.max(0, Math.min(1, t));
-  const projX = a[0] + clamped * dx;
-  const projY = a[1] + clamped * dy;
-  return (p[0] - projX) ** 2 + (p[1] - projY) ** 2;
-}
-
-function simplifyDouglasPeucker(points, tolerance) {
-  if (points.length <= 2) return points;
-  const tolSq = tolerance * tolerance;
-  const keep = new Uint8Array(points.length);
-  keep[0] = 1;
-  keep[points.length - 1] = 1;
-
-  const stack = [[0, points.length - 1]];
-  while (stack.length > 0) {
-    const [start, end] = stack.pop();
-    let maxDist = 0;
-    let maxIdx = -1;
-    for (let i = start + 1; i < end; i++) {
-      const d = perpDistSq(points[i], points[start], points[end]);
-      if (d > maxDist) {
-        maxDist = d;
-        maxIdx = i;
-      }
-    }
-    if (maxDist > tolSq && maxIdx !== -1) {
-      keep[maxIdx] = 1;
-      stack.push([start, maxIdx], [maxIdx, end]);
-    }
-  }
-
-  const out = [];
-  for (let i = 0; i < points.length; i++) {
-    if (keep[i]) out.push(points[i]);
-  }
-  return out;
-}
-
 function toSvgPath(points) {
   if (points.length === 0) return "";
   return points.map(([x, y], i) => `${i === 0 ? "M" : "L"} ${x} ${y}`).join(" ");
@@ -223,22 +180,10 @@ console.log(
 );
 
 // Real coordinates for the MapLibre map (DESIGN.md §11.5), in a separate module so the home
-// page's network SVG doesn't carry them. Simplified to ~4 m, about 1px at zoom 15.
+// page's network SVG doesn't carry them. Simplified to ~4 m, about 1px at zoom 15, with shared
+// tracks split into canonical corridors and assigned symmetric side-by-side offsets.
 const round6 = (n) => Number(n.toFixed(6));
-const mapLines = railLines.map((line) => {
-  const pts = (selectedShapes.get(line.id) ?? []).map(([lat, lng]) => [lng * cosLat, lat, lng]);
-  return {
-    type: "Feature",
-    properties: { id: line.id, color: line.color },
-    geometry: {
-      type: "LineString",
-      coordinates: simplifyDouglasPeucker(pts, 0.00004).map(([, lat, lng]) => [
-        round6(lng),
-        round6(lat),
-      ]),
-    },
-  };
-});
+const mapLines = deriveSharedTrackFeatures(railLines, selectedShapes, { tolerance: 0.00004 });
 const mapStations = stations.map((st) => ({
   type: "Feature",
   properties: {
@@ -263,7 +208,7 @@ type Position = [number, number];
 
 export interface MapLineFeature {
   type: "Feature";
-  properties: { id: string; color: string };
+  properties: { id: string; color: string; offset: number };
   geometry: { type: "LineString"; coordinates: Position[] };
 }
 

@@ -14,27 +14,26 @@ meet at a transfer station, and re-plans live as delays happen.
 
 ## 1. Status
 
-| Workstream                                  | State                                                                                                                                          | Commit / date                       |
-| ------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------- |
-| Phase 0: monorepo scaffold                  | ✅ done                                                                                                                                        | `dec7651` · 2026-08-10              |
-| Node 24 toolchain                           | ✅ done                                                                                                                                        | `0aff20b` · 2026-08-27              |
-| Phase 1a: GTFS data pipeline (`bart-data`)  | ✅ done (refreshed to v72 through `2027-01-10`)                                                                                                | `97a3bb6` · 2026-09-22 / 2026-12-03 |
-| Phase 1b: transit logic (`bart-math`)       | ✅ done (added `deriveUpcomingStops`)                                                                                                          | `05a217a` · 2026-11-19 / 2026-12-03 |
-| Phase 1c: backend engine (`apps/backend`)   | ✅ done (verified against live BART GTFS-RT & legacy feeds; `upcomingStops` wired)                                                             | 2026-12-03                          |
-| Phase 2: web portal (`apps/web`)            | ✅ live (`apps/backend` REST + `socket.io`, stop alarms, 10s map tweening, T-09–T-15 visual fixes done; map crowding/line offsets in progress) | 2026-12-03                          |
-| Web deploy                                  | ✅ live at https://baybound.vercel.app with live BART data (Vercel; map tiles on Cloudflare R2)                                                | 2026-12-03                          |
-| Backend deploy                              | ✅ live on Northflank's free Sandbox, one always-on instance (settings in `apps/backend/README.md`)                                            | `a55974b` · 2026-12-03              |
-| Design spec ([`docs/DESIGN.md`](DESIGN.md)) | ✅ settled; all design questions answered                                                                                                      | 2026-12-02                          |
-| Brand kit / logo (`packages/bart-ui`)       | ✅ scaffolded (`tokens.css`, `tokens.ts`, `copy.ts`, optimized SVGs)                                                                           | 2026-12-02                          |
-| Sync-flow UX                                | ✅ settled in `docs/DESIGN.md` §11.2 (auto-plan on join confirmed)                                                                             | 2026-12-02                          |
+| Workstream                                  | State                                                                                                                                                                | Commit / date                       |
+| ------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------- |
+| Phase 0: monorepo scaffold                  | ✅ done                                                                                                                                                              | `dec7651` · 2026-08-10              |
+| Node 24 toolchain                           | ✅ done                                                                                                                                                              | `0aff20b` · 2026-08-27              |
+| Phase 1a: GTFS data pipeline (`bart-data`)  | ✅ done (refreshed to v72 through `2027-01-10`)                                                                                                                      | `97a3bb6` · 2026-09-22 / 2026-12-03 |
+| Phase 1b: transit logic (`bart-math`)       | ✅ done (added `deriveUpcomingStops`)                                                                                                                                | `05a217a` · 2026-11-19 / 2026-12-03 |
+| Phase 1c: backend engine (`apps/backend`)   | ✅ done (verified against live BART GTFS-RT & legacy feeds; `upcomingStops` wired)                                                                                   | 2026-12-03                          |
+| Phase 2: web portal (`apps/web`)            | ✅ live (`apps/backend` REST + `socket.io`, stop alarms, 10s map tweening, T-09–T-15 visual fixes, and shared-track line offsets done; peak map crowding check open) | 2026-12-03                          |
+| Web deploy                                  | ✅ live at https://baybound.vercel.app with live BART data (Vercel; map tiles on Cloudflare R2)                                                                      | 2026-12-03                          |
+| Backend deploy                              | ✅ live on Northflank's free Sandbox, one always-on instance (settings in `apps/backend/README.md`)                                                                  | `a55974b` · 2026-12-03              |
+| Design spec ([`docs/DESIGN.md`](DESIGN.md)) | ✅ settled; all design questions answered                                                                                                                            | 2026-12-02                          |
+| Brand kit / logo (`packages/bart-ui`)       | ✅ scaffolded (`tokens.css`, `tokens.ts`, `copy.ts`, optimized SVGs)                                                                                                 | 2026-12-02                          |
+| Sync-flow UX                                | ✅ settled in `docs/DESIGN.md` §11.2 (auto-plan on join confirmed)                                                                                                   | 2026-12-02                          |
 
 CI is green on every commit. No work happened between 2026-09-22 and 2026-11-19, so the
 September/October timeline below was missed and has been revised.
 
 ### Next actions, in order
 
-1. **Map crowding & shared-track offsets** (`T-06`, `T-07`): verify crowded peak lanes and add
-   data-derived shared-track offsets on `/map`.
+1. **Map crowding check** (`T-06`): verify crowded peak lanes on live data at a weekday rush.
 2. **Legal copy final read**: the Privacy / Terms pages were checked against the live-wired code on
    2026-12-03; the maintainer gives them a final read before public launch.
 
@@ -398,6 +397,10 @@ Newest first. Record new decisions here when they're made.
   ETD `"BEIGE"` colors to `"grey"` and dropped benign `"All elevators are in service"`
   banners; and verified live `TripUpdates`, `Alerts`, legacy ETD, and elevator advisories
   against `api.bart.gov`.
+- Shared-track map offsets (`T-07`): `apps/web/scripts/shared-track.mjs` derives canonical
+  shared corridors from GTFS track shapes, stitches junctions, minimizes crossings, and assigns
+  symmetric `offset` properties rendered via MapLibre `line-offset` with 1px gaps (3px pitch
+  below zoom 11, 4px above).
 - Map crowding: arrows ride in lanes by direction (7px to the right of travel), shrink to 65%
   when zoomed out, and the selected and followed trains draw on top, with the selection ring
   built into the arrow. No train is ever hidden. A tap that lands on several trains opens a

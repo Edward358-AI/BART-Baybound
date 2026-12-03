@@ -931,8 +931,10 @@ the empty Departures page, and the station picker's no-results state ("Browse al
     theme's ring is `--line-casing` alone, so arrows stay crisp on the light basemap). The
     canvas draws each arrow image on demand through MapLibre's missing-image resolver, one per
     line color and theme.
-  - Shipped 2026-12-02 with overlapping strokes, so on shared track (the Transbay Tube, for
-    example) the top line hides the others. Shared-track offsets are still to do.
+  - Shared-track offsets (`2026-12-03`): `apps/web/scripts/generate-network.mjs`
+    (`shared-track.mjs`) derives shared rail corridors from GTFS shapes, stitches junctions,
+    orders lines to minimize crossings, and assigns symmetric centered `offset` values rendered
+    via MapLibre `line-offset` with 1px gaps (`3px` pitch below zoom 11, `4px` above).
   - **Crowded trains** (built 2026-12-03 and tuned on a weekday 8:15 am snapshot of 51 trains
     derived offline from the timetable). The style and the tap test share one set of numbers
     in `apps/web/src/lib/map-style.ts`, so a tap hits exactly what's drawn:
