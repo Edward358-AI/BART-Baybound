@@ -38,14 +38,20 @@ pmtiles extract https://build.protomaps.com/20261202.pmtiles public/map/bay-area
 
 Add `--dry-run` first to see the size. If you change the box, update `MAP_TILE_BOUNDS` in `src/lib/map-style.ts` to match. Refresh a few times a year, since streets change slowly, and re-upload the file to R2 (below) each time.
 
+For offline map caching (`docs/OFFLINE.md` §4.6, `T-22` / `T-23`), cut the smaller zoom-`0–14` archive (43.7 MB, covering every BART station + 2 km) from `bay-area.pmtiles`:
+
+```bash
+pmtiles extract public/map/bay-area.pmtiles public/map/bay-area-offline.pmtiles --bbox=-122.4916,37.3505,-121.7576,38.0369 --maxzoom=14
+```
+
 ## Deploy (Vercel + Cloudflare R2)
 
 The site runs on Vercel at https://tidebound-1.vercel.app. The tile file is too big for git, so it lives on Cloudflare R2, which serves the byte ranges MapLibre asks for and doesn't charge for bandwidth. Until the app reads live data, every page shows a "Sample data only" bar (`SAMPLE_DATA_ONLY` in `src/lib/mock-data.ts`).
 
 **Map tiles on R2:**
 
-1. Create an R2 bucket and upload `public/map/bay-area.pmtiles` (the dashboard takes files up to 300 MB). If the dashboard upload stalls, `npx wrangler r2 object put <bucket>/bay-area.pmtiles --file public/map/bay-area.pmtiles --remote` does the same; add `--cache-control "public, max-age=2592000"` so browsers keep the tiles they've loaded.
-2. In the bucket's settings, turn on the public development URL (`https://pub-<id>.r2.dev`). It's rate-limited, so move to a custom domain once the site has one.
+1. Create an R2 bucket and upload `public/map/bay-area.pmtiles` (the dashboard takes files up to 300 MB) and `public/map/bay-area-offline.pmtiles` (43.7 MB). If the dashboard upload stalls, `npx wrangler r2 object put <bucket>/bay-area.pmtiles --file public/map/bay-area.pmtiles --remote` does the same; add `--cache-control "public, max-age=2592000"` so browsers keep the tiles they've loaded.
+2. In the bucket's settings, turn on the public development URL (`https://pub-<id>.r2.dev`). It's rate-limited.
 3. Add this CORS policy, with the site's real address:
 
    ```json
@@ -64,7 +70,7 @@ The site runs on Vercel at https://tidebound-1.vercel.app. The tile file is too 
 
 1. Import the GitHub repo (`apps/web` must be committed and pushed first). Name the project `tidebound`, not `bart-...`: the address must not suggest BART runs the site. Set the Root Directory to `apps/web`; the preset becomes Next.js. Leave the build, output, and install commands on their defaults (the build runs `pnpm run build` in `apps/web`, which also writes the network data and copies the map worker), and keep "Include files outside the root directory" on, since the build reads `packages/bart-data`. Node 24 comes from `engines` in `package.json`.
    Don't use "Import .env": the repo's `.env` holds the backend's `BART_API_KEY`, which must never reach Vercel.
-2. Add the environment variable `NEXT_PUBLIC_MAP_TILES_URL` = `https://pub-<id>.r2.dev/bay-area.pmtiles`. Once there's a custom domain, also set `NEXT_PUBLIC_SITE_URL` to it; until then, link previews use the Vercel production address.
+2. Add the environment variables `NEXT_PUBLIC_MAP_TILES_URL` = `https://pub-<id>.r2.dev/bay-area.pmtiles` and `NEXT_PUBLIC_MAP_OFFLINE_TILES_URL` = `https://pub-<id>.r2.dev/bay-area-offline.pmtiles`. Once there's a custom domain, also set `NEXT_PUBLIC_SITE_URL` to it; until then, link previews use the Vercel production address.
 3. Deploy. Every push to `main` redeploys. The web app needs no secrets. Until the tiles are on R2, the map draws BART lines on a blank ground.
 
 ## Train Sync demo fixture codes

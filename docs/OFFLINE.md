@@ -212,12 +212,13 @@ land.
 
 **The file (`T-22`)**
 
-- Cut it from `bay-area.pmtiles` with `pmtiles extract`, keeping zoom levels up to 14.
-- The bounding box covers every BART station plus about 2 km, taken from the `bart-data`
-  stations.
-- The whole current area at zoom 14 is about 77 MB, so the BART box should come out smaller.
-  Measure it.
-- Upload it to R2 beside the current file and set its URL as
+- Cut from `bay-area.pmtiles` with `pmtiles extract`, keeping zoom levels up to 14:
+  `pmtiles extract public/map/bay-area.pmtiles public/map/bay-area-offline.pmtiles --bbox=-122.4916,37.3505,-121.7576,38.0369 --maxzoom=14`.
+- The bounding box covers every BART station plus about 2 km, derived from `bart-data`'s 50
+  stations (`west -122.4916, south 37.3505, east -121.7576, north 38.0369`).
+- Measured archive size: **43.7 MB** (`43,736,592` bytes, 1,908 tiles across zooms 0–14) — smaller
+  than the ~77 MB full-Bay zoom-14 extract.
+- Upload `bay-area-offline.pmtiles` to R2 beside `bay-area.pmtiles` and set its URL as
   `NEXT_PUBLIC_MAP_OFFLINE_TILES_URL` (in Vercel and `.env.example`).
 
 MapLibre stretches zoom-14 tiles when the rider zooms in further, so streets stay readable.
@@ -250,8 +251,8 @@ MapLibre stretches zoom-14 tiles when the rider zooms in further, so streets sta
 - DESIGN.md §11.5 gets the button's spec.
 
 **Risk:** the R2 `r2.dev` address is rate-limited, and Cloudflare advises against using it in
-production. Many riders saving a large file at once could hit that limit. A custom domain (in
-the backlog) fixes it.
+production. Many riders saving a large file at once could hit that limit. A custom domain fixes
+this if needed.
 
 ## 5. Checking it
 

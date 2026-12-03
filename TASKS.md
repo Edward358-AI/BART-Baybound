@@ -37,10 +37,9 @@ in the repo, including the worktree each agent works in.
 
 ## In progress
 
-| ID   | Task                                                                                                                        | Owner | Notes                                                                                                        |
-| ---- | --------------------------------------------------------------------------------------------------------------------------- | ----- | ------------------------------------------------------------------------------------------------------------ |
-| T-18 | Offline mode: `GET /v1/overlay` on the backend, sending the raw per-train delays with snapshot meta.                        | Neon  | OFFLINE.md §4.3. A backend push restarts Northflank and ends live syncs, so land it outside rush hour.       |
-| T-22 | Offline mode: cut the offline street map file (zoom 14 and below, around BART) from `bay-area.pmtiles` and upload it to R2. | Neon  | OFFLINE.md §4.6. Downloading `pmtiles` CLI & cutting file; R2 upload and Vercel env var remain Maintainer's. |
+| ID   | Task                                                                                                 | Owner | Notes                                                                                                  |
+| ---- | ---------------------------------------------------------------------------------------------------- | ----- | ------------------------------------------------------------------------------------------------------ |
+| T-18 | Offline mode: `GET /v1/overlay` on the backend, sending the raw per-train delays with snapshot meta. | Neon  | OFFLINE.md §4.3. A backend push restarts Northflank and ends live syncs, so land it outside rush hour. |
 
 ## Blocked
 
@@ -49,14 +48,15 @@ in the repo, including the worktree each agent works in.
 
 ## Open
 
-| ID   | Task                                                                                                                                                      | Owner      | Notes                                                                          |
-| ---- | --------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- | ------------------------------------------------------------------------------ |
-| T-29 | Show disruptions on the map: where BART's alerts (plain text, no structured stations) or the live trains themselves show service is cut or badly delayed. | Claude     | The maintainer asked for this 2026-12-03. Design it with the maintainer first. |
-| T-19 | Offline mode: a service worker and web app manifest, so the app's pages and code open with no signal.                                                     | —          | OFFLINE.md §4.4. Includes the Privacy page line.                               |
-| T-20 | Offline mode: departures, map trains, and train details computed on the device when the server can't be reached, plus the "Estimated" pill.               | —          | OFFLINE.md §3 and §4.5. Needs T-18 and T-19.                                   |
-| T-21 | Offline mode: trip planning on the device, stop alarms that keep counting with the socket down, and Train Sync's offline note.                            | —          | OFFLINE.md §3 and §4.5. Needs T-20.                                            |
-| T-23 | Offline mode: "Save offline map" on the map page, and the map falls back to the saved file tile by tile.                                                  | —          | OFFLINE.md §4.6. Needs T-19 and T-22.                                          |
-| T-24 | Offline mode: ride through the Transbay Tube with departures, the map, and a stop alarm open, and file what breaks.                                       | Maintainer | OFFLINE.md §5. After T-20, T-21, and T-23.                                     |
+| ID   | Task                                                                                                                                                      | Owner      | Notes                                                                                                                      |
+| ---- | --------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- | -------------------------------------------------------------------------------------------------------------------------- |
+| T-29 | Show disruptions on the map: where BART's alerts (plain text, no structured stations) or the live trains themselves show service is cut or badly delayed. | Claude     | The maintainer asked for this 2026-12-03. Design it with the maintainer first.                                             |
+| T-19 | Offline mode: a service worker and web app manifest, so the app's pages and code open with no signal.                                                     | —          | OFFLINE.md §4.4. Includes the Privacy page line.                                                                           |
+| T-20 | Offline mode: departures, map trains, and train details computed on the device when the server can't be reached, plus the "Estimated" pill.               | —          | OFFLINE.md §3 and §4.5. Needs T-18 and T-19.                                                                               |
+| T-21 | Offline mode: trip planning on the device, stop alarms that keep counting with the socket down, and Train Sync's offline note.                            | —          | OFFLINE.md §3 and §4.5. Needs T-20.                                                                                        |
+| T-22 | Offline mode: cut the offline street map file (zoom 14 and below, around BART) from `bay-area.pmtiles` and upload it to R2.                               | Maintainer | OFFLINE.md §4.6. Cut complete (`bay-area-offline.pmtiles`, 43.7 MB, zoom 0–14); R2 upload and Vercel env var remain yours. |
+| T-23 | Offline mode: "Save offline map" on the map page, and the map falls back to the saved file tile by tile.                                                  | —          | OFFLINE.md §4.6. Needs T-19 and T-22.                                                                                      |
+| T-24 | Offline mode: ride through the Transbay Tube with departures, the map, and a stop alarm open, and file what breaks.                                       | Maintainer | OFFLINE.md §5. After T-20, T-21, and T-23.                                                                                 |
 
 ## Backlog
 
