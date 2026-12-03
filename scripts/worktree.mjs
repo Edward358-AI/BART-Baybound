@@ -25,14 +25,19 @@ if (existsSync(dir)) {
   process.exit(1);
 }
 
-// Branch `name` from main, or reuse the branch if it's already there.
+// Branch `name` from origin/main (where work lands), or reuse the branch if it's already there.
 let branchExists = true;
 try {
   run("git", ["rev-parse", "--verify", "--quiet", `refs/heads/${name}`], main);
 } catch {
   branchExists = false;
 }
-run("git", ["worktree", "add", dir, ...(branchExists ? [name] : ["-b", name, "main"])], main);
+run("git", ["fetch", "origin"], main);
+run(
+  "git",
+  ["worktree", "add", dir, ...(branchExists ? [name] : ["-b", name, "--no-track", "origin/main"])],
+  main,
+);
 
 // The backend reads the root .env, so the API port goes there.
 const envFile = path.join(main, ".env");

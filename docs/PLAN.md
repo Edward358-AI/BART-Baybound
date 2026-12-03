@@ -364,8 +364,9 @@ Newest first. Record new decisions here when they're made.
 **2026-12-03**
 
 - Two agents now work in parallel, each in its own git worktree on its own branch: Neon
-  (Antigravity) and Claude (Claude Code). The main checkout stays on `main`, and work lands
-  there by fast-forward after `pnpm check`. [`TASKS.md`](../TASKS.md) assigns the work, and
+  (Antigravity) and Claude (Claude Code). Each agent lands work by pushing a fast-forward to
+  `origin/main` after `pnpm check`, and the maintainer pulls it into the main checkout.
+  [`TASKS.md`](../TASKS.md) assigns the work, and
   every agent reads and updates it (AGENTS.md, "Two agents, two worktrees").
 - Track 1 (`apps/web` ↔ `apps/backend` live wiring): Added `UpcomingStop` and
   `deriveUpcomingStops` to `@baybound/bart-math`, exposed `upcomingStops` on

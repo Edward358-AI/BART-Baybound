@@ -8,13 +8,16 @@ in the repo, including the worktree each agent works in.
 
 - **Read it at the start of every session**, right after AGENTS.md. Carry on with your
   `In progress` task if you have one; otherwise take the first `Open` task assigned to you.
-- **Edit it only on `main`, in the main checkout** (`BART-Baybound/`), and commit it by itself
-  right away, with a subject like `Tasks: claim T-06`. Never change it on your own branch, so
-  merges never conflict on it. A local commit is enough: every worktree shares the repo, so the
-  other agent sees it at once (`git show main:TASKS.md`), and it goes out with the next push.
-- **Claim before you start:** set the status to `In progress`. To take an unassigned task, put
-  your name in Owner as you claim it. Don't take another agent's task; add a note to it, or ask
-  the maintainer.
+- **Edit it in your own worktree,** like any other file, and land it the way AGENTS.md
+  describes. Before reading it, run `git fetch origin` and `git rebase origin/main` (or read
+  `git show origin/main:TASKS.md`), so you see the other agent's latest claims.
+- **Claim before you start:** set the status to `In progress`, commit only this file
+  (`Tasks: claim T-06`), and land it right away so the other agent sees it. Claim when your
+  branch has nothing else waiting to land, so the claim doesn't carry half-done work with it.
+  Notes, blocks, and finishes can ride along with your next landing.
+- **Only touch your own tasks.** To take an unassigned task, put your name in Owner as you
+  claim it. Don't take another agent's task; add a note to it, or ask the maintainer. If both
+  agents' edits to this file collide during a rebase, keep both.
 - **Owners:**
   - `Neon`: Antigravity.
   - `Claude`: Claude Code, Opus.
@@ -31,9 +34,8 @@ in the repo, including the worktree each agent works in.
 
 ## In progress
 
-| ID   | Task                                                                                                                                                                           | Owner  | Notes                                                                           |
-| ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------ | ------------------------------------------------------------------------------- |
-| T-01 | Set up the two worktrees and this file. Commit the shared working tree on `main` as one checkpoint, then create the `neon` and `claude` worktrees with `scripts/worktree.mjs`. | Claude | Waiting on the maintainer's go-ahead to commit Neon's uncommitted work with it. |
+| ID  | Task | Owner | Notes |
+| --- | ---- | ----- | ----- |
 
 ## Blocked
 
@@ -63,7 +65,8 @@ Deferred by the maintainer and not assigned yet:
 
 ## Done
 
-| ID  | Task                                                                                                                         | Owner  | Landed                        |
-| --- | ---------------------------------------------------------------------------------------------------------------------------- | ------ | ----------------------------- |
-| —   | Live wiring: web ↔ backend REST and `socket.io`, `upcomingStops`, browser stop alarms, 10s map tweening, live feeds checked. | Neon   | In the T-01 checkpoint commit |
-| —   | Map crowding: direction lanes, arrows sized by zoom, selected train on top, a picker when a tap lands on several trains.     | Claude | In the T-01 checkpoint commit |
+| ID   | Task                                                                                                                         | Owner  | Landed                |
+| ---- | ---------------------------------------------------------------------------------------------------------------------------- | ------ | --------------------- |
+| T-01 | Set up the two worktrees, `scripts/worktree.mjs`, and this file.                                                             | Claude | `3b3121c`, 2026-12-03 |
+| —    | Live wiring: web ↔ backend REST and `socket.io`, `upcomingStops`, browser stop alarms, 10s map tweening, live feeds checked. | Neon   | `3b3121c`, 2026-12-03 |
+| —    | Map crowding: direction lanes, arrows sized by zoom, selected train on top, a picker when a tap lands on several trains.     | Claude | `3b3121c`, 2026-12-03 |

@@ -45,29 +45,31 @@ See **PLAN.md §1 (Status)** for the current state. In short: Phases 0, 1a (`bar
 Two AI agents work on Baybound at the same time, each in its own git worktree, so neither
 edits files the other has open:
 
-| Who                      | Folder                  | Branch   | Web port | API port |
-| ------------------------ | ----------------------- | -------- | -------- | -------- |
-| Maintainer (integration) | `BART-Baybound/`        | `main`   | 3000     | 4000     |
-| Neon (Antigravity)       | `BART-Baybound-neon/`   | `neon`   | 3100     | 4100     |
-| Claude (Claude Code)     | `BART-Baybound-claude/` | `claude` | 3200     | 4200     |
+| Who                  | Folder                  | Branch   | Web port | API port |
+| -------------------- | ----------------------- | -------- | -------- | -------- |
+| Maintainer           | `BART-Baybound/`        | `main`   | 3000     | 4000     |
+| Neon (Antigravity)   | `BART-Baybound-neon/`   | `neon`   | 3100     | 4100     |
+| Claude (Claude Code) | `BART-Baybound-claude/` | `claude` | 3200     | 4200     |
 
 - **Read [`TASKS.md`](TASKS.md) at the start of every session, and keep it current** as you
-  claim, block, and finish tasks; its top section says how. It lives on `main` only: edit it in
-  the main checkout and commit it by itself, never on your branch.
-- **Work only in your own worktree.** Don't edit files in the other agent's worktree, or in
-  the main checkout except `TASKS.md`. The main checkout stays on `main` with a clean working
-  tree. It's where work lands and where the maintainer runs the app.
+  claim, block, and finish tasks; its top section says how.
+- **Work only in your own worktree,** and run git only there. Never edit or run git in the
+  other agent's worktree or in the main checkout. The main checkout belongs to the
+  maintainer, who runs `git pull` there to get what has landed.
+- **`origin/main` is where work lands.** Base your branch on it, never on the local `main`
+  branch, which only moves when the maintainer pulls.
 - **Claude Code sessions start in the main checkout.** Switch into `../BART-Baybound-claude`
-  with `EnterWorktree` (its `path` option) before editing anything.
+  with `EnterWorktree` (its `path` option) before doing anything else.
 - **Setting up a worktree:** `node scripts/worktree.mjs <name> <web port> <api port>`. It adds
-  the worktree beside the main checkout on branch `<name>`, copies `.env` with the API port,
-  points the web app at that port in `apps/web/.env.local`, links the map tile file, and runs
-  `pnpm install`. Start the web app with `pnpm --filter @baybound/web dev --port <web port>`.
-- **Landing work on `main`:**
-  1. In your worktree, run `git rebase main`, then `pnpm check`.
-  2. From the main checkout, run `git merge --ff-only <your branch>`, then `git push`.
-  3. If `main` moved in the meantime, rebase and check again.
-  4. Mark the task done in TASKS.md, with the commit hash.
+  the worktree beside the main checkout on branch `<name>` from `origin/main`, copies `.env`
+  with the API port, points the web app at that port in `apps/web/.env.local`, links the map
+  tile file, and runs `pnpm install`. Start the web app with
+  `pnpm --filter @baybound/web dev --port <web port>`.
+- **Landing work,** all from your own worktree:
+  1. Run `git fetch origin`, then `git rebase origin/main`.
+  2. Run `pnpm check`. It must be green.
+  3. Run `git push origin HEAD:main`. GitHub only accepts a fast-forward, so if the other
+     agent landed first, the push is rejected; go back to step 1.
 
 ## Commands
 
@@ -96,8 +98,8 @@ pnpm --filter @baybound/bart-data refresh -- --from-file path/to/google_transit.
 5. **Never hand-edit `packages/bart-data/generated/*.json`.** Change the pipeline and
    regenerate. Validation runs before any file is written, so a bad feed can't land.
 6. **`pnpm check` must be green before anything lands on `main`.** Commit on your own branch
-   in your worktree, then fast-forward `main` and push (see "Two agents, two worktrees"). There
-   are no pull requests. Commit subjects follow the pattern `Phase 2: <what>`. Don't commit
+   in your worktree, then push it to `origin/main` as a fast-forward (see "Two agents, two
+   worktrees"). There are no pull requests. Commit subjects follow the pattern `Phase 2: <what>`. Don't commit
    `.env` (it holds the real `BART_API_KEY`).
 7. **Keep all context and documentation current.** Whenever you finish a phase, make a
    major feature change, add/modify APIs or socket events, fix a non-trivial bug, or refactor

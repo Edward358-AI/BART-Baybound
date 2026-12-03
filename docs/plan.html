@@ -963,8 +963,9 @@
   <ul>
     <li>
       Two agents now work in parallel, each in its own git worktree on its own branch: Neon
-      (Antigravity) and Claude (Claude Code). The main checkout stays on <code>main</code>, and
-      work lands there by fast-forward after <code>pnpm check</code>. <code>TASKS.md</code>
+      (Antigravity) and Claude (Claude Code). Each agent lands work by pushing a fast-forward to
+      <code>origin/main</code> after <code>pnpm check</code>, and the maintainer pulls it into
+      the main checkout. <code>TASKS.md</code>
       assigns the work, and every agent reads and updates it (AGENTS.md, "Two agents, two
       worktrees").
     </li>
