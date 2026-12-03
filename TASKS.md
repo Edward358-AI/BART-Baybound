@@ -34,15 +34,8 @@ in the repo, including the worktree each agent works in.
 
 ## In progress
 
-| ID   | Task                                                                                                                                         | Owner | Notes                                                                    |
-| ---- | -------------------------------------------------------------------------------------------------------------------------------------------- | ----- | ------------------------------------------------------------------------ |
-| T-09 | Fix duplicate `"Share this code"` cards on mobile (`<1024px`) in `SyncRoomView` while `status === "WAITING"`.                                | Neon  | Hide the right-column `ShareCard` below `1024px` when `WAITING`.         |
-| T-10 | Format `MergeDiagram` instructions (`sync-ok`) with full station names and 12-hour times instead of raw codes and `09:19` (`DESIGN.md §14`). | Neon  | Found on `/sync/[code]`.                                                 |
-| T-11 | Sort `DeparturesView` sidebar `SavedStationSummary` by earliest `departureSec`/`minutes` instead of raw ETD group order (`departures[0]`).   | Neon  | Prevents sidebar showing `13 min` next to a `3 min` board.               |
-| T-12 | Fall back to `alert.description` in `AdvisoryBar` and `ItineraryCard` when BART sends a generic `"BART.gov Alert"` `header`.                 | Neon  | Surfaces actionable notice instead of bare boilerplate.                  |
-| T-13 | Normalize all-caps `"ELEVATOR Advisory"` headings from `parseLegacyElevatorsJson` to sentence case (`"Elevator advisory"`, `DESIGN.md §14`). | Neon  | Found on `/alerts`.                                                      |
-| T-14 | Format `PlanView` mobile collapsible summary time in 12-hour format (`depart 8:30 am`) instead of raw `<input type="time">` `"08:30"`.       | Neon  | Found on `/plan` at `390px`.                                             |
-| T-15 | Avoid leaving tall mobile `HomeView` `<ScrollReveal>` sections invisible (`opacity: 0`) before scrolling (`threshold: 0.15` on `390px`).     | Neon  | Left `Your stations` & `Capabilities` blank in full-page mobile renders. |
+| ID  | Task | Owner | Notes |
+| --- | ---- | ----- | ----- |
 
 ## Blocked
 
@@ -68,12 +61,15 @@ Deferred by the maintainer and not assigned yet:
 
 ## Done
 
-| ID   | Task                                                                                                                          | Owner                    | Landed                |
-| ---- | ----------------------------------------------------------------------------------------------------------------------------- | ------------------------ | --------------------- |
-| T-04 | Visual review of the wired web app at `390px` and `1440px` (dark & light) against live `:4100`/`:3100`; filed `T-09`..`T-15`. | Neon                     | `2026-12-03`          |
-| T-03 | Deploy `apps/backend` and point Vercel's `NEXT_PUBLIC_API_URL` at it; baybound.vercel.app now shows live data.                | Maintainer (with Claude) | `a55974b`, 2026-12-03 |
-| T-02 | Choose the backend's host: Northflank's free Sandbox.                                                                         | Maintainer               | 2026-12-03            |
-| T-05 | Proofread the Privacy and Terms pages against what the app actually does.                                                     | Claude                   | `e1fded8`, 2026-12-03 |
-| T-01 | Set up the two worktrees, `scripts/worktree.mjs`, and this file.                                                              | Claude                   | `3b3121c`, 2026-12-03 |
-| —    | Live wiring: web ↔ backend REST and `socket.io`, `upcomingStops`, browser stop alarms, 10s map tweening, live feeds checked.  | Neon                     | `3b3121c`, 2026-12-03 |
-| —    | Map crowding: direction lanes, arrows sized by zoom, selected train on top, a picker when a tap lands on several trains.      | Claude                   | `3b3121c`, 2026-12-03 |
+| ID   | Task                                                                                                                                         | Owner                    | Landed                |
+| ---- | -------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------ | --------------------- |
+| T-09 | Fix duplicate `"Share this code"` cards on mobile (`<1024px`) in `SyncRoomView` while `status === "WAITING"`.                                | Neon                     | `88f35fc`, 2026-12-03 |
+| T-10 | Format `MergeDiagram` instructions (`sync-ok`) with full station names and 12-hour times instead of raw codes and `09:19` (`DESIGN.md §14`). | Neon                     | `88f35fc`, 2026-12-03 |
+| T-11 | Sort `DeparturesView` sidebar `SavedStationSummary` by earliest `departureSec`/`minutes` instead of raw ETD group order (`departures[0]`).   | Neon                     | `88f35fc`, 2026-12-03 |
+| T-12 | Fall back to `alert.description` in `AdvisoryBar` and `ItineraryCard` when BART sends a generic `"BART.gov Alert"` `header`.                 | Neon                     | `88f35fc`, 2026-12-03 |
+| T-13 | Normalize all-caps `"ELEVATOR Advisory"` headings from `parseLegacyElevatorsJson` to sentence case (`"Elevator advisory"`, `DESIGN.md §14`). | Neon                     | `88f35fc`, 2026-12-03 |
+| T-14 | Format `PlanView` mobile collapsible summary time in 12-hour format (`depart 8:30 am`) instead of raw `<input type="time">` `"08:30"`.       | Neon                     | `88f35fc`, 2026-12-03 |
+| T-15 | Avoid leaving tall mobile `HomeView` `<ScrollReveal>` sections invisible (`opacity: 0`) before scrolling (`threshold: 0.15` on `390px`).     | Neon                     | `88f35fc`, 2026-12-03 |
+| T-04 | Visual review of the wired web app at `390px` and `1440px` (dark & light) against live `:4100`/`:3100`; filed `T-09`..`T-15`.                | Neon                     | `2026-12-03`          |
+| T-03 | Deploy `apps/backend` and point Vercel's `NEXT_PUBLIC_API_URL` at it; baybound.vercel.app now shows live data.                               | Maintainer (with Claude) | `a55974b`, 2026-12-03 |
+| T-02 | Choose the backend's host: Northflank's free Sandbox.                                                                                        | Maintainer               | 2026-12-03            |
