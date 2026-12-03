@@ -22,6 +22,7 @@ import {
 } from "@/lib/map-style";
 import { useHydratedReducedMotion } from "@/lib/motion";
 import { usePreferences } from "@/lib/preferences";
+import { snapTrainToTrack, tweenTrainAlongTrack } from "@/lib/track-snap";
 import { TRAIN_ARROW_PATH, TRAIN_ARROW_RING } from "@/lib/train-arrow";
 import type { TrackedTrain } from "@/lib/types";
 
@@ -151,11 +152,6 @@ function approxDistanceMeters(latA: number, lngA: number, latB: number, lngB: nu
   return Math.hypot(dLat, dLng);
 }
 
-function interpolateBearing(prevDeg: number, nextDeg: number, alpha: number): number {
-  const delta = ((((nextDeg - prevDeg) % 360) + 540) % 360) - 180;
-  return (prevDeg + delta * alpha + 360) % 360;
-}
-
 /**
  * The live map (DESIGN.md §11.5): our self-hosted OpenStreetMap basemap read from one PMTiles
  * file, with BART lines, stations, and trains drawn on top. If the tile file is missing, the
@@ -184,7 +180,7 @@ export function MapCanvas({
   const [chooser, setChooser] = useState<Chooser | null>(null);
   const chooserRef = useRef<Chooser | null>(null);
   const chooserEl = useRef<HTMLDivElement>(null);
-  const renderedTrainsRef = useRef<readonly TrackedTrain[]>(trains);
+  const renderedTrainsRef = useRef<readonly TrackedTrain[]>(trains.map((t) => snapTrainToTrack(t)));
   const overlayRef = useRef({
     resolvedTheme,
     activeLineIds,
@@ -368,8 +364,9 @@ export function MapCanvas({
     );
   }, [map, resolvedTheme, activeLineIds, selectedTripId, selectedStationId, followedTripId]);
 
-  // Smoothly tween train markers linearly over 10s between polls/pushes.
+  // Smoothly tween train markers along rendered track curves over 10s between polls/pushes.
   useEffect(() => {
+    const snappedTrains = trains.map((t) => snapTrainToTrack(t));
     const applyPositions = (list: readonly TrackedTrain[]) => {
       renderedTrainsRef.current = list;
       const overlay = overlayRef.current;
@@ -386,12 +383,12 @@ export function MapCanvas({
     };
 
     if (!map || reduced || document.hidden || renderedTrainsRef.current.length === 0) {
-      applyPositions(trains);
+      applyPositions(snappedTrains);
       return;
     }
 
     const startMap = new Map(renderedTrainsRef.current.map((t) => [t.tripId, t]));
-    const hasMovablePair = trains.some((next) => {
+    const hasMovablePair = snappedTrains.some((next) => {
       const prev = startMap.get(next.tripId);
       if (!prev) return false;
       const moved = prev.lat !== next.lat || prev.lng !== next.lng;
@@ -402,7 +399,7 @@ export function MapCanvas({
     });
 
     if (!hasMovablePair) {
-      applyPositions(trains);
+      applyPositions(snappedTrains);
       return;
     }
 
@@ -411,11 +408,11 @@ export function MapCanvas({
 
     const step = (now: number) => {
       if (document.hidden) {
-        applyPositions(trains);
+        applyPositions(snappedTrains);
         return;
       }
       const alpha = Math.min(1, (now - startTime) / TWEEN_DURATION_MS);
-      const interpolated = trains.map((next) => {
+      const interpolated = snappedTrains.map((next) => {
         const prev = startMap.get(next.tripId);
         if (
           !prev ||
@@ -423,12 +420,7 @@ export function MapCanvas({
         ) {
           return next;
         }
-        return {
-          ...next,
-          lat: prev.lat + (next.lat - prev.lat) * alpha,
-          lng: prev.lng + (next.lng - prev.lng) * alpha,
-          bearingDeg: interpolateBearing(prev.bearingDeg, next.bearingDeg, alpha),
-        };
+        return tweenTrainAlongTrack(prev, next, alpha, SNAP_DISTANCE_METERS);
       });
 
       applyPositions(interpolated);

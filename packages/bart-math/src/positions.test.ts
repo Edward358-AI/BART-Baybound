@@ -301,4 +301,27 @@ describe("deriveTrainPositions (real BART dataset invariants)", () => {
     expect(pos!.progress).toBeGreaterThan(0);
     expect(pos!.progress).toBeLessThan(1);
   });
+
+  it("falls back to the route's longest shape when a trip's GTFS shapeId is missing", () => {
+    // Synthetic check: cloning B-W-04 without shapeId still follows curved route 11 shape shp_11
+    const base = createSyntheticData();
+    const bwTrip = base.timetable.trips.find((t) => t.id === "B-W-04")!;
+    const modData = {
+      ...base,
+      timetable: {
+        ...base.timetable,
+        trips: [
+          ...base.timetable.trips,
+          { ...bwTrip, id: "B-W-04-NOSHAPE", shapeId: undefined },
+        ],
+      },
+    };
+    const pos = deriveTrainPosition(modData, EMPTY_OVERLAY, "B-W-04-NOSHAPE", {
+      serviceDate: SYNTHETIC_WEEKDAY,
+      timeSec: 30600,
+    });
+    expect(pos).not.toBeNull();
+    // Same curved midpoint as B-W-04 (straight-line chord midpoint would be ~37.75095)
+    expect(pos!.lat).toBeGreaterThan(37.76);
+  });
 });

@@ -41,6 +41,7 @@ export interface TransitIndex {
   routeById: Map<string, RouteInfo>;
   lineById: Map<string, Line>;
   tripById: Map<string, Trip>;
+  routeFallbackShapeId: Map<string, string>;
   transferRulesByPair: Map<string, TransferRule[]>;
   shapeProjectionCache: Map<string, ShapeProjection | null>;
 }
@@ -147,8 +148,19 @@ export function createTransitIndex(data: BartStaticData): TransitIndex {
   }
 
   const tripById = new Map<string, Trip>();
+  const routeFallbackShapeId = new Map<string, string>();
   for (const trip of data.timetable.trips) {
     tripById.set(trip.id, trip);
+    if (trip.shapeId) {
+      const shape = data.shapes[trip.shapeId];
+      if (shape && shape.length >= 2) {
+        const currentId = routeFallbackShapeId.get(trip.routeId);
+        const currentLen = currentId ? (data.shapes[currentId]?.length ?? 0) : 0;
+        if (shape.length > currentLen) {
+          routeFallbackShapeId.set(trip.routeId, trip.shapeId);
+        }
+      }
+    }
   }
 
   const transferRulesByPair = new Map<string, TransferRule[]>();
@@ -170,6 +182,7 @@ export function createTransitIndex(data: BartStaticData): TransitIndex {
     routeById,
     lineById,
     tripById,
+    routeFallbackShapeId,
     transferRulesByPair,
     shapeProjectionCache: new Map(),
   };
@@ -453,20 +466,29 @@ export function getActiveResolvedTrips(
 const COS_BAY_AREA_LAT = Math.cos((37.75 * Math.PI) / 180);
 const METERS_PER_DEG_LAT = 111_320;
 
+/** Resolve a trip's GTFS shape ID, falling back to the route's longest shape when blank. */
+export function resolveTripShapeId(trip: Trip, index: TransitIndex): string | undefined {
+  if (trip.shapeId && index.data.shapes[trip.shapeId]) {
+    return trip.shapeId;
+  }
+  return index.routeFallbackShapeId.get(trip.routeId);
+}
+
 /**
  * Monotonically project a trip's stops onto its GTFS shape polyline and cache
  * the resulting `distTraveled` and lateral error (meters) per stop.
  */
 export function getProjectedStopDistances(trip: Trip, index: TransitIndex): ShapeProjection | null {
-  if (!trip.shapeId) {
+  const shapeId = resolveTripShapeId(trip, index);
+  if (!shapeId) {
     return null;
   }
-  const shape = index.data.shapes[trip.shapeId];
+  const shape = index.data.shapes[shapeId];
   if (!shape || shape.length < 2) {
     return null;
   }
 
-  const key = `${trip.shapeId}:${trip.stopTimes.map((s) => s[0]).join(",")}`;
+  const key = `${shapeId}:${trip.stopTimes.map((s) => s[0]).join(",")}`;
   const cached = index.shapeProjectionCache.get(key);
   if (cached !== undefined) {
     return cached;

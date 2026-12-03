@@ -5,6 +5,7 @@ import {
   getProjectedStopDistances,
   getTransitIndex,
   resolveTripSchedule,
+  resolveTripShapeId,
   type ResolvedStop,
   type ResolvedTrip,
   type TransitIndex,
@@ -154,7 +155,8 @@ function interpolateSegmentPosition(
   const toPlat = index.platformByIndex[toStop.platformIndex]!;
 
   const projection = getProjectedStopDistances(resolved.trip, index);
-  const shape = resolved.trip.shapeId ? index.data.shapes[resolved.trip.shapeId] : undefined;
+  const shapeId = resolveTripShapeId(resolved.trip, index);
+  const shape = shapeId ? index.data.shapes[shapeId] : undefined;
   if (projection && shape) {
     const errA = projection.errorsM[fromStop.stopIndex] ?? Infinity;
     const errB = projection.errorsM[toStop.stopIndex] ?? Infinity;
