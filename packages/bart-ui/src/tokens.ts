@@ -12,6 +12,44 @@ export const BRAND_COLORS = {
   yellow: "#FFFF33",
 } as const;
 
+/**
+ * Raw BART GTFS line colors (sufficient contrast >= 5.2:1 on dark `--bg`).
+ */
+export const DARK_LINE_COLORS = {
+  yellow: "#FFFF33",
+  orange: "#FF9933",
+  red: "#FF0000",
+  green: "#339933",
+  blue: "#0099CC",
+  grey: "#B0BEC7",
+} as const;
+
+/**
+ * Print-calibrated line colors for light surfaces (`--bg: #FFFFFF`) so every line
+ * achieves >= 3:1 graphic contrast cleanly without gray casing borders.
+ */
+export const LIGHT_LINE_COLORS = {
+  yellow: "#B28800",
+  orange: "#D46500",
+  red: "#FF0000",
+  green: "#339933",
+  blue: "#0082B3",
+  grey: "#6E7D8B",
+} as const;
+
+export type BartLineId = keyof typeof DARK_LINE_COLORS;
+
+export function getLineColor(lineId: string, gtfsColor: string, theme: ResolvedTheme): string {
+  const key = lineId.toLowerCase();
+  const palette: Record<string, string> = theme === "light" ? LIGHT_LINE_COLORS : DARK_LINE_COLORS;
+  return palette[key] ?? gtfsColor;
+}
+
+export function getLineCssColor(lineId: string, gtfsColor: string): string {
+  const key = lineId.toLowerCase();
+  return key in LIGHT_LINE_COLORS ? `var(--line-${key}, ${gtfsColor})` : gtfsColor;
+}
+
 export interface ThemeTokens {
   bg: string;
   surface1: string;
@@ -69,7 +107,7 @@ export const LIGHT_TOKENS: ThemeTokens = {
   inverseBg: "#111214",
   inverseText: "#FFFFFF",
   inverseHover: "#000000",
-  lineCasing: "#808080",
+  lineCasing: null,
   scrim: "rgba(0, 0, 0, 0.40)",
   heroGlow: "#D9E3F7",
   signalAttention: "#6E56CF",

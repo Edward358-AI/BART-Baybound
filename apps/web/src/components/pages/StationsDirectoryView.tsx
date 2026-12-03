@@ -1,6 +1,6 @@
 "use client";
 
-import { EMPTY_COPY } from "@tidebound/bart-ui";
+import { EMPTY_COPY, getLineCssColor } from "@tidebound/bart-ui";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 
@@ -182,7 +182,11 @@ export function StationsDirectoryView({
                       {!isLast && (
                         <span
                           className={styles.routeSegment}
-                          style={{ backgroundColor: activeLine?.color ?? "var(--text-1)" }}
+                          style={{
+                            backgroundColor: activeLine
+                              ? getLineCssColor(activeLine.id, activeLine.color)
+                              : "var(--text-1)",
+                          }}
                         />
                       )}
                     </div>

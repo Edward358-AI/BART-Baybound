@@ -383,6 +383,15 @@ export function MapView() {
     );
   };
 
+  const dragProgress =
+    dragHeight === null
+      ? sheetSnap === "peek"
+        ? 0
+        : 1
+      : Math.max(0, Math.min(1, (dragHeight - 84) / 52));
+  const showPeekLayer = sheetSnap === "peek" || dragHeight !== null;
+  const showFullLayer = sheetSnap !== "peek" || (dragHeight !== null && dragHeight > 80);
+
   return (
     <div className={styles.mapPage}>
       <MapCanvas
@@ -429,7 +438,38 @@ export function MapView() {
         >
           <span className={styles.sheetGrip} aria-hidden="true" />
         </button>
-        <div className={styles.mobileSheetScroll}>{renderPanelBody(sheetSnap === "peek")}</div>
+        <div className={styles.mobileSheetScroll}>
+          {showPeekLayer && (
+            <div
+              className={`${styles.peekLayer} ${showFullLayer ? styles.peekLayerOverlay : ""}`}
+              style={
+                showFullLayer
+                  ? {
+                      opacity: 1 - dragProgress,
+                      pointerEvents: dragProgress > 0.3 ? "none" : "auto",
+                    }
+                  : undefined
+              }
+            >
+              {renderPanelBody(true)}
+            </div>
+          )}
+          {showFullLayer && (
+            <div
+              className={styles.fullLayer}
+              style={
+                dragHeight !== null
+                  ? {
+                      opacity: dragProgress,
+                      pointerEvents: dragProgress < 0.45 ? "none" : "auto",
+                    }
+                  : undefined
+              }
+            >
+              {renderPanelBody(false)}
+            </div>
+          )}
+        </div>
       </aside>
     </div>
   );

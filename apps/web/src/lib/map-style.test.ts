@@ -1,7 +1,9 @@
+import { LIGHT_LINE_COLORS, LIGHT_TOKENS } from "@tidebound/bart-ui";
 import { describe, expect, it } from "vitest";
 
 import {
   buildMapStyle,
+  buildTrainsGeoJson,
   parseTrainIconId,
   trainArrowOffset,
   trainIconId,
@@ -46,28 +48,58 @@ describe("buildMapStyle", () => {
     });
   }
 
-  it("cases the route strokes only in the light theme", () => {
+  it("omits gray route casing in both themes by using light-calibrated line colors", () => {
     const ids = (theme: "dark" | "light") =>
       buildMapStyle(theme, "http://localhost:3000", state).layers.map((l) => l.id);
-    expect(ids("light")).toContain("bart-lines-casing");
+    expect(ids("light")).not.toContain("bart-lines-casing");
     expect(ids("dark")).not.toContain("bart-lines-casing");
+
+    const lightTrainIcons = buildTrainsGeoJson("light", {
+      trains: [
+        {
+          tripId: "trip-1",
+          routeId: "yellow",
+          lineId: "yellow",
+          headsign: "Antioch",
+          directionId: 0,
+          lat: 37.8,
+          lng: -122.27,
+          bearingDeg: 45,
+          status: "IN_TRANSIT",
+          previousStationId: "12TH",
+          nextStationId: "19TH",
+          nextPlatformStopId: "19TH_1",
+          nextPlatformCode: "1",
+          progress: 0.5,
+          delaySec: 0,
+          etaNextSec: 60,
+          realtime: true,
+          approximate: true,
+          cars: 8,
+          upcomingStops: [],
+        },
+      ],
+      activeLineIds: [],
+      selectedTripId: null,
+      followedTripId: null,
+    });
+    expect(lightTrainIcons.features[0]?.properties.icon).toBe(
+      `train:${LIGHT_LINE_COLORS.yellow}:${LIGHT_TOKENS.bg}`,
+    );
   });
 
   it("offsets shared route strokes by 1px gaps using a top-level zoom step", () => {
     for (const theme of ["dark", "light"] as const) {
       const style = buildMapStyle(theme, "http://localhost:3000", state);
-      const lineLayerIds = theme === "light" ? ["bart-lines-casing", "bart-lines"] : ["bart-lines"];
-      for (const layerId of lineLayerIds) {
-        const layer = style.layers.find((l) => l.id === layerId);
-        if (!layer || layer.type !== "line") throw new Error(layerId);
-        expect(layer.paint?.["line-offset"]).toEqual([
-          "step",
-          ["zoom"],
-          ["*", ["get", "offset"], 3],
-          11,
-          ["*", ["get", "offset"], 4],
-        ]);
-      }
+      const layer = style.layers.find((l) => l.id === "bart-lines");
+      if (!layer || layer.type !== "line") throw new Error("bart-lines missing");
+      expect(layer.paint?.["line-offset"]).toEqual([
+        "step",
+        ["zoom"],
+        ["*", ["get", "offset"], 3],
+        11,
+        ["*", ["get", "offset"], 4],
+      ]);
     }
   });
 

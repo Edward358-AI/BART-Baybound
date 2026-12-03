@@ -118,8 +118,25 @@
 }
 
 .mobileSheetScroll {
+  position: relative;
   flex: 1;
   overflow-y: auto;
+}
+
+.peekLayer {
+  position: relative;
+}
+
+.peekLayerOverlay {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 2;
+}
+
+.fullLayer {
+  min-height: 100%;
 }
 
 .panelInner {

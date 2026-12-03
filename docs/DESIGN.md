@@ -130,14 +130,17 @@ motion. Only the token values change.
 | `--text-3`         | `#686D76`        | Tertiary text. Same rule as dark: never on `surface-3` (4.4:1).        | 5.2:1                    |
 | `--inverse-bg`     | `#111214`        | Primary button, active tab or segment                                  | —                        |
 | `--inverse-text`   | `#FFFFFF`        | Text on `--inverse-bg`                                                 | 18.7:1                   |
-| `--line-casing`    | `#808080`        | 1px outline around every line stroke, bar, and train arrow             | 4.0:1                    |
+| `--line-casing`    | `none`           | No gray outline; light-mode line fills meet ≥ 3:1 directly on `--bg`   | —                        |
 | `--scrim`          | `#000000` at 40% | Behind modals                                                          | —                        |
 | `--hero-glow`      | `#D9E3F7`        | Peak of the home hero glow (§11.1)                                     | text-2 5.9:1             |
 
-**Why the casing:** on white, three line colors fall below the 3:1 that graphics need (Yellow
-1.07:1, Grey 1.9:1, Orange 2.1:1), and Blue drops under 3:1 on `surface-3`. Real transit maps
-solve this with a thin dark outline. Apply it to every line in the light theme, not just the
-faint ones, so the lines look like one family.
+**Why light-calibrated line colors instead of gray casing:** on white, raw dark-mode pastels fall
+below the 3:1 that graphics need (Yellow `#FFFF33` 1.07:1, Grey `#B0BEC7` 1.9:1, Orange `#FF9933`
+2.1:1), and neutral gray casing either muddies saturated lines on the map or blends Yellow into
+white arrow cutouts. Print-calibrating those hues (`LIGHT_LINE_COLORS` in `bart-ui`: Yellow
+`#B28800`, Orange `#D46500`, Red `#FF0000`, Green `#339933`, Blue `#0082B3`, Grey `#6E7D8B`) puts
+every line cleanly at ≥ 3.2:1 on `--bg` so strokes, bars, and `--bg`-bordered train arrows read
+consistently without gray outlines.
 
 ### Signals (sync states and other "look here" moments)
 
@@ -155,10 +158,11 @@ Red Line. Every signal also has a **shape** and a **word**, so it never relies o
 
 ### Lines
 
-Read `line.color` from `@tidebound/bart-data` at runtime and never hard-code it. Current values,
-for reference only: Yellow `#FFFF33`, Orange `#FF9933`, Red `#FF0000`, Green `#339933`, Blue
-`#0099CC`, Grey `#B0BEC7`. All are at least 5.2:1 on the dark `--bg`, so they work as strokes
-and dots there. The light theme adds `--line-casing` (above).
+Read `line.color` from `@tidebound/bart-data` at runtime and map it through
+`getLineColor` / `getLineCssColor` in `@tidebound/bart-ui` (`DARK_LINE_COLORS` on dark,
+`LIGHT_LINE_COLORS` on light): Yellow `#FFFF33` (light `#B28800`), Orange `#FF9933` (light
+`#D46500`), Red `#FF0000`, Green `#339933`, Blue `#0099CC` (light `#0082B3`), Grey `#B0BEC7`
+(light `#6E7D8B`). All meet ≥ 3.1:1 against their theme's `--bg` without gray casing strokes.
 
 1. **Line colors only identify lines.** Never use them for buttons, links, focus rings, status,
    or emphasis.
@@ -255,8 +259,8 @@ This is where all the boldness goes. Use the motif only in the places listed her
 | Line tag     | A 16×3px rounded bar in the line color followed by the line name in `--text-1` ("▬ Yellow"). Compact form: the bar only, with `aria-label="Yellow line"`. Edge form: a 3px vertical bar along a row's left edge.                                                                                                                                                                            |
 | List marker  | A 6px `--text-3` ring (a station dot). Ordered lists use numbers, and only when the items really are steps.                                                                                                                                                                                                                                                                                 |
 
-In the light theme, every route stroke, line bar, and train arrow also gets a 1px
-`--line-casing` outline (§4).
+Train arrows use a single `1.6px` `--bg` border on both themes (and both the home graphic and the
+live map) so arrows cleanly separate from same-colored track beneath without heavy outer rings.
 
 **Used in:** the home hero network, the line-status strip, itinerary timelines, the sync merge
 diagram, departure rows, the map, and the station page header.
@@ -873,10 +877,12 @@ affectedStationIds.length === 0`) via `filterRelevantItineraryWarnings()`, keepi
   name and its next train ("Richmond 4 min"). The selected row gets the `surface-2` fill. The board
   for the selected station fills the right 8 columns inside a bordered card (`768px–1023px` uses
   the clean station switcher header above the bordered card).
-- **Mobile (`< 768px`):** no sideways-scrolling chip strip and no outer board card. A single
-  tappable `<StationName> ▾` header + quiet `Timetable` link opens a `BottomSheet` ("Saved
-  stations") to switch stations, reorder/remove saved stations (`Edit`), add a station, or jump to
-  "Browse all stations"; the live departure rows sit edge-to-edge below on `--bg`.
+- **Mobile (`< 1024px`):** no sideways-scrolling chip strip and no outer board card. An anchored
+  `surface-1` station card (`--border-strong` border, station name + serving rail `LineTag`s) with
+  a shaded `surface-2` footer (`Timetable & details` link + `Switch ▾` trigger) opens a
+  `BottomSheet` ("Saved stations") to switch, reorder/remove (`Edit`), add a station, or jump to
+  "Browse all stations"; below `768px`, each platform group renders inside its own `surface-1` card
+  (`12px` gap) directly on `--bg`.
 - **No saved stations:** the picker, then "Saved stations stay on this device." and a quiet
   "Browse all stations" link to `/stations`.
 - **Saved stations** are an ordered list of station IDs in `localStorage`
@@ -919,9 +925,14 @@ the empty Departures page, and the station picker's no-results state ("Browse al
 
 **`/stations/[id]`**
 
-- Header: the station name in `title`, line tags for the lines serving it, and a "Save station"
-  secondary button that toggles to "Saved".
-- Sections, each with a `subheading`:
+- Header:
+  - **Desktop (`>= 768px`):** station name in `title`, rail line tags, and a "Save station" secondary
+    button that toggles to "Saved".
+  - **Mobile (`< 768px`):** anchored `surface-1` header card (`--border-strong` border) with a
+    shaded `surface-2` footer holding a `Plan from here` shortcut link and a compact `Save station`
+    / `Saved` pill button.
+- Sections, each with a `subheading` (wrapped in `surface-1` `sectionCard` panels on desktop, and on
+  mobile separated `surface-1` platform/section cards on `--bg`):
   1. Departures (the board).
   2. Elevators and escalators: current outages, or "No outages reported".
   3. Timetable: static data from `bart-data`. A segmented control picks the day type from the
@@ -994,9 +1005,10 @@ the empty Departures page, and the station picker's no-results state ("Browse al
   default, keeping ~85% of the map clear], `half` 42% of the map, or `full` so even fully open it
   stops at the header's bottom edge. The `peek` bar shows `<N> trains` plus quiet `Filter` and
   `List` actions; tapping a train, `Filter`, or `List` raises to `half`, and deselecting drops back
-  to `peek`. Drag anywhere near the handle or top header row (or flick up/down) and it locks to
-  the target height on release; a tap on the handle or the keyboard steps through them. On phones
-  the camera centers the network above the 76px `peek` bar).
+  to `peek`. Drag anywhere near the handle or top header row (or flick up/down) and the full sheet
+  content crossfades in dynamically as you drag, then locks to the target height on release; a tap
+  on the handle or the keyboard steps through them. On phones the camera centers the network above
+  the 76px `peek` bar).
   - Line filter chips and "47 trains running" (`count`).
   - A one-line key under the count, `micro` `--text-2`: a `--text-1` train arrow pointing
     right, "Train and its direction", and a station ring, "Station".

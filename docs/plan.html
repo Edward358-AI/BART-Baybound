@@ -1000,6 +1000,17 @@
   <div class="log-date">Dec 3, 2026</div>
   <ul>
     <li>
+      Light-mode line palette &amp; unified arrow borders: replaced neutral <code>#808080</code>
+      <code>--line-casing</code> outlines with print-calibrated <code>LIGHT_LINE_COLORS</code> in
+      <code>@tidebound/bart-ui</code> (Yellow <code>#B28800</code>, Orange <code>#D46500</code>,
+      Blue <code>#0082B3</code>, Grey <code>#6E7D8B</code>, keeping Red <code>#FF0000</code> &amp;
+      Green <code>#339933</code>) so every line achieves ≥ 3.1:1 on <code>#FFFFFF</code> directly,
+      and unified both the home SVG (<code>NetworkGraphic</code>) and <code>/map</code> (<code
+        >MapCanvas</code
+      >
+      / <code>map-style.ts</code>) on a single crisp 1.6px <code>--bg</code> arrow border.
+    </li>
+    <li>
       Agent workflow gate: committing on a worktree branch (<code>neon</code> / <code>claude</code>)
       is encouraged as work progresses, but agents must wait for maintainer review and approval
       before pushing to <code>origin/main</code> (exception: standalone <code>TASKS.md</code>-only

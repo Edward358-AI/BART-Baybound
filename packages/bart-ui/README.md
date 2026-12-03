@@ -4,8 +4,8 @@ Platform-neutral Tidebound brand tokens, signage copy, and logo SVG assets share
 
 ## Exports
 
-- `@tidebound/bart-ui`: TypeScript design tokens (`DARK_TOKENS`, `LIGHT_TOKENS`, `BASEMAP_DARK`, `BASEMAP_LIGHT`, `SPACE`, `RADII`, `MOTION`, `TYPE_SCALE`), canonical copy (`DISCLAIMER_TEXT`, `HOME_COPY`, `formatSyncBreakReason`, `STORAGE_KEYS`), and SVG geometry descriptors (`MARK_GEOMETRY`).
-- `@tidebound/bart-ui/tokens.css`: CSS custom properties for `:root, [data-theme="dark"]` and `[data-theme="light"]`, focus-visible rings, and reduced-motion token overrides.
+- `@tidebound/bart-ui`: TypeScript design tokens (`DARK_TOKENS`, `LIGHT_TOKENS`, `DARK_LINE_COLORS`, `LIGHT_LINE_COLORS`, `getLineColor`, `getLineCssColor`, `BASEMAP_DARK`, `BASEMAP_LIGHT`, `SPACE`, `RADII`, `MOTION`, `TYPE_SCALE`), canonical copy (`DISCLAIMER_TEXT`, `HOME_COPY`, `formatSyncBreakReason`, `STORAGE_KEYS`), and SVG geometry descriptors (`MARK_GEOMETRY`).
+- `@tidebound/bart-ui/tokens.css`: CSS custom properties for `:root, [data-theme="dark"]` and `[data-theme="light"]` (including light-calibrated `--line-*` palette variables), focus-visible rings, and reduced-motion token overrides.
 - `@tidebound/bart-ui/assets/{mark,mark-mono,app-icon}.svg`: Optimized SVGs derived from [`docs/design/`](../../docs/design/).
 
 ## Logo & color rules

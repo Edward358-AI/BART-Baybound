@@ -7,13 +7,29 @@
 .platformsStack {
   display: flex;
   flex-direction: column;
+  gap: 12px;
+}
+
+.boardCompact .platformsStack {
   gap: 24px;
 }
 
 .platformSection {
   display: flex;
   flex-direction: column;
+  gap: 4px;
+  background-color: var(--surface-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  padding: 14px 16px 8px;
+}
+
+.boardCompact .platformSection {
   gap: 8px;
+  background: transparent;
+  border: none;
+  border-radius: 0;
+  padding: 0;
 }
 
 .platformHeader {
@@ -21,8 +37,12 @@
   align-items: baseline;
   justify-content: space-between;
   gap: 12px;
-  padding-bottom: 6px;
+  padding-bottom: 10px;
   border-bottom: 1px solid var(--border);
+}
+
+.boardCompact .platformHeader {
+  padding-bottom: 6px;
 }
 
 .rows {
@@ -32,6 +52,32 @@
 
 .rowWrap {
   border-bottom: 1px solid var(--border);
+}
+
+.board:not(.boardCompact) .rowWrap:last-child {
+  border-bottom: none;
+}
+
+@media (min-width: 768px) {
+  .platformsStack {
+    gap: 24px;
+  }
+
+  .platformSection {
+    gap: 8px;
+    background: transparent;
+    border: none;
+    border-radius: 0;
+    padding: 0;
+  }
+
+  .platformHeader {
+    padding-bottom: 6px;
+  }
+
+  .board:not(.boardCompact) .rowWrap:last-child {
+    border-bottom: 1px solid var(--border);
+  }
 }
 
 .rowLink,
@@ -81,6 +127,13 @@
 .showAllWrap {
   display: flex;
   justify-content: flex-start;
+  padding-top: 4px;
+}
+
+@media (min-width: 768px) {
+  .showAllWrap {
+    padding-top: 0;
+  }
 }
 
 .elevatorRow {

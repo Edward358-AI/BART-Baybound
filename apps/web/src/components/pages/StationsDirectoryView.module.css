@@ -160,7 +160,6 @@
   width: 3px;
   flex: 1;
   min-height: 22px;
-  outline: 1px solid var(--line-casing);
 }
 
 .lineStopContent {

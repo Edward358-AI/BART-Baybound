@@ -22,6 +22,12 @@
   --inverse-text: #000000;
   --inverse-hover: #ffffff;
   --line-casing: transparent;
+  --line-yellow: #ffff33;
+  --line-orange: #ff9933;
+  --line-red: #ff0000;
+  --line-green: #339933;
+  --line-blue: #0099cc;
+  --line-grey: #b0bec7;
   --scrim: rgba(0, 0, 0, 0.72);
   --hero-glow: #0f2b70;
 
@@ -83,7 +89,13 @@
   --inverse-bg: #111214;
   --inverse-text: #ffffff;
   --inverse-hover: #000000;
-  --line-casing: #808080;
+  --line-casing: transparent;
+  --line-yellow: #b28800;
+  --line-orange: #d46500;
+  --line-red: #ff0000;
+  --line-green: #339933;
+  --line-blue: #0082b3;
+  --line-grey: #6e7d8b;
   --scrim: rgba(0, 0, 0, 0.4);
   --hero-glow: #d9e3f7;
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { STORAGE_KEYS } from "@tidebound/bart-ui";
+import { getLineCssColor, STORAGE_KEYS } from "@tidebound/bart-ui";
 import { motion } from "motion/react";
 import { useEffect, useState } from "react";
 
@@ -66,46 +66,15 @@ export function NetworkGraphic({
         overflow: "visible",
       }}
     >
-      {/* Light-theme 1px line casing rendered beneath color strokes */}
-      <g aria-hidden="true">
-        {NETWORK_LINES.map((line, idx) =>
-          shouldAnimate ? (
-            <motion.path
-              key={`casing-${line.id}`}
-              d={line.path}
-              stroke="var(--line-casing)"
-              strokeWidth={strokeW + 2}
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              initial={{ pathLength: 0 }}
-              animate={{ pathLength: 1 }}
-              transition={{
-                duration: 1.2,
-                delay: 0.2 + idx * 0.12,
-                ease: [0.16, 1, 0.3, 1],
-              }}
-            />
-          ) : (
-            <path
-              key={`casing-${line.id}`}
-              d={line.path}
-              stroke="var(--line-casing)"
-              strokeWidth={strokeW + 2}
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          ),
-        )}
-      </g>
-
       {/* Primary rail line strokes */}
       <g>
-        {NETWORK_LINES.map((line, idx) =>
-          shouldAnimate ? (
+        {NETWORK_LINES.map((line, idx) => {
+          const strokeColor = getLineCssColor(line.id, line.color);
+          return shouldAnimate ? (
             <motion.path
               key={line.id}
               d={line.path}
-              stroke={line.color}
+              stroke={strokeColor}
               strokeWidth={strokeW}
               strokeLinecap="round"
               strokeLinejoin="round"
@@ -121,13 +90,13 @@ export function NetworkGraphic({
             <path
               key={line.id}
               d={line.path}
-              stroke={line.color}
+              stroke={strokeColor}
               strokeWidth={strokeW}
               strokeLinecap="round"
               strokeLinejoin="round"
             />
-          ),
-        )}
+          );
+        })}
       </g>
 
       {/* Station dots: 8px ring regular, 12px ring transfer */}
@@ -170,7 +139,8 @@ export function NetworkGraphic({
       <g>
         {trains.map((train) => {
           const [x, y] = projectLatLng(train.lat, train.lng);
-          const color = lineById.get(train.lineId)?.color ?? "var(--text-1)";
+          const rawColor = lineById.get(train.lineId)?.color;
+          const color = rawColor ? getLineCssColor(train.lineId, rawColor) : "var(--text-1)";
           const isHighlighted = highlightedTripId === train.tripId;
           const InteractiveWrapper = onSelectTrain ? "g" : "g";
 
@@ -201,13 +171,6 @@ export function NetworkGraphic({
                 <circle cx={x} cy={y} r={13} fill="none" stroke="var(--text-1)" strokeWidth={2} />
               )}
               <g transform={`translate(${x} ${y}) rotate(${train.bearingDeg})`}>
-                <path
-                  d={TRAIN_ARROW_PATH}
-                  fill="none"
-                  stroke="var(--line-casing)"
-                  strokeWidth={TRAIN_ARROW_RING * 2 + 2}
-                  strokeLinejoin="round"
-                />
                 <path
                   d={TRAIN_ARROW_PATH}
                   fill={color}

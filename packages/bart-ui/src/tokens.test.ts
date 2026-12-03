@@ -2,11 +2,14 @@ import { describe, expect, it } from "vitest";
 
 import {
   BRAND_COLORS,
+  DARK_LINE_COLORS,
   DARK_TOKENS,
   DISCLAIMER_TEXT,
   DISCLAIMER_VERSION,
+  LIGHT_LINE_COLORS,
   LIGHT_TOKENS,
   formatSyncBreakReason,
+  getLineColor,
 } from "./index";
 
 const BART_LINE_HEXES = new Set(["#FFFF33", "#FF9933", "#FF0000", "#339933", "#0099CC", "#B0BEC7"]);
@@ -63,11 +66,16 @@ describe("@tidebound/bart-ui tokens and copy", () => {
       expect(contrastRatio(tokens.text2, tokens.heroGlow)).toBeGreaterThanOrEqual(4.5);
       expect(BART_LINE_HEXES.has(tokens.heroGlow)).toBe(false);
     }
-    for (const line of BART_LINE_HEXES) {
+    for (const line of Object.values(DARK_LINE_COLORS)) {
+      expect(contrastRatio(line, DARK_TOKENS.bg)).toBeGreaterThanOrEqual(3);
       expect(contrastRatio(line, DARK_TOKENS.heroGlow)).toBeGreaterThanOrEqual(3);
     }
-    expect(LIGHT_TOKENS.lineCasing).not.toBeNull();
-    expect(contrastRatio(LIGHT_TOKENS.lineCasing!, LIGHT_TOKENS.bg)).toBeGreaterThanOrEqual(3);
+    for (const line of Object.values(LIGHT_LINE_COLORS)) {
+      expect(contrastRatio(line, LIGHT_TOKENS.bg)).toBeGreaterThanOrEqual(3);
+    }
+    expect(LIGHT_TOKENS.lineCasing).toBeNull();
+    expect(getLineColor("yellow", "#FFFF33", "light")).toBe(LIGHT_LINE_COLORS.yellow);
+    expect(getLineColor("yellow", "#FFFF33", "dark")).toBe(DARK_LINE_COLORS.yellow);
   });
 
   it("formats all SyncBreakReason kinds cleanly without exclamation marks", () => {

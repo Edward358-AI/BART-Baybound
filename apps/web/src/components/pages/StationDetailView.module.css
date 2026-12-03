@@ -2,14 +2,72 @@
   padding-top: 12px;
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 14px;
 }
 
 .header {
+  background-color: var(--surface-1);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-panel);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.headerMain {
+  padding: 14px 16px;
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
   gap: 12px;
+}
+
+.desktopSaveBtn {
+  display: none;
+}
+
+.mobileHeaderFooter {
+  min-height: 44px;
+  padding: 10px 16px;
+  border-top: 1px solid var(--border);
+  background-color: var(--surface-2);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.planFromLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 500;
+  color: var(--text-1);
+  text-decoration: none;
+}
+
+.mobileSaveBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+  padding: 4px 10px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-strong);
+  background-color: var(--surface-1);
+  color: var(--text-1);
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 500;
+  flex-shrink: 0;
+}
+
+.mobileSaveBtnSaved {
+  background-color: var(--inverse-bg);
+  color: var(--inverse-text);
+  border-color: transparent;
 }
 
 .titleBlock {
@@ -20,33 +78,40 @@
 }
 
 .stationHeading {
-  font-size: 22px;
-  line-height: 28px;
+  font-size: 20px;
+  line-height: 26px;
   font-weight: 600;
-  letter-spacing: -0.025em;
+  letter-spacing: -0.02em;
 }
 
 .lineTagsRow {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px 14px;
+  gap: 6px 12px;
 }
 
 .sectionsStack {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 12px;
 }
 
 .sectionCard {
-  background: transparent;
-  border: none;
-  border-top: 1px solid var(--border);
-  border-radius: 0;
-  padding: 16px 0 0;
+  background-color: var(--surface-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  padding: 14px 16px;
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 12px;
+}
+
+.departuresSection {
+  background: transparent;
+  border: none;
+  border-radius: 0;
+  padding: 4px 0 0;
+  gap: 10px;
 }
 
 @media (min-width: 768px) {
@@ -56,7 +121,28 @@
   }
 
   .header {
+    background: transparent;
+    border: none;
+    border-radius: 0;
+    overflow: visible;
+    flex-direction: row;
+    align-items: flex-start;
+    justify-content: space-between;
     gap: 16px;
+  }
+
+  .headerMain {
+    padding: 0;
+    width: 100%;
+    gap: 16px;
+  }
+
+  .desktopSaveBtn {
+    display: inline-flex;
+  }
+
+  .mobileHeaderFooter {
+    display: none;
   }
 
   .titleBlock {
@@ -68,11 +154,16 @@
     line-height: 36px;
   }
 
+  .lineTagsRow {
+    gap: 8px 14px;
+  }
+
   .sectionsStack {
     gap: 24px;
   }
 
-  .sectionCard {
+  .sectionCard,
+  .departuresSection {
     background-color: var(--surface-1);
     border: 1px solid var(--border);
     border-radius: var(--radius-panel);
@@ -100,6 +191,7 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 12px;
+  width: 100%;
   min-width: 0;
   max-width: 100%;
 }
@@ -108,6 +200,7 @@
    width cap is global (globals.css). */
 .select {
   text-overflow: ellipsis;
+  width: 100%;
   height: 40px;
   padding-inline: 12px;
   border-radius: var(--radius-control);
@@ -116,6 +209,16 @@
   color: var(--text-1);
   font-size: 14px;
   line-height: 20px;
+}
+
+@media (min-width: 768px) {
+  .timetableFilters {
+    width: auto;
+  }
+
+  .select {
+    width: auto;
+  }
 }
 
 .timetableGrid {

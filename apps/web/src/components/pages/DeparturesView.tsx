@@ -3,7 +3,7 @@
 import type { StationId } from "@tidebound/bart-data";
 import { toServiceClock } from "@tidebound/bart-math";
 import { EMPTY_COPY } from "@tidebound/bart-ui";
-import { ChevronDown, GripVertical, X } from "lucide-react";
+import { ChevronDown, Clock, GripVertical, X } from "lucide-react";
 import { AnimatePresence, LayoutGroup, motion } from "motion/react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
@@ -11,8 +11,9 @@ import { useEffect, useState } from "react";
 import { DepartureBoard } from "@/components/transit/DepartureBoard";
 import { BottomSheet } from "@/components/ui/BottomSheet";
 import { Button, IconButton } from "@/components/ui/Button";
+import { LineTag } from "@/components/ui/LineTag";
 import { StationPicker } from "@/components/ui/StationPicker";
-import { getStationName } from "@/lib/bart-static";
+import { getStationName, lineById, stationById } from "@/lib/bart-static";
 import { useLiveDepartures } from "@/lib/live-data";
 import { MOCK_NOW_SEC, SAMPLE_DATA_ONLY } from "@/lib/mock-data";
 import { useHydratedReducedMotion } from "@/lib/motion";
@@ -193,6 +194,17 @@ export function DeparturesView() {
     );
   }
 
+  const openStationSheet = () => {
+    setEditMode(false);
+    setMobileSheetOpen(true);
+  };
+
+  const selectedRailLines = selectedStation
+    ? (stationById
+        .get(selectedStation)
+        ?.lines.filter((lid) => lineById.get(lid)?.kind === "rail") ?? [])
+    : [];
+
   return (
     <div className={`container ${styles.page}`}>
       <div className={styles.srLive} aria-live="polite">
@@ -208,28 +220,50 @@ export function DeparturesView() {
         )}
       </header>
 
-      {/* Mobile station switcher row (replaces sideways-scrolling chips below 1024px) */}
-      <div className={styles.mobileBar}>
+      {/* Mobile station header card matching Trip Planner route header parity (below 1024px) */}
+      <div className={styles.mobileStationCard}>
         <button
           type="button"
-          className={styles.mobileSwitcherBtn}
+          className={styles.mobileStationTop}
           aria-expanded={mobileSheetOpen}
-          onClick={() => {
-            setEditMode(false);
-            setMobileSheetOpen(true);
-          }}
+          onClick={openStationSheet}
         >
-          <span className={styles.mobileSwitcherName}>
-            {selectedStation ? getStationName(selectedStation) : "Pick a station"}
+          <span className={styles.mobileStationTitleWrap}>
+            <span className={styles.mobileStationName}>
+              {selectedStation ? getStationName(selectedStation) : "Pick a station"}
+            </span>
+            {selectedRailLines.length > 0 && (
+              <span className={styles.mobileStationLines}>
+                {selectedRailLines.map((lid) => (
+                  <LineTag key={lid} lineId={lid} variant="full" />
+                ))}
+              </span>
+            )}
           </span>
           <ChevronDown size={18} strokeWidth={1.5} aria-hidden="true" />
         </button>
 
-        {selectedStation && (
-          <Link href={`/stations/${selectedStation}`} className="type-small hairline-link">
-            Timetable
-          </Link>
-        )}
+        <div className={styles.mobileStationFooter}>
+          {selectedStation ? (
+            <Link href={`/stations/${selectedStation}`} className={styles.mobileStationLink}>
+              <Clock size={14} strokeWidth={1.75} aria-hidden="true" />
+              <span>Timetable &amp; details</span>
+            </Link>
+          ) : (
+            <span className="type-small" style={{ color: "var(--text-2)" }}>
+              Saved stations stay on device
+            </span>
+          )}
+          <button
+            type="button"
+            className={styles.mobileStationSwitch}
+            aria-expanded={mobileSheetOpen}
+            onClick={openStationSheet}
+          >
+            <span>Switch</span>
+            <ChevronDown size={15} strokeWidth={1.75} aria-hidden="true" />
+          </button>
+        </div>
       </div>
 
       {/* Desktop 4/8 split */}

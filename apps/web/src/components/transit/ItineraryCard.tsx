@@ -1,6 +1,7 @@
 "use client";
 
 import type { FareCategoryKey, TripLeg } from "@tidebound/bart-math";
+import { getLineCssColor } from "@tidebound/bart-ui";
 import { Bell, ChevronDown, ChevronUp } from "lucide-react";
 import Link from "next/link";
 import { Fragment, useState } from "react";
@@ -102,8 +103,9 @@ export function ItineraryCard({
         <div className={styles.details}>
           <div className={styles.timeline}>
             {itinerary.legs.map((leg, idx) => {
-              const lineColor = lineById.get(leg.lineId)?.color ?? "var(--text-1)";
-              const lineName = lineById.get(leg.lineId)?.name ?? leg.lineId;
+              const line = lineById.get(leg.lineId);
+              const lineColor = line ? getLineCssColor(line.id, line.color) : "var(--text-1)";
+              const lineName = line?.name ?? leg.lineId;
               const isBus = lineById.get(leg.lineId)?.kind === "bus";
               const delayLabel = formatDelay(leg.departureDelaySec);
               const transfer = itinerary.transfers[idx];

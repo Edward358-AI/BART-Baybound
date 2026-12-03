@@ -1,3 +1,5 @@
+import { getLineCssColor } from "@tidebound/bart-ui";
+
 import { lineById } from "@/lib/bart-static";
 
 import styles from "./LineTag.module.css";
@@ -12,7 +14,7 @@ export function LineTag({ lineId, variant = "full", className = "" }: LineTagPro
   const line = lineById.get(lineId);
   const isBus = line?.kind === "bus" || !line;
   const label = isBus ? "Bus bridge" : line.name;
-  const color = isBus ? "var(--text-2)" : line.color;
+  const color = isBus ? "var(--text-2)" : getLineCssColor(line.id, line.color);
 
   if (variant === "edge") {
     return (

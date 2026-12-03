@@ -92,7 +92,7 @@ export function DepartureBoard({
   if (effectiveLoading) {
     return (
       <div
-        className={styles.board}
+        className={`${styles.board} ${compact ? styles.boardCompact : ""}`}
         aria-busy="true"
         aria-label={`Loading ${getStationName(stationId)} departures`}
       >
@@ -115,7 +115,7 @@ export function DepartureBoard({
       : null;
 
   return (
-    <div className={styles.board}>
+    <div className={`${styles.board} ${compact ? styles.boardCompact : ""}`}>
       {staleMin !== null && (
         <p className="type-small" style={{ color: "var(--text-2)" }}>
           Live data is {staleMin} min old. Times may be off.

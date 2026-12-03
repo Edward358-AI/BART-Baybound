@@ -3,6 +3,8 @@
 import type { Station } from "@tidebound/bart-data";
 import { toServiceClock } from "@tidebound/bart-math";
 import { EMPTY_COPY } from "@tidebound/bart-ui";
+import { Bookmark, Check, Route } from "lucide-react";
+import Link from "next/link";
 import { useMemo, useState } from "react";
 
 import { AlertCard } from "@/components/transit/AlertCard";
@@ -66,23 +68,52 @@ export function StationDetailView({
   return (
     <div className={`container ${styles.page}`}>
       <header className={styles.header}>
-        <div className={styles.titleBlock}>
-          <h1 className={styles.stationHeading}>{station.name}</h1>
-          <div className={styles.lineTagsRow}>
-            {railLineIds.map((lid) => (
-              <LineTag key={lid} lineId={lid} variant="full" />
-            ))}
+        <div className={styles.headerMain}>
+          <div className={styles.titleBlock}>
+            <h1 className={styles.stationHeading}>{station.name}</h1>
+            <div className={styles.lineTagsRow}>
+              {railLineIds.map((lid) => (
+                <LineTag key={lid} lineId={lid} variant="full" />
+              ))}
+            </div>
           </div>
+
+          <Button
+            variant="secondary"
+            className={styles.desktopSaveBtn}
+            onClick={() => toggleSavedStation(station.id)}
+          >
+            {saved ? "Saved" : "Save station"}
+          </Button>
         </div>
 
-        <Button variant="secondary" onClick={() => toggleSavedStation(station.id)}>
-          {saved ? "Saved" : "Save station"}
-        </Button>
+        <div className={styles.mobileHeaderFooter}>
+          <Link href={`/plan?from=${station.id}`} className={styles.planFromLink}>
+            <Route size={14} strokeWidth={1.75} aria-hidden="true" />
+            <span>Plan from here</span>
+          </Link>
+          <button
+            type="button"
+            className={`${styles.mobileSaveBtn} ${saved ? styles.mobileSaveBtnSaved : ""}`}
+            aria-pressed={saved}
+            onClick={() => toggleSavedStation(station.id)}
+          >
+            {saved ? (
+              <Check size={14} strokeWidth={2} aria-hidden="true" />
+            ) : (
+              <Bookmark size={14} strokeWidth={1.75} aria-hidden="true" />
+            )}
+            <span>{saved ? "Saved" : "Save station"}</span>
+          </button>
+        </div>
       </header>
 
       <div className={styles.sectionsStack}>
         {/* 1. Departures */}
-        <section className={styles.sectionCard} aria-label="Departures">
+        <section
+          className={`${styles.sectionCard} ${styles.departuresSection}`}
+          aria-label="Departures"
+        >
           <h2 className="type-subheading">Departures</h2>
           <DepartureBoard stationId={station.id} />
         </section>

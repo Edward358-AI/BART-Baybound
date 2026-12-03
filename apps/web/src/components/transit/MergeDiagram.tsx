@@ -1,6 +1,7 @@
 "use client";
 
 import type { SyncItinerary } from "@tidebound/bart-math";
+import { getLineCssColor } from "@tidebound/bart-ui";
 import { useEffect, useState } from "react";
 
 import { ChangedValue } from "@/components/ui/ChangedValue";
@@ -42,13 +43,13 @@ export function MergeDiagram({
   const nameA = riderNames[0] ?? "You";
   const nameB = riderNames[1] ?? "Your friend";
 
-  const colorA =
-    lineById.get(riderA.approachLegs[0]?.lineId ?? riderA.sharedLeg?.lineId ?? "")?.color ??
-    "var(--text-1)";
-  const colorB =
-    lineById.get(riderB.approachLegs[0]?.lineId ?? riderB.sharedLeg?.lineId ?? "")?.color ??
-    "var(--text-1)";
-  const sharedColor = lineById.get(itinerary.sharedLineId ?? "")?.color ?? colorA;
+  const lineA = lineById.get(riderA.approachLegs[0]?.lineId ?? riderA.sharedLeg?.lineId ?? "");
+  const lineB = lineById.get(riderB.approachLegs[0]?.lineId ?? riderB.sharedLeg?.lineId ?? "");
+  const lineShared = lineById.get(itinerary.sharedLineId ?? "");
+
+  const colorA = lineA ? getLineCssColor(lineA.id, lineA.color) : "var(--text-1)";
+  const colorB = lineB ? getLineCssColor(lineB.id, lineB.color) : "var(--text-1)";
+  const sharedColor = lineShared ? getLineCssColor(lineShared.id, lineShared.color) : colorA;
 
   // Responsive track separation: 16px on mobile, 52px on desktop (DESIGN.md §10.8).
   const trackGap = isMobile ? 16 : 52;
@@ -97,18 +98,6 @@ export function MergeDiagram({
 
         {itinerary.kind === "same-train" ? (
           <>
-            {/* Light casing */}
-            <g
-              stroke="var(--line-casing)"
-              strokeWidth={5}
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              fill="none"
-            >
-              <line x1={xA} y1={yStartA} x2={xA} y2={yMeetPre} />
-              <path d={`M ${xA} ${yMeetPre} L ${xMerge} ${yMeet} L ${xMerge} ${yDest}`} />
-              <path d={`M ${xB} ${yStartB} L ${xB} ${yMeetPre} L ${xMerge} ${yMeet}`} />
-            </g>
             {/* Primary line strokes */}
             <path
               d={`M ${xA} ${yStartA} L ${xA} ${yMeetPre} L ${xMerge} ${yMeet}`}
@@ -139,19 +128,6 @@ export function MergeDiagram({
           </>
         ) : (
           <>
-            {/* Light casing */}
-            <g
-              stroke="var(--line-casing)"
-              strokeWidth={5}
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              fill="none"
-            >
-              <path d={`M ${xA} ${yStartA} L ${xA} ${yMeetPre} L ${xMerge} ${yMeet}`} />
-              <path d={`M ${xB} ${yStartB} L ${xB} ${yMeetPre} L ${xMerge} ${yMeet}`} />
-              {hasSharedLeg && <line x1={xMerge} y1={yMeet} x2={xMerge} y2={yDest} />}
-            </g>
-
             {/* Track A */}
             <path
               d={`M ${xA} ${yStartA} L ${xA} ${yMeetPre} L ${xMerge} ${yMeet}`}

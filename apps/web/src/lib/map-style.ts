@@ -1,6 +1,9 @@
 import {
+  DARK_LINE_COLORS,
   getBasemapPalette,
+  getLineColor,
   getThemeTokens,
+  LIGHT_LINE_COLORS,
   OSM_ATTRIBUTION,
   type ResolvedTheme,
 } from "@tidebound/bart-ui";
@@ -182,8 +185,8 @@ export function buildTrainsGeoJson(
         // The selected and followed trains draw in a layer of their own, above the rest.
         top: selected || train.tripId === followedTripId,
         icon: trainIconId(
-          lineById.get(train.lineId)?.color ?? t.text1,
-          t.lineCasing ?? t.bg,
+          getLineColor(train.lineId, lineById.get(train.lineId)?.color ?? t.text1, theme),
+          t.bg,
           selected ? t.text1 : null,
         ),
       },
@@ -241,6 +244,25 @@ export function buildMapStyle(
     "icon-ignore-placement": true,
   };
 
+  const palette = theme === "light" ? LIGHT_LINE_COLORS : DARK_LINE_COLORS;
+  const lineColorExpression: ExpressionSpecification = [
+    "match",
+    ["get", "id"],
+    "yellow",
+    palette.yellow,
+    "orange",
+    palette.orange,
+    "red",
+    palette.red,
+    "green",
+    palette.green,
+    "blue",
+    palette.blue,
+    "grey",
+    palette.grey,
+    ["get", "color"],
+  ];
+
   const overlay: LayerSpecification[] = [
     ...(t.lineCasing
       ? [
@@ -264,7 +286,7 @@ export function buildMapStyle(
       source: "bart-lines",
       layout: { "line-cap": "round", "line-join": "round" },
       paint: {
-        "line-color": ["get", "color"],
+        "line-color": lineColorExpression,
         "line-width": lineWidth,
         "line-offset": lineOffset,
         "line-opacity": lineOpacity,

@@ -39,39 +39,91 @@
   gap: 12px;
 }
 
-.mobileBar {
+.mobileStationCard {
+  background-color: var(--surface-1);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-panel);
+  overflow: hidden;
   display: flex;
-  align-items: center;
+  flex-direction: column;
+}
+
+.mobileStationTop {
+  width: 100%;
+  padding: 14px 16px;
+  display: flex;
+  align-items: flex-start;
   justify-content: space-between;
   gap: 12px;
-  padding-bottom: 12px;
-  border-bottom: 1px solid var(--border);
-}
-
-@media (min-width: 1024px) {
-  .mobileBar {
-    display: none;
-  }
-}
-
-.mobileSwitcherBtn {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 44px;
-  min-width: 0;
   text-align: left;
 }
 
-.mobileSwitcherName {
-  font-size: 22px;
-  line-height: 28px;
+.mobileStationTitleWrap {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  flex: 1;
+}
+
+.mobileStationName {
+  font-size: 20px;
+  line-height: 26px;
   font-weight: 600;
-  letter-spacing: -0.025em;
+  letter-spacing: -0.02em;
   color: var(--text-1);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.mobileStationLines {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+}
+
+.mobileStationFooter {
+  min-height: 44px;
+  padding: 10px 16px;
+  border-top: 1px solid var(--border);
+  background-color: var(--surface-2);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.mobileStationLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--text-2);
+  text-decoration: none;
+}
+
+.mobileStationLink:hover {
+  color: var(--text-1);
+}
+
+.mobileStationSwitch {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 28px;
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 500;
+  color: var(--text-1);
+  flex-shrink: 0;
+}
+
+@media (min-width: 1024px) {
+  .mobileStationCard {
+    display: none;
+  }
 }
 
 .layoutGrid {
