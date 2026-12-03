@@ -276,6 +276,16 @@
   gap: 14px;
 }
 
+.detailAnchor {
+  min-width: 0;
+}
+
+.mobileSheet .stationCard,
+.mobileSheet .trainCard {
+  box-sizing: border-box;
+  min-height: 36dvh;
+}
+
 .stationCardHeader {
   display: flex;
   align-items: flex-start;

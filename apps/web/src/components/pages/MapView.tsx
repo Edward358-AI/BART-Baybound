@@ -5,7 +5,15 @@ import { APPROXIMATE_POSITION_EXPLANATION, APPROXIMATE_POSITION_TITLE } from "@t
 import { Bookmark, Check, Clock, PanelLeftClose, PanelLeftOpen, Route, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { type KeyboardEvent, type PointerEvent, useEffect, useMemo, useRef, useState } from "react";
+import {
+  type KeyboardEvent,
+  type PointerEvent,
+  type RefObject,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 
 import { DepartureBoard } from "@/components/transit/DepartureBoard";
 import { MapAttribution, MapCanvas, SHEET_HALF } from "@/components/transit/MapCanvas";
@@ -58,6 +66,9 @@ export function MapView() {
   // While the handle or top header is dragged, the sheet follows the finger at this height (px).
   const [dragHeight, setDragHeight] = useState<number | null>(null);
   const sheetRef = useRef<HTMLElement>(null);
+  const mobileScrollRef = useRef<HTMLDivElement>(null);
+  const mobileDetailRef = useRef<HTMLDivElement>(null);
+  const [scrollToDetailNonce, setScrollToDetailNonce] = useState(0);
 
   const [desktopCollapsed, setDesktopCollapsed] = useState(false);
   const [desktopWidth, setDesktopWidth] = useState(DESKTOP_PANEL_DEFAULT_PX);
@@ -228,8 +239,10 @@ export function MapView() {
     setSelectedTripId(tripId);
     setSelectedStationId(null);
     setShowAlarm(false);
+    setShowList(false);
     setDesktopCollapsed(false);
     setSheetSnap("half");
+    setScrollToDetailNonce((n) => n + 1);
   };
 
   const handleSelectStation = (stationId: string) => {
@@ -237,6 +250,7 @@ export function MapView() {
     if (stationId === selectedStationId) {
       setSelectedStationId(null);
       setSheetSnap("peek");
+      if (mobileScrollRef.current) mobileScrollRef.current.scrollTop = 0;
       return;
     }
     setSelectedStationId(stationId as StationId);
@@ -246,6 +260,7 @@ export function MapView() {
     setShowList(false);
     setDesktopCollapsed(false);
     setSheetSnap((prev) => (prev === "peek" ? "half" : prev));
+    setScrollToDetailNonce((n) => n + 1);
   };
 
   // Clicking empty map, or the selected train again, lets go of the selection.
@@ -259,7 +274,28 @@ export function MapView() {
     setFollowedTripId(null);
     setShowAlarm(false);
     setSheetSnap("peek");
+    if (mobileScrollRef.current) mobileScrollRef.current.scrollTop = 0;
   };
+
+  // Scroll the mobile sheet past the train-count header and filters when tapping a train/station.
+  useEffect(() => {
+    if (scrollToDetailNonce === 0) return;
+    const rafId = requestAnimationFrame(() => {
+      const scrollEl = mobileScrollRef.current;
+      const detailEl = mobileDetailRef.current;
+      if (!scrollEl || !detailEl) return;
+      const targetTop = Math.max(
+        0,
+        Math.round(
+          detailEl.getBoundingClientRect().top -
+            scrollEl.getBoundingClientRect().top +
+            scrollEl.scrollTop,
+        ) + 1,
+      );
+      scrollEl.scrollTop = targetTop;
+    });
+    return () => cancelAnimationFrame(rafId);
+  }, [scrollToDetailNonce]);
 
   const renderSelectedStationCard = () => {
     if (!selectedStationId) return null;
@@ -299,6 +335,7 @@ export function MapView() {
               onClick={() => {
                 setSelectedStationId(null);
                 setSheetSnap("peek");
+                if (mobileScrollRef.current) mobileScrollRef.current.scrollTop = 0;
               }}
             >
               <X size={16} strokeWidth={1.5} />
@@ -400,7 +437,7 @@ export function MapView() {
     );
   };
 
-  const renderPanelBody = (compactPeek = false) => {
+  const renderPanelBody = (compactPeek = false, detailRef?: RefObject<HTMLDivElement | null>) => {
     if (compactPeek) {
       return (
         <div
@@ -419,6 +456,7 @@ export function MapView() {
               onClick={() => {
                 setShowList(false);
                 setSheetSnap("half");
+                if (mobileScrollRef.current) mobileScrollRef.current.scrollTop = 0;
               }}
             >
               Filter
@@ -428,6 +466,7 @@ export function MapView() {
               onClick={() => {
                 setShowList(true);
                 setSheetSnap("half");
+                if (mobileScrollRef.current) mobileScrollRef.current.scrollTop = 0;
               }}
             >
               List
@@ -516,10 +555,10 @@ export function MapView() {
               </button>
             ))}
           </div>
-        ) : selectedStationId ? (
-          renderSelectedStationCard()
         ) : (
-          renderSelectedTrainCard()
+          <div ref={detailRef} className={styles.detailAnchor}>
+            {selectedStationId ? renderSelectedStationCard() : renderSelectedTrainCard()}
+          </div>
         )}
 
         <div className={styles.panelLegal}>
@@ -626,7 +665,7 @@ export function MapView() {
         >
           <span className={styles.sheetGrip} aria-hidden="true" />
         </button>
-        <div className={styles.mobileSheetScroll}>
+        <div ref={mobileScrollRef} className={styles.mobileSheetScroll}>
           {showPeekLayer && (
             <div
               className={`${styles.peekLayer} ${showFullLayer ? styles.peekLayerOverlay : ""}`}
@@ -654,7 +693,7 @@ export function MapView() {
                   : undefined
               }
             >
-              {renderPanelBody(false)}
+              {renderPanelBody(false, mobileDetailRef)}
             </div>
           )}
         </div>
