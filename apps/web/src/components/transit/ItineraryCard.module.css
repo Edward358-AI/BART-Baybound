@@ -1,13 +1,14 @@
 .card {
-  background-color: var(--surface-1);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-card);
+  background: transparent;
+  border: none;
+  border-bottom: 1px solid var(--border);
+  border-radius: 0;
   overflow: hidden;
 }
 
 .headerBtn {
   width: 100%;
-  padding: 16px 20px;
+  padding: 14px 0;
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
@@ -16,8 +17,44 @@
   transition: background-color var(--dur-1) var(--ease-out);
 }
 
-.headerBtn:hover {
-  background-color: var(--surface-2);
+.warningsList {
+  border-top: 1px solid var(--border);
+  padding: 10px 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.details {
+  border-top: 1px solid var(--border);
+  padding: 14px 0 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+@media (min-width: 768px) {
+  .card {
+    background-color: var(--surface-1);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-card);
+  }
+
+  .headerBtn {
+    padding: 16px 20px;
+  }
+
+  .headerBtn:hover {
+    background-color: var(--surface-2);
+  }
+
+  .warningsList {
+    padding: 10px 20px;
+  }
+
+  .details {
+    padding: 16px 20px 20px;
+  }
 }
 
 .headerTop {
@@ -63,14 +100,6 @@
   flex-shrink: 0;
 }
 
-.warningsList {
-  border-top: 1px solid var(--border);
-  padding: 10px 20px;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
 .warningRow {
   display: inline-flex;
   align-items: center;
@@ -80,14 +109,6 @@
 
 .warningRow:hover {
   color: var(--text-1);
-}
-
-.details {
-  border-top: 1px solid var(--border);
-  padding: 16px 20px 20px;
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
 }
 
 .timeline {

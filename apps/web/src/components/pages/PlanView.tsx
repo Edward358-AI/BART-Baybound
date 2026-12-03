@@ -3,12 +3,13 @@
 import type { StationId } from "@tidebound/bart-data";
 import { toServiceClock, type FareCategoryKey, type TripLeg } from "@tidebound/bart-math";
 import { ERROR_COPY } from "@tidebound/bart-ui";
-import { ArrowUpDown, ChevronDown, ChevronUp, X } from "lucide-react";
+import { ArrowUpDown, ChevronDown, X } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 
 import { ItineraryCard } from "@/components/transit/ItineraryCard";
 import { StopAlarmCard } from "@/components/transit/StopAlarmCard";
+import { BottomSheet } from "@/components/ui/BottomSheet";
 import { Button, IconButton } from "@/components/ui/Button";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { StationPicker } from "@/components/ui/StationPicker";
@@ -342,28 +343,38 @@ export function PlanView() {
 
   return (
     <div className={`container ${styles.page}`}>
-      <h1 className="type-title">Plan a trip</h1>
+      <h1 className={`type-title ${styles.pageHeading}`}>Plan a trip</h1>
 
-      {/* Mobile collapsible summary bar */}
+      {/* Compact route summary bar — opens native search BottomSheet on narrow viewports */}
       {fromStation && toStation && (
         <div className={styles.mobileSummaryWrap}>
           <button
             type="button"
             className={styles.mobileSummaryBtn}
             aria-expanded={mobileFormOpen}
-            onClick={() => setMobileFormOpen((v) => !v)}
+            onClick={() => setMobileFormOpen(true)}
           >
-            <span className="type-body-strong">
-              {getStationName(fromStation)} to {getStationName(toStation)}, {summaryModeText}
+            <span className={styles.mobileSummaryText}>
+              <span className="type-body-strong">
+                {getStationName(fromStation)} → {getStationName(toStation)}
+              </span>
+              <span className="type-small" style={{ color: "var(--text-2)" }}>
+                {summaryModeText}
+              </span>
             </span>
-            {mobileFormOpen ? (
-              <ChevronUp size={18} strokeWidth={1.5} aria-hidden="true" />
-            ) : (
-              <ChevronDown size={18} strokeWidth={1.5} aria-hidden="true" />
-            )}
+            <ChevronDown size={18} strokeWidth={1.5} aria-hidden="true" />
           </button>
 
-          {mobileFormOpen && <div className={styles.mobileFormDrawer}>{renderFormControls()}</div>}
+          <BottomSheet
+            open={mobileFormOpen}
+            onClose={() => setMobileFormOpen(false)}
+            title="Trip search"
+          >
+            {renderFormControls()}
+            <Button variant="primary" mobileLarge onClick={() => setMobileFormOpen(false)}>
+              Done
+            </Button>
+          </BottomSheet>
         </div>
       )}
 

@@ -362,8 +362,11 @@ BART service." in `small` `--text-2`, centered, on `--bg` with a bottom hairline
 and not dismissible. The header's freshness pill reads "Sample data" with a muted glyph instead
 of "Live". Both go when the app reads live data.
 
-**Advisory bar.** This is Tailscale's utility strip, repurposed. It appears above the header
-only when a service advisory (`source: "gtfs-rt"`) is active.
+**Advisory bar.** This is Tailscale's utility strip, repurposed. On desktop (`>= 768px`) it appears
+above the header only when a service advisory (`source: "gtfs-rt"`) is active. Below `768px`
+(mobile web and the Phase 3 Expo app spec), the strip is omitted to avoid squeezing content between
+three stacked chrome bars; instead, the `Alerts` bottom tab shows an `--signal-attention` dot
+whenever undismissed live advisories exist.
 
 - Height 40px, `surface-1` with a bottom hairline, `small` `--text-2`.
 - Content: line tags for `affectedLineIds`, the alert header truncated to one line, and a
@@ -373,22 +376,27 @@ only when a service advisory (`source: "gtfs-rt"`) is active.
 
 **Header.**
 
-- Height 64px (56px on mobile).
-- Left: the lockup. Then the desktop nav: Sync, Plan, Departures, Map, Alerts, in `small` 500
-  `--text-2`. Hover turns `--text-1`; the current page is `--text-1` with `aria-current`.
-- Right: the freshness pill, then the theme toggle (lucide `moon` in dark, `sun` in light;
-  `aria-label` "Switch to light theme" or "Switch to dark theme"). One click flips the theme
-  and the whole page crossfades over 500ms (`--ease-in-out`) through the View Transitions
-  API. With reduced motion, or in browsers without view transitions, it switches instantly.
-  The header shows on mobile too, so the toggle is reachable there.
+- Height 64px on desktop (`>= 768px`), 48px on mobile (`< 768px`).
+- **Desktop (`>= 768px`):** left holds the full lockup (`BrandLockup`) and desktop nav (`Sync`,
+  `Plan`, `Departures`, `Map`, `Alerts`) in `small` 500 `--text-2` (`--text-1` with `aria-current`
+  on the active page).
+- **Mobile (`< 768px`):** left holds the 20px `BrandMark` and the active route's concise title
+  (`Tidebound` on `/`, `Train Sync`, `Plan`, `Departures`, `Stations`, `Live map`, `Alerts`,
+  `Privacy`, `Terms`) so sub-pages do not repeat a large page `<h1>` + subtitle above content.
+- Right: the freshness pill (dot-only below `768px` when live/fine), then the theme toggle (lucide
+  `moon` in dark, `sun` in light; `aria-label` "Switch to light theme" or "Switch to dark theme").
+  One click flips the theme and the whole page crossfades over 500ms (`--ease-in-out`) through
+  the View Transitions API. With reduced motion, or in browsers without view transitions, it
+  switches instantly.
 - The header always has a solid `--bg` fill, so content never shows through it. After 8px of
   scroll it gains a bottom hairline.
 
-**Bottom nav** (below `md`).
+**Bottom nav** (below `768px`).
 
-- Fixed, 64px tall plus the safe-area inset, `--bg` with a top hairline.
+- Fixed, 56px tall plus the safe-area inset, `--bg` with a top hairline.
 - Five items, each a lucide icon (20px, 1.5 stroke) above a `micro` label: Sync `merge`, Plan
   `route`, Departures `clock`, Map `map`, Alerts `triangle-alert`.
+- `Alerts` renders a 6px `--signal-attention` dot when undismissed `gtfs-rt` advisories exist.
 - The active item is `--text-1`; the others are `--text-3`.
 
 **Footer** (every page except Map).
@@ -401,11 +409,13 @@ only when a service advisory (`source: "gtfs-rt"`) is active.
 
 ### 10.2 Freshness pill
 
-A 28px pill with a hairline border and `small` text. It reads `snapshot` (`ageMs`, `stale`)
-from the latest realtime response. Between responses it adds the time since that response
-arrived, timed on the device's own clock (`snapshotAgeMs`). It never compares the device clock
-with the server's `updatedAtMs`, because a device clock set hours off would show data hours
-old.
+A 28px pill with a hairline border and `small` text on desktop (`>= 768px`). Below `768px`, when
+the feed is live and healthy (`ageMs < STALE_SNAPSHOT_MS` and online), it collapses to a borderless
+dot with `aria-label` / tooltip so the mobile bar stays uncluttered; stale or offline states still
+expand the compact label (`Data 1 min old` / `Offline`). It reads `snapshot` (`ageMs`, `stale`) from
+the latest realtime response. Between responses it adds the time since that response arrived, timed
+on the device's own clock (`snapshotAgeMs`). It never compares the device clock with the server's
+`updatedAtMs`, because a device clock set hours off would show data hours old.
 
 | State                                | Glyph                 | Text                                        |
 | ------------------------------------ | --------------------- | ------------------------------------------- |
@@ -673,12 +683,12 @@ Tidebound link is part of the UI.
     drawing on the right half.
   - No screenshots, no gradients.
 
-| Link                                   | Title / description                                                                                       | Image                                                                                 |
-| -------------------------------------- | --------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| Link                                   | Title / description                                                                                         | Image                                                                                 |
+| -------------------------------------- | ----------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
 | Home and any page without its own card | "Tidebound" / "Stop guessing your BART commute. Ride smarter with Tidebound."                               | The six lines as parallel strokes, the way the tote draws them                        |
 | `/sync/[code]`                         | "Join my Tidebound sync" / "Code K7P 4M2. Pick your station and Tidebound puts you both on the same train." | Two strokes merging into one (the merge-diagram motif), with the code in `numeric-xl` |
-| `/stations/[id]`                       | "{Station} departures" / "Live trains, platforms, and timetable."                                         | The station name, with line bars for the lines serving it                             |
-| `/plan?from&to`                        | "{Origin} to {Destination}" / "Trip times and fares on BART."                                             | The two station names joined by a stroke                                              |
+| `/stations/[id]`                       | "{Station} departures" / "Live trains, platforms, and timetable."                                           | The station name, with line bars for the lines serving it                             |
+| `/plan?from&to`                        | "{Origin} to {Destination}" / "Trip times and fares on BART."                                               | The two station names joined by a stroke                                              |
 
 **Privacy:** chat apps fetch previews on their own servers and cache them. So a sync preview
 shows **only the code**, which is already in the link. It never shows riders' names, stations,
@@ -766,9 +776,16 @@ Every page uses the shell (§10.1). The wireframes are desktop layouts unless ma
 
 ### 11.2 Sync `/sync` and `/sync/[code]`
 
+**Shared mobile spec (`< 768px`, also the Phase 3 Expo app layout):** below `768px`, sub-pages hide
+redundant page `<h1>` + subtitle headers (the 48px bar already names the route), strip outer card
+boxes/borders (`--bg` edge-to-edge sections separated by 1px `--border` hairlines and `16px` page
+gutters), and surface controls in native `BottomSheet` drawers instead of stacked filter rows.
+
 **Flow**
 
-1. **`/sync`** has two panels side by side, stacked on mobile.
+1. **`/sync`** has two panels side by side on desktop (`>= 768px`). Below `768px`, a
+   `Start | Join` `SegmentedControl` switches between the two edge-to-edge forms so the primary
+   CTA stays above the fold.
    - **Start a sync:**
      - Your station (picker).
      - Your name (optional, "Shown to your friend").
@@ -781,14 +798,14 @@ Every page uses the shell (§10.1). The wireframes are desktop layouts unless ma
    - **Join with a code:** a six-character code input. Once the code is valid, it shows
      Your station and Your name, then "Join".
 2. Opening a shared link `/sync/K7P4M2` as a non-rider shows the join panel with the code
-   already filled in.
+   already filled in (defaulting the mobile tab to `Join`).
 3. After creating, the page is `/sync/K7P4M2` in the `WAITING` state: the banner, a prominent
    share card, and the rider list.
 4. **When the friend joins, the joiner's client calls `POST /v1/sync/:code/plan` right away**,
    so nobody presses a "Plan" button (confirmed by the maintainer 2026-12-02). Both riders
    receive `PLANNED` over the socket.
 5. The active state shows the banner, the countdown, the merge diagram, the instructions, and
-   the collapsed share row.
+   the collapsed share row (flat hairline sections below `768px`; cards on `>= 768px`).
 6. "Leave sync" (quiet button) unsubscribes and forgets the local rider ID. The session itself
    expires on the server after 4 hours.
 
@@ -820,9 +837,10 @@ card after the instructions.
 
 ### 11.3 Plan `/plan`
 
-- **Desktop:** a sticky form in the left 4 columns and results in the right 8.
-- **Mobile:** after a search, the form collapses into a summary row ("Fremont to West Oakland,
-  leave now") that expands when tapped.
+- **Desktop (`>= 768px`):** a sticky form in the left 4 columns and results in the right 8.
+- **Mobile (`< 768px`):** a compact tappable summary bar (`From → To`, timing & fare subline) opens
+  a native `BottomSheet` ("Trip search") holding the full form and a primary "Done" button. Results
+  render directly as hairline-separated list rows rather than nested cards.
 - **Form:**
   - From, the swap icon button, To.
   - A segmented control: Leave now, Depart at, Arrive by. Date and time inputs appear for the
@@ -833,18 +851,24 @@ card after the instructions.
     button.
 - **The URL holds the state** (`/plan?from=FRMT&to=WOAK&mode=arrive&t=…`) so trips can be
   shared.
-- **Results:** up to three itinerary cards, then a quiet "Later trains" button.
+- **Results:** up to three itinerary cards/rows, then a quiet "Later trains" button. Inline alert
+  badges filter out untargeted system-wide BART notices (`affectedLineIds.length === 0 &&
+affectedStationIds.length === 0`) via `filterRelevantItineraryWarnings()`, keeping those general
+  notices on `/alerts` instead of repeating them on every trip.
 - **Empty:** "No trains found in the next 4 hours. Try a different time."
 
 ### 11.4 Departures `/departures`, all stations `/stations`, and station `/stations/[id]`
 
 **`/departures`**
 
-- **Desktop:** the saved stations in the left 4 columns, each row showing the station name and
-  its next train ("Richmond 4 min"). The selected row gets the `surface-2` fill. The board for
-  the selected station fills the right 8 columns.
-- **Mobile:** a scrolling row of saved-station chips above the board, plus an "Add station"
-  chip.
+- **Desktop (`>= 1024px`):** the saved stations in the left 4 columns, each row showing the station
+  name and its next train ("Richmond 4 min"). The selected row gets the `surface-2` fill. The board
+  for the selected station fills the right 8 columns inside a bordered card (`768px–1023px` uses
+  the clean station switcher header above the bordered card).
+- **Mobile (`< 768px`):** no sideways-scrolling chip strip and no outer board card. A single
+  tappable `<StationName> ▾` header + quiet `Timetable` link opens a `BottomSheet` ("Saved
+  stations") to switch stations, reorder/remove saved stations (`Edit`), add a station, or jump to
+  "Browse all stations"; the live departure rows sit edge-to-edge below on `--bg`.
 - **No saved stations:** the picker, then "Saved stations stay on this device." and a quiet
   "Browse all stations" link to `/stations`.
 - **Saved stations** are an ordered list of station IDs in `localStorage`
@@ -957,12 +981,13 @@ the empty Departures page, and the station picker's no-results state ("Browse al
       its lane.
     - **Never hidden:** no train is dropped to make room. A missing train is worse than a
       crowded map.
-- **Panel** (desktop: 360px wide, inset 16px, `surface-1`, radius 20px, hairline border;
-  mobile: a bottom sheet inside the map area that snaps to 88px, 40% of the map (the default),
-  or the whole map, so even fully open it stops at the header's bottom edge. Drag the handle
-  and it snaps to the nearest height on release; a tap or the keyboard steps through them. On
-  phones the camera centers the network above the 40% sheet. Changed 2026-12-02: the sheet
-  used to open to 46% of the screen by default and slid under the header when full).
+- **Panel** (desktop `>= 768px`: 360px wide, inset 16px, `surface-1`, radius 20px, hairline
+  border; mobile `< 768px`: a bottom sheet inside the map area that snaps to `peek` 76px [the
+  default, keeping ~85% of the map clear], `half` 42% of the map, or `full` so even fully open it
+  stops at the header's bottom edge. The `peek` bar shows `<N> trains` plus quiet `Filter` and
+  `List` actions; tapping a train, `Filter`, or `List` raises to `half`, and deselecting drops back
+  to `peek`. Drag the handle and it snaps to the nearest height on release; a tap or the keyboard
+  steps through them. On phones the camera centers the network above the 76px `peek` bar).
   - Line filter chips and "47 trains running" (`count`).
   - A one-line key under the count, `micro` `--text-2`: a `--text-1` train arrow pointing
     right, "Train and its direction", and a station ring, "Station".
@@ -1007,9 +1032,13 @@ the empty Departures page, and the station picker's no-results state ("Browse al
 
 ### 11.6 Alerts `/alerts`
 
-- Title "Alerts".
-- A segmented control (All, Service, Elevators) that maps to `source`, line filter chips, and
-  an optional station picker. All filters live in the URL.
+- Title "Alerts" (shown inline in the `48px` mobile top bar below `768px`).
+- **Desktop (`>= 768px`):** segmented control (All, Service, Elevators) mapped to `source`, inline
+  line filter chips, and an optional station picker inside bordered `AlertCard` containers.
+- **Mobile (`< 768px`):** a single compact top row with the `All | Service | Elevators` segmented
+  control and a `Filter` button (showing the active count badge) that opens a `BottomSheet`
+  ("Filter alerts") for lines and stations, followed by hairline-separated flat alert rows. All
+  filters live in the URL.
 - Cards are sorted with service alerts first, then by most recent.
 - "Checked at 5:41 pm" in `small` `--text-3`, taken from `snapshot`.
 - Empty state: "No alerts right now."

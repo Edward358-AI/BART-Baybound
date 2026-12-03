@@ -13,12 +13,18 @@
 }
 
 .advisoryBar {
+  display: none;
   width: 100%;
   min-height: 40px;
   background-color: var(--surface-1);
   border-bottom: 1px solid var(--border);
-  display: flex;
   align-items: center;
+}
+
+@media (min-width: 768px) {
+  .advisoryBar {
+    display: flex;
+  }
 }
 
 .advisoryInner {
@@ -57,7 +63,7 @@
   position: sticky;
   top: 0;
   z-index: var(--z-nav);
-  height: 56px;
+  height: 48px;
   display: flex;
   align-items: center;
   background-color: var(--bg);
@@ -79,13 +85,48 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 24px;
+  gap: 16px;
 }
 
 .headerLeft {
   display: flex;
   align-items: center;
   gap: 32px;
+  min-width: 0;
+}
+
+.desktopBrand {
+  display: none;
+}
+
+.mobileBrand {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.mobileBrandText {
+  font-size: 18px;
+  line-height: 22px;
+  font-weight: 600;
+  letter-spacing: -0.03em;
+  color: var(--text-1);
+  white-space: nowrap;
+}
+
+@media (min-width: 768px) {
+  .desktopBrand {
+    display: inline-flex;
+  }
+
+  .mobileBrand {
+    display: none;
+  }
+
+  .headerInner {
+    gap: 24px;
+  }
 }
 
 .desktopNav {
@@ -139,6 +180,28 @@
   white-space: nowrap;
 }
 
+.freshnessPillCompact {
+  padding-inline: 6px;
+  border-color: transparent;
+  background-color: transparent;
+}
+
+.freshnessPillCompact .freshnessLabel {
+  display: none;
+}
+
+@media (min-width: 768px) {
+  .freshnessPillCompact {
+    padding-inline: 10px;
+    border-color: var(--border);
+    background-color: var(--surface-1);
+  }
+
+  .freshnessPillCompact .freshnessLabel {
+    display: inline;
+  }
+}
+
 .freshnessDotPulse {
   display: inline-flex;
   animation: freshnessBrighten 600ms var(--ease-out) 1;
@@ -154,6 +217,28 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .freshnessPillCompact {
+    padding-inline: 6px;
+    border-color: transparent;
+    background-color: transparent;
+  }
+
+  .freshnessPillCompact .freshnessLabel {
+    display: none;
+  }
+
+  @media (min-width: 768px) {
+    .freshnessPillCompact {
+      padding-inline: 10px;
+      border-color: var(--border);
+      background-color: var(--surface-1);
+    }
+
+    .freshnessPillCompact .freshnessLabel {
+      display: inline;
+    }
+  }
+
   .freshnessDotPulse {
     animation: none;
   }
@@ -168,7 +253,7 @@
   z-index: var(--z-nav);
   display: grid;
   grid-template-columns: repeat(5, 1fr);
-  min-height: 64px;
+  min-height: 56px;
   padding-bottom: env(safe-area-inset-bottom, 0px);
   background-color: var(--bg);
   border-top: 1px solid var(--border);
@@ -185,8 +270,8 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 4px;
-  min-height: 56px;
+  gap: 2px;
+  min-height: 52px;
   color: var(--text-3);
   transition: color var(--dur-1) var(--ease-out);
 }
@@ -195,12 +280,27 @@
   color: var(--text-1);
 }
 
+.bottomNavIconWrap {
+  position: relative;
+  display: inline-flex;
+}
+
+.alertDot {
+  position: absolute;
+  top: -2px;
+  right: -4px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background-color: var(--signal-attention);
+}
+
 /* Footer */
 .footer {
   border-top: 1px solid var(--border);
-  padding-top: 32px;
-  padding-bottom: calc(40px + 72px);
-  margin-top: 64px;
+  padding-top: 20px;
+  padding-bottom: calc(24px + 64px);
+  margin-top: 32px;
   color: var(--text-3);
   font-size: 14px;
   line-height: 20px;
@@ -208,7 +308,9 @@
 
 @media (min-width: 768px) {
   .footer {
+    padding-top: 32px;
     padding-bottom: 48px;
+    margin-top: 64px;
   }
 }
 
@@ -254,7 +356,7 @@
 /* Main wrapper reserves bottom-nav space on mobile */
 .main {
   flex: 1;
-  padding-bottom: 80px;
+  padding-bottom: 68px;
 }
 
 .mainMap {
@@ -263,7 +365,7 @@
   display: flex;
   flex-direction: column;
   /* Clears the bottom nav, which grows by the home-indicator inset. */
-  padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px));
+  padding-bottom: calc(56px + env(safe-area-inset-bottom, 0px));
 }
 
 @media (min-width: 768px) {

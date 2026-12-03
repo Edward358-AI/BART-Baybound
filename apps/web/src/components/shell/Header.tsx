@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 
-import { BrandLockup } from "./BrandMark";
+import { BrandLockup, BrandMark } from "./BrandMark";
 import { FreshnessPill } from "./FreshnessPill";
 import styles from "./Shell.module.css";
 import { ThemeToggle } from "./ThemeToggle";
@@ -16,6 +16,18 @@ const NAV_ITEMS = [
   { href: "/map", label: "Map" },
   { href: "/alerts", label: "Alerts" },
 ] as const;
+
+function mobileRouteTitle(pathname: string): string {
+  if (pathname === "/sync" || pathname.startsWith("/sync/")) return "Train Sync";
+  if (pathname === "/plan") return "Plan";
+  if (pathname === "/departures") return "Departures";
+  if (pathname === "/stations" || pathname.startsWith("/stations/")) return "Stations";
+  if (pathname === "/map") return "Map";
+  if (pathname === "/alerts") return "Alerts";
+  if (pathname === "/privacy") return "Privacy";
+  if (pathname === "/terms") return "Terms";
+  return "tidebound";
+}
 
 function isRouteActive(pathname: string, href: string): boolean {
   if (href === "/departures") {
@@ -41,8 +53,13 @@ export function Header() {
     <header className={`${styles.header} ${scrolled ? styles.headerScrolled : ""}`}>
       <div className={`container ${styles.headerInner}`}>
         <div className={styles.headerLeft}>
-          <Link href="/" aria-label="Tidebound home">
+          <Link href="/" aria-label="Tidebound home" className={styles.desktopBrand}>
             <BrandLockup />
+          </Link>
+
+          <Link href="/" aria-label="Tidebound home" className={styles.mobileBrand}>
+            <BrandMark variant="auto" size={20} />
+            <span className={styles.mobileBrandText}>{mobileRouteTitle(pathname)}</span>
           </Link>
 
           <nav className={styles.desktopNav} aria-label="Primary">

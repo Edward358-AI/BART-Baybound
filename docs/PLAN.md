@@ -334,12 +334,16 @@ Next.js App Router, consuming `bart-math`, `bart-data`, and `bart-ui`.
 ## 9. Phase 3 — mobile (Expo) and Phase 4
 
 - **Phase 3:** needs an EAS dev build, because background location doesn't work in Expo Go.
-  It's a background-task state machine that moves through these steps: circular geofences →
-  boarding detection (ETD departure plus GPS velocity and bearing along the track) →
-  automated sync with push notifications → a locally scheduled alert about 90 seconds before
-  arrival (so it still fires when Android's Doze mode is active) → "Tube Mode" (offline dead
-  reckoning from cached ETAs plus clock and accelerometer). It shows the first-launch
-  disclaimer before any permission prompt. Testing requires riding BART in person.
+  The UI follows the streamlined `< 768px` mobile specification in `docs/DESIGN.md` §10–§11
+  (shared with mobile web: `48px` route header + borderless freshness dot, `56px` bottom tabs with
+  alerts attention dot, slide-up `BottomSheet` controls, edge-to-edge hairline lists without nested
+  card frames, and a `peek`-first live map). Under the hood, it's a background-task state machine
+  that moves through these steps: circular geofences → boarding detection (ETD departure plus GPS
+  velocity and bearing along the track) → automated sync with push notifications → a locally
+  scheduled alert about 90 seconds before arrival (so it still fires when Android's Doze mode is
+  active) → "Tube Mode" (offline dead reckoning from cached ETAs plus clock and accelerometer). It
+  shows the first-launch disclaimer before any permission prompt. Testing requires riding BART in
+  person.
 - **Phase 4:** tune the boarding-detection heuristics and geofence radii from field data;
   profile battery use; refine geofences with point-in-polygon checks at tricky stations; add
   the learned-data layer from the raw logs. **No accounts.**
@@ -379,6 +383,17 @@ Newest first. Record new decisions here when they're made.
 
 **2026-12-03**
 
+- Minimalist mobile UI refactor (`T-30`, `< 768px` shared mobile web & Expo app spec):
+  - Kept the desktop UI (`>= 768px`) completely unchanged while eliminating phone-width chrome bloat
+    and nested card frames (`AdvisoryBar` hidden below `768px` in favor of an `Alerts` bottom-tab
+    dot; `48px` mobile top bar with route title + borderless freshness dot; `56px` bottom nav;
+    redundant page `<h1>`/subtitles hidden; outer bordered cards flattened into `--bg` edge-to-edge
+    hairline lists).
+  - Replaced stacked/horizontal mobile filters with native slide-up `BottomSheet` drawers on
+    Departures (`<StationName> ▾` switcher), Plan (`From → To` summary trigger), and Alerts (`Filter`
+    button); added a `Start | Join` `SegmentedControl` on `/sync`; set `/map` to open at a `76px`
+    `peek` height keeping ~85% of the live map visible; and filtered untargeted BART alerts from
+    `ItineraryCard` warnings while preserving them on `/alerts` and the desktop bar.
 - Rebranded to **Tidebound** for trademark reasons: renamed the app, UI copy, `@tidebound/*`
   workspace packages, `tidebound.*` localStorage keys, `tidebound-backend` service, design SVGs
   (`docs/design/tidebound-*.svg`), repo (`https://github.com/Edward358-AI/Tidebound`), and web URL

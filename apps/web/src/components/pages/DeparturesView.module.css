@@ -1,8 +1,8 @@
 .page {
-  padding-top: 32px;
+  padding-top: 8px;
   display: flex;
   flex-direction: column;
-  gap: 24px;
+  gap: 12px;
 }
 
 .srLive {
@@ -14,11 +14,22 @@
 }
 
 .pageHeader {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 12px;
+  display: none;
+}
+
+@media (min-width: 768px) {
+  .page {
+    padding-top: 32px;
+    gap: 24px;
+  }
+
+  .pageHeader {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+  }
 }
 
 .emptyBox {
@@ -30,8 +41,11 @@
 
 .mobileBar {
   display: flex;
-  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
   gap: 12px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--border);
 }
 
 @media (min-width: 1024px) {
@@ -40,19 +54,24 @@
   }
 }
 
-.mobileChipsRow {
-  display: flex;
+.mobileSwitcherBtn {
+  display: inline-flex;
   align-items: center;
-  gap: 8px;
-  overflow-x: auto;
-  padding-bottom: 4px;
+  gap: 6px;
+  min-height: 44px;
+  min-width: 0;
+  text-align: left;
 }
 
-.mobileAddBox {
-  background-color: var(--surface-1);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-card);
-  padding: 16px;
+.mobileSwitcherName {
+  font-size: 22px;
+  line-height: 28px;
+  font-weight: 600;
+  letter-spacing: -0.025em;
+  color: var(--text-1);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .layoutGrid {
@@ -157,47 +176,32 @@
 }
 
 .boardCard {
-  background-color: var(--surface-1);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-panel);
-  padding: 20px;
+  background: transparent;
+  border: none;
+  border-radius: 0;
+  padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: 16px;
+}
+
+.boardHeader {
+  display: none;
 }
 
 @media (min-width: 768px) {
   .boardCard {
+    background-color: var(--surface-1);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-panel);
     padding: 24px;
+    gap: 20px;
   }
-}
 
-.boardHeader {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.sheetScrim {
-  position: fixed;
-  inset: 0;
-  z-index: var(--z-modal);
-  background-color: var(--scrim);
-  display: flex;
-  align-items: flex-end;
-}
-
-.sheetPanel {
-  width: 100%;
-  max-height: 82dvh;
-  overflow-y: auto;
-  background-color: var(--surface-2);
-  border-top: 1px solid var(--border-strong);
-  border-top-left-radius: var(--radius-panel);
-  border-top-right-radius: var(--radius-panel);
-  padding: 20px;
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
+  .boardHeader {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+  }
 }

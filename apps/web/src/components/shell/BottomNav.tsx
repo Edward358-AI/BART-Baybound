@@ -4,6 +4,9 @@ import { Clock, Map as MapIcon, Merge, Route, TriangleAlert } from "lucide-react
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
+import { useLiveData } from "@/lib/live-data";
+import { usePreferences } from "@/lib/preferences";
+
 import styles from "./Shell.module.css";
 
 const BOTTOM_NAV_ITEMS = [
@@ -16,6 +19,12 @@ const BOTTOM_NAV_ITEMS = [
 
 export function BottomNav() {
   const pathname = usePathname() ?? "/";
+  const { alerts } = useLiveData();
+  const { dismissedAlerts } = usePreferences();
+
+  const hasActiveAlerts = alerts.some(
+    (alert) => alert.source === "gtfs-rt" && !dismissedAlerts.includes(alert.id),
+  );
 
   return (
     <nav className={styles.bottomNav} aria-label="Primary mobile">
@@ -24,14 +33,19 @@ export function BottomNav() {
           href === "/departures"
             ? pathname.startsWith("/departures") || pathname.startsWith("/stations")
             : pathname === href || pathname.startsWith(`${href}/`);
+        const showAlertDot = href === "/alerts" && hasActiveAlerts;
         return (
           <Link
             key={href}
             href={href}
             aria-current={active ? "page" : undefined}
+            aria-label={showAlertDot ? `${label}, active advisories` : label}
             className={`${styles.bottomNavItem} ${active ? styles.bottomNavItemActive : ""}`}
           >
-            <Icon size={20} strokeWidth={1.5} aria-hidden="true" />
+            <span className={styles.bottomNavIconWrap}>
+              <Icon size={20} strokeWidth={1.5} aria-hidden="true" />
+              {showAlertDot && <span className={styles.alertDot} aria-hidden="true" />}
+            </span>
             <span className="type-micro">{label}</span>
           </Link>
         );

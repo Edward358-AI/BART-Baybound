@@ -32,9 +32,11 @@ export function FreshnessPill() {
   const glyphTone =
     display.tone === "critical" ? "critical" : display.tone === "stale" ? "muted" : "fine";
 
+  const compactOnMobile = display.tone === "fine";
+
   return (
     <span
-      className={styles.freshnessPill}
+      className={`${styles.freshnessPill} ${compactOnMobile ? styles.freshnessPillCompact : ""}`}
       title={display.tooltip}
       aria-live="polite"
       aria-label={`${display.label}. ${display.tooltip}`}
@@ -42,7 +44,7 @@ export function FreshnessPill() {
       <span key={snapshot.version} className={styles.freshnessDotPulse}>
         <SignalGlyph tone={glyphTone} size={8} />
       </span>
-      <span>{display.label}</span>
+      <span className={styles.freshnessLabel}>{display.label}</span>
     </span>
   );
 }

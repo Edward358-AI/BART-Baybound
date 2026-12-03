@@ -1,14 +1,16 @@
 .page {
-  padding-top: 32px;
+  padding-top: 12px;
   display: flex;
   flex-direction: column;
-  gap: 32px;
+  gap: 16px;
 }
 
 .pageHeader {
+  display: none;
+}
+
+.mobileTabs {
   display: flex;
-  flex-direction: column;
-  gap: 8px;
 }
 
 .panelsGrid {
@@ -17,20 +19,58 @@
   gap: 24px;
 }
 
-@media (min-width: 768px) {
-  .panelsGrid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
 .panel {
-  background-color: var(--surface-1);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-panel);
-  padding: 24px;
+  background: transparent;
+  border: none;
+  border-radius: 0;
+  padding: 0;
   display: flex;
   flex-direction: column;
   gap: 16px;
+}
+
+.panelHiddenMobile {
+  display: none;
+}
+
+.panelTitle {
+  display: none;
+}
+
+@media (min-width: 768px) {
+  .page {
+    padding-top: 32px;
+    gap: 32px;
+  }
+
+  .pageHeader {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .mobileTabs {
+    display: none;
+  }
+
+  .panelsGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .panel {
+    background-color: var(--surface-1);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-panel);
+    padding: 24px;
+  }
+
+  .panelHiddenMobile {
+    display: flex;
+  }
+
+  .panelTitle {
+    display: block;
+  }
 }
 
 .moreOptions {

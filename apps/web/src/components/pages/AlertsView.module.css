@@ -1,22 +1,66 @@
 .page {
-  padding-top: 32px;
+  padding-top: 12px;
   display: flex;
   flex-direction: column;
-  gap: 24px;
-}
-
-.header {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: space-between;
   gap: 12px;
 }
 
-.filtersBlock {
+.header {
+  display: none;
+}
+
+.mobileFiltersBlock {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 10px;
+}
+
+.mobileFilterTopRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.activeFiltersSummary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.filtersBlock {
+  display: none;
+}
+
+.sheetSection {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+@media (min-width: 768px) {
+  .page {
+    padding-top: 32px;
+    gap: 24px;
+  }
+
+  .header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  .mobileFiltersBlock {
+    display: none;
+  }
+
+  .filtersBlock {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
 }
 
 .topFilters {
@@ -65,6 +109,14 @@
 .alertsStack {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 0;
   max-width: 800px;
+  border-top: 1px solid var(--border);
+}
+
+@media (min-width: 768px) {
+  .alertsStack {
+    gap: 14px;
+    border-top: none;
+  }
 }

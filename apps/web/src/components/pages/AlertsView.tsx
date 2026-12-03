@@ -2,15 +2,18 @@
 
 import type { StationId } from "@tidebound/bart-data";
 import { EMPTY_COPY } from "@tidebound/bart-ui";
+import { SlidersHorizontal, X } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 
 import { AlertCard } from "@/components/transit/AlertCard";
+import { BottomSheet } from "@/components/ui/BottomSheet";
+import { Button } from "@/components/ui/Button";
 import { FilterChip } from "@/components/ui/FilterChip";
 import { LineTag } from "@/components/ui/LineTag";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { StationPicker } from "@/components/ui/StationPicker";
-import { railLines, stationById } from "@/lib/bart-static";
+import { getStationName, railLines, stationById } from "@/lib/bart-static";
 import { formatEpochClockTime } from "@/lib/format";
 import { useLiveData } from "@/lib/live-data";
 import type { PlannedAdvisory } from "@/lib/types";
@@ -41,6 +44,9 @@ export function AlertsView() {
   const [stationFilter, setStationFilter] = useState<StationId | null>(
     paramStation && stationById.has(paramStation) ? paramStation : null,
   );
+  const [filterSheetOpen, setFilterSheetOpen] = useState(false);
+
+  const activeFilterCount = (lineFilter ? 1 : 0) + (stationFilter ? 1 : 0);
 
   useEffect(() => {
     const params = new URLSearchParams();
@@ -90,6 +96,45 @@ export function AlertsView() {
         </p>
       </header>
 
+      {/* Mobile: 1 compact row [All | Service | Elevators] + Filter button opening a BottomSheet */}
+      <div className={styles.mobileFiltersBlock}>
+        <div className={styles.mobileFilterTopRow}>
+          <SegmentedControl
+            ariaLabel="Alert source"
+            options={TYPE_OPTIONS}
+            value={sourceFilter}
+            onChange={(val) => setSourceFilter(val as AlertFilterType)}
+          />
+
+          <Button
+            variant="secondary"
+            onClick={() => setFilterSheetOpen(true)}
+            aria-expanded={filterSheetOpen}
+          >
+            <SlidersHorizontal size={14} strokeWidth={1.5} aria-hidden="true" />
+            <span>{activeFilterCount > 0 ? `Filter · ${activeFilterCount}` : "Filter"}</span>
+          </Button>
+        </div>
+
+        {activeFilterCount > 0 && (
+          <div className={styles.activeFiltersSummary}>
+            {lineFilter && (
+              <FilterChip selected onClick={() => setLineFilter(null)}>
+                <LineTag lineId={lineFilter} variant="full" />
+                <X size={12} strokeWidth={1.75} aria-hidden="true" />
+              </FilterChip>
+            )}
+            {stationFilter && (
+              <FilterChip selected onClick={() => setStationFilter(null)}>
+                <span>{getStationName(stationFilter)}</span>
+                <X size={12} strokeWidth={1.75} aria-hidden="true" />
+              </FilterChip>
+            )}
+          </div>
+        )}
+      </div>
+
+      {/* Desktop: inline filter bar + line chips (unchanged above 768px) */}
       <div className={styles.filtersBlock}>
         <div className={styles.topFilters}>
           <SegmentedControl
@@ -126,6 +171,58 @@ export function AlertsView() {
           })}
         </div>
       </div>
+
+      <BottomSheet
+        open={filterSheetOpen}
+        onClose={() => setFilterSheetOpen(false)}
+        title="Filter alerts"
+        headerAction={
+          activeFilterCount > 0 ? (
+            <Button
+              variant="quiet"
+              onClick={() => {
+                setLineFilter(null);
+                setStationFilter(null);
+              }}
+            >
+              Clear
+            </Button>
+          ) : undefined
+        }
+      >
+        <StationPicker
+          label="Station"
+          placeholder="Filter by station (optional)"
+          value={stationFilter}
+          allowClear
+          onClear={() => setStationFilter(null)}
+          onSelect={(id) => setStationFilter(id)}
+        />
+
+        <div className={styles.sheetSection}>
+          <span className="type-small" style={{ color: "var(--text-2)" }}>
+            Line
+          </span>
+          <div className={styles.lineChipsRow} role="group" aria-label="Filter alerts by line">
+            {railLines.map((line) => {
+              const active = lineFilter === line.id;
+              return (
+                <FilterChip
+                  key={line.id}
+                  selected={active}
+                  onClick={() => setLineFilter(active ? null : line.id)}
+                >
+                  <LineTag lineId={line.id} variant="full" />
+                </FilterChip>
+              );
+            })}
+          </div>
+        </div>
+
+        <Button variant="primary" mobileLarge onClick={() => setFilterSheetOpen(false)}>
+          Done
+        </Button>
+      </BottomSheet>
 
       {filteredAlerts.length === 0 ? (
         <p className="type-body" style={{ color: "var(--text-2)" }}>

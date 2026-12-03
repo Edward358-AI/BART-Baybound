@@ -9,7 +9,13 @@ import { Button } from "@/components/ui/Button";
 import { LineTag } from "@/components/ui/LineTag";
 import { SignalGlyph } from "@/components/ui/SignalGlyph";
 import { fareTable, getStationName, lineById } from "@/lib/bart-static";
-import { formatAlertHeadline, formatClockTime, formatDelay, formatDuration } from "@/lib/format";
+import {
+  filterRelevantItineraryWarnings,
+  formatAlertHeadline,
+  formatClockTime,
+  formatDelay,
+  formatDuration,
+} from "@/lib/format";
 import { getFareLabel } from "@/lib/mock-data";
 import type { ItineraryWithWarnings } from "@/lib/types";
 
@@ -29,6 +35,7 @@ export function ItineraryCard({
   const [expanded, setExpanded] = useState(defaultExpanded);
   const [faresOpen, setFaresOpen] = useState(false);
 
+  const relevantWarnings = filterRelevantItineraryWarnings(itinerary.warnings);
   const transferLabel =
     itinerary.transferCount === 0
       ? "Direct"
@@ -80,9 +87,9 @@ export function ItineraryCard({
         </span>
       </button>
 
-      {itinerary.warnings.length > 0 && (
+      {relevantWarnings.length > 0 && (
         <div className={styles.warningsList}>
-          {itinerary.warnings.map((alert) => (
+          {relevantWarnings.map((alert) => (
             <Link key={alert.id} href={`/alerts#${alert.id}`} className={styles.warningRow}>
               <SignalGlyph tone="muted" size={10} />
               <span className="type-small">{formatAlertHeadline(alert)}</span>

@@ -1,6 +1,6 @@
 import { formatServiceTime } from "@tidebound/bart-math";
 
-import type { SnapshotMeta } from "./types";
+import type { ServiceAlert, SnapshotMeta } from "./types";
 
 /**
  * Formats seconds since service-day midnight into 12-hour lowercase signage format,
@@ -167,4 +167,14 @@ export function formatAlertHeadline(
   const lastSpace = clipped.lastIndexOf(" ");
   const prefix = lastSpace > maxLen * 0.5 ? clipped.slice(0, lastSpace) : clipped;
   return `${prefix.trimEnd()}…`;
+}
+
+/**
+ * Keeps only alerts tied to a specific line or station on an itinerary card; untargeted
+ * system-wide BART notices stay on /alerts instead of repeating on every unrelated trip.
+ */
+export function filterRelevantItineraryWarnings(warnings: readonly ServiceAlert[]): ServiceAlert[] {
+  return warnings.filter(
+    (alert) => alert.affectedLineIds.length > 0 || alert.affectedStationIds.length > 0,
+  );
 }

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  filterRelevantItineraryWarnings,
   formatAlertHeadline,
   formatClockTime,
   formatDelay,
@@ -122,5 +123,27 @@ describe("web formatters and static lookups", () => {
         description: "More details.",
       }),
     ).toBe("Single tracking near Embarcadero");
+  });
+
+  it("drops untargeted system-wide notices from itinerary warnings", () => {
+    const base = {
+      effect: "UNKNOWN_EFFECT" as const,
+      header: "BART.gov Alert",
+      description: "Night delays.",
+      activePeriods: [],
+      source: "gtfs-rt" as const,
+    };
+    const targetedLine = { ...base, id: "l1", affectedLineIds: ["red"], affectedStationIds: [] };
+    const targetedStation = {
+      ...base,
+      id: "s1",
+      affectedLineIds: [],
+      affectedStationIds: ["EMBR"],
+    };
+    const systemWide = { ...base, id: "sys", affectedLineIds: [], affectedStationIds: [] };
+
+    expect(
+      filterRelevantItineraryWarnings([systemWide, targetedLine, targetedStation]).map((w) => w.id),
+    ).toEqual(["l1", "s1"]);
   });
 });

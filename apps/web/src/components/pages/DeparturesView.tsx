@@ -3,14 +3,14 @@
 import type { StationId } from "@tidebound/bart-data";
 import { toServiceClock } from "@tidebound/bart-math";
 import { EMPTY_COPY } from "@tidebound/bart-ui";
-import { GripVertical, Plus, X } from "lucide-react";
+import { ChevronDown, GripVertical, X } from "lucide-react";
 import { AnimatePresence, LayoutGroup, motion } from "motion/react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
 import { DepartureBoard } from "@/components/transit/DepartureBoard";
+import { BottomSheet } from "@/components/ui/BottomSheet";
 import { Button, IconButton } from "@/components/ui/Button";
-import { FilterChip } from "@/components/ui/FilterChip";
 import { StationPicker } from "@/components/ui/StationPicker";
 import { getStationName } from "@/lib/bart-static";
 import { useLiveDepartures } from "@/lib/live-data";
@@ -61,8 +61,7 @@ export function DeparturesView() {
 
   const [selectedStation, setSelectedStation] = useState<StationId | null>(null);
   const [editMode, setEditMode] = useState(false);
-  const [mobileAddOpen, setMobileAddOpen] = useState(false);
-  const [mobileEditSheetOpen, setMobileEditSheetOpen] = useState(false);
+  const [mobileSheetOpen, setMobileSheetOpen] = useState(false);
   const [announcement, setAnnouncement] = useState("");
   const [dragIndex, setDragIndex] = useState<number | null>(null);
 
@@ -151,7 +150,10 @@ export function DeparturesView() {
                   <button
                     type="button"
                     className={styles.selectRowBtn}
-                    onClick={() => setSelectedStation(stationId)}
+                    onClick={() => {
+                      setSelectedStation(stationId);
+                      setMobileSheetOpen(false);
+                    }}
                   >
                     <span className="type-body-strong">{getStationName(stationId)}</span>
                     <span className="type-small tnum" style={{ color: "var(--text-2)" }}>
@@ -206,45 +208,27 @@ export function DeparturesView() {
         )}
       </header>
 
-      {/* Mobile chip row */}
+      {/* Mobile station switcher row (replaces sideways-scrolling chips below 1024px) */}
       <div className={styles.mobileBar}>
-        <div className={styles.mobileChipsRow}>
-          {savedStations.map((stationId) => (
-            <FilterChip
-              key={stationId}
-              selected={selectedStation === stationId}
-              onClick={() => setSelectedStation(stationId)}
-            >
-              {getStationName(stationId)}
-            </FilterChip>
-          ))}
-          <FilterChip onClick={() => setMobileAddOpen((v) => !v)} aria-expanded={mobileAddOpen}>
-            <Plus size={14} strokeWidth={1.5} aria-hidden="true" />
-            <span>Add station</span>
-          </FilterChip>
-          <Button
-            variant="quiet"
-            onClick={() => {
-              setEditMode(true);
-              setMobileEditSheetOpen(true);
-            }}
-          >
-            Edit
-          </Button>
-        </div>
+        <button
+          type="button"
+          className={styles.mobileSwitcherBtn}
+          aria-expanded={mobileSheetOpen}
+          onClick={() => {
+            setEditMode(false);
+            setMobileSheetOpen(true);
+          }}
+        >
+          <span className={styles.mobileSwitcherName}>
+            {selectedStation ? getStationName(selectedStation) : "Pick a station"}
+          </span>
+          <ChevronDown size={18} strokeWidth={1.5} aria-hidden="true" />
+        </button>
 
-        {mobileAddOpen && (
-          <div className={styles.mobileAddBox}>
-            <StationPicker
-              label="Add saved station"
-              excludeStationIds={savedStations}
-              onSelect={(id) => {
-                addSavedStation(id);
-                setSelectedStation(id);
-                setMobileAddOpen(false);
-              }}
-            />
-          </div>
+        {selectedStation && (
+          <Link href={`/stations/${selectedStation}`} className="type-small hairline-link">
+            Timetable
+          </Link>
         )}
       </div>
 
@@ -288,40 +272,43 @@ export function DeparturesView() {
         </section>
       </div>
 
-      {/* Mobile Edit Sheet */}
-      {mobileEditSheetOpen && (
-        <div
-          className={styles.sheetScrim}
-          role="presentation"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) {
-              setMobileEditSheetOpen(false);
-              setEditMode(false);
-            }
-          }}
-        >
-          <div
-            className={styles.sheetPanel}
-            role="dialog"
-            aria-modal="true"
-            aria-label="Edit saved stations"
-          >
-            <div className={styles.sidebarHeader}>
-              <h2 className="type-subheading">Edit saved stations</h2>
-              <Button
-                variant="quiet"
-                onClick={() => {
-                  setMobileEditSheetOpen(false);
-                  setEditMode(false);
-                }}
-              >
-                Done
-              </Button>
-            </div>
-            {renderEditableList()}
-          </div>
+      {/* Mobile Stations Sheet: switch, add, reorder, or remove */}
+      <BottomSheet
+        open={mobileSheetOpen}
+        onClose={() => {
+          setMobileSheetOpen(false);
+          setEditMode(false);
+        }}
+        title="Saved stations"
+        headerAction={
+          <Button variant="quiet" onClick={() => setEditMode((v) => !v)}>
+            {editMode ? "Done" : "Edit"}
+          </Button>
+        }
+      >
+        {renderEditableList()}
+        <div className={styles.addPickerWrap}>
+          <StationPicker
+            label="Add station"
+            placeholder="Search stations"
+            excludeStationIds={savedStations}
+            onSelect={(id) => {
+              addSavedStation(id);
+              setSelectedStation(id);
+              setMobileSheetOpen(false);
+            }}
+          />
         </div>
-      )}
+        <div>
+          <Link
+            href="/stations"
+            className="type-small-strong hairline-link"
+            onClick={() => setMobileSheetOpen(false)}
+          >
+            Browse all stations
+          </Link>
+        </div>
+      </BottomSheet>
     </div>
   );
 }

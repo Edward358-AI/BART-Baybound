@@ -37,18 +37,19 @@ export interface MapCanvasProps {
 
 let pmtilesRegistered = false;
 
-/** The mobile sheet's default height as a share of the map (`.sheetHalf` in MapView.module.css). */
+/** The mobile sheet's default peek height + buffer, keeping ~85% open map above it. */
 export const SHEET_HALF = 0.4;
+const MOBILE_PEEK_PADDING_PX = 88;
 
-/** Keeps the camera's focus clear of the 360px desktop panel and the mobile sheet. */
-function panelPadding(container: HTMLElement) {
+/** Keeps the camera's focus clear of the 360px desktop panel and the mobile peek sheet. */
+function panelPadding() {
   return window.matchMedia("(min-width: 768px)").matches
     ? { top: 40, right: 40, bottom: 40, left: 400 }
     : {
-        top: 24,
-        right: 24,
-        bottom: Math.round(container.clientHeight * SHEET_HALF) + 16,
-        left: 24,
+        top: 20,
+        right: 20,
+        bottom: MOBILE_PEEK_PADDING_PX,
+        left: 20,
       };
 }
 
@@ -69,7 +70,7 @@ function chooserPlacement(
   count: number,
   container: HTMLElement,
 ): CSSProperties {
-  const pad = panelPadding(container);
+  const pad = panelPadding();
   const left = Math.min(
     Math.max(8, pad.left - 24, x - CHOOSER_WIDTH / 2),
     container.clientWidth - CHOOSER_WIDTH - 8,
@@ -206,7 +207,7 @@ export function MapCanvas({
           container,
           style: { version: 8, sources: {}, layers: [] },
           bounds: MAP_BOUNDS,
-          fitBoundsOptions: { padding: panelPadding(container) },
+          fitBoundsOptions: { padding: panelPadding() },
           // Never pan or zoom out past the street data, so no empty strip shows.
           maxBounds: MAP_TILE_BOUNDS,
           minZoom: 8,
@@ -221,7 +222,7 @@ export function MapCanvas({
 
         // The furthest a rider can zoom out is the whole network; the streets around it are margin.
         const fitNetworkMinZoom = () => {
-          const fit = m.cameraForBounds(MAP_BOUNDS, { padding: panelPadding(container) });
+          const fit = m.cameraForBounds(MAP_BOUNDS, { padding: panelPadding() });
           if (fit?.zoom !== undefined) m.setMinZoom(fit.zoom);
         };
         fitNetworkMinZoom();
@@ -370,7 +371,7 @@ export function MapCanvas({
     map.easeTo({
       center: [train.lng, train.lat],
       zoom: Math.max(map.getZoom(), 13),
-      padding: panelPadding(map.getContainer()),
+      padding: panelPadding(),
     });
   }, [map, followedTripId, trains]);
 

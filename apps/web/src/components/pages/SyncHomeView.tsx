@@ -9,6 +9,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 import { Button } from "@/components/ui/Button";
+import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { StationPicker } from "@/components/ui/StationPicker";
 import { TextInput } from "@/components/ui/TextInput";
 import { ApiError, createSyncSession, joinSyncSession, planSyncSession } from "@/lib/api";
@@ -39,6 +40,7 @@ function persistRiderId(code: string, riderId: string): void {
 
 export function SyncHomeView() {
   const router = useRouter();
+  const [mobileTab, setMobileTab] = useState<"start" | "join">("start");
 
   // Start a sync form
   const [startOrigin, setStartOrigin] = useState<StationId | null>("FRMT");
@@ -140,10 +142,25 @@ export function SyncHomeView() {
         </p>
       </header>
 
+      <div className={styles.mobileTabs}>
+        <SegmentedControl
+          ariaLabel="Sync action"
+          options={[
+            { value: "start", label: "Start" },
+            { value: "join", label: "Join" },
+          ]}
+          value={mobileTab}
+          onChange={(val) => setMobileTab(val as "start" | "join")}
+        />
+      </div>
+
       <div className={styles.panelsGrid}>
         {/* Start a sync */}
-        <form onSubmit={handleStart} className={styles.panel}>
-          <h2 className="type-heading">Start a sync</h2>
+        <form
+          onSubmit={handleStart}
+          className={`${styles.panel} ${mobileTab !== "start" ? styles.panelHiddenMobile : ""}`}
+        >
+          <h2 className={`type-heading ${styles.panelTitle}`}>Start a sync</h2>
 
           <StationPicker
             label="Your station"
@@ -219,8 +236,11 @@ export function SyncHomeView() {
         </form>
 
         {/* Join with a code */}
-        <form onSubmit={handleJoin} className={styles.panel}>
-          <h2 className="type-heading">Join with a code</h2>
+        <form
+          onSubmit={handleJoin}
+          className={`${styles.panel} ${mobileTab !== "join" ? styles.panelHiddenMobile : ""}`}
+        >
+          <h2 className={`type-heading ${styles.panelTitle}`}>Join with a code</h2>
 
           <TextInput
             label="Sync code or link"

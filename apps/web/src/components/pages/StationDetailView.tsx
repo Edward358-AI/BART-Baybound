@@ -67,7 +67,7 @@ export function StationDetailView({
     <div className={`container ${styles.page}`}>
       <header className={styles.header}>
         <div className={styles.titleBlock}>
-          <h1 className="type-title">{station.name}</h1>
+          <h1 className={styles.stationHeading}>{station.name}</h1>
           <div className={styles.lineTagsRow}>
             {railLineIds.map((lid) => (
               <LineTag key={lid} lineId={lid} variant="full" />

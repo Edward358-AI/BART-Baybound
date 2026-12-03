@@ -57,7 +57,29 @@
 }
 
 .sheetPeek {
-  height: 88px;
+  height: 76px;
+}
+
+.peekInner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 16px 8px;
+}
+
+.peekCountWrap {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.peekActions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
 }
 
 /* The default height. MapCanvas's SHEET_HALF keeps the camera's focus above it. */

@@ -19,7 +19,7 @@ import styles from "./MapView.module.css";
 
 type SheetSnap = "peek" | "half" | "full";
 
-const SHEET_PEEK_PX = 88;
+const SHEET_PEEK_PX = 76;
 const nextSnap = (s: SheetSnap): SheetSnap =>
   s === "peek" ? "half" : s === "half" ? "full" : "peek";
 
@@ -40,7 +40,7 @@ export function MapView() {
   const { train: detailedTrain } = useLiveTrainDetail(selectedTripId, {
     liveSocket: selectedTripId !== null && (followedTripId === selectedTripId || showAlarm),
   });
-  const [sheetSnap, setSheetSnap] = useState<SheetSnap>("half");
+  const [sheetSnap, setSheetSnap] = useState<SheetSnap>("peek");
   // While the handle is dragged, the sheet follows the finger at this height (px).
   const [dragHeight, setDragHeight] = useState<number | null>(null);
   const sheetRef = useRef<HTMLElement>(null);
@@ -112,6 +112,7 @@ export function MapView() {
     setSelectedTripId(null);
     setFollowedTripId(null);
     setShowAlarm(false);
+    setSheetSnap("peek");
   };
 
   const renderSelectedTrainCard = () => {
@@ -192,86 +193,121 @@ export function MapView() {
     );
   };
 
-  const renderPanelBody = () => (
-    <div className={styles.panelInner}>
-      <div className={styles.panelHeader}>
-        <div className={styles.countRow}>
-          <h1 className="type-subheading tnum">
-            {filteredTrains.length} {filteredTrains.length === 1 ? "train" : "trains"} running
-          </h1>
-          <Button variant="quiet" onClick={() => setShowList((v) => !v)}>
-            {showList ? "Show map focus" : "Show as list"}
-          </Button>
-        </div>
-
-        <p className={`type-micro ${styles.mapKey}`}>
-          <span className={styles.mapKeyItem}>
-            <svg width="18" height="18" viewBox="-9 -9 18 18" aria-hidden="true">
-              <path d={TRAIN_ARROW_PATH} transform="rotate(90)" fill="var(--text-1)" />
-            </svg>
-            Train and its direction
-          </span>
-          <span className={styles.mapKeyItem}>
-            <svg width="10" height="10" viewBox="-5 -5 10 10" aria-hidden="true">
-              <circle r={3.2} fill="var(--bg)" stroke="var(--text-1)" strokeWidth={1.6} />
-            </svg>
-            Station
-          </span>
-        </p>
-
-        <div className={styles.chipsRow} role="group" aria-label="Filter trains by line">
-          {railLines.map((line) => {
-            const active = selectedLineFilter === line.id;
-            return (
-              <FilterChip
-                key={line.id}
-                selected={active}
-                onClick={() => setSelectedLineFilter(active ? null : line.id)}
-              >
-                <LineTag lineId={line.id} variant="full" />
-              </FilterChip>
-            );
-          })}
-        </div>
-      </div>
-
-      {showList ? (
-        <div className={styles.trainList} role="list" aria-label="Active trains">
-          {filteredTrains.map((train) => (
-            <button
-              key={train.tripId}
-              type="button"
-              role="listitem"
-              className={`${styles.trainListRow} ${train.tripId === selectedTripId ? styles.trainListRowActive : ""}`}
+  const renderPanelBody = (compactPeek = false) => {
+    if (compactPeek) {
+      return (
+        <div className={styles.peekInner}>
+          <div className={styles.peekCountWrap}>
+            <span className="type-body-strong tnum">
+              {filteredTrains.length} {filteredTrains.length === 1 ? "train" : "trains"}
+            </span>
+            {selectedLineFilter && <LineTag lineId={selectedLineFilter} variant="full" />}
+          </div>
+          <div className={styles.peekActions}>
+            <Button
+              variant="quiet"
               onClick={() => {
-                handleSelectTrain(train.tripId);
                 setShowList(false);
+                setSheetSnap("half");
               }}
             >
-              <LineTag lineId={train.lineId} variant="bar" />
-              <div className={styles.trainListText}>
-                <span className="type-small-strong">Toward {train.headsign}</span>
-                <span className="type-small tnum" style={{ color: "var(--text-2)" }}>
-                  Next {getStationName(train.nextStationId)}, Platform {train.nextPlatformCode}
-                </span>
-              </div>
-            </button>
-          ))}
+              Filter
+            </Button>
+            <Button
+              variant="quiet"
+              onClick={() => {
+                setShowList(true);
+                setSheetSnap("half");
+              }}
+            >
+              List
+            </Button>
+          </div>
         </div>
-      ) : (
-        renderSelectedTrainCard()
-      )}
+      );
+    }
 
-      <div className={styles.panelLegal}>
-        <Link href="/privacy" className="type-micro" style={{ color: "var(--text-3)" }}>
-          Privacy
-        </Link>
-        <Link href="/terms" className="type-micro" style={{ color: "var(--text-3)" }}>
-          Terms
-        </Link>
+    return (
+      <div className={styles.panelInner}>
+        <div className={styles.panelHeader}>
+          <div className={styles.countRow}>
+            <h1 className="type-subheading tnum">
+              {filteredTrains.length} {filteredTrains.length === 1 ? "train" : "trains"} running
+            </h1>
+            <Button variant="quiet" onClick={() => setShowList((v) => !v)}>
+              {showList ? "Show map focus" : "Show as list"}
+            </Button>
+          </div>
+
+          <p className={`type-micro ${styles.mapKey}`}>
+            <span className={styles.mapKeyItem}>
+              <svg width="18" height="18" viewBox="-9 -9 18 18" aria-hidden="true">
+                <path d={TRAIN_ARROW_PATH} transform="rotate(90)" fill="var(--text-1)" />
+              </svg>
+              Train and its direction
+            </span>
+            <span className={styles.mapKeyItem}>
+              <svg width="10" height="10" viewBox="-5 -5 10 10" aria-hidden="true">
+                <circle r={3.2} fill="var(--bg)" stroke="var(--text-1)" strokeWidth={1.6} />
+              </svg>
+              Station
+            </span>
+          </p>
+
+          <div className={styles.chipsRow} role="group" aria-label="Filter trains by line">
+            {railLines.map((line) => {
+              const active = selectedLineFilter === line.id;
+              return (
+                <FilterChip
+                  key={line.id}
+                  selected={active}
+                  onClick={() => setSelectedLineFilter(active ? null : line.id)}
+                >
+                  <LineTag lineId={line.id} variant="full" />
+                </FilterChip>
+              );
+            })}
+          </div>
+        </div>
+
+        {showList ? (
+          <div className={styles.trainList} role="list" aria-label="Active trains">
+            {filteredTrains.map((train) => (
+              <button
+                key={train.tripId}
+                type="button"
+                role="listitem"
+                className={`${styles.trainListRow} ${train.tripId === selectedTripId ? styles.trainListRowActive : ""}`}
+                onClick={() => {
+                  handleSelectTrain(train.tripId);
+                  setShowList(false);
+                }}
+              >
+                <LineTag lineId={train.lineId} variant="bar" />
+                <div className={styles.trainListText}>
+                  <span className="type-small-strong">Toward {train.headsign}</span>
+                  <span className="type-small tnum" style={{ color: "var(--text-2)" }}>
+                    Next {getStationName(train.nextStationId)}, Platform {train.nextPlatformCode}
+                  </span>
+                </div>
+              </button>
+            ))}
+          </div>
+        ) : (
+          renderSelectedTrainCard()
+        )}
+
+        <div className={styles.panelLegal}>
+          <Link href="/privacy" className="type-micro" style={{ color: "var(--text-3)" }}>
+            Privacy
+          </Link>
+          <Link href="/terms" className="type-micro" style={{ color: "var(--text-3)" }}>
+            Terms
+          </Link>
+        </div>
       </div>
-    </div>
-  );
+    );
+  };
 
   return (
     <div className={styles.mapPage}>
@@ -288,7 +324,7 @@ export function MapView() {
         {renderPanelBody()}
       </aside>
 
-      {/* Mobile bottom sheet: 88px, 40% of the map (default), or the whole map below the header */}
+      {/* Mobile bottom sheet: 76px peek (default), 40% of the map, or the whole map below the header */}
       <aside
         ref={sheetRef}
         style={dragHeight === null ? undefined : { height: dragHeight, transition: "none" }}
@@ -339,7 +375,9 @@ export function MapView() {
         >
           <span className={styles.sheetGrip} aria-hidden="true" />
         </button>
-        <div className={styles.mobileSheetScroll}>{renderPanelBody()}</div>
+        <div className={styles.mobileSheetScroll}>
+          {renderPanelBody(sheetSnap === "peek" && dragHeight === null)}
+        </div>
       </aside>
     </div>
   );

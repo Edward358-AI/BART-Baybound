@@ -1,14 +1,25 @@
 .page {
-  padding-top: 32px;
+  padding-top: 12px;
   display: flex;
   flex-direction: column;
-  gap: 24px;
+  gap: 16px;
 }
 
 .pageHeader {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
+  display: none;
+}
+
+@media (min-width: 768px) {
+  .page {
+    padding-top: 32px;
+    gap: 24px;
+  }
+
+  .pageHeader {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
 }
 
 .controlsBar {

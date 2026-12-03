@@ -934,11 +934,15 @@
   <h2>9. Phase 3 — mobile, and Phase 4</h2>
   <ul>
     <li>
-      <strong>Phase 3 (Expo):</strong> needs an EAS dev build. It's a background-task state machine
-      that moves through these steps: geofences → boarding detection → automated sync with push → a
-      locally scheduled alert about 90 seconds before arrival (so it still fires under Android's
-      Doze mode) → "Tube Mode" offline dead reckoning. It shows the disclaimer before any permission
-      prompt. Testing requires riding BART in person.
+      <strong>Phase 3 (Expo):</strong> needs an EAS dev build. The UI follows the streamlined
+      <code>&lt; 768px</code> mobile specification in <code>docs/DESIGN.md</code> §10–§11 (shared
+      with mobile web: 48px route header + borderless freshness dot, 56px bottom tabs with alerts
+      attention dot, slide-up <code>BottomSheet</code> controls, edge-to-edge hairline lists without
+      nested card frames, and a <code>peek</code>-first live map). Under the hood, it's a
+      background-task state machine that moves through these steps: geofences → boarding detection →
+      automated sync with push → a locally scheduled alert about 90 seconds before arrival (so it
+      still fires under Android's Doze mode) → "Tube Mode" offline dead reckoning. It shows the
+      disclaimer before any permission prompt. Testing requires riding BART in person.
     </li>
     <li>
       <strong>Phase 4:</strong> tune the boarding-detection heuristics and geofence radii from field
@@ -995,6 +999,29 @@
   <h2>12. Decision log</h2>
   <div class="log-date">Dec 3, 2026</div>
   <ul>
+    <li>
+      Minimalist mobile UI refactor (<code>T-30</code>, <code>&lt; 768px</code> shared mobile web
+      &amp; Expo app spec):
+      <ul>
+        <li>
+          Kept the desktop UI (<code>&gt;= 768px</code>) unchanged while removing phone-width chrome
+          bloat and nested card frames (<code>AdvisoryBar</code> hidden below <code>768px</code> in
+          favor of an <code>Alerts</code> bottom-tab dot; 48px mobile top bar with route title +
+          borderless freshness dot; 56px bottom nav; redundant page headings hidden; outer bordered
+          cards flattened into <code>--bg</code> edge-to-edge hairline lists).
+        </li>
+        <li>
+          Replaced stacked/horizontal mobile filters with native slide-up
+          <code>BottomSheet</code> drawers on Departures (<code>&lt;StationName&gt; ▾</code>
+          switcher), Plan (<code>From → To</code> summary trigger), and Alerts (<code>Filter</code>
+          button); added a <code>Start | Join</code> <code>SegmentedControl</code> on
+          <code>/sync</code>; set <code>/map</code> to open at a 76px <code>peek</code> height
+          keeping ~85% of the live map visible; and filtered untargeted BART alerts from
+          <code>ItineraryCard</code> warnings while preserving them on <code>/alerts</code> and the
+          desktop bar.
+        </li>
+      </ul>
+    </li>
     <li>
       Rebranded to <strong>Tidebound</strong> for trademark reasons: renamed the app, UI copy,
       <code>@tidebound/*</code> workspace packages, <code>tidebound.*</code> localStorage keys,
