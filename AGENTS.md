@@ -16,8 +16,10 @@ TypeScript. One maintainer works on it with AI coding agents.
 See **PLAN.md §1 (Status)** for the current state. In short: Phases 0, 1a (`bart-data`, refreshed to GTFS v72 through `2027-01-10`), 1b
 (`bart-math` including `deriveUpcomingStops`), 1c (`apps/backend`, verified against live BART GTFS-RT & legacy feeds), `packages/bart-ui`, and `apps/web` (built to [`docs/DESIGN.md`](docs/DESIGN.md) with live `apps/backend` REST + `socket.io` wiring, 10s map tweening, and `StopAlarmMonitor`) are complete. Remaining for Phase 2 launch:
 
-- fixing the visual-review follow-ups (T-09 to T-15 in TASKS.md);
+- the peak map crowding check (T-06 in TASKS.md);
 - the maintainer's final read of the Privacy / Terms copy before public launch.
+
+Offline mode is specified in [`docs/OFFLINE.md`](docs/OFFLINE.md) and split into T-17 to T-24.
 
 Both halves are live: the web app at https://baybound.vercel.app (Vercel, map tiles on
 Cloudflare R2) and `apps/backend` on Northflank's free Sandbox, which Vercel's
@@ -38,6 +40,7 @@ paths restarts it, which ends active syncs.
 | `docs/PLAN.md`         | The plan (canonical)                                                                                                                                                                      |
 | `docs/plan.html`       | The maintainer's published plan page; must render the same content as PLAN.md                                                                                                             |
 | `docs/DESIGN.md`       | Web design spec: tokens, motion, components, page layouts, copy. Build UI to this; there is no Figma                                                                                      |
+| `docs/OFFLINE.md`      | Offline mode spec: what works with no signal, the estimates computed on the device, and the saved street map                                                                              |
 | `docs/design/`         | Locked logo vector masters (`baybound-mark.svg` transparent, `baybound-app-icon.svg` on `#090B0E`). Shipped/optimized copies go in `bart-ui/assets/`                                      |
 | `docs/archive/`        | Superseded documents, kept verbatim for history                                                                                                                                           |
 

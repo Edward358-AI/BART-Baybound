@@ -36,6 +36,7 @@ September/October timeline below was missed and has been revised.
 1. **Map crowding check** (`T-06`): verify crowded peak lanes on live data at a weekday rush.
 2. **Legal copy final read**: the Privacy / Terms pages were checked against the live-wired code on
    2026-12-03; the maintainer gives them a final read before public launch.
+3. **Offline mode** (`T-17`–`T-24`): build what [`docs/OFFLINE.md`](OFFLINE.md) specifies.
 
 ## 2. Timeline (revised 2026-11-19)
 
@@ -260,6 +261,9 @@ Next.js App Router, consuming `bart-math`, `bart-data`, and `bart-ui`.
     map** (a Bay Area OpenStreetMap extract in one PMTiles file, so no third-party tile
     service sees visitors).
   - Stop alarms that work while the tab is open.
+  - Offline mode (planned, [`docs/OFFLINE.md`](OFFLINE.md)). With no signal, departures, the
+    map, trip planning, and stop alarms keep working as labeled estimates from the schedule
+    and the last live delays. Riders can save the street map for offline use.
   - Alerts banner, line badges, station pages, and a `/stations` list to browse them (A–Z,
     or in order along each line).
   - Train Sync in manual mode: create or join by code, plan automatically when the second
@@ -360,6 +364,14 @@ Newest first. Record new decisions here when they're made.
 
 **2026-12-03**
 
+- Offline mode (`T-16`; spec in [`docs/OFFLINE.md`](OFFLINE.md), build tasks `T-17`–`T-24`).
+  With no signal, the app keeps computing departures, train positions, trip plans, and stop
+  alarms on the device. It uses `bart-math` with the schedule plus the last live delays, and
+  labels the results "Estimated". Delays older than 30 minutes are dropped.
+  - Rejected: replaying cached server answers, which freeze and would read as fresh.
+  - The pages, code, and schedule save automatically. The street map, a smaller zoom-14
+    file, saves only when the rider taps "Save offline map".
+  - This grew out of the backlog item to cache map tiles.
 - Visual review fixes (`T-09`–`T-15`): hid the duplicate mobile waiting `ShareCard` in
   `SyncRoomView`; formatted Train Sync instructions with human station names and 12-hour times;
   sorted `DeparturesView` sidebar summaries by soonest departure; fell back to alert

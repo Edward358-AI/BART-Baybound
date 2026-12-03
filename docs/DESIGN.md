@@ -414,6 +414,9 @@ old.
 | `stale` (> 30s, `STALE_SNAPSHOT_MS`) | ○ `--text-2`          | "Data 1 min old"                            |
 | Requests failing or socket down      | ■ `--signal-critical` | "Offline"                                   |
 
+Offline mode adds "Estimated" and "Schedule only" states ([`OFFLINE.md`](OFFLINE.md) §3);
+they move into this table when `T-20` builds them.
+
 Announce state _transitions_ with `aria-live="polite"`, not every tick. When data is stale,
 each departure board also shows one line above the rows: "Live data is 2 min old. Times may be
 off."

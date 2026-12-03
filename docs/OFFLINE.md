@@ -1,0 +1,258 @@
+# Offline mode
+
+**Status:** agreed with the maintainer on 2026-12-03 (`T-16`). The build is split into
+`T-17` to `T-24` in [`TASKS.md`](../TASKS.md). [`PLAN.md`](PLAN.md) covers scope and status, and
+[`DESIGN.md`](DESIGN.md) covers the look. This file covers how Baybound behaves with no signal.
+
+## 1. Why
+
+Riders lose signal in the Transbay Tube and other spots with weak coverage. Those are often the
+moments they most want to know when they'll arrive, or whether their stop is next. Today the app
+shows "Offline" and stops updating.
+
+With offline mode, the phone keeps computing answers from BART's schedule plus the last live
+data it received, and it says plainly that they're estimates. `bart-math` already works this
+way: every function takes the schedule plus a live "overlay" of per-train delays. Offline, the
+phone passes the last overlay it saw.
+
+## 2. Goals, non-goals, anti-goals
+
+**Goals**
+
+- Departures, the map, train details, trip planning, and stop alarms keep working with no
+  signal.
+- Everything shown offline is labeled as an estimate, along with how old its live data is.
+- The small essentials save automatically. The large street map saves only when the rider asks.
+
+**Non-goals**
+
+- Coordinating Train Sync offline. The other rider's updates need the server.
+- New alerts while offline.
+- The native app (Phase 3).
+- Alarms with the browser closed. They need the tab open, as they do today.
+
+**Anti-goals** (failures even if everything technically works)
+
+- Old data that looks live, such as a "Live" pill on data from before the signal dropped.
+- Downloading tens of MB the rider didn't ask for.
+- Anything about the rider leaving the device, or any new server storage (AGENTS.md rule 3).
+- Transit logic written in the web app instead of `bart-math` (AGENTS.md rule 4).
+
+## 3. What riders see offline
+
+| Feature         | With no signal                                                                                                                                                                                        |
+| --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Departures      | Scheduled trains at the station, each shifted by the delay its train last had, with countdowns that keep ticking. One line above the rows reads: "No connection. Times are estimates from 4 min ago." |
+| Map             | Trains keep moving from their last known spot at the schedule's pace, delay included. Street map: only if saved (§4.6). Otherwise, BART lines and stations on the plain background.                   |
+| Train details   | Upcoming stops with estimated arrival times.                                                                                                                                                          |
+| Trip planning   | Plans from the schedule plus the last known delays. Fares are exact, because the fare table is on the device.                                                                                         |
+| Stop alarms     | Keep counting down to the estimated arrival at the rider's stop, and go off as usual.                                                                                                                 |
+| Train Sync      | The rider's own instructions stay on screen, with the note: "You'll get the other rider's updates when you're back online."                                                                           |
+| Alerts          | The last alerts received, marked "As of 8:42 am".                                                                                                                                                     |
+| Pages and links | Every main page opens. A station page opens if the rider has visited it before.                                                                                                                       |
+
+**Old delays fade out.** After 30 minutes with no new data, the app drops the old delays and uses
+the plain schedule. A delay from an hour ago is more likely wrong than right. The 30 minutes is
+measured on the device's own clock from when the data arrived, never by comparing against the
+server's timestamp (see DESIGN.md §10.2).
+
+**The freshness pill** gains two states (DESIGN.md §10.2 gets these in `T-20`):
+
+| State                                       | Glyph                 | Text            | Tooltip                                         |
+| ------------------------------------------- | --------------------- | --------------- | ----------------------------------------------- |
+| No connection, delays under 30 min old      | ○ `--text-2`          | "Estimated"     | "No connection. Using delays from 4 min ago."   |
+| No connection, no delays or older ones      | ○ `--text-2`          | "Schedule only" | "No connection. Times come from the timetable." |
+| No connection, nothing to estimate (a sync) | ■ `--signal-critical` | "Offline"       | Unchanged                                       |
+
+Estimated times show a "~" in front ("~4 min", "~8:42 am").
+
+The maintainer approved the "Estimated" label. "Schedule only", the "~", and the 30-minute
+cutoff are Claude's calls; change them here if they read wrong.
+
+## 4. How it's built
+
+### 4.1 Approaches considered
+
+**Where offline answers come from**
+
+- **Replay the server's last answers** from a cache. Rejected: they freeze. Countdowns stop
+  and trains stop moving. They would also look fresh, because the freshness pill dates data by
+  when the response arrived, so a replayed response looks new.
+- **Compute them on the device** from the schedule and the last live delays. **Picked** (the
+  maintainer's direction, 2026-12-03). `bart-math` is pure and already takes an overlay, so
+  this mostly means running the same functions in the browser.
+- **A native app with background refresh.** That's Phase 3, so it's out of scope here.
+
+**What gets saved, and when.** The maintainer picked the mix:
+
+- The pages, code, and schedule (about 1 MB) save automatically.
+- The street map is a "Save offline map" button.
+
+The other options were saving everything automatically (it uses storage and data without
+asking) and making the rider save everything (most people won't think to before they need it).
+
+**How the street map is stored**
+
+- **One smaller PMTiles file, downloaded whole.** **Picked.** It takes one request and makes
+  progress easy to show, and `pmtiles` reads it the same way it reads the online file.
+- **Keeping tiles as the rider browses.** Rejected for two reasons:
+  - The online map reads byte ranges of one 195 MB file, and the browser cache can't store
+    those pieces (the Cache API refuses 206 partial responses).
+  - It would only cover places the rider already looked at.
+
+### 4.2 `bart-math`: departures from the schedule (`T-17`)
+
+Add a pure function, `deriveScheduledDepartures(data, overlay, { stationId, now, limit?,
+windowSec? })`. It returns the upcoming departures at a station from the timetable:
+
+- line, platform, and destination;
+- scheduled and estimated departure time, in seconds since service-day midnight;
+- the delay.
+
+It applies the overlay the way the other functions do: a stop-level update first, otherwise the
+trip-wide delay. It drops canceled trains and handles post-midnight trips. The web maps its
+output to the departure board's rows.
+
+Tests run against the checked-in dataset plus a synthetic overlay:
+
+- an empty overlay returns the plain timetable;
+- a delay shifts its trip;
+- a canceled trip disappears;
+- results are in time order.
+
+### 4.3 Backend: send the raw delays (`T-18`)
+
+Add `GET /v1/overlay`, which returns `{ overlay: RealtimeOverlay, snapshot: SnapshotMeta }` from
+the snapshot store. It holds BART data only, nothing about riders.
+
+- Document it in `apps/backend/README.md` and in PLAN.md §7.
+- Measure its size on live data; it should be tens of KB gzipped.
+- Pushing backend paths restarts the Northflank service and ends live syncs, so land it
+  outside rush hour.
+
+### 4.4 Service worker and manifest (`T-19`)
+
+The service worker is a hand-written `apps/web/public/sw.js`, registered from the root layout in
+production builds only. That's Claude's call: it's about a hundred lines, and Next serves
+`public/` at the site root, so it needs no new dependency.
+
+How it treats each kind of request:
+
+- **Page loads:** try the network first, and fall back to the saved copy after about
+  3 seconds, since weak signal often hangs instead of failing. On install it
+  saves `/`, `/departures`, `/map`, `/plan`, `/alerts`, `/stations`, and `/sync`. Other pages
+  are saved when visited. Check that tapping an in-app link offline falls back to the saved
+  page.
+- **Hashed build files (`/_next/static/`) and fonts:** use the saved copy first.
+- **Never saved:**
+  - backend API calls and socket.io, because the app keeps its own copy of live data with
+    its arrival time (§4.5), and a saved API response would look fresh to the freshness
+    pill;
+  - the PMTiles file, and any request for part of a file (a byte range).
+
+Each deploy installs a new worker, because the build's version is passed in the registration
+URL (`/sw.js?v=…`). When a new version activates, it deletes the caches from older builds.
+
+The manifest (`app/manifest.ts`) has the name, the icons from `bart-ui/assets`, the dark theme
+color, and `display: "standalone"`, so riders can add Baybound to their home screen. On iPhone
+that also protects what's saved: Safari clears a site's saved data after 7 days without a visit
+unless the site is on the home screen.
+
+The Privacy page gets a line saying Baybound saves its pages and BART's schedule on the device
+for offline use, and that nothing about the rider leaves the device.
+
+### 4.5 Offline estimates in the web app (`T-20`, `T-21`)
+
+**Keeping the last live data**
+
+- While online, fetch `/v1/overlay` when the page loads and once a minute after that.
+- Store the overlay in `localStorage` with its arrival time (device clock), the server's
+  `ageMs`, and the clock offset. Store the last alerts the same way.
+
+**The clock.** Offline "now" is the device clock plus the offset measured at the last response:
+server time (`updatedAtMs + ageMs`) minus device time at arrival. Then a phone whose clock is
+off doesn't skew the estimates.
+
+**When a live request fails** (`useLiveDepartures`, `useLiveTrains`, and `useLiveTrainDetail` in
+`apps/web/src/lib/live-data.tsx`):
+
+- Compute the answer on the device with `deriveScheduledDepartures`, `deriveTrainPositions`, or
+  `deriveUpcomingStops`. They take the bundled timetable plus the stored overlay, or
+  `EMPTY_OVERLAY` if the stored one is missing or more than 30 minutes old.
+- Recompute every 10 seconds, the same pace as live polling, and retry the server each time.
+- Count a request that takes more than about 5 seconds as failed, since weak signal often
+  hangs.
+- Switch back to live answers as soon as a request succeeds.
+- The schedule has no train lengths, so estimated departure rows leave them out.
+
+**Saving the code ahead of time.** After the first page loads, load the estimate code
+(`bart-math` with the timetable and fares) in the background, so the service worker saves it
+before the signal drops.
+
+**`T-21` covers the rest:**
+
+- `PlanView` falls back to `planTrip` on the device.
+- `StopAlarmMonitor` falls back to `deriveUpcomingStops` when the socket is down.
+- Train Sync shows the note from §3.
+
+**`T-20` updates DESIGN.md §10.2** with the new pill states and the "~".
+
+### 4.6 The saved street map (`T-22`, `T-23`)
+
+**The file (`T-22`)**
+
+- Cut it from `bay-area.pmtiles` with `pmtiles extract`, keeping zoom levels up to 14.
+- The bounding box covers every BART station plus about 2 km, taken from the `bart-data`
+  stations.
+- The whole current area at zoom 14 is about 77 MB, so the BART box should come out smaller.
+  Measure it.
+- Upload it to R2 beside the current file and set its URL as
+  `NEXT_PUBLIC_MAP_OFFLINE_TILES_URL` (in Vercel and `.env.example`).
+
+MapLibre stretches zoom-14 tiles when the rider zooms in further, so streets stay readable.
+
+**The button (`T-23`).** It sits on the map page:
+
+1. Before saving, it reads "Save offline map (… MB)" with the real size.
+2. While saving, it shows progress and a Cancel button.
+3. Once saved, it reads "Offline map saved", with a Remove button.
+
+- It calls `navigator.storage.persist()` before saving.
+- On iPhone Safari, when Baybound isn't on the home screen, add: "Safari may delete it after a
+  week without a visit. Add Baybound to your Home Screen to keep it."
+- The file goes in Cache Storage or the browser's private file storage (OPFS), whichever the
+  builder finds works on iPhone Safari. Drawing the map must not read the whole file into
+  memory.
+
+**Drawing the map from it**
+
+- **Tile by tile:** ask the online file first, and use the saved file when that fails. Both
+  are opened as `PMTiles` instances behind one `pmtiles://` protocol handler. Two different
+  files can't share byte offsets, so the fallback has to happen per tile, not per byte range.
+- **With no saved map and no signal**, tile requests fail and the BART lines and stations
+  still show on the plain background. Check that failed tiles don't throw errors or blank the
+  map.
+
+**Also in `T-23`:**
+
+- The Privacy page mentions the saved map.
+- DESIGN.md §11.5 gets the button's spec.
+
+**Risk:** the R2 `r2.dev` address is rate-limited, and Cloudflare advises against using it in
+production. Many riders saving a large file at once could hit that limit. A custom domain (in
+the backlog) fixes it.
+
+## 5. Checking it
+
+- **Unit tests:**
+  - `T-17`'s invariants;
+  - the web's overlay aging and clock offset (small tests next to the code).
+- **In a browser,** with DevTools set to Offline on a production build (`next build` then
+  `next start`):
+  1. Every main page opens.
+  2. Departures and trains keep moving.
+  3. The pill reads "Estimated". Fake an old stored time and it reads "Schedule only".
+  4. Back online, it returns to "Live" within one poll.
+- **Devices:** iPhone Safari and Android Chrome, both installed to the home screen and not.
+- **`T-24`:** the maintainer rides through the Transbay Tube with departures, the map, and a
+  stop alarm open, and files what breaks.

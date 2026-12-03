@@ -464,6 +464,10 @@
         <strong>Legal copy final read</strong>: the Privacy / Terms pages were checked against the
         live-wired code on 2026-12-03; the maintainer gives them a final read before public launch.
       </li>
+      <li>
+        <strong>Offline mode</strong> (<code>T-17</code>–<code>T-24</code>): build what
+        <code>docs/OFFLINE.md</code> specifies.
+      </li>
     </ol>
   </div>
 
@@ -811,6 +815,11 @@
         </li>
         <li>Stop alarms that work while the tab is open.</li>
         <li>
+          Offline mode (planned, <code>docs/OFFLINE.md</code>). With no signal, departures, the map,
+          trip planning, and stop alarms keep working as labeled estimates from the schedule and the
+          last live delays. Riders can save the street map for offline use.
+        </li>
+        <li>
           Alerts banner, line badges, station pages, and a <code>/stations</code> list to browse
           them (A–Z, or in order along each line).
         </li>
@@ -965,6 +974,21 @@
   <h2>12. Decision log</h2>
   <div class="log-date">Dec 3, 2026</div>
   <ul>
+    <li>
+      Offline mode (<code>T-16</code>; spec in <code>docs/OFFLINE.md</code>, build tasks
+      <code>T-17</code>–<code>T-24</code>). With no signal, the app keeps computing departures,
+      train positions, trip plans, and stop alarms on the device. It uses <code>bart-math</code>
+      with the schedule plus the last live delays, and labels the results "Estimated". Delays older
+      than 30 minutes are dropped.
+      <ul>
+        <li>Rejected: replaying cached server answers, which freeze and would read as fresh.</li>
+        <li>
+          The pages, code, and schedule save automatically. The street map, a smaller zoom-14 file,
+          saves only when the rider taps "Save offline map".
+        </li>
+        <li>This grew out of the backlog item to cache map tiles.</li>
+      </ul>
+    </li>
     <li>
       Visual review fixes (<code>T-09</code>–<code>T-15</code>): hid the duplicate mobile waiting
       <code>ShareCard</code> in <code>SyncRoomView</code>; formatted Train Sync instructions with
