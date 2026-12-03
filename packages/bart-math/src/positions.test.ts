@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { deriveTrainPosition, deriveTrainPositions } from "./positions";
+import { deriveTrainPosition, deriveTrainPositions, deriveUpcomingStops } from "./positions";
+import { isServiceActiveOnDate, shiftGtfsDate } from "./time";
 import {
   createSyntheticData,
   findActiveServiceDate,
@@ -89,6 +90,47 @@ describe("deriveTrainPositions (synthetic fixtures)", () => {
     expect(yellowOnly.length).toBeGreaterThan(0);
     expect(yellowOnly.every((t) => t.lineId === "yellow")).toBe(true);
   });
+
+  it("derives upcoming stops with delays, skipped flags, and null when inactive or canceled", () => {
+    const midClock = { serviceDate: SYNTHETIC_WEEKDAY, timeSec: 29000 };
+    const stops = deriveUpcomingStops(data, EMPTY_OVERLAY, "Y-S-04", midClock);
+    expect(stops).not.toBeNull();
+    expect(stops!.map((s) => s.stationId)).toEqual(["MCAR", "19TH", "WOAK", "EMBR", "DALY"]);
+    expect(stops![0]!.skipped).toBe(false);
+
+    const delayed = deriveUpcomingStops(
+      data,
+      {
+        trips: {
+          "Y-S-04": {
+            tripId: "Y-S-04",
+            delaySec: 180,
+            stopTimeUpdates: [{ stopId: stops![0]!.platformStopId, skipped: true }],
+          },
+        },
+      },
+      "Y-S-04",
+      midClock,
+    );
+    expect(delayed).not.toBeNull();
+    expect(delayed![0]).toMatchObject({ stationId: "MCAR", skipped: true });
+    expect(delayed![2]).toMatchObject({ stationId: "WOAK", delaySec: 180, skipped: false });
+
+    expect(
+      deriveUpcomingStops(
+        data,
+        { trips: { "Y-S-04": { tripId: "Y-S-04", canceled: true } } },
+        "Y-S-04",
+        midClock,
+      ),
+    ).toBeNull();
+    expect(
+      deriveUpcomingStops(data, EMPTY_OVERLAY, "Y-S-04", {
+        serviceDate: SYNTHETIC_WEEKDAY,
+        timeSec: 30901,
+      }),
+    ).toBeNull();
+  });
 });
 
 describe("deriveTrainPositions (real BART dataset invariants)", () => {
@@ -135,11 +177,14 @@ describe("deriveTrainPositions (real BART dataset invariants)", () => {
     expect(lateYellow).toBeDefined();
 
     // Find a date where that specific trip runs
-    let validDate = serviceDate;
     const cal = realData.timetable.services[lateYellow!.serviceId]!;
-    if (!cal.days[2]) {
-      // Fall back to Saturday/Sunday if needed
-      validDate = findActiveServiceDate(realData, cal.days[5] ? 5 : 6);
+    let validDate = cal.added[0] ?? cal.startDate;
+    for (let d = 0; d < 14; d++) {
+      const cand = shiftGtfsDate(cal.startDate, d);
+      if (isServiceActiveOnDate(cal, cand)) {
+        validDate = cand;
+        break;
+      }
     }
 
     const lastIdx = lateYellow!.stopTimes.length - 1;

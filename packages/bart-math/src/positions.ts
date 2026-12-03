@@ -326,13 +326,23 @@ export function deriveTrainPositions(
   return positions;
 }
 
-/** Derive the approximate position of a single train `tripId` at `now`, or `null` if inactive. */
-export function deriveTrainPosition(
+export interface UpcomingStop {
+  stopIndex: number;
+  stationId: string;
+  platformStopId: string;
+  platformCode: string;
+  scheduledArrivalSec: number;
+  arrivalSec: number;
+  delaySec: number;
+  skipped: boolean;
+}
+
+function resolveTripForClock(
   data: BartStaticData,
   overlay: RealtimeOverlay,
   tripId: string,
   now: Date | ServiceClock,
-): TrainPosition | null {
+) {
   const clock = toServiceClock(now);
   const index = getTransitIndex(data);
   const trip = index.tripById.get(tripId);
@@ -343,6 +353,59 @@ export function deriveTrainPosition(
     return null;
   }
 
-  const resolved = resolveTripSchedule(trip, index, overlay, clock.serviceDate);
-  return deriveSingleTripPosition(resolved, clock.timeSec, index);
+  return {
+    clock,
+    index,
+    resolved: resolveTripSchedule(trip, index, overlay, clock.serviceDate),
+  };
+}
+
+/** Derive the approximate position of a single train `tripId` at `now`, or `null` if inactive. */
+export function deriveTrainPosition(
+  data: BartStaticData,
+  overlay: RealtimeOverlay,
+  tripId: string,
+  now: Date | ServiceClock,
+): TrainPosition | null {
+  const ctx = resolveTripForClock(data, overlay, tripId, now);
+  if (!ctx) return null;
+  return deriveSingleTripPosition(ctx.resolved, ctx.clock.timeSec, ctx.index);
+}
+
+/** Derive remaining scheduled/live stops for an active train `tripId` at `now`, or `null` if inactive/canceled. */
+export function deriveUpcomingStops(
+  data: BartStaticData,
+  overlay: RealtimeOverlay,
+  tripId: string,
+  now: Date | ServiceClock,
+): UpcomingStop[] | null {
+  const ctx = resolveTripForClock(data, overlay, tripId, now);
+  if (!ctx || ctx.resolved.canceled) return null;
+
+  const nonSkipped = ctx.resolved.stops.filter((s) => !s.skipped);
+  if (nonSkipped.length === 0) return null;
+
+  const firstStop = nonSkipped[0]!;
+  const lastStop = nonSkipped[nonSkipped.length - 1]!;
+  const { timeSec } = ctx.clock;
+  if (timeSec < firstStop.departureSec || timeSec > lastStop.arrivalSec) {
+    return null;
+  }
+
+  const upcoming: UpcomingStop[] = [];
+  for (const stop of ctx.resolved.stops) {
+    const compareSec = stop.skipped ? stop.scheduledArrivalSec : stop.arrivalSec;
+    if (compareSec < timeSec) continue;
+    upcoming.push({
+      stopIndex: stop.stopIndex,
+      stationId: stop.stationId,
+      platformStopId: stop.platformStopId,
+      platformCode: stop.platformCode,
+      scheduledArrivalSec: stop.scheduledArrivalSec,
+      arrivalSec: stop.arrivalSec,
+      delaySec: stop.arrivalDelaySec,
+      skipped: stop.skipped,
+    });
+  }
+  return upcoming;
 }

@@ -19,13 +19,16 @@ Baybound is not affiliated with or endorsed by BART.
 ```
 apps/
   backend/        Node.js API + realtime engine (Express, socket.io); single process, no external services (see apps/backend/README.md)
-  web/            Next.js web portal — UI design layer built on static data + fixtures (see apps/web/README.md)
+  web/            Next.js web portal wired to apps/backend REST + socket.io (see apps/web/README.md)
   mobile/         React Native (Expo) app                     (Phase 3)
 packages/
   bart-config/    Shared tsconfig, ESLint, and Prettier configuration
   bart-data/      GTFS pipeline + generated static BART data (see packages/bart-data/README.md)
   bart-math/      Pure transit logic: fares, trip planner, train positions, sync (see packages/bart-math/README.md)
   bart-ui/        Platform-neutral brand tokens, signage copy, and logo SVG assets (see packages/bart-ui/README.md)
+scripts/
+  worktree.mjs    Sets up an agent's git worktree beside the main checkout (see AGENTS.md)
+TASKS.md          Who is doing what right now; every agent reads and updates it
 ```
 
 All transit math lives in `@baybound/bart-math` as pure, deterministic functions
@@ -50,17 +53,17 @@ pnpm dev
 
 ## Workspace commands
 
-| Command             | What it does                                            |
-| ------------------- | ------------------------------------------------------- |
-| `pnpm dev`          | Run every app's dev server via Turborepo                |
+| Command             | What it does                                                            |
+| ------------------- | ----------------------------------------------------------------------- |
+| `pnpm dev`          | Run every app's dev server via Turborepo                                |
 | `pnpm dev:host`     | Run `@baybound/web` dev server bound to `0.0.0.0:3000` (LAN-accessible) |
-| `pnpm build`        | Build all packages/apps                                 |
-| `pnpm test`         | Run all Vitest suites                                   |
-| `pnpm lint`         | ESLint across the workspace                             |
-| `pnpm typecheck`    | `tsc --noEmit` across the workspace                     |
-| `pnpm check`        | lint + typecheck + test + build (CI mirror)             |
-| `pnpm format`       | Prettier write                                          |
-| `pnpm refresh-data` | Download BART's GTFS feed and regenerate `bart-data`    |
+| `pnpm build`        | Build all packages/apps                                                 |
+| `pnpm test`         | Run all Vitest suites                                                   |
+| `pnpm lint`         | ESLint across the workspace                                             |
+| `pnpm typecheck`    | `tsc --noEmit` across the workspace                                     |
+| `pnpm check`        | lint + typecheck + test + build (CI mirror)                             |
+| `pnpm format`       | Prettier write                                                          |
+| `pnpm refresh-data` | Download BART's GTFS feed and regenerate `bart-data`                    |
 
 ## Data sources
 
@@ -76,8 +79,8 @@ APIs directly.
 ## Roadmap
 
 - [x] **Phase 0** — monorepo scaffold (Turborepo, shared configs, CI)
-- [x] **Phase 1** — `bart-data` pipeline ✅, `bart-math` core ✅, `apps/backend` polling engine + REST + `socket.io` sync ✅ *(initial; live BART feed check pending)*
-- [ ] **Phase 2** — web portal (`bart-ui` ✅ + `apps/web` UI design layer ✅ + self-hosted street map ✅; live backend wiring next)
+- [x] **Phase 1** — `bart-data` pipeline ✅ (GTFS v72), `bart-math` core ✅, `apps/backend` polling engine + REST + `socket.io` sync ✅ _(verified against live BART feeds)_
+- [ ] **Phase 2** — web portal (`bart-ui` ✅ + `apps/web` wired to `apps/backend` REST + `socket.io` ✅ + self-hosted street map ✅ + preview live at [baybound.vercel.app](https://baybound.vercel.app) ✅; backend hosting + Playwright review remaining)
 - [ ] **Phase 3** — mobile app (background geofencing, automated sync, push)
 - [ ] **Phase 4** — optimization (field tuning, learned data from logged feeds)
 

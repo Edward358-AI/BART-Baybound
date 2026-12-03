@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import { Manrope } from "next/font/google";
 import type { ReactNode } from "react";
 
+import { LiveDataProvider } from "@/lib/live-data";
 import { PreferencesProvider } from "@/lib/preferences";
 
 import "./globals.css";
@@ -39,7 +40,9 @@ export default function RootLayout({ children }: { children: ReactNode }) {
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
       </head>
       <body>
-        <PreferencesProvider>{children}</PreferencesProvider>
+        <PreferencesProvider>
+          <LiveDataProvider>{children}</LiveDataProvider>
+        </PreferencesProvider>
       </body>
     </html>
   );

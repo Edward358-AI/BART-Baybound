@@ -76,6 +76,14 @@
     "toRouteId": "4"
   },
   {
+    "fromStopId": "A50-2",
+    "toStopId": "A50-2",
+    "transferType": 2,
+    "minTransferTimeSec": 0,
+    "fromRouteId": "3",
+    "toRouteId": "11"
+  },
+  {
     "fromStopId": "A80-1",
     "toStopId": "A80-2",
     "transferType": 2,
@@ -102,6 +110,14 @@
     "toStopId": "A30-2",
     "transferType": 2,
     "minTransferTimeSec": 240
+  },
+  {
+    "fromStopId": "K10-1",
+    "toStopId": "K10-2",
+    "transferType": 2,
+    "minTransferTimeSec": 0,
+    "fromRouteId": "3",
+    "toRouteId": "1"
   },
   {
     "fromStopId": "K10-1",
@@ -168,6 +184,14 @@
     "toRouteId": "3"
   },
   {
+    "fromStopId": "K30-1",
+    "toStopId": "K30-4",
+    "transferType": 2,
+    "minTransferTimeSec": 0,
+    "fromRouteId": "3",
+    "toRouteId": "1"
+  },
+  {
     "fromStopId": "K30-2",
     "toStopId": "K30-3",
     "transferType": 2,
@@ -232,6 +256,54 @@
     "toRouteId": "2"
   },
   {
+    "fromStopId": "M60-1",
+    "toStopId": "M60-B",
+    "transferType": 2,
+    "minTransferTimeSec": 60,
+    "fromRouteId": "11",
+    "toRouteId": "BB-B"
+  },
+  {
+    "fromStopId": "M60-2",
+    "toStopId": "M60-B",
+    "transferType": 2,
+    "minTransferTimeSec": 60,
+    "fromRouteId": "1",
+    "toRouteId": "BB-B"
+  },
+  {
+    "fromStopId": "M60-2",
+    "toStopId": "M60-B",
+    "transferType": 2,
+    "minTransferTimeSec": 60,
+    "fromRouteId": "7",
+    "toRouteId": "BB-B"
+  },
+  {
+    "fromStopId": "M60-B",
+    "toStopId": "M60-1",
+    "transferType": 2,
+    "minTransferTimeSec": 60,
+    "fromRouteId": "BB-A",
+    "toRouteId": "12"
+  },
+  {
+    "fromStopId": "M60-B",
+    "toStopId": "M60-2",
+    "transferType": 2,
+    "minTransferTimeSec": 60,
+    "fromRouteId": "BB-A",
+    "toRouteId": "2"
+  },
+  {
+    "fromStopId": "M60-B",
+    "toStopId": "M60-2",
+    "transferType": 2,
+    "minTransferTimeSec": 60,
+    "fromRouteId": "BB-A",
+    "toRouteId": "8"
+  },
+  {
     "fromStopId": "M80-1",
     "toStopId": "M80-1",
     "transferType": 2,
@@ -278,6 +350,30 @@
     "minTransferTimeSec": 0,
     "fromRouteId": "8",
     "toRouteId": "6"
+  },
+  {
+    "fromStopId": "M90-2",
+    "toStopId": "M90-B",
+    "transferType": 2,
+    "minTransferTimeSec": 60,
+    "fromRouteId": "2",
+    "toRouteId": "BB-A"
+  },
+  {
+    "fromStopId": "M90-3",
+    "toStopId": "M90-1",
+    "transferType": 2,
+    "minTransferTimeSec": 0,
+    "fromRouteId": "11",
+    "toRouteId": "1"
+  },
+  {
+    "fromStopId": "M90-B",
+    "toStopId": "M90-2",
+    "transferType": 2,
+    "minTransferTimeSec": 60,
+    "fromRouteId": "BB-B",
+    "toRouteId": "1"
   },
   {
     "fromStopId": "S20-1",

@@ -1,6 +1,7 @@
 "use client";
 
 import type { StationId } from "@baybound/bart-data";
+import { toServiceClock, type SyncItinerary } from "@baybound/bart-math";
 import { ERROR_COPY, STORAGE_KEYS } from "@baybound/bart-ui";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -17,34 +18,211 @@ import { Button } from "@/components/ui/Button";
 import { FilterChip } from "@/components/ui/FilterChip";
 import { StationPicker } from "@/components/ui/StationPicker";
 import { TextInput } from "@/components/ui/TextInput";
+import { ApiError, getSyncSession, joinSyncSession, planSyncSession } from "@/lib/api";
 import { getStationName } from "@/lib/bart-static";
 import { formatShareCode } from "@/lib/format";
-import { MOCK_NOW_SEC, MOCK_SYNC_SESSIONS, SYNC_PREVIEW_LINKS } from "@/lib/mock-data";
-import { useElapsedTickSec, usePreferences } from "@/lib/preferences";
-import type { SyncSession } from "@/lib/types";
+import { useLiveData } from "@/lib/live-data";
+import {
+  MOCK_NOW_SEC,
+  MOCK_SYNC_SESSIONS,
+  SAMPLE_DATA_ONLY,
+  SYNC_PREVIEW_LINKS,
+} from "@/lib/mock-data";
+import { useClockNowMs, useElapsedTickSec, usePreferences } from "@/lib/preferences";
+import { subscribeSyncSession } from "@/lib/realtime";
+import type { SyncChangedFields, SyncSession } from "@/lib/types";
 
 import styles from "./SyncRoomView.module.css";
+
+function readStoredRiderId(code: string): string | null {
+  try {
+    const stored = JSON.parse(
+      window.localStorage.getItem(STORAGE_KEYS.syncRiders) ?? "{}",
+    ) as Record<string, string>;
+    return stored[code.trim().toUpperCase()] ?? null;
+  } catch {
+    return null;
+  }
+}
+
+function writeStoredRiderId(code: string, riderId: string): void {
+  try {
+    const stored = JSON.parse(
+      window.localStorage.getItem(STORAGE_KEYS.syncRiders) ?? "{}",
+    ) as Record<string, string>;
+    stored[code.trim().toUpperCase()] = riderId;
+    window.localStorage.setItem(STORAGE_KEYS.syncRiders, JSON.stringify(stored));
+  } catch {
+    // Ignore
+  }
+}
+
+function diffItineraryFields(
+  prev: SyncItinerary | null | undefined,
+  next: SyncItinerary | null | undefined,
+): SyncChangedFields | undefined {
+  if (!prev || !next) return undefined;
+  const changed: SyncChangedFields = {};
+  const p0 = prev.riders[0];
+  const n0 = next.riders[0];
+  if (p0 && n0) {
+    if (p0.departureSec !== n0.departureSec) changed.departureTime = true;
+    if (p0.legs[0]?.originPlatformCode !== n0.legs[0]?.originPlatformCode) changed.platform = true;
+  }
+  if (prev.meetTimeSec !== next.meetTimeSec) changed.meetTime = true;
+  if (p0 && n0 && p0.finalArrivalSec !== n0.finalArrivalSec) changed.arrivalTime = true;
+  return Object.keys(changed).length > 0 ? changed : undefined;
+}
 
 export function SyncRoomView({ code }: { code: string }) {
   const router = useRouter();
   const { showToast } = usePreferences();
+  const { reportSnapshot } = useLiveData();
   const elapsedTickSec = useElapsedTickSec();
+  const nowMs = useClockNowMs();
 
   const normalized = code.trim().toUpperCase();
-  const initialSession = MOCK_SYNC_SESSIONS[normalized] ?? null;
+  const initialSession = SAMPLE_DATA_ONLY ? (MOCK_SYNC_SESSIONS[normalized] ?? null) : null;
 
   const [session, setSession] = useState<SyncSession | null>(initialSession);
+  const [loading, setLoading] = useState(!SAMPLE_DATA_ONLY);
+  const [myRiderId, setMyRiderId] = useState<string | null>(null);
   const [triggerKey, setTriggerKey] = useState(0);
 
   // Join form for non-riders or expired/unknown code fallback
   const [joinOrigin, setJoinOrigin] = useState<StationId | null>("HAYW");
   const [joinName, setJoinName] = useState("");
-  const [isParticipant, setIsParticipant] = useState(true);
+  const [joinError, setJoinError] = useState<string | null>(null);
+  const [joinBusy, setJoinBusy] = useState(false);
+  const [isParticipant, setIsParticipant] = useState(SAMPLE_DATA_ONLY);
 
   useEffect(() => {
-    setSession(MOCK_SYNC_SESSIONS[normalized] ?? null);
-    setTriggerKey((k) => k + 1);
-  }, [normalized]);
+    if (SAMPLE_DATA_ONLY) {
+      setSession(MOCK_SYNC_SESSIONS[normalized] ?? null);
+      setLoading(false);
+      setIsParticipant(true);
+      setTriggerKey((k) => k + 1);
+      return;
+    }
+
+    const storedRider = readStoredRiderId(normalized);
+    setMyRiderId(storedRider);
+    setLoading(true);
+    setJoinError(null);
+
+    let cancelled = false;
+    const controller = new AbortController();
+
+    void getSyncSession(normalized, { signal: controller.signal })
+      .then((res) => {
+        if (cancelled) return;
+        reportSnapshot(res.snapshot);
+        setSession(res.session);
+        const recognized = Boolean(
+          storedRider && res.session.riders.some((r) => r.id === storedRider),
+        );
+        setIsParticipant(recognized || res.session.status !== "WAITING");
+        setLoading(false);
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setSession(null);
+        setLoading(false);
+      });
+
+    const unsub = subscribeSyncSession(normalized, {
+      onState: (payload) => {
+        if (cancelled) return;
+        reportSnapshot(payload.snapshot);
+        setSession((cur) => {
+          if (
+            cur &&
+            cur.updatedAtMs === payload.session.updatedAtMs &&
+            cur.status === payload.session.status
+          ) {
+            return cur;
+          }
+          return payload.session;
+        });
+        setLoading(false);
+      },
+      onUpdate: (payload) => {
+        if (cancelled) return;
+        reportSnapshot(payload.snapshot);
+
+        // DESIGN.md §10.8: quiet ADJUSTED suppression under 60s when the plan itself didn't change.
+        if (
+          payload.event === "ADJUSTED" &&
+          !payload.planChanged &&
+          (payload.maxTimeShiftSec ?? 0) < 60
+        ) {
+          setSession((cur) => {
+            if (!cur) return payload.session;
+            return {
+              ...cur,
+              updatedAtMs: payload.session.updatedAtMs,
+              lastSnapshotVersion: payload.session.lastSnapshotVersion,
+              itinerary: payload.itinerary ?? payload.session.itinerary,
+            };
+          });
+          return;
+        }
+
+        if (payload.event === "BROKEN") {
+          setSession((cur) => ({
+            ...payload.session,
+            itinerary: payload.brokenItinerary ?? cur?.itinerary ?? null,
+            brokenReplacementItinerary: payload.itinerary ?? null,
+            lastBreakReasons: payload.reasons ?? payload.session.lastBreakReasons,
+          }));
+          setTriggerKey((k) => k + 1);
+          return;
+        }
+
+        setSession((cur) => {
+          const changedFields = diffItineraryFields(cur?.itinerary, payload.itinerary);
+          return {
+            ...payload.session,
+            planChanged: payload.planChanged,
+            maxTimeShiftSec: payload.maxTimeShiftSec,
+            changedFields,
+          };
+        });
+        setTriggerKey((k) => k + 1);
+      },
+      onError: () => {
+        if (cancelled) return;
+        setSession(null);
+        setLoading(false);
+      },
+    });
+
+    return () => {
+      cancelled = true;
+      controller.abort();
+      unsub();
+    };
+  }, [normalized, reportSnapshot]);
+
+  const localRiderPlan = useMemo(() => {
+    const riders = session?.itinerary?.riders;
+    if (!riders || riders.length === 0) return null;
+    if (myRiderId) {
+      return riders.find((r) => r.riderId === myRiderId) ?? riders[0]!;
+    }
+    return riders[0]!;
+  }, [myRiderId, session]);
+
+  const boardInMinutes = useMemo(() => {
+    if (!localRiderPlan) return null;
+    const nowSec = SAMPLE_DATA_ONLY
+      ? MOCK_NOW_SEC + elapsedTickSec
+      : nowMs > 0
+        ? toServiceClock(new Date(nowMs)).timeSec
+        : null;
+    if (nowSec === null) return null;
+    return Math.max(1, Math.round((localRiderPlan.departureSec - nowSec) / 60));
+  }, [elapsedTickSec, localRiderPlan, nowMs]);
 
   // Mirror state in document.title (DESIGN.md §10.8).
   useEffect(() => {
@@ -52,21 +230,17 @@ export function SyncRoomView({ code }: { code: string }) {
       document.title = `Sync ${formatShareCode(normalized)} | Baybound`;
       return;
     }
-    const firstRider = session.itinerary?.riders[0];
-    const mins = firstRider
-      ? Math.max(1, Math.round((firstRider.departureSec - (MOCK_NOW_SEC + elapsedTickSec)) / 60))
-      : null;
 
     if (session.status === "WAITING") {
       document.title = "Waiting for your friend | Baybound";
-    } else if (session.status === "SYNC_OK" && mins !== null) {
-      document.title = `In sync, board in ${mins} min | Baybound`;
-    } else if (session.status === "ADJUSTED" && mins !== null) {
-      document.title = `Plan updated, board in ${mins} min | Baybound`;
+    } else if (session.status === "SYNC_OK" && boardInMinutes !== null) {
+      document.title = `In sync, board in ${boardInMinutes} min | Baybound`;
+    } else if (session.status === "ADJUSTED" && boardInMinutes !== null) {
+      document.title = `Plan updated, board in ${boardInMinutes} min | Baybound`;
     } else if (session.status === "BROKEN") {
       document.title = "Plan no longer works | Baybound";
     }
-  }, [elapsedTickSec, normalized, session]);
+  }, [boardInMinutes, normalized, session]);
 
   const handleLeaveSync = () => {
     try {
@@ -82,48 +256,89 @@ export function SyncRoomView({ code }: { code: string }) {
     router.push("/sync");
   };
 
-  const handleJoinRoom = (e: React.FormEvent) => {
+  const handleJoinRoom = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!joinOrigin) return;
-    setIsParticipant(true);
-    // Joiner's client calls plan right away -> move directly to synced state.
-    const planned = MOCK_SYNC_SESSIONS["K7P4M2"]!;
-    setSession({
-      ...planned,
-      code: normalized,
-      riders: [
-        planned.riders[0]!,
-        {
-          id: "rider-maya",
-          label: joinName.trim() || "Maya",
-          origin: joinOrigin,
-          joinedAtMs: Date.now(),
-        },
-      ],
-    });
-    showToast("Joined");
+
+    if (SAMPLE_DATA_ONLY) {
+      setIsParticipant(true);
+      const planned = MOCK_SYNC_SESSIONS["K7P4M2"]!;
+      setSession({
+        ...planned,
+        code: normalized,
+        riders: [
+          planned.riders[0]!,
+          {
+            id: "rider-maya",
+            label: joinName.trim() || "Maya",
+            origin: joinOrigin,
+            joinedAtMs: Date.now(),
+          },
+        ],
+      });
+      showToast("Joined");
+      return;
+    }
+
+    setJoinBusy(true);
+    setJoinError(null);
+    try {
+      const joined = await joinSyncSession(normalized, {
+        origin: joinOrigin,
+        label: joinName.trim() || undefined,
+      });
+      writeStoredRiderId(normalized, joined.riderId);
+      setMyRiderId(joined.riderId);
+      setIsParticipant(true);
+      const planned = await planSyncSession(normalized);
+      reportSnapshot(planned.snapshot);
+      setSession(planned.session);
+      setTriggerKey((k) => k + 1);
+      showToast("Joined");
+    } catch (err) {
+      setJoinError(err instanceof ApiError ? err.message : "Could not join sync session.");
+    } finally {
+      setJoinBusy(false);
+    }
   };
 
-  const handleFindNewPlan = () => {
-    const recovered = MOCK_SYNC_SESSIONS["A4D9R3"]!;
-    setSession({
-      ...recovered,
-      code: normalized,
-      status: "SYNC_OK",
-      changedFields: { departureTime: true, meetTime: true },
-    });
-    setTriggerKey((k) => k + 1);
-    showToast("New plan ready");
+  const handleFindNewPlan = async () => {
+    if (SAMPLE_DATA_ONLY) {
+      const recovered = MOCK_SYNC_SESSIONS["A4D9R3"]!;
+      setSession({
+        ...recovered,
+        code: normalized,
+        status: "SYNC_OK",
+        changedFields: { departureTime: true, meetTime: true },
+      });
+      setTriggerKey((k) => k + 1);
+      showToast("New plan ready");
+      return;
+    }
+
+    try {
+      const res = await planSyncSession(normalized);
+      reportSnapshot(res.snapshot);
+      setSession((cur) => ({
+        ...res.session,
+        changedFields: diffItineraryFields(cur?.itinerary, res.session.itinerary),
+      }));
+      setTriggerKey((k) => k + 1);
+      showToast(res.itinerary ? "New plan ready" : "No replacement trip found yet");
+    } catch (err) {
+      showToast(err instanceof ApiError ? err.message : "Could not find a new plan.");
+    }
   };
 
-  const boardInMinutes = useMemo(() => {
-    const firstRider = session?.itinerary?.riders[0];
-    if (!firstRider) return null;
-    return Math.max(
-      1,
-      Math.round((firstRider.departureSec - (MOCK_NOW_SEC + elapsedTickSec)) / 60),
+  if (loading) {
+    return (
+      <div className={`container ${styles.page}`}>
+        <p className="type-body" style={{ color: "var(--text-2)" }}>
+          Loading sync {formatShareCode(normalized)}...
+        </p>
+      </div>
     );
-  }, [elapsedTickSec, session]);
+  }
 
   // Unknown or expired code (§11.7)
   if (!session) {
@@ -156,7 +371,7 @@ export function SyncRoomView({ code }: { code: string }) {
           </div>
         </form>
 
-        <PreviewLinksBar currentCode={normalized} />
+        {SAMPLE_DATA_ONLY && <PreviewLinksBar currentCode={normalized} />}
       </div>
     );
   }
@@ -178,9 +393,14 @@ export function SyncRoomView({ code }: { code: string }) {
             value={joinName}
             onChange={(e) => setJoinName(e.target.value)}
           />
+          {joinError && (
+            <p className="type-small" style={{ color: "var(--signal-critical)" }} role="alert">
+              {joinError}
+            </p>
+          )}
           <div>
-            <Button type="submit" variant="primary" mobileLarge>
-              Join
+            <Button type="submit" variant="primary" mobileLarge disabled={joinBusy}>
+              {joinBusy ? "Joining..." : "Join"}
             </Button>
           </div>
         </form>
@@ -188,8 +408,8 @@ export function SyncRoomView({ code }: { code: string }) {
     );
   }
 
-  const firstRider = session.itinerary?.riders[0];
-  const firstLeg = firstRider?.legs[0];
+  const displayRider = localRiderPlan ?? session.itinerary?.riders[0];
+  const firstLeg = displayRider?.legs[0];
   const riderJoinedCount = session.riders.length;
   const activeItinerary =
     session.status === "BROKEN" && session.brokenReplacementItinerary
@@ -203,7 +423,11 @@ export function SyncRoomView({ code }: { code: string }) {
       <div className={styles.layoutGrid}>
         {/* Left 7 columns */}
         <div className={styles.leftCol}>
-          <SyncStatusBanner session={session} onFindNewPlan={handleFindNewPlan} />
+          <SyncStatusBanner
+            session={session}
+            boardInMinutes={boardInMinutes}
+            onFindNewPlan={handleFindNewPlan}
+          />
 
           {session.status === "WAITING" && (
             <div className={styles.waitingShareMobile}>
@@ -211,10 +435,10 @@ export function SyncRoomView({ code }: { code: string }) {
             </div>
           )}
 
-          {firstRider && firstLeg && boardInMinutes !== null && session.status !== "WAITING" && (
+          {displayRider && firstLeg && boardInMinutes !== null && session.status !== "WAITING" && (
             <SyncCountdown
               minutes={boardInMinutes}
-              stationName={getStationName(firstRider.origin)}
+              stationName={getStationName(displayRider.origin)}
               platformCode={firstLeg.originPlatformCode}
               changed={Boolean(session.changedFields?.departureTime)}
               changeTriggerKey={triggerKey}
@@ -278,7 +502,7 @@ export function SyncRoomView({ code }: { code: string }) {
           </div>
 
           <div className={styles.rightActions}>
-            {session.status === "WAITING" && (
+            {SAMPLE_DATA_ONLY && session.status === "WAITING" && (
               <Button variant="secondary" onClick={() => setIsParticipant(false)}>
                 Preview friend join screen
               </Button>
@@ -290,14 +514,16 @@ export function SyncRoomView({ code }: { code: string }) {
         </aside>
       </div>
 
-      <PreviewLinksBar
-        currentCode={normalized}
-        onTriggerAdjust={() => {
-          const adj = MOCK_SYNC_SESSIONS["A4D9R3"]!;
-          setSession({ ...adj, code: normalized });
-          setTriggerKey((k) => k + 1);
-        }}
-      />
+      {SAMPLE_DATA_ONLY && (
+        <PreviewLinksBar
+          currentCode={normalized}
+          onTriggerAdjust={() => {
+            const adj = MOCK_SYNC_SESSIONS["A4D9R3"]!;
+            setSession({ ...adj, code: normalized });
+            setTriggerKey((k) => k + 1);
+          }}
+        />
+      )}
     </div>
   );
 }

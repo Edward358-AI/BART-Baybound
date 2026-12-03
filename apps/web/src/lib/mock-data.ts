@@ -12,11 +12,13 @@ import { fareTable, getStationName, stationById } from "./bart-static";
 import { formatClockTime } from "./format";
 
 /**
- * True while the site runs on this file's sample data instead of the backend. It shows the
- * preview bar and swaps the header's "Live" pill for "Sample data"; turn it off when the app
- * is wired to live data.
+ * True when running fixture-only preview builds (explicit NEXT_PUBLIC_SAMPLE_DATA=true or a
+ * production build without NEXT_PUBLIC_API_URL configured). When false, the app talks to
+ * the Baybound backend via NEXT_PUBLIC_API_URL (defaulting to http(s)://<host>:4000 in dev).
  */
-export const SAMPLE_DATA_ONLY = true;
+export const SAMPLE_DATA_ONLY =
+  process.env.NEXT_PUBLIC_SAMPLE_DATA === "true" ||
+  (process.env.NODE_ENV === "production" && !process.env.NEXT_PUBLIC_API_URL);
 import type {
   EnrichedDeparture,
   ItineraryWithWarnings,

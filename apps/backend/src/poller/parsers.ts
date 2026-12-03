@@ -1,3 +1,5 @@
+import { createRequire } from "node:module";
+
 import {
   getTransitIndex,
   serviceClockToEpochSec,
@@ -7,9 +9,18 @@ import {
   type StopTimeUpdate,
   type TripUpdateOverlay,
 } from "@baybound/bart-math";
-import { transit_realtime } from "gtfs-realtime-bindings";
+import type { transit_realtime as TransitRealtimeNs } from "gtfs-realtime-bindings";
 
 import type { RawEtdEstimate, ServiceAlert } from "../stores/types";
+
+const require = createRequire(import.meta.url);
+const { transit_realtime } = require("gtfs-realtime-bindings") as {
+  transit_realtime: typeof TransitRealtimeNs;
+};
+
+const LEGACY_LINE_COLOR_ALIASES: Record<string, string> = {
+  beige: "grey",
+};
 
 function toFiniteNumber(value: unknown): number | undefined {
   if (typeof value === "number") {
@@ -48,7 +59,7 @@ function extractText(value: unknown): string {
 }
 
 function extractTranslatedString(
-  ts: transit_realtime.ITranslatedString | null | undefined,
+  ts: TransitRealtimeNs.ITranslatedString | null | undefined,
 ): string {
   const translations = ts?.translation;
   if (!translations || translations.length === 0) return "";
@@ -274,6 +285,7 @@ export function parseLegacyEtdJson(payload: unknown): Record<string, RawEtdEstim
         if (!platformCode) continue;
 
         const colorRaw = typeof est["color"] === "string" ? est["color"].trim().toLowerCase() : "";
+        const normalizedLineId = LEGACY_LINE_COLOR_ALIASES[colorRaw] ?? colorRaw;
         const hexColor = typeof est["hexcolor"] === "string" ? est["hexcolor"].trim() : undefined;
         const direction =
           typeof est["direction"] === "string" ? est["direction"].trim() : undefined;
@@ -288,7 +300,7 @@ export function parseLegacyEtdJson(payload: unknown): Record<string, RawEtdEstim
           isLeaving,
           platformCode,
           direction: direction || undefined,
-          lineId: colorRaw || undefined,
+          lineId: normalizedLineId || undefined,
           hexColor: hexColor || undefined,
           length: Number.isFinite(lengthVal) ? lengthVal : undefined,
           bikeFlag: bikeFlagStr === "1" ? true : bikeFlagStr === "0" ? false : undefined,
@@ -339,7 +351,15 @@ export function parseLegacyElevatorsJson(
       }
     }
 
-    // Legacy API returns "No delays reported" or "Attention passengers: ..."; keep non-empty advisories
+    // Legacy API returns benign status banners like "All elevators are in service." or
+    // "No delays reported." when nothing is out; drop those when no station is named.
+    if (
+      affectedStationIds.size === 0 &&
+      /(all elevators are in service|no delays reported|no elevator outages)/i.test(description)
+    ) {
+      continue;
+    }
+
     const idRaw = typeof bsa["@id"] === "string" ? bsa["@id"].trim() : `elev-${idx}`;
     const typeRaw = typeof bsa["type"] === "string" ? bsa["type"].trim() : "ELEVATOR";
 

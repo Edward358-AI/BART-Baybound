@@ -13,15 +13,7 @@ import shapesJson from "../generated/shapes.json";
 import stationsJson from "../generated/stations.json";
 import timetableJson from "../generated/timetable.json";
 import transfersJson from "../generated/transfers.json";
-import type {
-  FareTable,
-  Line,
-  Meta,
-  Shapes,
-  Station,
-  Timetable,
-  TransferRule,
-} from "./schemas";
+import type { FareTable, Line, Meta, Shapes, Station, Timetable, TransferRule } from "./schemas";
 import { FORMAT_VERSION } from "./schemas";
 
 export * from "./schemas";

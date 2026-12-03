@@ -1,6 +1,6 @@
 # Baybound — Project Plan
 
-**Last updated:** 2026-12-02 · **Canonical:** this file is the source of truth for scope, architecture,
+**Last updated:** 2026-12-03 · **Canonical:** this file is the source of truth for scope, architecture,
 status, and decisions. The maintainer's published plan page renders the same content from
 [`docs/plan.html`](plan.html); keep the two in sync. The original 2026-08-10 plan is preserved
 verbatim in [`docs/archive/`](archive/original-plan-2026-08-10.md).
@@ -14,48 +14,46 @@ meet at a transfer station, and re-plans live as delays happen.
 
 ## 1. Status
 
-| Workstream | State | Commit / date |
-| --- | --- | --- |
-| Phase 0: monorepo scaffold | ✅ done | `dec7651` · 2026-08-10 |
-| Node 24 toolchain | ✅ done | `0aff20b` · 2026-08-27 |
-| Phase 1a: GTFS data pipeline (`bart-data`) | ✅ done | `97a3bb6` · 2026-09-22 |
-| Phase 1b: transit logic (`bart-math`) | ✅ done | `05a217a` · 2026-11-19 |
-| Phase 1c: backend engine (`apps/backend`) | ✅ done (initial; live BART feed check pending) | 2026-11-19 |
-| Phase 2: web portal (`apps/web`) | 🔄 UI design layer built on static data + fixtures; self-hosted street map live (backend wiring next) | 2026-12-02 |
-| Design spec ([`docs/DESIGN.md`](DESIGN.md)) | ✅ settled; all design questions answered | 2026-12-02 |
-| Brand kit / logo (`packages/bart-ui`) | ✅ scaffolded (`tokens.css`, `tokens.ts`, `copy.ts`, optimized SVGs) | 2026-12-02 |
-| Sync-flow UX | ✅ settled in `docs/DESIGN.md` §11.2 (auto-plan on join confirmed) | 2026-12-02 |
+| Workstream                                  | State                                                                                                                       | Commit / date                       |
+| ------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- | ----------------------------------- |
+| Phase 0: monorepo scaffold                  | ✅ done                                                                                                                     | `dec7651` · 2026-08-10              |
+| Node 24 toolchain                           | ✅ done                                                                                                                     | `0aff20b` · 2026-08-27              |
+| Phase 1a: GTFS data pipeline (`bart-data`)  | ✅ done (refreshed to v72 through `2027-01-10`)                                                                             | `97a3bb6` · 2026-09-22 / 2026-12-03 |
+| Phase 1b: transit logic (`bart-math`)       | ✅ done (added `deriveUpcomingStops`)                                                                                       | `05a217a` · 2026-11-19 / 2026-12-03 |
+| Phase 1c: backend engine (`apps/backend`)   | ✅ done (verified against live BART GTFS-RT & legacy feeds; `upcomingStops` wired)                                          | 2026-12-03                          |
+| Phase 2: web portal (`apps/web`)            | 🔄 wired to `apps/backend` REST + `socket.io` + browser stop alarms + 10s map tweening; hosting + visual review remaining   | 2026-12-03                          |
+| Web preview deploy                          | ✅ live at https://baybound.vercel.app (Vercel; map tiles on Cloudflare R2; sample data until `NEXT_PUBLIC_API_URL` is set) | 2026-12-02                          |
+| Design spec ([`docs/DESIGN.md`](DESIGN.md)) | ✅ settled; all design questions answered                                                                                   | 2026-12-02                          |
+| Brand kit / logo (`packages/bart-ui`)       | ✅ scaffolded (`tokens.css`, `tokens.ts`, `copy.ts`, optimized SVGs)                                                        | 2026-12-02                          |
+| Sync-flow UX                                | ✅ settled in `docs/DESIGN.md` §11.2 (auto-plan on join confirmed)                                                          | 2026-12-02                          |
 
 CI is green on every commit. No work happened between 2026-09-22 and 2026-11-19, so the
 September/October timeline below was missed and has been revised.
 
 ### Next actions, in order
 
-1. **Refresh the GTFS data** (`pnpm refresh-data`) and verify live BART GTFS-RT / legacy feed
-   endpoints against `apps/backend`, with the maintainer's go-ahead, because both contact
-   BART's servers. The checked-in feed v72 covers service through **2027-01-10**.
-2. **Phase 2 completion (live integration)**: wire `apps/web` (already built as a
-   fixture-backed UI design layer against [`docs/DESIGN.md`](DESIGN.md), with the
-   self-hosted MapLibre/PMTiles street map already in place) to `apps/backend` REST +
-   `socket.io`, add `upcomingStops` to `GET /v1/trains/:tripId` and `train:position` for stop
-   alarms, and capture Playwright screenshots at 390px and 1440px in both themes for review.
-3. **Deploy the web app** to Vercel with the map tiles on Cloudflare R2 (decided 2026-12-02,
-   steps in `apps/web/README.md`). The backend's host is still open.
+1. **Choose the backend's host** (still open; the maintainer's call). It must run one always-on
+   Node process with WebSockets for the 10s/60s poller and `socket.io`, so serverless hosts
+   like Vercel don't fit. Set `NEXT_PUBLIC_API_URL` in Vercel once the backend URL is live
+   (until then, https://baybound.vercel.app stays in fixture preview mode).
+2. **Visual screenshot review & legal copy**: capture Playwright screenshots of the wired web
+   app at 390px and 1440px in both dark and light themes for review, and proofread the
+   Privacy / Terms pages before public launch.
 
 ## 2. Timeline (revised 2026-11-19)
 
-| Window | Goal |
-| --- | --- |
-| Late Nov – mid Dec 2026 | Phase 1b: `bart-math` complete with tests |
-| Mid Dec 2026 – early Jan 2027 | Phase 1c backend + Phase 2 web portal (winter break is the main build window) |
-| **By 2027-01-10** | Web app deployed, on refreshed GTFS data (the current dataset expires that day) |
-| Spring 2027 | Phase 3 mobile app |
-| Later | Phase 4 optimization |
+| Window                        | Goal                                                                            |
+| ----------------------------- | ------------------------------------------------------------------------------- |
+| Late Nov – mid Dec 2026       | Phase 1b: `bart-math` complete with tests                                       |
+| Mid Dec 2026 – early Jan 2027 | Phase 1c backend + Phase 2 web portal (winter break is the main build window)   |
+| **By 2027-01-10**             | Web app deployed, on refreshed GTFS data (the current dataset expires that day) |
+| Spring 2027                   | Phase 3 mobile app                                                              |
+| Later                         | Phase 4 optimization                                                            |
 
 "Done" for the web milestone means a deployed web app with every base function (timetables,
 trip planner, fares, live departures, map, alerts) plus manual Train Sync working end to end.
 
-*History:* the first target, set 2026-08-27, was the web app deployed by the end of September
+_History:_ the first target, set 2026-08-27, was the web app deployed by the end of September
 with a freeze around 2026-10-15. It was missed because no work happened that autumn.
 
 ## 3. Product scope
@@ -279,7 +277,7 @@ Next.js App Router, consuming `bart-math`, `bart-data`, and `bart-ui`.
     2026-12-02), replit.com, and a BART system-map tote bag (black canvas, thin route lines,
     tiny white labels).
   - **Look:** dark by default (true-black background, off-white text), with a light theme the
-    rider can switch to with a one-click toggle. Monochrome base, color used sparingly. Large headlines at *regular* weight with tight negative
+    rider can switch to with a one-click toggle. Monochrome base, color used sparingly. Large headlines at _regular_ weight with tight negative
     letter-spacing ("large but quiet"). One font family throughout, hairline borders,
     generous whitespace. Radii follow a hierarchy with a 6px base: 6px controls, 12px cards,
     20px large containers, and pill buttons.
@@ -292,7 +290,7 @@ Next.js App Router, consuming `bart-math`, `bart-data`, and `bart-ui`.
     multi-station train syncing.
   - **Type:** Manrope via `next/font/google` (self-hosted at build). Tabular figures for every
     time and countdown.
-  - **Color:** line colors from `bart-data` are the *only* accent color, and each always means
+  - **Color:** line colors from `bart-data` are the _only_ accent color, and each always means
     its own line. Sync states (`SYNC_OK` / `ADJUSTED` / `BROKEN`) get their **own separate**
     color set, so a "broken" red is never confused with the Red Line.
   - **Motif:** thin route strokes and station dots used as structure, diagrammatic rather than
@@ -308,7 +306,7 @@ Next.js App Router, consuming `bart-math`, `bart-data`, and `bart-ui`.
 - **Deploy (decided 2026-12-02):**
   - **Web app:** Vercel (Hobby), on its `.vercel.app` address until the maintainer buys a
     domain. Public from the start, labeled as a sample-data preview until the backend is wired
-    in. Setup is in `apps/web/README.md`.
+    in. Setup is in `apps/web/README.md`. Live at https://baybound.vercel.app since 2026-12-02.
   - **Map tiles:** the 195 MB PMTiles file on Cloudflare R2 (range requests, no bandwidth
     fees), on its `r2.dev` address for now. That address is rate-limited, so move it to a
     custom domain with the site's.
@@ -363,7 +361,36 @@ Next.js App Router, consuming `bart-math`, `bart-data`, and `bart-ui`.
 
 Newest first. Record new decisions here when they're made.
 
+**2026-12-03**
+
+- Two agents now work in parallel, each in its own git worktree on its own branch: Neon
+  (Antigravity) and Claude (Claude Code). The main checkout stays on `main`, and work lands
+  there by fast-forward after `pnpm check`. [`TASKS.md`](../TASKS.md) assigns the work, and
+  every agent reads and updates it (AGENTS.md, "Two agents, two worktrees").
+- Track 1 (`apps/web` ↔ `apps/backend` live wiring): Added `UpcomingStop` and
+  `deriveUpcomingStops` to `@baybound/bart-math`, exposed `upcomingStops` on
+  `GET /v1/trains/:tripId` and `socket.io` `train:position`, and wired all pages,
+  departures, planner, alerts, `/map` (10s `GeoJSONSource.setData()` linear tweening),
+  browser `StopAlarmMonitor` (Web Audio chime + click-requested Notifications), and
+  two-client Train Sync (including quiet `<60s` `ADJUSTED` suppression). `SAMPLE_DATA_ONLY`
+  defaults to live mode in dev (`<host>:4000`) and fixture preview in production until
+  `NEXT_PUBLIC_API_URL` is configured.
+- Track 2 (GTFS refresh + live BART verification): Refreshed `@baybound/bart-data` to GTFS
+  feed v72 (`20260810`–`20270110`) with regenerated `apps/web` network/map geometry; loaded
+  `gtfs-realtime-bindings` via `createRequire` for Node 24 ESM execution; normalized legacy
+  ETD `"BEIGE"` colors to `"grey"` and dropped benign `"All elevators are in service"`
+  banners; and verified live `TripUpdates`, `Alerts`, legacy ETD, and elevator advisories
+  against `api.bart.gov`.
+- Map crowding: arrows ride in lanes by direction (7px to the right of travel), shrink to 65%
+  when zoomed out, and the selected and followed trains draw on top, with the selection ring
+  built into the arrow. No train is ever hidden. A tap that lands on several trains opens a
+  short list to pick from. Tuned on a weekday 8:15 am snapshot of 51 trains derived offline
+  from the timetable.
+
 **2026-12-02**
+
+- The web preview is live at https://baybound.vercel.app (Vercel, with the map tiles on Cloudflare R2),
+  still on sample data.
 - Train Sync diagram: each rider's name now sits above their own first stop instead of both
   centered in one row, where they overlapped on phones.
 - Map on phones: the OpenStreetMap credit rides on top of the sheet instead of under the zoom
@@ -435,6 +462,7 @@ Newest first. Record new decisions here when they're made.
   non-line hues plus shapes: attention `#B4A1FF` ▲, critical `#FF6BB5` ■.
 
 **2026-11-19**
+
 - Added package/API handoff docs (`packages/bart-math/README.md`, `apps/backend/README.md`),
   `.prettierignore` (protecting `generated/`), expanded `.env.example`, and strengthened
   `AGENTS.md` to require updating all context/documentation on any major change or refactor.
@@ -459,6 +487,7 @@ Newest first. Record new decisions here when they're made.
 - Phase 1c cleanup done early: `docker-compose.yml`, `DATABASE_URL`, and `REDIS_URL` removed.
 
 **2026-09-22 (Phase 1a)**
+
 - The maintainer approved downloading the GTFS feed. The pipeline lives in
   `packages/bart-data/src/pipeline/` (next to its Zod schemas) rather than in a root
   `scripts/` folder.
@@ -468,6 +497,7 @@ Newest first. Record new decisions here when they're made.
   Bulk files (`timetable.json`, `shapes.json`) are minified; the rest are indented for review.
 
 **2026-08-27**
+
 - Node 24 everywhere (engines, CI, `@types/node`, tsup target).
 - Docker can't be installed on the dev machine (Windows 10 21H2), so the backend uses no
   Docker. **Redis removed** (in-memory stores are the production implementation).
@@ -485,5 +515,6 @@ Newest first. Record new decisions here when they're made.
 - Mobile follows the web app. `bart-math` and `bart-data` carry over unchanged.
 
 **2026-08-10**
+
 - Node.js + TypeScript backend (so `bart-math` is shared across all apps). Sync pairing uses
   anonymous share codes. Milestone 1 = Phase 0 + Phase 1.

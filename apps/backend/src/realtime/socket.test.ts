@@ -175,19 +175,26 @@ describe("socket.io realtime sync & train tracking", () => {
       const activeTrains = deriveTrainPositions(staticData, EMPTY_OVERLAY, new Date(currentMs));
       const followedTripId = activeTrains[0]!.tripId;
 
-      const initPosP = waitForEvent<{ tripId: string; train: { delaySec: number } | null }>(
-        c1,
-        "train:position",
-      );
+      const initPosP = waitForEvent<{
+        tripId: string;
+        train: {
+          delaySec: number;
+          upcomingStops: Array<{ stationId: string; delaySec: number }>;
+        } | null;
+      }>(c1, "train:position");
       c1.emit("train:subscribe", { tripId: followedTripId });
       const initPos = await initPosP;
       expect(initPos.tripId).toBe(followedTripId);
       expect(initPos.train?.delaySec).toBe(0);
+      expect(initPos.train?.upcomingStops.length).toBeGreaterThan(0);
 
-      const nextPosP = waitForEvent<{ tripId: string; train: { delaySec: number } | null }>(
-        c1,
-        "train:position",
-      );
+      const nextPosP = waitForEvent<{
+        tripId: string;
+        train: {
+          delaySec: number;
+          upcomingStops: Array<{ stationId: string; delaySec: number }>;
+        } | null;
+      }>(c1, "train:position");
       currentMs += 10_000;
       server.snapshotStore.update((cur) => ({
         ...cur,
@@ -204,6 +211,7 @@ describe("socket.io realtime sync & train tracking", () => {
       const nextPos = await nextPosP;
       expect(nextPos.tripId).toBe(followedTripId);
       expect(nextPos.train?.delaySec).toBe(180);
+      expect(nextPos.train?.upcomingStops[0]?.delaySec).toBe(180);
     } finally {
       c1?.disconnect();
       c2?.disconnect();

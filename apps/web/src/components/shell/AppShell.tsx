@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 
 import { AdvisoryBar } from "./AdvisoryBar";
 import { PreviewBar } from "./PreviewBar";
+import { StopAlarmMonitor } from "./StopAlarmMonitor";
 import { BottomNav } from "./BottomNav";
 import { DisclaimerModal } from "./DisclaimerModal";
 import { Footer } from "./Footer";
@@ -30,6 +31,7 @@ export function AppShell({ children, hideFooter = false }: AppShellProps) {
     >
       <PreviewBar />
       <AdvisoryBar />
+      <StopAlarmMonitor />
       <Header />
       <main className={hideFooter ? styles.mainMap : styles.main}>{children}</main>
       {!hideFooter && <Footer />}

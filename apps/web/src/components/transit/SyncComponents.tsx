@@ -16,9 +16,11 @@ import styles from "./SyncComponents.module.css";
 
 export function SyncStatusBanner({
   session,
+  boardInMinutes,
   onFindNewPlan,
 }: {
   session: SyncSession;
+  boardInMinutes?: number | null;
   onFindNewPlan?: () => void;
 }) {
   const firstRider = session.itinerary?.riders[0];
@@ -34,10 +36,9 @@ export function SyncStatusBanner({
   if (session.status === "SYNC_OK" && session.itinerary && firstRider && firstLeg) {
     tone = "fine";
     headline = "In sync";
-    const mins = Math.max(
-      1,
-      Math.round((firstRider.departureSec - session.itinerary.request.timeSec) / 60),
-    );
+    const mins =
+      boardInMinutes ??
+      Math.max(1, Math.round((firstRider.departureSec - session.itinerary.request.timeSec) / 60));
     supporting = `Board at ${originName} in ${mins} min, Platform ${firstLeg.originPlatformCode}.`;
     borderColor = "var(--border-strong)";
   } else if (session.status === "ADJUSTED" && firstRider && firstLeg) {

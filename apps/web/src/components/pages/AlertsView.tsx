@@ -12,7 +12,7 @@ import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { StationPicker } from "@/components/ui/StationPicker";
 import { railLines, stationById } from "@/lib/bart-static";
 import { formatEpochClockTime } from "@/lib/format";
-import { MOCK_ALERTS, MOCK_SNAPSHOT } from "@/lib/mock-data";
+import { useLiveData } from "@/lib/live-data";
 
 import styles from "./AlertsView.module.css";
 
@@ -27,6 +27,7 @@ const TYPE_OPTIONS = [
 export function AlertsView() {
   const router = useRouter();
   const searchParams = useSearchParams();
+  const { alerts, snapshot } = useLiveData();
 
   const paramType = searchParams.get("type");
   const paramLine = searchParams.get("line");
@@ -50,25 +51,27 @@ export function AlertsView() {
   }, [lineFilter, router, sourceFilter, stationFilter]);
 
   const filteredAlerts = useMemo(() => {
-    return MOCK_ALERTS.filter((alert) => {
-      if (sourceFilter !== "all" && alert.source !== sourceFilter) return false;
-      if (lineFilter && !alert.affectedLineIds.includes(lineFilter)) return false;
-      if (stationFilter && !alert.affectedStationIds.includes(stationFilter)) return false;
-      return true;
-    }).sort((a, b) => {
-      // Service alerts first, then most recent active period.
-      if (a.source !== b.source) {
-        return a.source === "gtfs-rt" ? -1 : 1;
-      }
-      const aTime = a.activePeriods[0]?.startEpochSec ?? 0;
-      const bTime = b.activePeriods[0]?.startEpochSec ?? 0;
-      return bTime - aTime;
-    });
-  }, [lineFilter, sourceFilter, stationFilter]);
+    return alerts
+      .filter((alert) => {
+        if (sourceFilter !== "all" && alert.source !== sourceFilter) return false;
+        if (lineFilter && !alert.affectedLineIds.includes(lineFilter)) return false;
+        if (stationFilter && !alert.affectedStationIds.includes(stationFilter)) return false;
+        return true;
+      })
+      .sort((a, b) => {
+        // Service alerts first, then most recent active period.
+        if (a.source !== b.source) {
+          return a.source === "gtfs-rt" ? -1 : 1;
+        }
+        const aTime = a.activePeriods[0]?.startEpochSec ?? 0;
+        const bTime = b.activePeriods[0]?.startEpochSec ?? 0;
+        return bTime - aTime;
+      });
+  }, [alerts, lineFilter, sourceFilter, stationFilter]);
 
-  const checkedTime = MOCK_SNAPSHOT.updatedAtMs
-    ? formatEpochClockTime(MOCK_SNAPSHOT.updatedAtMs)
-    : "5:41 pm";
+  const checkedTime = snapshot.updatedAtMs
+    ? formatEpochClockTime(snapshot.updatedAtMs)
+    : "Checking now";
 
   return (
     <div className={`container ${styles.page}`}>

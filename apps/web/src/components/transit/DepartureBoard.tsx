@@ -1,6 +1,7 @@
 "use client";
 
 import type { StationId } from "@baybound/bart-data";
+import { toServiceClock } from "@baybound/bart-math";
 import { EMPTY_COPY } from "@baybound/bart-ui";
 import { Accessibility } from "lucide-react";
 import { AnimatePresence, LayoutGroup, motion } from "motion/react";
@@ -12,9 +13,10 @@ import { LineTag } from "@/components/ui/LineTag";
 import { RollingDigits } from "@/components/ui/RollingDigits";
 import { getStationName, lineById } from "@/lib/bart-static";
 import { formatDelay } from "@/lib/format";
-import { MOCK_ALERTS, MOCK_NOW_SEC, getMockDeparturesForStation } from "@/lib/mock-data";
+import { useLiveData, useLiveDepartures } from "@/lib/live-data";
+import { MOCK_NOW_SEC, SAMPLE_DATA_ONLY } from "@/lib/mock-data";
 import { useHydratedReducedMotion } from "@/lib/motion";
-import { useElapsedTickSec, usePreferences } from "@/lib/preferences";
+import { useClockNowMs, useElapsedTickSec } from "@/lib/preferences";
 import type { EnrichedDeparture } from "@/lib/types";
 
 import styles from "./DepartureBoard.module.css";
@@ -38,22 +40,23 @@ export function DepartureBoard({
   departures,
   loading = false,
 }: DepartureBoardProps) {
-  const { snapshot } = usePreferences();
+  const { alerts: liveAlerts, snapshot } = useLiveData();
   const elapsedTickSec = useElapsedTickSec();
+  const nowMs = useClockNowMs();
   const reduced = useHydratedReducedMotion();
   const [expandedPlatforms, setExpandedPlatforms] = useState<Record<string, boolean>>({});
 
-  const rows = useMemo(
-    () => departures ?? getMockDeparturesForStation(stationId),
-    [departures, stationId],
-  );
+  const live = useLiveDepartures(stationId, { enabled: departures === undefined });
+  const rows = departures ?? live.departures;
+  const effectiveLoading = loading || (departures === undefined && live.loading);
+  const effectiveAlerts = departures === undefined ? live.alerts : liveAlerts;
 
   const elevatorAlerts = useMemo(
     () =>
-      MOCK_ALERTS.filter(
+      effectiveAlerts.filter(
         (a) => a.source === "elevator" && a.affectedStationIds.includes(stationId),
       ),
-    [stationId],
+    [effectiveAlerts, stationId],
   );
 
   const platforms = useMemo<PlatformGroup[]>(() => {
@@ -74,14 +77,19 @@ export function DepartureBoard({
 
     const list = Array.from(map.values()).map((g) => ({
       ...g,
-      rows: [...g.rows].sort((a, b) => a.departureSec - b.departureSec),
+      rows: [...g.rows].sort((a, b) => {
+        if (a.departureSec > 0 && b.departureSec > 0) {
+          return a.departureSec - b.departureSec;
+        }
+        return a.minutes - b.minutes;
+      }),
     }));
 
     list.sort((a, b) => a.platformCode.localeCompare(b.platformCode, undefined, { numeric: true }));
     return compact ? list.slice(0, 1) : list;
   }, [compact, rows]);
 
-  if (loading) {
+  if (effectiveLoading) {
     return (
       <div
         className={styles.board}
@@ -94,6 +102,12 @@ export function DepartureBoard({
       </div>
     );
   }
+
+  const nowServiceSec = SAMPLE_DATA_ONLY
+    ? MOCK_NOW_SEC + elapsedTickSec
+    : nowMs > 0
+      ? toServiceClock(new Date(nowMs)).timeSec
+      : null;
 
   const staleMin =
     snapshot.stale && snapshot.ageMs !== null
@@ -148,9 +162,15 @@ export function DepartureBoard({
                   <div className={styles.rows}>
                     <AnimatePresence initial={false}>
                       {visibleRows.map((dep, idx) => {
-                        const secLeft = dep.departureSec - (MOCK_NOW_SEC + elapsedTickSec);
-                        const minsLeft = Math.max(0, Math.round(secLeft / 60));
-                        const isLeaving = dep.isLeaving || secLeft <= 30;
+                        const hasResolvedSec = dep.departureSec > 0 && nowServiceSec !== null;
+                        const secLeft = hasResolvedSec
+                          ? dep.departureSec - nowServiceSec
+                          : dep.minutes * 60;
+                        const minsLeft = hasResolvedSec
+                          ? Math.max(0, Math.round(secLeft / 60))
+                          : dep.minutes;
+                        const isLeaving =
+                          dep.isLeaving || (hasResolvedSec ? secLeft <= 30 : dep.minutes === 0);
                         const delayText = formatDelay(dep.delaySec);
                         const lineName = lineById.get(dep.lineId)?.name ?? dep.lineId;
                         const ariaLabel = isLeaving
@@ -163,9 +183,11 @@ export function DepartureBoard({
                             <div className={styles.rowMain}>
                               <span className="type-body-strong">{dep.destinationName}</span>
                               <span className={styles.rowMeta}>
-                                <span className="type-small" style={{ color: "var(--text-2)" }}>
-                                  {dep.length} cars
-                                </span>
+                                {typeof dep.length === "number" && dep.length > 0 && (
+                                  <span className="type-small" style={{ color: "var(--text-2)" }}>
+                                    {dep.length} cars
+                                  </span>
+                                )}
                                 {delayText && (
                                   <span
                                     className="type-small"

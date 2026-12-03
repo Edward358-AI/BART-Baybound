@@ -5,6 +5,7 @@ import {
   DEFAULT_SYNC_PADDING,
   deriveTrainPosition,
   deriveTrainPositions,
+  deriveUpcomingStops,
   getTransitIndex,
   planSync,
   planTrip,
@@ -328,8 +329,13 @@ export function createV1Router(deps: V1RouterDeps): Router {
       });
       return;
     }
+    const upcomingStops =
+      deriveUpcomingStops(staticData, snapshot.overlay, tripId, new Date(now)) ?? [];
     res.json({
-      train,
+      train: {
+        ...train,
+        upcomingStops,
+      },
       snapshot: buildSnapshotMeta(snapshot, now),
     });
   });

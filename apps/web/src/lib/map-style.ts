@@ -5,7 +5,12 @@ import {
   type ResolvedTheme,
 } from "@baybound/bart-ui";
 import { layers, namedFlavor, type Flavor } from "@protomaps/basemaps";
-import type { ExpressionSpecification, LayerSpecification, StyleSpecification } from "maplibre-gl";
+import type {
+  ExpressionSpecification,
+  LayerSpecification,
+  StyleSpecification,
+  SymbolLayerSpecification,
+} from "maplibre-gl";
 
 import { MAP_LINES, MAP_STATIONS } from "../generated/map-geo";
 import { lineById } from "./bart-static";
@@ -92,6 +97,101 @@ export interface MapOverlayState {
   trains: readonly TrackedTrain[];
   activeLineIds: readonly string[];
   selectedTripId: string | null;
+  followedTripId: string | null;
+}
+
+// Crowding (DESIGN.md §11.5): the style draws trains with these numbers and the canvas's tap
+// test reads them back, so what a rider sees is exactly what a tap hits.
+
+/** Arrow scale by zoom: smaller across the whole network, full size from street level. */
+const TRAIN_SIZE_ZOOMS = [9, 13] as const;
+const TRAIN_SIZES = [0.65, 1] as const;
+
+/**
+ * How far each arrow sits to the right of the way it's heading, in arrow px (so it scales with
+ * the arrow). Trains going opposite ways on one track ride in two lanes instead of stacking.
+ */
+export const TRAIN_LANE_OFFSET = 7;
+
+/** A finger's reach around a tap, in screen px. */
+const TAP_REACH_PX = 16;
+
+/** The arrow's own radius at full size: half its 16px length plus the ring. */
+const ARROW_RADIUS_PX = 10;
+
+/** The arrow's scale at a zoom, the same curve the style's `icon-size` follows. */
+export function trainIconSize(zoom: number): number {
+  const [z0, z1] = TRAIN_SIZE_ZOOMS;
+  const [s0, s1] = TRAIN_SIZES;
+  const t = Math.min(1, Math.max(0, (zoom - z0) / (z1 - z0)));
+  return s0 + (s1 - s0) * t;
+}
+
+/**
+ * Where a train's arrow is drawn, in screen px from the train's own point. MapLibre turns
+ * `icon-offset` with `icon-rotate`; this map never rotates or tilts, so screen axes are fixed.
+ */
+export function trainArrowOffset(bearingDeg: number, zoom: number): { x: number; y: number } {
+  const d = TRAIN_LANE_OFFSET * trainIconSize(zoom);
+  const rad = (bearingDeg * Math.PI) / 180;
+  return { x: d * Math.cos(rad), y: d * Math.sin(rad) };
+}
+
+/** The trains drawn for a line filter (an empty filter shows every line). */
+export function visibleTrains<T extends { lineId: string }>(
+  trains: readonly T[],
+  activeLineIds: readonly string[],
+): readonly T[] {
+  return activeLineIds.length > 0 ? trains.filter((t) => activeLineIds.includes(t.lineId)) : trains;
+}
+
+/**
+ * The trains a tap at `point` lands on, nearest first: the ones whose arrow is under it or, if
+ * none is, every train within a finger's reach. Two or more means the rider has to pick one.
+ */
+export function trainsAtPoint<T extends { bearingDeg: number }>(
+  trains: readonly T[],
+  project: (train: T) => { x: number; y: number },
+  zoom: number,
+  point: { x: number; y: number },
+): T[] {
+  const hits = trains
+    .map((train) => {
+      const at = project(train);
+      const offset = trainArrowOffset(train.bearingDeg, zoom);
+      return { train, d: Math.hypot(at.x + offset.x - point.x, at.y + offset.y - point.y) };
+    })
+    .filter((hit) => hit.d <= TAP_REACH_PX)
+    .sort((a, b) => a.d - b.d);
+  const under = hits.filter((hit) => hit.d <= ARROW_RADIUS_PX * trainIconSize(zoom));
+  return (under.length > 0 ? under : hits).map((hit) => hit.train);
+}
+
+export function buildTrainsGeoJson(
+  theme: ResolvedTheme,
+  { trains, activeLineIds, selectedTripId, followedTripId }: MapOverlayState,
+) {
+  const t = getThemeTokens(theme);
+  const trainFeatures = visibleTrains(trains, activeLineIds).map((train) => {
+    const selected = train.tripId === selectedTripId;
+    return {
+      type: "Feature" as const,
+      properties: {
+        tripId: train.tripId,
+        bearing: train.bearingDeg,
+        // The selected and followed trains draw in a layer of their own, above the rest.
+        top: selected || train.tripId === followedTripId,
+        icon: trainIconId(
+          lineById.get(train.lineId)?.color ?? t.text1,
+          t.lineCasing ?? t.bg,
+          selected ? t.text1 : null,
+        ),
+      },
+      geometry: { type: "Point" as const, coordinates: [train.lng, train.lat] },
+    };
+  });
+
+  return { type: "FeatureCollection" as const, features: trainFeatures };
 }
 
 /**
@@ -101,8 +201,9 @@ export interface MapOverlayState {
 export function buildMapStyle(
   theme: ResolvedTheme,
   origin: string,
-  { trains, activeLineIds, selectedTripId }: MapOverlayState,
+  overlayState: MapOverlayState,
 ): StyleSpecification {
+  const { activeLineIds } = overlayState;
   const t = getThemeTokens(theme);
   const filtering = activeLineIds.length > 0;
   const lineOpacity: ExpressionSpecification | number = filtering
@@ -111,17 +212,26 @@ export function buildMapStyle(
   // DESIGN.md §11.5: 2px route strokes below zoom 11, 3px above.
   const lineWidth: ExpressionSpecification = ["step", ["zoom"], 2, 11, 3];
 
-  const trainFeatures = trains
-    .filter((train) => !filtering || activeLineIds.includes(train.lineId))
-    .map((train) => ({
-      type: "Feature" as const,
-      properties: {
-        tripId: train.tripId,
-        bearing: train.bearingDeg,
-        icon: trainIconId(lineById.get(train.lineId)?.color ?? t.text1, t.lineCasing ?? t.bg),
-      },
-      geometry: { type: "Point" as const, coordinates: [train.lng, train.lat] },
-    }));
+  const trainsData = buildTrainsGeoJson(theme, overlayState);
+
+  const trainLayout: SymbolLayerSpecification["layout"] = {
+    "icon-image": ["get", "icon"],
+    "icon-rotate": ["get", "bearing"],
+    "icon-rotation-alignment": "map",
+    "icon-size": [
+      "interpolate",
+      ["linear"],
+      ["zoom"],
+      TRAIN_SIZE_ZOOMS[0],
+      TRAIN_SIZES[0],
+      TRAIN_SIZE_ZOOMS[1],
+      TRAIN_SIZES[1],
+    ],
+    "icon-offset": [TRAIN_LANE_OFFSET, 0],
+    // Never hide a train to make room: a missing train is worse than a crowded map.
+    "icon-allow-overlap": true,
+    "icon-ignore-placement": true,
+  };
 
   const overlay: LayerSpecification[] = [
     ...(t.lineCasing
@@ -182,36 +292,20 @@ export function buildMapStyle(
       paint: { "text-color": t.text1, "text-halo-color": t.bg, "text-halo-width": 2 },
     },
     {
-      // An invisible, finger-sized target around each train.
-      id: "bart-train-hit",
-      type: "circle",
-      source: "bart-trains",
-      paint: { "circle-radius": 16, "circle-opacity": 0 },
-    },
-    {
-      id: "bart-train-selected",
-      type: "circle",
-      source: "bart-trains",
-      filter: ["==", ["get", "tripId"], selectedTripId ?? ""],
-      paint: {
-        "circle-radius": 13,
-        "circle-color": "rgba(0, 0, 0, 0)",
-        "circle-stroke-color": t.text1,
-        "circle-stroke-width": 2,
-      },
-    },
-    {
       // An arrow pointing the way the train is heading (DESIGN.md §7), drawn by the canvas.
+      // Taps are tested in code (trainsAtPoint), not against these layers.
       id: "bart-trains",
       type: "symbol",
       source: "bart-trains",
-      layout: {
-        "icon-image": ["get", "icon"],
-        "icon-rotate": ["get", "bearing"],
-        "icon-rotation-alignment": "map",
-        "icon-allow-overlap": true,
-        "icon-ignore-placement": true,
-      },
+      filter: ["!", ["get", "top"]],
+      layout: trainLayout,
+    },
+    {
+      id: "bart-trains-top",
+      type: "symbol",
+      source: "bart-trains",
+      filter: ["get", "top"],
+      layout: trainLayout,
     },
   ];
 
@@ -231,23 +325,25 @@ export function buildMapStyle(
       "bart-stations": { type: "geojson", data: MAP_STATIONS },
       "bart-trains": {
         type: "geojson",
-        data: { type: "FeatureCollection", features: trainFeatures },
+        data: trainsData,
       },
     },
     layers: [...basemapLayers(theme), ...overlay],
   };
 }
 
-/** Image id for a train arrow; the canvas draws it on demand from the two colors in the id. */
-export function trainIconId(fill: string, ring: string): string {
-  return `train:${fill}:${ring}`;
+/**
+ * Image id for a train arrow; the canvas draws it on demand from the colors in the id. A
+ * selected train's image carries its selection ring, so the ring follows the arrow's lane.
+ */
+export function trainIconId(fill: string, ring: string, selectRing: string | null): string {
+  return selectRing ? `train:${fill}:${ring}:${selectRing}` : `train:${fill}:${ring}`;
 }
 
 /** Inverse of `trainIconId`, or null for any other image id. */
-export function parseTrainIconId(id: string): { fill: string; ring: string } | null {
-  const [kind, fill, ring] = id.split(":");
-  return kind === "train" && fill && ring ? { fill, ring } : null;
+export function parseTrainIconId(
+  id: string,
+): { fill: string; ring: string; selectRing: string | null } | null {
+  const [kind, fill, ring, selectRing] = id.split(":");
+  return kind === "train" && fill && ring ? { fill, ring, selectRing: selectRing ?? null } : null;
 }
-
-/** Layers a click or tap can select a train from. */
-export const TRAIN_LAYER_IDS = ["bart-train-hit"];

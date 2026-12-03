@@ -55,7 +55,8 @@ interface PreferencesContextValue {
   setFareCategory: (cat: FareCategoryKey) => void;
   stopAlarms: StopAlarm[];
   armStopAlarm: (alarm: Omit<StopAlarm, "id" | "createdAtMs" | "state">) => void;
-  cancelStopAlarm: (tripId: string) => void;
+  updateStopAlarm: (tripId: string, updater: (alarm: StopAlarm) => StopAlarm) => void;
+  cancelStopAlarm: (tripId: string, opts?: { silent?: boolean }) => void;
   toast: ToastMessage | null;
   showToast: (
     text: string,
@@ -70,24 +71,38 @@ const MAX_SAVED_STATIONS = 10;
 const MAX_RECENT_STATIONS = 5;
 
 const PreferencesContext = createContext<PreferencesContextValue | null>(null);
-const ClockContext = createContext<number>(0);
+const ClockContext = createContext<{ elapsedTickSec: number; nowMs: number }>({
+  elapsedTickSec: 0,
+  nowMs: 0,
+});
 
 function ClockProvider({ children }: { children: ReactNode }) {
-  const [elapsedTickSec, setElapsedTickSec] = useState(0);
+  const [clock, setClock] = useState<{ elapsedTickSec: number; nowMs: number }>({
+    elapsedTickSec: 0,
+    nowMs: 0,
+  });
 
-  // Shared 1-second ticker for departure countdowns (DESIGN.md §10.6, §13).
+  // Shared 1-second ticker for departure countdowns and stop-alarm monitoring (DESIGN.md §10.6, §13).
   useEffect(() => {
+    setClock((prev) => ({ ...prev, nowMs: Date.now() }));
     const timer = window.setInterval(() => {
-      setElapsedTickSec((prev) => (prev + 1) % 60);
+      setClock((prev) => ({
+        elapsedTickSec: (prev.elapsedTickSec + 1) % 60,
+        nowMs: Date.now(),
+      }));
     }, 1000);
     return () => window.clearInterval(timer);
   }, []);
 
-  return <ClockContext.Provider value={elapsedTickSec}>{children}</ClockContext.Provider>;
+  return <ClockContext.Provider value={clock}>{children}</ClockContext.Provider>;
 }
 
 export function useElapsedTickSec(): number {
-  return useContext(ClockContext);
+  return useContext(ClockContext).elapsedTickSec;
+}
+
+export function useClockNowMs(): number {
+  return useContext(ClockContext).nowMs;
 }
 
 function readJson<T>(key: string, fallback: T): T {
@@ -377,14 +392,34 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
     [showToast],
   );
 
+  const updateStopAlarm = useCallback(
+    (tripId: string, updater: (alarm: StopAlarm) => StopAlarm) => {
+      setStopAlarms((prev) => {
+        let changed = false;
+        const next = prev.map((a) => {
+          if (a.tripId !== tripId) return a;
+          const updated = updater(a);
+          if (updated !== a) changed = true;
+          return updated;
+        });
+        if (!changed) return prev;
+        writeJson(STORAGE_KEYS.stopAlarms, next);
+        return next;
+      });
+    },
+    [],
+  );
+
   const cancelStopAlarm = useCallback(
-    (tripId: string) => {
+    (tripId: string, opts?: { silent?: boolean }) => {
       setStopAlarms((prev) => {
         const next = prev.filter((a) => a.tripId !== tripId);
         writeJson(STORAGE_KEYS.stopAlarms, next);
         return next;
       });
-      showToast("Alarm canceled");
+      if (!opts?.silent) {
+        showToast("Alarm canceled");
+      }
     },
     [showToast],
   );
@@ -415,6 +450,7 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
       setFareCategory,
       stopAlarms,
       armStopAlarm,
+      updateStopAlarm,
       cancelStopAlarm,
       toast,
       showToast,
@@ -449,6 +485,7 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
       stopAlarms,
       themeMode,
       toast,
+      updateStopAlarm,
     ],
   );
 

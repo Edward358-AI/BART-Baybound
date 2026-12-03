@@ -112,6 +112,8 @@ export const NETWORK_STATIONS: readonly NetworkStationNode[] = [
     "y": 305.1,
     "lines": [
       "blue",
+      "bridgea",
+      "bridgeb",
       "green",
       "red",
       "yellow"
@@ -146,6 +148,8 @@ export const NETWORK_STATIONS: readonly NetworkStationNode[] = [
     "y": 335,
     "lines": [
       "blue",
+      "bridgea",
+      "bridgeb",
       "green",
       "red",
       "yellow"
@@ -239,6 +243,8 @@ export const NETWORK_STATIONS: readonly NetworkStationNode[] = [
     "y": 350.1,
     "lines": [
       "blue",
+      "bridgea",
+      "bridgeb",
       "green",
       "red",
       "yellow"
@@ -322,6 +328,8 @@ export const NETWORK_STATIONS: readonly NetworkStationNode[] = [
     "y": 323.8,
     "lines": [
       "blue",
+      "bridgea",
+      "bridgeb",
       "green",
       "red",
       "yellow"

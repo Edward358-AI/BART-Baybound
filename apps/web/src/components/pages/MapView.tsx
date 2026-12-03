@@ -12,7 +12,7 @@ import { FilterChip } from "@/components/ui/FilterChip";
 import { LineTag } from "@/components/ui/LineTag";
 import { getStationName, railLines } from "@/lib/bart-static";
 import { formatDelay } from "@/lib/format";
-import { MOCK_TRAINS } from "@/lib/mock-data";
+import { useLiveTrainDetail, useLiveTrains } from "@/lib/live-data";
 import { TRAIN_ARROW_PATH } from "@/lib/train-arrow";
 
 import styles from "./MapView.module.css";
@@ -26,17 +26,20 @@ const nextSnap = (s: SheetSnap): SheetSnap =>
 export function MapView() {
   const router = useRouter();
   const searchParams = useSearchParams();
+  const { trains: allTrains } = useLiveTrains(10_000);
 
   const initialTrain = searchParams.get("train");
   const initialLine = searchParams.get("line");
 
   const [selectedLineFilter, setSelectedLineFilter] = useState<string | null>(initialLine);
-  const [selectedTripId, setSelectedTripId] = useState<string | null>(
-    initialTrain ?? MOCK_TRAINS[0]?.tripId ?? null,
-  );
+  const [selectedTripId, setSelectedTripId] = useState<string | null>(initialTrain ?? null);
   const [followedTripId, setFollowedTripId] = useState<string | null>(null);
   const [showList, setShowList] = useState(false);
   const [showAlarm, setShowAlarm] = useState(false);
+
+  const { train: detailedTrain } = useLiveTrainDetail(selectedTripId, {
+    liveSocket: selectedTripId !== null && (followedTripId === selectedTripId || showAlarm),
+  });
   const [sheetSnap, setSheetSnap] = useState<SheetSnap>("half");
   // While the handle is dragged, the sheet follows the finger at this height (px).
   const [dragHeight, setDragHeight] = useState<number | null>(null);
@@ -74,14 +77,23 @@ export function MapView() {
 
   const filteredTrains = useMemo(
     () =>
-      selectedLineFilter ? MOCK_TRAINS.filter((t) => t.lineId === selectedLineFilter) : MOCK_TRAINS,
-    [selectedLineFilter],
+      selectedLineFilter ? allTrains.filter((t) => t.lineId === selectedLineFilter) : allTrains,
+    [allTrains, selectedLineFilter],
   );
 
-  const selectedTrain = useMemo(
-    () => MOCK_TRAINS.find((t) => t.tripId === selectedTripId) ?? null,
-    [selectedTripId],
-  );
+  const mapTrains = useMemo(() => {
+    if (!detailedTrain) return allTrains;
+    const exists = allTrains.some((t) => t.tripId === detailedTrain.tripId);
+    return exists
+      ? allTrains.map((t) => (t.tripId === detailedTrain.tripId ? detailedTrain : t))
+      : [...allTrains, detailedTrain];
+  }, [allTrains, detailedTrain]);
+
+  const selectedTrain = useMemo(() => {
+    if (!selectedTripId) return null;
+    if (detailedTrain && detailedTrain.tripId === selectedTripId) return detailedTrain;
+    return allTrains.find((t) => t.tripId === selectedTripId) ?? null;
+  }, [allTrains, detailedTrain, selectedTripId]);
 
   const activeLines = selectedLineFilter ? [selectedLineFilter] : [];
 
@@ -259,7 +271,7 @@ export function MapView() {
   return (
     <div className={styles.mapPage}>
       <MapCanvas
-        trains={MOCK_TRAINS}
+        trains={mapTrains}
         activeLineIds={activeLines}
         selectedTripId={selectedTripId}
         followedTripId={followedTripId}

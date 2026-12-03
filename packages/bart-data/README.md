@@ -23,19 +23,20 @@ backwards, a fare with no price), it throws and writes nothing. After refreshing
 `pnpm check`. `src/generated.test.ts` checks invariants over the real data.
 
 Refresh whenever BART publishes a new feed. Compare `meta.feedVersion`, and watch
-`meta.calendarEndDate`: the timetable stops having service after that date.
+`meta.calendarEndDate`: the timetable stops having service after that date. The currently
+checked-in dataset is feed version `72` (`20260810`–`20270110`, 50 stations, 6,644 trips).
 
 ## Files
 
-| File | Contents |
-| --- | --- |
-| `stations.json` | 50 stations: `id` (4-letter abbr), name, coordinates, `platforms[]` (`stopId`, rider-facing `code`, coordinates), `entrances[]` (`[lat, lng]`), `lines[]` served, `isTransfer`, `geofenceRadiusM` |
-| `lines.json` | One entry per line (`yellow`, `orange`, …, `grey`, plus bus bridges): `color`/`textColor` from GTFS `route_color`, `kind` (`rail`/`bus`), `realtime`, and the directional GTFS `routes[]` that make up the line |
+| File             | Contents                                                                                                                                                                                                                                                                     |
+| ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `stations.json`  | 50 stations: `id` (4-letter abbr), name, coordinates, `platforms[]` (`stopId`, rider-facing `code`, coordinates), `entrances[]` (`[lat, lng]`), `lines[]` served, `isTransfer`, `geofenceRadiusM`                                                                            |
+| `lines.json`     | One entry per line (`yellow`, `orange`, …, `grey`, plus bus bridges): `color`/`textColor` from GTFS `route_color`, `kind` (`rail`/`bus`), `realtime`, and the directional GTFS `routes[]` that make up the line                                                              |
 | `timetable.json` | **Minified.** `platforms[]` is a lookup table of platform `stopId`s. `services` maps service id → day flags (Mon..Sun), date range, `added`/`removed` exception dates. `trips[]` holds `id`, `routeId`, `serviceId`, `directionId`, `headsign`, `shapeId`, and `stopTimes[]` |
-| `fares.json` | `categories[]` (`clipper` base, `youth`, `senior`, `start`). `fares` maps fareId → { category → **cents** }. `od[origin][destination]` → fareId; it covers all 50×50 pairs |
-| `shapes.json` | **Minified.** shapeId → ordered `[lat, lng, distTraveled]` points along the track |
-| `transfers.json` | Platform-level GTFS transfer rules (`fromStopId`, `toStopId`, type, min time, route pair) |
-| `meta.json` | Format version, feed version, publisher, feed and calendar date windows, fetch time, source URL, zip SHA-256, counts |
+| `fares.json`     | `categories[]` (`clipper` base, `youth`, `senior`, `start`). `fares` maps fareId → { category → **cents** }. `od[origin][destination]` → fareId; it covers all 50×50 pairs                                                                                                   |
+| `shapes.json`    | **Minified.** shapeId → ordered `[lat, lng, distTraveled]` points along the track                                                                                                                                                                                            |
+| `transfers.json` | Platform-level GTFS transfer rules (`fromStopId`, `toStopId`, type, min time, route pair)                                                                                                                                                                                    |
+| `meta.json`      | Format version, feed version, publisher, feed and calendar date windows, fetch time, source URL, zip SHA-256, counts                                                                                                                                                         |
 
 ### Stop-time tuples
 

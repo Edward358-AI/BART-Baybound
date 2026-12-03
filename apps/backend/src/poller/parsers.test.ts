@@ -144,13 +144,24 @@ describe("GTFS-RT & BART legacy parsers", () => {
                 },
               ],
             },
+            {
+              destination: "Oakland Airport",
+              abbreviation: "OAK",
+              estimate: {
+                minutes: "4",
+                platform: "1",
+                direction: "South",
+                color: "BEIGE",
+                hexcolor: "#afa690",
+              },
+            },
           ],
         },
       },
     };
 
     const byStn = parseLegacyEtdJson(etdPayload);
-    expect(byStn["EMBR"]).toHaveLength(2);
+    expect(byStn["EMBR"]).toHaveLength(3);
     expect(byStn["EMBR"]![0]).toMatchObject({
       destinationStationId: "ANTC",
       minutes: 0,
@@ -165,6 +176,11 @@ describe("GTFS-RT & BART legacy parsers", () => {
       isLeaving: false,
       lineId: "blue",
       delaySec: 120,
+    });
+    expect(byStn["EMBR"]![2]).toMatchObject({
+      destinationStationId: "OAK",
+      minutes: 4,
+      lineId: "grey",
     });
 
     const elevPayload = {
@@ -186,5 +202,19 @@ describe("GTFS-RT & BART legacy parsers", () => {
       source: "elevator",
       affectedStationIds: ["EMBR"],
     });
+
+    const allInServicePayload = {
+      root: {
+        bsa: {
+          "@id": "elev-ok",
+          type: "ELEVATOR",
+          station: "BART",
+          description: {
+            "#cdata-section": "Attention passengers: All elevators are in service.",
+          },
+        },
+      },
+    };
+    expect(parseLegacyElevatorsJson(allInServicePayload, staticData)).toHaveLength(0);
   });
 });

@@ -1,6 +1,7 @@
 "use client";
 
 import type { StationId } from "@baybound/bart-data";
+import { toServiceClock } from "@baybound/bart-math";
 import { EMPTY_COPY } from "@baybound/bart-ui";
 import { GripVertical, Plus, X } from "lucide-react";
 import { AnimatePresence, LayoutGroup, motion } from "motion/react";
@@ -12,11 +13,41 @@ import { Button, IconButton } from "@/components/ui/Button";
 import { FilterChip } from "@/components/ui/FilterChip";
 import { StationPicker } from "@/components/ui/StationPicker";
 import { getStationName } from "@/lib/bart-static";
-import { getMockDeparturesForStation } from "@/lib/mock-data";
+import { useLiveDepartures } from "@/lib/live-data";
+import { MOCK_NOW_SEC, SAMPLE_DATA_ONLY } from "@/lib/mock-data";
 import { useHydratedReducedMotion } from "@/lib/motion";
-import { usePreferences } from "@/lib/preferences";
+import { useClockNowMs, useElapsedTickSec, usePreferences } from "@/lib/preferences";
 
 import styles from "./DeparturesView.module.css";
+
+function SavedStationSummary({ stationId }: { stationId: StationId }) {
+  const { departures } = useLiveDepartures(stationId, { intervalMs: 30_000 });
+  const nowMs = useClockNowMs();
+  const elapsedTickSec = useElapsedTickSec();
+  const nextDep = departures[0];
+
+  if (!nextDep) {
+    return <>No upcoming trains</>;
+  }
+
+  const nowSec = SAMPLE_DATA_ONLY
+    ? MOCK_NOW_SEC + elapsedTickSec
+    : nowMs > 0
+      ? toServiceClock(new Date(nowMs)).timeSec
+      : null;
+  const hasSec = nextDep.departureSec > 0 && nowSec !== null;
+  const minsLeft = hasSec
+    ? Math.max(0, Math.round((nextDep.departureSec - nowSec) / 60))
+    : nextDep.minutes;
+  const leaving =
+    nextDep.isLeaving || (hasSec ? nextDep.departureSec - nowSec <= 30 : nextDep.minutes === 0);
+
+  return (
+    <>
+      {nextDep.destinationName} {leaving ? "Leaving" : `${minsLeft} min`}
+    </>
+  );
+}
 
 export function DeparturesView() {
   const { hydrated, savedStations, addSavedStation, removeSavedStation, reorderSavedStations } =
@@ -57,11 +88,6 @@ export function DeparturesView() {
       <div className={styles.savedList}>
         <AnimatePresence initial={false}>
           {savedStations.map((stationId, idx) => {
-            const deps = getMockDeparturesForStation(stationId);
-            const nextDep = deps[0];
-            const nextSummary = nextDep
-              ? `${nextDep.destinationName} ${nextDep.isLeaving ? "Leaving" : `${nextDep.minutes} min`}`
-              : "No upcoming trains";
             const isSelected = selectedStation === stationId;
 
             return (
@@ -124,7 +150,7 @@ export function DeparturesView() {
                   >
                     <span className="type-body-strong">{getStationName(stationId)}</span>
                     <span className="type-small tnum" style={{ color: "var(--text-2)" }}>
-                      {nextSummary}
+                      <SavedStationSummary stationId={stationId} />
                     </span>
                   </button>
                 )}

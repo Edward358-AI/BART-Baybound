@@ -35,7 +35,7 @@ export interface EnrichedDeparture {
   platformCode: string;
   direction: string;
   lineId: string;
-  length: number;
+  length?: number;
   minutes: number;
   isLeaving: boolean;
   delaySec: number;
@@ -51,15 +51,18 @@ export interface ItineraryWithWarnings extends TripItinerary {
 }
 
 export interface UpcomingStop {
+  stopIndex?: number;
   stationId: StationId;
+  platformStopId?: string;
   platformCode: string;
   arrivalSec: number;
   scheduledArrivalSec: number;
   delaySec: number;
+  skipped?: boolean;
 }
 
 export interface TrackedTrain extends TrainPosition {
-  cars: number;
+  cars?: number;
   upcomingStops: UpcomingStop[];
 }
 
@@ -111,5 +114,6 @@ export interface StopAlarm {
   alarmSec: number;
   createdAtMs: number;
   movedFromSec?: number;
+  cancelReason?: string;
   state: "ARMED" | "FIRED" | "CANCELED";
 }

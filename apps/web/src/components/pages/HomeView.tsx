@@ -15,7 +15,8 @@ import { LineTag } from "@/components/ui/LineTag";
 import { ScrollReveal } from "@/components/ui/ScrollReveal";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { getStationName, mostConnectedStation } from "@/lib/bart-static";
-import { EXAMPLE_STOP_ALARM_TRAIN, EXAMPLE_SYNC_ITINERARY, MOCK_TRAINS } from "@/lib/mock-data";
+import { useLiveTrains } from "@/lib/live-data";
+import { EXAMPLE_STOP_ALARM_TRAIN, EXAMPLE_SYNC_ITINERARY } from "@/lib/mock-data";
 import { useHydratedReducedMotion } from "@/lib/motion";
 import { usePreferences } from "@/lib/preferences";
 
@@ -28,6 +29,7 @@ const FEATURE_TABS = HOME_COPY.promises.map((p) => ({
 
 export function HomeView() {
   const { savedStations, hydrated } = usePreferences();
+  const { trains: liveTrains } = useLiveTrains(10_000);
   const reduced = useHydratedReducedMotion();
   const [activeTabId, setActiveTabId] = useState<HomePromiseTab["id"]>("arrivals");
 
@@ -68,7 +70,7 @@ export function HomeView() {
           </div>
 
           <div className={styles.heroVisual}>
-            <NetworkGraphic trains={MOCK_TRAINS} animateIntro className={styles.heroNetwork} />
+            <NetworkGraphic trains={liveTrains} animateIntro className={styles.heroNetwork} />
           </div>
         </div>
       </section>
@@ -168,7 +170,7 @@ export function HomeView() {
                   {activePromise.id === "tracking" && (
                     <div className={styles.demoCardFrame}>
                       <NetworkGraphic
-                        trains={MOCK_TRAINS}
+                        trains={[highlightedTrain]}
                         highlightedTripId={highlightedTrain.tripId}
                       />
                       <div className={styles.highlightedTrainCard}>

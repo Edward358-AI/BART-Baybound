@@ -76,9 +76,7 @@ export function parseGtfsTime(value: string, context: string): number {
   if (!m) {
     throw new Error(`Invalid GTFS time "${value}" (${context})`);
   }
-  return (
-    Number(m[1]) * 3600 + Number(m[2]) * 60 + Number(m[3])
-  );
+  return Number(m[1]) * 3600 + Number(m[2]) * 60 + Number(m[3]);
 }
 
 export function requireField(row: Row, field: string, context: string): string {

@@ -2,14 +2,15 @@
 
 import { SignalGlyph } from "@/components/ui/SignalGlyph";
 import { formatFreshness } from "@/lib/format";
+import { useLiveData } from "@/lib/live-data";
 import { SAMPLE_DATA_ONLY } from "@/lib/mock-data";
-import { usePreferences } from "@/lib/preferences";
+import { useClockNowMs } from "@/lib/preferences";
 
 import styles from "./Shell.module.css";
 
 export function FreshnessPill() {
-  const { snapshot } = usePreferences();
-  const display = formatFreshness(snapshot, false);
+  const { snapshot, offline } = useLiveData();
+  const nowMs = useClockNowMs();
 
   if (SAMPLE_DATA_ONLY) {
     return (
@@ -19,6 +20,17 @@ export function FreshnessPill() {
       </span>
     );
   }
+
+  const liveAgeMs =
+    snapshot.updatedAtMs !== null && nowMs > 0
+      ? Math.max(0, nowMs - snapshot.updatedAtMs)
+      : snapshot.ageMs;
+  const effectiveSnapshot = {
+    ...snapshot,
+    ageMs: liveAgeMs,
+    stale: snapshot.stale || (liveAgeMs !== null && liveAgeMs > 90_000),
+  };
+  const display = formatFreshness(effectiveSnapshot, offline);
 
   const glyphTone =
     display.tone === "critical" ? "critical" : display.tone === "stale" ? "muted" : "fine";

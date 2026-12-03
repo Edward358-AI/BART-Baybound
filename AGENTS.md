@@ -1,8 +1,8 @@
 # Agent guide — Baybound
 
-Read this first, then [`docs/PLAN.md`](docs/PLAN.md). The plan is the source of truth for scope,
-architecture, status, next actions, and the decision log. This file covers how to work in the
-repo.
+Read this first, then [`TASKS.md`](TASKS.md) and [`docs/PLAN.md`](docs/PLAN.md). The plan is
+the source of truth for scope, architecture, status, next actions, and the decision log.
+TASKS.md says who is doing what right now. This file covers how to work in the repo.
 
 ## What this is
 
@@ -13,39 +13,67 @@ TypeScript. One maintainer works on it with AI coding agents.
 
 ## Where things stand
 
-See **PLAN.md §1 (Status)** for the current state. In short: Phases 0, 1a (`bart-data`), 1b
-(`bart-math`), the initial offline-tested implementation of 1c (`apps/backend`), `packages/bart-ui`,
-and the Phase 2 fixture-backed **UI design layer** in `apps/web` (built to
-[`docs/DESIGN.md`](docs/DESIGN.md)) are complete. Next up:
-- wiring `apps/web` to `apps/backend` REST + `socket.io` (the self-hosted MapLibre/PMTiles street
-  map is already in place; its tile file is gitignored, see `apps/web/README.md`), and
-  adding `upcomingStops` to `GET /v1/trains/:tripId` and `train:position` for stop alarms;
-- refreshing the GTFS data and verifying live BART feeds, once the maintainer gives the
-  go-ahead;
-- deploying `apps/web` to Vercel with the map tiles on Cloudflare R2 (decided 2026-12-02; steps
-  in `apps/web/README.md`). The site shows a sample-data preview bar until it reads live data
-  (`SAMPLE_DATA_ONLY` in `apps/web/src/lib/mock-data.ts`). The backend's host is still open.
+See **PLAN.md §1 (Status)** for the current state. In short: Phases 0, 1a (`bart-data`, refreshed to GTFS v72 through `2027-01-10`), 1b
+(`bart-math` including `deriveUpcomingStops`), 1c (`apps/backend`, verified against live BART GTFS-RT & legacy feeds), `packages/bart-ui`, and `apps/web` (built to [`docs/DESIGN.md`](docs/DESIGN.md) with live `apps/backend` REST + `socket.io` wiring, 10s map tweening, and `StopAlarmMonitor`) are complete. Remaining for Phase 2 launch:
+
+- choosing the backend's host (still open; it needs an always-on Node process with
+  WebSockets) and setting `NEXT_PUBLIC_API_URL` on Vercel. The web preview is already live at
+  https://baybound.vercel.app (Vercel, map tiles on Cloudflare R2) and shows the sample-data
+  bar in production until `NEXT_PUBLIC_API_URL` is configured (`SAMPLE_DATA_ONLY` in
+  `apps/web/src/lib/mock-data.ts`);
+- capturing Playwright visual review screenshots at 390px and 1440px in dark/light themes
+  and finalizing Privacy / Terms copy before public launch.
 
 ## Repo map
 
-| Path | What it is |
-| --- | --- |
-| `packages/bart-config` | Shared tsconfig (strict), ESLint flat config, Prettier |
-| `packages/bart-data` | GTFS refresh pipeline (`src/pipeline/`), Zod schemas (`src/schemas.ts`), checked-in dataset (`generated/`). See its [README](packages/bart-data/README.md) |
-| `packages/bart-math` | Pure transit logic (fares, RAPTOR trip planner, train positions, ETD resolution, Train Sync). See its [README](packages/bart-math/README.md) |
-| `packages/bart-ui` | Platform-neutral brand tokens (`tokens.css` / `tokens.ts`), signage copy/disclaimer (`copy.ts`), and optimized logo SVGs (`assets/`). See its [README](packages/bart-ui/README.md) |
-| `apps/backend` | Express 5 + `socket.io` API, 10s/60s BART poller, raw NDJSON logger, in-memory stores. See its [README](apps/backend/README.md) |
-| `apps/web` | Next.js 16 App Router web portal (currently UI design layer backed by `bart-data` + fixtures). See its [README](apps/web/README.md) |
-| `docs/PLAN.md` | The plan (canonical) |
-| `docs/plan.html` | The maintainer's published plan page; must render the same content as PLAN.md |
-| `docs/DESIGN.md` | Web design spec: tokens, motion, components, page layouts, copy. Build UI to this; there is no Figma |
-| `docs/design/` | Locked logo vector masters (`baybound-mark.svg` transparent, `baybound-app-icon.svg` on `#090B0E`). Shipped/optimized copies go in `bart-ui/assets/` |
-| `docs/archive/` | Superseded documents, kept verbatim for history |
+| Path                   | What it is                                                                                                                                                                                |
+| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `packages/bart-config` | Shared tsconfig (strict), ESLint flat config, Prettier                                                                                                                                    |
+| `packages/bart-data`   | GTFS refresh pipeline (`src/pipeline/`), Zod schemas (`src/schemas.ts`), checked-in dataset (`generated/`). See its [README](packages/bart-data/README.md)                                |
+| `packages/bart-math`   | Pure transit logic (fares, RAPTOR trip planner, train positions, ETD resolution, Train Sync). See its [README](packages/bart-math/README.md)                                              |
+| `packages/bart-ui`     | Platform-neutral brand tokens (`tokens.css` / `tokens.ts`), signage copy/disclaimer (`copy.ts`), and optimized logo SVGs (`assets/`). See its [README](packages/bart-ui/README.md)        |
+| `apps/backend`         | Express 5 + `socket.io` API, 10s/60s BART poller, raw NDJSON logger, in-memory stores. See its [README](apps/backend/README.md)                                                           |
+| `apps/web`             | Next.js 16 App Router web portal wired to `apps/backend` REST + `socket.io` (with sample-data fallback when `NEXT_PUBLIC_API_URL` is unset in prod). See its [README](apps/web/README.md) |
+| `docs/PLAN.md`         | The plan (canonical)                                                                                                                                                                      |
+| `docs/plan.html`       | The maintainer's published plan page; must render the same content as PLAN.md                                                                                                             |
+| `docs/DESIGN.md`       | Web design spec: tokens, motion, components, page layouts, copy. Build UI to this; there is no Figma                                                                                      |
+| `docs/design/`         | Locked logo vector masters (`baybound-mark.svg` transparent, `baybound-app-icon.svg` on `#090B0E`). Shipped/optimized copies go in `bart-ui/assets/`                                      |
+| `docs/archive/`        | Superseded documents, kept verbatim for history                                                                                                                                           |
+
+## Two agents, two worktrees
+
+Two AI agents work on Baybound at the same time, each in its own git worktree, so neither
+edits files the other has open:
+
+| Who                      | Folder                  | Branch   | Web port | API port |
+| ------------------------ | ----------------------- | -------- | -------- | -------- |
+| Maintainer (integration) | `BART-Baybound/`        | `main`   | 3000     | 4000     |
+| Neon (Antigravity)       | `BART-Baybound-neon/`   | `neon`   | 3100     | 4100     |
+| Claude (Claude Code)     | `BART-Baybound-claude/` | `claude` | 3200     | 4200     |
+
+- **Read [`TASKS.md`](TASKS.md) at the start of every session, and keep it current** as you
+  claim, block, and finish tasks; its top section says how. It lives on `main` only: edit it in
+  the main checkout and commit it by itself, never on your branch.
+- **Work only in your own worktree.** Don't edit files in the other agent's worktree, or in
+  the main checkout except `TASKS.md`. The main checkout stays on `main` with a clean working
+  tree. It's where work lands and where the maintainer runs the app.
+- **Claude Code sessions start in the main checkout.** Switch into `../BART-Baybound-claude`
+  with `EnterWorktree` (its `path` option) before editing anything.
+- **Setting up a worktree:** `node scripts/worktree.mjs <name> <web port> <api port>`. It adds
+  the worktree beside the main checkout on branch `<name>`, copies `.env` with the API port,
+  points the web app at that port in `apps/web/.env.local`, links the map tile file, and runs
+  `pnpm install`. Start the web app with `pnpm --filter @baybound/web dev --port <web port>`.
+- **Landing work on `main`:**
+  1. In your worktree, run `git rebase main`, then `pnpm check`.
+  2. From the main checkout, run `git merge --ff-only <your branch>`, then `git push`.
+  3. If `main` moved in the meantime, rebase and check again.
+  4. Mark the task done in TASKS.md, with the commit hash.
 
 ## Commands
 
 ```bash
 pnpm install
+node scripts/worktree.mjs <name> <web port> <api port>   # set up an agent's worktree
 pnpm check          # lint + typecheck + test + build across the workspace (what CI runs)
 pnpm test           # tests only
 pnpm refresh-data   # re-download BART GTFS and regenerate packages/bart-data/generated (network!)
@@ -67,9 +95,10 @@ pnpm --filter @baybound/bart-data refresh -- --from-file path/to/google_transit.
    transfers, and lines from data; never hard-code them.
 5. **Never hand-edit `packages/bart-data/generated/*.json`.** Change the pipeline and
    regenerate. Validation runs before any file is written, so a bad feed can't land.
-6. **`pnpm check` must be green before committing.** It's a solo project: commit straight to
-   `main` and push. Commit subjects follow the pattern `Phase 1b: <what>`. Don't commit `.env`
-   (it holds the real `BART_API_KEY`).
+6. **`pnpm check` must be green before anything lands on `main`.** Commit on your own branch
+   in your worktree, then fast-forward `main` and push (see "Two agents, two worktrees"). There
+   are no pull requests. Commit subjects follow the pattern `Phase 2: <what>`. Don't commit
+   `.env` (it holds the real `BART_API_KEY`).
 7. **Keep all context and documentation current.** Whenever you finish a phase, make a
    major feature change, add/modify APIs or socket events, fix a non-trivial bug, or refactor
    architecture/files, update **every affected doc in the same commit** so a cold-start agent
@@ -115,3 +144,6 @@ pnpm --filter @baybound/bart-data refresh -- --from-file path/to/google_transit.
   `package.json` files with them; use the editor tools or a BOM-free writer.
 - `.env` (gitignored) holds the maintainer's registered `BART_API_KEY`. `.env.example` has the
   public demo key and optional backend config vars.
+- Each worktree has its own gitignored `node_modules`, `.env`, `apps/web/.env.local`, and map
+  tile link, which `scripts/worktree.mjs` sets up. Installs are quick because pnpm's package
+  store is shared.

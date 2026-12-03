@@ -2,9 +2,11 @@
 
 Next.js App Router web portal for Baybound, built to [`docs/DESIGN.md`](../../docs/DESIGN.md) on top of [`@baybound/bart-ui`](../../packages/bart-ui/README.md), [`@baybound/bart-data`](../../packages/bart-data/README.md), and [`@baybound/bart-math`](../../packages/bart-math/README.md).
 
-## Current scope (UI design layer)
+## Current scope (live-wired web portal)
 
-This initial build delivers the full design system, pages, motion choreography, light/dark themes, Open Graph link previews, and interactive client preferences backed by static `@baybound/bart-data` plus typed fixtures (`src/lib/mock-data.ts`). The map (`/map`) is a live MapLibre map over our self-hosted street tiles (below). Live backend REST/WebSocket wiring and the `upcomingStops` backend field are still to come.
+`apps/web` implements the full design system, pages, motion choreography, light/dark themes, Open Graph link previews, and interactive client preferences backed by `@baybound/bart-data`, `@baybound/bart-math`, and live `apps/backend` REST + `socket.io` integration (`src/lib/api.ts`, `src/lib/realtime.ts`, `src/lib/live-data.tsx`, `src/components/shell/StopAlarmMonitor.tsx`). The map (`/map`) renders a live MapLibre map over our self-hosted street tiles (below) with 10-second linear marker tweening over `GeoJSONSource.setData()`.
+
+By default, `SAMPLE_DATA_ONLY` (`src/lib/mock-data.ts`) is `false` in development (connecting to `NEXT_PUBLIC_API_URL` or `<protocol>//<hostname>:4000`) and `true` in static production builds unless `NEXT_PUBLIC_API_URL` is configured (or `NEXT_PUBLIC_SAMPLE_DATA=true` is set).
 
 ## Commands
 
@@ -23,8 +25,8 @@ pnpm --filter @baybound/web test              # run Vitest unit tests
 
 - **Static BART lookups:** Station metadata, rail line colors, fares (`@baybound/bart-math`), and `/stations` line order/timetables come straight from `@baybound/bart-data`. Heavy timetable derivation stays server-side in `src/lib/bart-timetable.ts`.
 - **Network SVG generator:** `scripts/generate-network.mjs` runs Douglas–Peucker simplification over `@baybound/bart-data` track shapes and writes compact SVG paths + matching lat/lng projection bounds to `src/generated/network-data.ts`.
-- **Typed fixture adapter (`src/lib/mock-data.ts` & `src/lib/types.ts`):** All UI components read shapes matching `apps/backend` REST and `socket.io` contracts (`EnrichedDeparture`, `SyncSession`, `TrackedTrain`, `ServiceAlert`, `SnapshotMeta`), so live Phase 2 integration swaps only the data hooks without changing UI components.
-- **Map (`src/components/transit/MapCanvas.tsx`, `src/lib/map-style.ts`):** MapLibre 6 + `pmtiles` behind `MapCanvasProps`. `buildMapStyle()` is a pure, tested function that filters the `@protomaps/basemaps` layers to land, water, roads, and labels, recolors them from `bart-ui` tokens, and adds BART lines, stations, and trains from `src/generated/map-geo.ts` (written by `generate-network.mjs`). Labels use the Manrope TTFs in `public/map/fonts` through the style's `font-faces`. `scripts/copy-map-worker.mjs` copies MapLibre's worker into `public/map` on dev and build (gitignored), because bundling breaks the URL MapLibre would load it from.
+- **Live API & `socket.io` client (`src/lib/api.ts`, `src/lib/realtime.ts`, `src/lib/live-data.tsx`, `src/components/shell/StopAlarmMonitor.tsx`):** Polls `/v1/alerts` (60s), `/v1/departures/:station` (15s), and `/v1/trains` (10s) with `document.hidden` pause/resume and 300ms delayed loading placeholders; streams `train:position` and `sync:*` updates over one ref-counted `socket.io-client` connection per tab; and runs delay-tracking browser Stop Alarms with Web Audio chime and click-requested Notifications.
+- **Map (`src/components/transit/MapCanvas.tsx`, `src/lib/map-style.ts`):** MapLibre 6 + `pmtiles` behind `MapCanvasProps`. `buildMapStyle()` is a pure, tested function that filters the `@protomaps/basemaps` layers to land, water, roads, and labels, recolors them from `bart-ui` tokens, and adds BART lines, stations, and trains from `src/generated/map-geo.ts` (written by `generate-network.mjs`). Train markers smoothly tween linearly over 10 seconds via `GeoJSONSource.setData()` (snapping on reduced motion, hidden tab, or >2 km jump). Labels use the Manrope TTFs in `public/map/fonts` through the style's `font-faces`. `scripts/copy-map-worker.mjs` copies MapLibre's worker into `public/map` on dev and build (gitignored), because bundling breaks the URL MapLibre would load it from.
 
 ## Map tiles
 
@@ -38,11 +40,11 @@ Add `--dry-run` first to see the size. If you change the box, update `MAP_TILE_B
 
 ## Deploy (Vercel + Cloudflare R2)
 
-The site runs on Vercel. The tile file is too big for git, so it lives on Cloudflare R2, which serves the byte ranges MapLibre asks for and doesn't charge for bandwidth. Until the app reads live data, every page shows a "Sample data only" bar (`SAMPLE_DATA_ONLY` in `src/lib/mock-data.ts`).
+The site runs on Vercel at https://baybound.vercel.app. The tile file is too big for git, so it lives on Cloudflare R2, which serves the byte ranges MapLibre asks for and doesn't charge for bandwidth. Until the app reads live data, every page shows a "Sample data only" bar (`SAMPLE_DATA_ONLY` in `src/lib/mock-data.ts`).
 
 **Map tiles on R2:**
 
-1. Create an R2 bucket and upload `public/map/bay-area.pmtiles` (the dashboard takes files up to 300 MB).
+1. Create an R2 bucket and upload `public/map/bay-area.pmtiles` (the dashboard takes files up to 300 MB). If the dashboard upload stalls, `npx wrangler r2 object put <bucket>/bay-area.pmtiles --file public/map/bay-area.pmtiles --remote` does the same; add `--cache-control "public, max-age=2592000"` so browsers keep the tiles they've loaded.
 2. In the bucket's settings, turn on the public development URL (`https://pub-<id>.r2.dev`). It's rate-limited, so move to a custom domain once the site has one.
 3. Add this CORS policy, with the site's real address:
 

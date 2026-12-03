@@ -1,15 +1,18 @@
+"use client";
+
 import Link from "next/link";
 
 import { LineTag } from "@/components/ui/LineTag";
 import { SignalGlyph } from "@/components/ui/SignalGlyph";
 import { railLines } from "@/lib/bart-static";
-import { MOCK_ALERTS } from "@/lib/mock-data";
+import { useLiveData } from "@/lib/live-data";
 
 import styles from "./LineStatusStrip.module.css";
 
 export function LineStatusStrip() {
+  const { alerts } = useLiveData();
   const countByLine = new Map<string, number>();
-  for (const alert of MOCK_ALERTS) {
+  for (const alert of alerts) {
     if (alert.source !== "gtfs-rt") continue;
     for (const lid of alert.affectedLineIds) {
       countByLine.set(lid, (countByLine.get(lid) ?? 0) + 1);

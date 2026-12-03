@@ -3,17 +3,11 @@
 Pure, deterministic transit logic shared by `@baybound/backend` and future web/mobile clients. Every core function takes `(staticData, overlay, params) => result` with zero network calls, zero I/O, and zero hardcoded stations, lines, or transfer hubs.
 
 ```ts
-import {
-  fares,
-  lines,
-  shapes,
-  stations,
-  timetable,
-  transfers,
-} from "@baybound/bart-data";
+import { fares, lines, shapes, stations, timetable, transfers } from "@baybound/bart-data";
 import {
   calculateFare,
   deriveTrainPositions,
+  deriveUpcomingStops,
   EMPTY_OVERLAY,
   planSync,
   planTrip,
@@ -34,16 +28,16 @@ const staticData: BartStaticData = {
 
 ## Modules & public API
 
-| File | Purpose | Key exports |
-| --- | --- | --- |
-| [`src/types.ts`](src/types.ts) | Core input/overlay contracts | `BartStaticData`, `ServiceClock`, `RealtimeOverlay`, `TripUpdateOverlay`, `StopTimeUpdate`, `EMPTY_OVERLAY`, `SyncPadding` |
-| [`src/time.ts`](src/time.ts) | GTFS service calendar & Pacific clock math | `DEFAULT_SYNC_PADDING`, `BART_TIMEZONE`, `SERVICE_DAY_CUTOFF_SEC`, `minutesBetween`, `isServiceActiveOnDate`, `toServiceClock`, `serviceClockToEpochSec`, `formatServiceTime`, `parseGtfsDate`, `formatGtfsDate`, `shiftGtfsDate`, `gtfsWeekdayIndex` |
-| [`src/index-data.ts`](src/index-data.ts) | Cached lookup index & delay propagation | `createTransitIndex`, `getTransitIndex`, `getTransferTimeSec`, `resolveTripSchedule`, `getActiveResolvedTrips`, `getProjectedStopDistances`, `DEFAULT_SAME_PLATFORM_TRANSFER_SEC`, `DEFAULT_CROSS_PLATFORM_TRANSFER_SEC` |
-| [`src/fares.ts`](src/fares.ts) | O-D fare lookup in integer cents | `calculateFare`, `calculateAllFares`, `formatCents`, `FareCategoryKey`, `FareResult` |
-| [`src/planner.ts`](src/planner.ts) | Forward & reverse RAPTOR trip planner | `planTrip`, `findEarliestArrival`, `findLatestDeparturePareto`, `reevaluateTripItinerary`, `assembleItinerary`, `buildTripLeg`, `PlanTripParams`, `TripItinerary`, `TripLeg`, `TripTransfer` |
-| [`src/positions.ts`](src/positions.ts) | Stateless live train position derivation | `deriveTrainPositions`, `deriveTrainPosition`, `TrainPosition`, `TrainStatus`, `DeriveTrainPositionsOptions` |
-| [`src/resolve.ts`](src/resolve.ts) | Live ETD estimate → `tripId` matching | `resolveDeparture`, `resolveDepartures`, `DEFAULT_MAX_RESOLVE_TIME_DIFF_SEC`, `EtdEstimate`, `ResolvedDeparture` |
-| [`src/sync.ts`](src/sync.ts) | Multiplayer Train Sync planning & re-planning | `planSync`, `replanSync`, `DEFAULT_HYSTERESIS_SEC`, `DEFAULT_TIME_SHIFT_TOLERANCE_SEC`, `DEFAULT_SYNC_SEARCH_WINDOW_SEC`, `SyncItinerary`, `ReplanSyncResult`, `SyncBreakReason` |
+| File                                     | Purpose                                         | Key exports                                                                                                                                                                                                                                           |
+| ---------------------------------------- | ----------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [`src/types.ts`](src/types.ts)           | Core input/overlay contracts                    | `BartStaticData`, `ServiceClock`, `RealtimeOverlay`, `TripUpdateOverlay`, `StopTimeUpdate`, `EMPTY_OVERLAY`, `SyncPadding`                                                                                                                            |
+| [`src/time.ts`](src/time.ts)             | GTFS service calendar & Pacific clock math      | `DEFAULT_SYNC_PADDING`, `BART_TIMEZONE`, `SERVICE_DAY_CUTOFF_SEC`, `minutesBetween`, `isServiceActiveOnDate`, `toServiceClock`, `serviceClockToEpochSec`, `formatServiceTime`, `parseGtfsDate`, `formatGtfsDate`, `shiftGtfsDate`, `gtfsWeekdayIndex` |
+| [`src/index-data.ts`](src/index-data.ts) | Cached lookup index & delay propagation         | `createTransitIndex`, `getTransitIndex`, `getTransferTimeSec`, `resolveTripSchedule`, `getActiveResolvedTrips`, `getProjectedStopDistances`, `DEFAULT_SAME_PLATFORM_TRANSFER_SEC`, `DEFAULT_CROSS_PLATFORM_TRANSFER_SEC`                              |
+| [`src/fares.ts`](src/fares.ts)           | O-D fare lookup in integer cents                | `calculateFare`, `calculateAllFares`, `formatCents`, `FareCategoryKey`, `FareResult`                                                                                                                                                                  |
+| [`src/planner.ts`](src/planner.ts)       | Forward & reverse RAPTOR trip planner           | `planTrip`, `findEarliestArrival`, `findLatestDeparturePareto`, `reevaluateTripItinerary`, `assembleItinerary`, `buildTripLeg`, `PlanTripParams`, `TripItinerary`, `TripLeg`, `TripTransfer`                                                          |
+| [`src/positions.ts`](src/positions.ts)   | Stateless live train position & stop derivation | `deriveTrainPositions`, `deriveTrainPosition`, `deriveUpcomingStops`, `TrainPosition`, `UpcomingStop`, `TrainStatus`, `DeriveTrainPositionsOptions`                                                                                                   |
+| [`src/resolve.ts`](src/resolve.ts)       | Live ETD estimate → `tripId` matching           | `resolveDeparture`, `resolveDepartures`, `DEFAULT_MAX_RESOLVE_TIME_DIFF_SEC`, `EtdEstimate`, `ResolvedDeparture`                                                                                                                                      |
+| [`src/sync.ts`](src/sync.ts)             | Multiplayer Train Sync planning & re-planning   | `planSync`, `replanSync`, `DEFAULT_HYSTERESIS_SEC`, `DEFAULT_TIME_SHIFT_TOLERANCE_SEC`, `DEFAULT_SYNC_SEARCH_WINDOW_SEC`, `SyncItinerary`, `ReplanSyncResult`, `SyncBreakReason`                                                                      |
 
 ## Invariants & design notes
 

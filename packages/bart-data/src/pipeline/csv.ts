@@ -16,9 +16,7 @@ export function parseCsv(text: string): Record<string, string>[] {
     if (!row) continue;
     if (row.length === 1 && row[0] === "") continue; // trailing blank line
     if (row.length !== columns.length) {
-      throw new Error(
-        `CSV row ${i + 1} has ${row.length} fields, expected ${columns.length}`,
-      );
+      throw new Error(`CSV row ${i + 1} has ${row.length} fields, expected ${columns.length}`);
     }
     const record: Record<string, string> = {};
     for (let c = 0; c < columns.length; c++) {

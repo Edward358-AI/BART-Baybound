@@ -1,6 +1,7 @@
 "use client";
 
 import type { Station } from "@baybound/bart-data";
+import { toServiceClock } from "@baybound/bart-math";
 import { EMPTY_COPY } from "@baybound/bart-ui";
 import { useMemo, useState } from "react";
 
@@ -12,8 +13,9 @@ import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { lineById } from "@/lib/bart-static";
 import type { PlatformLineUsage, StationTimetableGroup } from "@/lib/bart-timetable";
 import { formatClockTime } from "@/lib/format";
-import { MOCK_ALERTS } from "@/lib/mock-data";
-import { usePreferences } from "@/lib/preferences";
+import { useLiveData } from "@/lib/live-data";
+import { SAMPLE_DATA_ONLY } from "@/lib/mock-data";
+import { useClockNowMs, usePreferences } from "@/lib/preferences";
 
 import styles from "./StationDetailView.module.css";
 
@@ -27,17 +29,22 @@ export function StationDetailView({
   timetableGroups: readonly StationTimetableGroup[];
 }) {
   const { hydrated, isStationSaved, toggleSavedStation } = usePreferences();
+  const { alerts } = useLiveData();
+  const nowMs = useClockNowMs();
 
   const saved = hydrated && isStationSaved(station.id);
   const railLineIds = station.lines.filter((lid) => lineById.get(lid)?.kind === "rail");
 
   const elevatorOutages = useMemo(
     () =>
-      MOCK_ALERTS.filter(
-        (a) => a.source === "elevator" && a.affectedStationIds.includes(station.id),
-      ),
-    [station.id],
+      alerts.filter((a) => a.source === "elevator" && a.affectedStationIds.includes(station.id)),
+    [alerts, station.id],
   );
+
+  const currentHour =
+    SAMPLE_DATA_ONLY || nowMs <= 0
+      ? 17
+      : Math.floor(toServiceClock(new Date(nowMs)).timeSec / 3600);
 
   const [dayType, setDayType] = useState<"weekday" | "saturday" | "sunday">(
     timetableGroups[0]?.dayType ?? "weekday",
@@ -137,7 +144,7 @@ export function StationDetailView({
           {activeDest ? (
             <div className={styles.timetableGrid}>
               {activeDest.timesSec.map((sec, idx) => {
-                const highlight = sec >= 17 * 3600 && sec < 18 * 3600;
+                const highlight = sec >= currentHour * 3600 && sec < (currentHour + 1) * 3600;
                 return (
                   <span
                     key={`${sec}-${idx}`}

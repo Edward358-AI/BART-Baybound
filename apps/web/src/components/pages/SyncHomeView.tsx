@@ -1,7 +1,7 @@
 "use client";
 
 import type { StationId } from "@baybound/bart-data";
-import { DEFAULT_SYNC_PADDING } from "@baybound/bart-math";
+import { DEFAULT_SYNC_PADDING, type SyncPadding } from "@baybound/bart-math";
 import { STORAGE_KEYS } from "@baybound/bart-ui";
 import { ChevronDown, ChevronUp } from "lucide-react";
 import Link from "next/link";
@@ -11,10 +11,31 @@ import { useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { StationPicker } from "@/components/ui/StationPicker";
 import { TextInput } from "@/components/ui/TextInput";
+import { ApiError, createSyncSession, joinSyncSession, planSyncSession } from "@/lib/api";
 import { normalizeShareCodeInput } from "@/lib/format";
-import { MOCK_SYNC_SESSIONS, SYNC_PREVIEW_LINKS } from "@/lib/mock-data";
+import { MOCK_SYNC_SESSIONS, SAMPLE_DATA_ONLY, SYNC_PREVIEW_LINKS } from "@/lib/mock-data";
 
 import styles from "./SyncHomeView.module.css";
+
+function parsePaddingLabel(raw: string): SyncPadding {
+  const m = /(\d+)\D+(\d+)/.exec(raw);
+  if (!m) return { ...DEFAULT_SYNC_PADDING };
+  const minMinutes = Math.max(0, Math.min(30, Number(m[1])));
+  const maxMinutes = Math.max(minMinutes, Math.min(60, Number(m[2])));
+  return { minMinutes, maxMinutes };
+}
+
+function persistRiderId(code: string, riderId: string): void {
+  try {
+    const stored = JSON.parse(
+      window.localStorage.getItem(STORAGE_KEYS.syncRiders) ?? "{}",
+    ) as Record<string, string>;
+    stored[code.toUpperCase()] = riderId;
+    window.localStorage.setItem(STORAGE_KEYS.syncRiders, JSON.stringify(stored));
+  } catch {
+    // Ignore
+  }
+}
 
 export function SyncHomeView() {
   const router = useRouter();
@@ -29,37 +50,51 @@ export function SyncHomeView() {
     `${DEFAULT_SYNC_PADDING.minMinutes}–${DEFAULT_SYNC_PADDING.maxMinutes} min`,
   );
   const [startError, setStartError] = useState<string | null>(null);
+  const [startBusy, setStartBusy] = useState(false);
 
   // Join with a code form
   const [rawCode, setRawCode] = useState("");
   const [joinOrigin, setJoinOrigin] = useState<StationId | null>("HAYW");
   const [joinName, setJoinName] = useState("");
   const [joinError, setJoinError] = useState<string | null>(null);
+  const [joinBusy, setJoinBusy] = useState(false);
 
   const normalizedCode = normalizeShareCodeInput(rawCode);
   const codeValid = normalizedCode.length === 6;
 
-  const handleStart = (e: React.FormEvent) => {
+  const handleStart = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!startOrigin) {
       setStartError("Pick your starting station.");
       return;
     }
     setStartError(null);
-    const targetCode = "W8T2N9";
-    try {
-      const stored = JSON.parse(
-        window.localStorage.getItem(STORAGE_KEYS.syncRiders) ?? "{}",
-      ) as Record<string, string>;
-      stored[targetCode] = "rider-you";
-      window.localStorage.setItem(STORAGE_KEYS.syncRiders, JSON.stringify(stored));
-    } catch {
-      // Ignore
+
+    if (SAMPLE_DATA_ONLY) {
+      const targetCode = "W8T2N9";
+      persistRiderId(targetCode, "rider-you");
+      router.push(`/sync/${targetCode}`);
+      return;
     }
-    router.push(`/sync/${targetCode}`);
+
+    setStartBusy(true);
+    try {
+      const res = await createSyncSession({
+        origin: startOrigin,
+        label: startName.trim() || undefined,
+        destination: startDest ?? undefined,
+        nexusHint: nexusHint ?? undefined,
+        padding: parsePaddingLabel(paddingLabel),
+      });
+      persistRiderId(res.session.code, res.riderId);
+      router.push(`/sync/${res.session.code}`);
+    } catch (err) {
+      setStartBusy(false);
+      setStartError(err instanceof ApiError ? err.message : "Could not start sync session.");
+    }
   };
 
-  const handleJoin = (e: React.FormEvent) => {
+  const handleJoin = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!codeValid) {
       setJoinError("Enter a six-character sync code.");
@@ -70,19 +105,29 @@ export function SyncHomeView() {
       return;
     }
     setJoinError(null);
-    const targetCode = MOCK_SYNC_SESSIONS[normalizedCode] ? normalizedCode : normalizedCode;
-    try {
-      const stored = JSON.parse(
-        window.localStorage.getItem(STORAGE_KEYS.syncRiders) ?? "{}",
-      ) as Record<string, string>;
-      stored[targetCode] = "rider-maya";
-      window.localStorage.setItem(STORAGE_KEYS.syncRiders, JSON.stringify(stored));
-    } catch {
-      // Ignore
+
+    if (SAMPLE_DATA_ONLY) {
+      const targetCode = MOCK_SYNC_SESSIONS[normalizedCode] ? normalizedCode : normalizedCode;
+      persistRiderId(targetCode, "rider-maya");
+      const resolvedDest = targetCode === "W8T2N9" ? "K7P4M2" : targetCode;
+      router.push(`/sync/${resolvedDest}`);
+      return;
     }
-    // DESIGN.md §11.2 #4: joiner's client plans right away and lands directly in the planned state.
-    const resolvedDest = targetCode === "W8T2N9" ? "K7P4M2" : targetCode;
-    router.push(`/sync/${resolvedDest}`);
+
+    setJoinBusy(true);
+    try {
+      const joined = await joinSyncSession(normalizedCode, {
+        origin: joinOrigin,
+        label: joinName.trim() || undefined,
+      });
+      persistRiderId(normalizedCode, joined.riderId);
+      // DESIGN.md §11.2 #4: joiner's client plans right away and lands directly in the planned state.
+      await planSyncSession(normalizedCode);
+      router.push(`/sync/${normalizedCode}`);
+    } catch (err) {
+      setJoinBusy(false);
+      setJoinError(err instanceof ApiError ? err.message : "Could not join sync session.");
+    }
   };
 
   return (
@@ -167,8 +212,8 @@ export function SyncHomeView() {
           )}
 
           <div className={styles.panelAction}>
-            <Button type="submit" variant="primary" mobileLarge>
-              Start a sync
+            <Button type="submit" variant="primary" mobileLarge disabled={startBusy}>
+              {startBusy ? "Starting..." : "Start a sync"}
             </Button>
           </div>
         </form>
@@ -215,26 +260,37 @@ export function SyncHomeView() {
           )}
 
           <div className={styles.panelAction}>
-            <Button type="submit" variant={codeValid ? "primary" : "secondary"} mobileLarge>
-              Join
+            <Button
+              type="submit"
+              variant={codeValid ? "primary" : "secondary"}
+              mobileLarge
+              disabled={joinBusy}
+            >
+              {joinBusy ? "Joining..." : "Join"}
             </Button>
           </div>
         </form>
       </div>
 
       {/* Design-state preview links for rapid fixture inspection */}
-      <section className={styles.previewStrip} aria-label="Sync UI state previews">
-        <span className="type-small" style={{ color: "var(--text-3)" }}>
-          UI state previews
-        </span>
-        <div className={styles.previewLinks}>
-          {SYNC_PREVIEW_LINKS.map((item) => (
-            <Link key={item.code} href={`/sync/${item.code}`} className="type-small hairline-link">
-              {item.label}
-            </Link>
-          ))}
-        </div>
-      </section>
+      {SAMPLE_DATA_ONLY && (
+        <section className={styles.previewStrip} aria-label="Sync UI state previews">
+          <span className="type-small" style={{ color: "var(--text-3)" }}>
+            UI state previews
+          </span>
+          <div className={styles.previewLinks}>
+            {SYNC_PREVIEW_LINKS.map((item) => (
+              <Link
+                key={item.code}
+                href={`/sync/${item.code}`}
+                className="type-small hairline-link"
+              >
+                {item.label}
+              </Link>
+            ))}
+          </div>
+        </section>
+      )}
     </div>
   );
 }

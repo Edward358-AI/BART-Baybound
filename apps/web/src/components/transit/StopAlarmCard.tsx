@@ -12,6 +12,7 @@ import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { SignalGlyph } from "@/components/ui/SignalGlyph";
 import { getStationName } from "@/lib/bart-static";
 import { formatClockTime } from "@/lib/format";
+import { SAMPLE_DATA_ONLY } from "@/lib/mock-data";
 import { usePreferences } from "@/lib/preferences";
 import type { TrackedTrain } from "@/lib/types";
 
@@ -34,40 +35,54 @@ export interface StopAlarmCardProps {
 export function StopAlarmCard({
   train,
   initialStationId,
-  previewDelayShiftSec = 0,
+  previewDelayShiftSec,
   previewState,
 }: StopAlarmCardProps) {
   const { stopAlarms, armStopAlarm, cancelStopAlarm, showToast } = usePreferences();
+
+  const selectableStops = useMemo(
+    () => train.upcomingStops.filter((s) => !s.skipped),
+    [train.upcomingStops],
+  );
 
   const existingAlarm = stopAlarms.find((a) => a.tripId === train.tripId);
 
   const defaultStopId =
     existingAlarm?.stationId ??
     initialStationId ??
-    train.upcomingStops[train.upcomingStops.length - 1]?.stationId ??
+    selectableStops[selectableStops.length - 1]?.stationId ??
     train.nextStationId;
 
   const [selectedStopId, setSelectedStopId] = useState<StationId>(defaultStopId);
   const [leadMinutes, setLeadMinutes] = useState<1 | 2 | 5>(existingAlarm?.leadMinutes ?? 2);
-  const [simulatedShiftSec, setSimulatedShiftSec] = useState(previewDelayShiftSec);
+  const [simulatedShiftSec, setSimulatedShiftSec] = useState(previewDelayShiftSec ?? 0);
 
   const selectedStop = useMemo(
-    () => train.upcomingStops.find((s) => s.stationId === selectedStopId) ?? train.upcomingStops[0],
-    [selectedStopId, train.upcomingStops],
+    () => selectableStops.find((s) => s.stationId === selectedStopId) ?? selectableStops[0],
+    [selectableStops, selectedStopId],
   );
+  const resolvedStopId = selectedStop?.stationId ?? selectedStopId;
 
   const baseArrivalSec = selectedStop?.arrivalSec ?? 18 * 3600 + 17 * 60;
   const arrivalSec = baseArrivalSec + simulatedShiftSec;
   const alarmSec = arrivalSec - leadMinutes * 60;
   const isArmed = Boolean(existingAlarm);
   const movedByDelay = simulatedShiftSec >= 60;
+  const showPreviewDelayButton = SAMPLE_DATA_ONLY || previewDelayShiftSec !== undefined;
 
   const handleArm = () => {
+    if (
+      typeof window !== "undefined" &&
+      typeof Notification !== "undefined" &&
+      Notification.permission === "default"
+    ) {
+      void Notification.requestPermission();
+    }
     armStopAlarm({
       tripId: train.tripId,
       lineId: train.lineId,
       headsign: train.headsign,
-      stationId: selectedStopId,
+      stationId: resolvedStopId,
       leadMinutes,
       arrivalSec,
       delaySec: train.delaySec + simulatedShiftSec,
@@ -118,15 +133,20 @@ export function StopAlarmCard({
         <select
           id={`stop-select-${train.tripId}`}
           className={styles.select}
-          value={selectedStopId}
+          value={resolvedStopId}
+          disabled={selectableStops.length === 0}
           onChange={(e) => setSelectedStopId(e.target.value as StationId)}
         >
-          {train.upcomingStops.map((stop) => (
-            <option key={stop.stationId} value={stop.stationId}>
-              {getStationName(stop.stationId)} (
-              {formatClockTime(stop.arrivalSec + simulatedShiftSec)})
-            </option>
-          ))}
+          {selectableStops.length === 0 ? (
+            <option value={resolvedStopId}>No upcoming stops</option>
+          ) : (
+            selectableStops.map((stop) => (
+              <option key={stop.stationId} value={stop.stationId}>
+                {getStationName(stop.stationId)} (
+                {formatClockTime(stop.arrivalSec + simulatedShiftSec)})
+              </option>
+            ))
+          )}
         </select>
       </div>
 
@@ -166,21 +186,23 @@ export function StopAlarmCard({
             Cancel alarm
           </Button>
         ) : (
-          <Button variant="primary" onClick={handleArm}>
+          <Button variant="primary" onClick={handleArm} disabled={selectableStops.length === 0}>
             Set alarm
           </Button>
         )}
 
-        <Button
-          variant="quiet"
-          onClick={() => {
-            const next = simulatedShiftSec === 0 ? 180 : 0;
-            setSimulatedShiftSec(next);
-            if (next > 0) showToast("Simulated 3 min delay");
-          }}
-        >
-          {simulatedShiftSec > 0 ? "Reset delay" : "Preview delay shift"}
-        </Button>
+        {showPreviewDelayButton && (
+          <Button
+            variant="quiet"
+            onClick={() => {
+              const next = simulatedShiftSec === 0 ? 180 : 0;
+              setSimulatedShiftSec(next);
+              if (next > 0) showToast("Simulated 3 min delay");
+            }}
+          >
+            {simulatedShiftSec > 0 ? "Reset delay" : "Preview delay shift"}
+          </Button>
+        )}
       </div>
 
       <p className="type-small" style={{ color: "var(--text-3)" }}>

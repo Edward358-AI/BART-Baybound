@@ -5,15 +5,16 @@ import Link from "next/link";
 
 import { IconButton } from "@/components/ui/Button";
 import { LineTag } from "@/components/ui/LineTag";
-import { MOCK_ALERTS } from "@/lib/mock-data";
+import { useLiveData } from "@/lib/live-data";
 import { usePreferences } from "@/lib/preferences";
 
 import styles from "./Shell.module.css";
 
 export function AdvisoryBar() {
   const { dismissedAlerts, dismissAlert } = usePreferences();
+  const { alerts } = useLiveData();
 
-  const activeServiceAlerts = MOCK_ALERTS.filter(
+  const activeServiceAlerts = alerts.filter(
     (alert) => alert.source === "gtfs-rt" && !dismissedAlerts.includes(alert.id),
   );
 

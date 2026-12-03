@@ -15,18 +15,18 @@ pnpm --filter @baybound/backend test      # run offline Vitest suite (mocks + st
 
 ## Environment variables
 
-| Variable | Default | Purpose |
-| --- | --- | --- |
-| `PORT` | `4000` | HTTP + `socket.io` listen port |
-| `BART_API_KEY` | `MW9S-E7SL-26DU-VV8V` | BART Legacy API key (public demo key in `.env.example`; real key in gitignored `.env`) |
-| `CORS_ORIGIN` | `*` (`true`) | Comma-separated allowed CORS origins for REST & `socket.io` |
-| `RAW_LOG_DIR` | `logs` | Directory for `<YYYY-MM-DD>-<feed>.ndjson` raw logs, or `off` to disable |
-| `FAST_POLL_MS` | `10000` | Poll interval (ms) for GTFS-RT TripUpdates and legacy ETD |
-| `SLOW_POLL_MS` | `60000` | Poll interval (ms) for GTFS-RT ServiceAlerts and legacy elevator advisories |
-| `SESSION_TTL_MS` | `14400000` | In-memory Train Sync session TTL (4 hours) |
-| `BART_TRIP_UPDATES_URL` | `https://api.bart.gov/gtfsrt/tripupdate.aspx` | Override TripUpdates feed URL |
-| `BART_ALERTS_URL` | `https://api.bart.gov/gtfsrt/alerts.aspx` | Override ServiceAlerts feed URL |
-| `BART_LEGACY_API_URL` | `https://api.bart.gov/api` | Override legacy BART API base URL |
+| Variable                | Default                                       | Purpose                                                                                |
+| ----------------------- | --------------------------------------------- | -------------------------------------------------------------------------------------- |
+| `PORT`                  | `4000`                                        | HTTP + `socket.io` listen port                                                         |
+| `BART_API_KEY`          | `MW9S-E7SL-26DU-VV8V`                         | BART Legacy API key (public demo key in `.env.example`; real key in gitignored `.env`) |
+| `CORS_ORIGIN`           | `*` (`true`)                                  | Comma-separated allowed CORS origins for REST & `socket.io`                            |
+| `RAW_LOG_DIR`           | `logs`                                        | Directory for `<YYYY-MM-DD>-<feed>.ndjson` raw logs, or `off` to disable               |
+| `FAST_POLL_MS`          | `10000`                                       | Poll interval (ms) for GTFS-RT TripUpdates and legacy ETD                              |
+| `SLOW_POLL_MS`          | `60000`                                       | Poll interval (ms) for GTFS-RT ServiceAlerts and legacy elevator advisories            |
+| `SESSION_TTL_MS`        | `14400000`                                    | In-memory Train Sync session TTL (4 hours)                                             |
+| `BART_TRIP_UPDATES_URL` | `https://api.bart.gov/gtfsrt/tripupdate.aspx` | Override TripUpdates feed URL                                                          |
+| `BART_ALERTS_URL`       | `https://api.bart.gov/gtfsrt/alerts.aspx`     | Override ServiceAlerts feed URL                                                        |
+| `BART_LEGACY_API_URL`   | `https://api.bart.gov/api`                    | Override legacy BART API base URL                                                      |
 
 ## Polling & failure behavior
 
@@ -38,20 +38,20 @@ pnpm --filter @baybound/backend test      # run offline Vitest suite (mocks + st
 
 All query/body inputs are validated with Zod (`400 { error, details }` on invalid input).
 
-| Method & Path | Query / Body | Response (`200` unless noted) |
-| --- | --- | --- |
-| `GET /health` | — | `{ status: "ok", service: "baybound-backend", dataVersion, time }` |
-| `GET /v1/stations` | `?transferOnly=true\|false` | `{ stations, lines, meta }` |
-| `GET /v1/fare` | `?orig=<STN>&dest=<STN>&category=clipper\|youth\|senior\|start` | `{ fare, allCategories }` (`400` if station/category unknown) |
-| `GET /v1/departures/:station` | — | `{ stationId, stationName, departures, alerts, snapshot }` — each entry in `departures` merges raw ETD fields with `resolved` from `resolveDepartures` (`404` if station unknown) |
-| `POST /v1/trip` | `{ origin, destination, mode?, serviceDate?, timeSec?, timestamp?, maxTransfers?, maxResults?, searchWindowSec?, fareCategory?, includeBus? }` | `{ itineraries, snapshot }` — each itinerary includes `warnings` from `findAlertsForItinerary` |
-| `GET /v1/trains` | `?lineId=<slug>&includeBus=true\|false` | `{ trains, count, snapshot }` |
-| `GET /v1/trains/:tripId` | — | `{ train, snapshot }` (`404` if trip not currently active) |
-| `GET /v1/alerts` | `?lineId=<slug>&stationId=<STN>&source=gtfs-rt\|elevator` | `{ alerts, count, snapshot }` |
-| `POST /v1/sync` | `{ origin, label?, earliestDepartureSec?, destination?, nexusHint?, padding?: { minMinutes, maxMinutes } }` | `201 { session, riderId, snapshot }` (generates 6-char code) |
-| `POST /v1/sync/:code/join` | `{ origin, label?, earliestDepartureSec? }` | `{ session, riderId, snapshot }` (`404` if missing/expired) |
-| `GET /v1/sync/:code` | — | `{ session, snapshot }` (`404` if missing/expired) |
-| `POST /v1/sync/:code/plan` | Optional `{ destination?, nexusHint?, padding?, serviceDate?, timeSec?, maxTransfersPerRider?, searchWindowSec?, fareCategory?, includeBus? }` | `{ session, itinerary, snapshot }` (`400` if `< 2` riders; broadcasts `PLANNED` on `socket.io`) |
+| Method & Path                 | Query / Body                                                                                                                                   | Response (`200` unless noted)                                                                                                                                                     |
+| ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /health`                 | —                                                                                                                                              | `{ status: "ok", service: "baybound-backend", dataVersion, time }`                                                                                                                |
+| `GET /v1/stations`            | `?transferOnly=true\|false`                                                                                                                    | `{ stations, lines, meta }`                                                                                                                                                       |
+| `GET /v1/fare`                | `?orig=<STN>&dest=<STN>&category=clipper\|youth\|senior\|start`                                                                                | `{ fare, allCategories }` (`400` if station/category unknown)                                                                                                                     |
+| `GET /v1/departures/:station` | —                                                                                                                                              | `{ stationId, stationName, departures, alerts, snapshot }` — each entry in `departures` merges raw ETD fields with `resolved` from `resolveDepartures` (`404` if station unknown) |
+| `POST /v1/trip`               | `{ origin, destination, mode?, serviceDate?, timeSec?, timestamp?, maxTransfers?, maxResults?, searchWindowSec?, fareCategory?, includeBus? }` | `{ itineraries, snapshot }` — each itinerary includes `warnings` from `findAlertsForItinerary`                                                                                    |
+| `GET /v1/trains`              | `?lineId=<slug>&includeBus=true\|false`                                                                                                        | `{ trains, count, snapshot }`                                                                                                                                                     |
+| `GET /v1/trains/:tripId`      | —                                                                                                                                              | `{ train, snapshot }` (`train` includes `upcomingStops: UpcomingStop[]`; `404` if trip not currently active)                                                                      |
+| `GET /v1/alerts`              | `?lineId=<slug>&stationId=<STN>&source=gtfs-rt\|elevator`                                                                                      | `{ alerts, count, snapshot }`                                                                                                                                                     |
+| `POST /v1/sync`               | `{ origin, label?, earliestDepartureSec?, destination?, nexusHint?, padding?: { minMinutes, maxMinutes } }`                                    | `201 { session, riderId, snapshot }` (generates 6-char code)                                                                                                                      |
+| `POST /v1/sync/:code/join`    | `{ origin, label?, earliestDepartureSec? }`                                                                                                    | `{ session, riderId, snapshot }` (`404` if missing/expired)                                                                                                                       |
+| `GET /v1/sync/:code`          | —                                                                                                                                              | `{ session, snapshot }` (`404` if missing/expired)                                                                                                                                |
+| `POST /v1/sync/:code/plan`    | Optional `{ destination?, nexusHint?, padding?, serviceDate?, timeSec?, maxTransfersPerRider?, searchWindowSec?, fareCategory?, includeBus? }` | `{ session, itinerary, snapshot }` (`400` if `< 2` riders; broadcasts `PLANNED` on `socket.io`)                                                                                   |
 
 ## `socket.io` wire protocol
 
@@ -59,18 +59,24 @@ Implemented in [`src/realtime/socket.ts`](src/realtime/socket.ts). Rooms are key
 
 ### Client → Server events
 
-| Event | Payload | Ack payload |
-| --- | --- | --- |
-| `sync:subscribe` | `{ code: string }` | `{ ok: true, session, snapshot }` or `{ ok: false, error }` |
-| `sync:unsubscribe` | `{ code: string }` | — |
-| `train:subscribe` | `{ tripId: string }` | `{ ok: true, train, snapshot }` or `{ ok: false, error }` |
-| `train:unsubscribe` | `{ tripId: string }` | — |
+| Event               | Payload              | Ack payload                                                 |
+| ------------------- | -------------------- | ----------------------------------------------------------- |
+| `sync:subscribe`    | `{ code: string }`   | `{ ok: true, session, snapshot }` or `{ ok: false, error }` |
+| `sync:unsubscribe`  | `{ code: string }`   | —                                                           |
+| `train:subscribe`   | `{ tripId: string }` | `{ ok: true, train, snapshot }` or `{ ok: false, error }`   |
+| `train:unsubscribe` | `{ tripId: string }` | —                                                           |
 
 ### Server → Client events
 
-| Event | Trigger | Payload |
-| --- | --- | --- |
-| `sync:state` | Immediate on `sync:subscribe` | `{ session, snapshot }` |
-| `sync:update` | On `POST /v1/sync/:code/plan` (`"PLANNED"`) or snapshot version bump (`replanSync`) | `"PLANNED"`: `{ event, code, session, itinerary, snapshot }` · `"ADJUSTED"`: `{ event, code, session, itinerary, planChanged, maxTimeShiftSec, scoreImprovementSec, snapshot }` · `"BROKEN"`: `{ event, code, session, itinerary, brokenItinerary, reasons, snapshot }` |
-| `sync:error` | Invalid or expired `sync:subscribe` | `{ code, error }` |
-| `train:position` | Immediate on `train:subscribe` and on snapshot version bump | `{ tripId, train, snapshot }` (`train` is `TrainPosition \| null`) |
+| Event            | Trigger                                                                             | Payload                                                                                                                                                                                                                                                                 |
+| ---------------- | ----------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `sync:state`     | Immediate on `sync:subscribe`                                                       | `{ session, snapshot }`                                                                                                                                                                                                                                                 |
+| `sync:update`    | On `POST /v1/sync/:code/plan` (`"PLANNED"`) or snapshot version bump (`replanSync`) | `"PLANNED"`: `{ event, code, session, itinerary, snapshot }` · `"ADJUSTED"`: `{ event, code, session, itinerary, planChanged, maxTimeShiftSec, scoreImprovementSec, snapshot }` · `"BROKEN"`: `{ event, code, session, itinerary, brokenItinerary, reasons, snapshot }` |
+| `sync:error`     | Invalid or expired `sync:subscribe`                                                 | `{ code, error }`                                                                                                                                                                                                                                                       |
+| `train:position` | Immediate on `train:subscribe` and on snapshot version bump                         | `{ tripId, train, snapshot }` (`train` includes `upcomingStops: UpcomingStop[]`, or `null` if inactive)                                                                                                                                                                 |
+
+## Live feed behavior & parser notes
+
+- [`parseLegacyEtdJson`](src/poller/parsers.ts) normalizes BART's legacy `"BEIGE"` OAK connector color to `"grey"` to match GTFS route IDs.
+- [`parseLegacyElevatorsJson`](src/poller/parsers.ts) drops benign status banners (such as `"Attention passengers: All elevators are in service."`) when no station code or name is matched.
+- [`src/poller/parsers.ts`](src/poller/parsers.ts) loads `gtfs-realtime-bindings` via `createRequire` so the `tsup` ESM bundle runs cleanly under Node 24.

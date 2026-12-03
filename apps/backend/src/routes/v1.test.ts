@@ -167,6 +167,29 @@ describe("REST /v1 routes", () => {
 
       const singleTrainRes = await fetch(`${baseUrl}/v1/trains/${encodeURIComponent(activeId)}`);
       expect(singleTrainRes.status).toBe(200);
+      const singleTrainBody = (await singleTrainRes.json()) as {
+        train: {
+          tripId: string;
+          upcomingStops: Array<{
+            stationId: string;
+            platformCode: string;
+            arrivalSec: number;
+            scheduledArrivalSec: number;
+            delaySec: number;
+            skipped: boolean;
+          }>;
+        };
+      };
+      expect(singleTrainBody.train.tripId).toBe(activeId);
+      expect(singleTrainBody.train.upcomingStops.length).toBeGreaterThan(0);
+      expect(singleTrainBody.train.upcomingStops[0]!).toMatchObject({
+        stationId: expect.any(String),
+        platformCode: expect.any(String),
+        arrivalSec: expect.any(Number),
+        scheduledArrivalSec: expect.any(Number),
+        delaySec: expect.any(Number),
+        skipped: false,
+      });
       const missingTrainRes = await fetch(`${baseUrl}/v1/trains/NO_SUCH_TRIP`);
       expect(missingTrainRes.status).toBe(404);
 

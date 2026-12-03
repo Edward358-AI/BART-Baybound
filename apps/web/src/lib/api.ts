@@ -1,0 +1,275 @@
+import type { StationId } from "@baybound/bart-data";
+import {
+  calculateAllFares,
+  type FareCategoryKey,
+  type SyncItinerary,
+  type SyncPadding,
+  type TrainPosition,
+  type TripItinerary,
+} from "@baybound/bart-math";
+
+import { fareTable } from "./bart-static";
+import type {
+  EnrichedDeparture,
+  ItineraryWithWarnings,
+  ServiceAlert,
+  SnapshotMeta,
+  SyncSession,
+  TrackedTrain,
+  UpcomingStop,
+} from "./types";
+
+export class ApiError extends Error {
+  readonly status: number;
+
+  constructor(status: number, message: string) {
+    super(message);
+    this.name = "ApiError";
+    this.status = status;
+  }
+}
+
+export function getApiBaseUrl(): string {
+  const configured = process.env.NEXT_PUBLIC_API_URL?.trim().replace(/\/+$/, "");
+  if (configured) return configured;
+  if (typeof window !== "undefined") {
+    return `${window.location.protocol}//${window.location.hostname}:4000`;
+  }
+  return "http://localhost:4000";
+}
+
+async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(`${getApiBaseUrl()}${path}`, {
+    ...init,
+    cache: "no-store",
+    headers: {
+      ...(init?.body ? { "content-type": "application/json" } : {}),
+      ...init?.headers,
+    },
+  });
+  const text = await res.text();
+  let data: unknown = null;
+  if (text) {
+    try {
+      data = JSON.parse(text);
+    } catch {
+      data = null;
+    }
+  }
+  if (!res.ok) {
+    const errMsg =
+      data && typeof data === "object" && "error" in data && typeof data.error === "string"
+        ? data.error
+        : `Request failed (${res.status})`;
+    throw new ApiError(res.status, errMsg);
+  }
+  return data as T;
+}
+
+interface RawBackendDeparture {
+  destinationStationId?: string;
+  destinationName: string;
+  minutes: number;
+  isLeaving: boolean;
+  platformCode: string;
+  direction?: string;
+  lineId?: string;
+  length?: number;
+  delaySec?: number;
+  resolved: {
+    tripId: string;
+    lineId: string;
+    destinationStationId: StationId;
+    departureSec: number;
+    scheduledDepartureSec: number;
+    platformCode: string;
+    realtime: boolean;
+  } | null;
+}
+
+export async function fetchAlerts(opts?: {
+  signal?: AbortSignal;
+}): Promise<{ alerts: ServiceAlert[]; snapshot: SnapshotMeta }> {
+  return requestJson<{ alerts: ServiceAlert[]; snapshot: SnapshotMeta }>("/v1/alerts", {
+    signal: opts?.signal,
+  });
+}
+
+export async function fetchDepartures(
+  stationId: StationId,
+  opts?: { signal?: AbortSignal },
+): Promise<{
+  departures: EnrichedDeparture[];
+  alerts: ServiceAlert[];
+  snapshot: SnapshotMeta;
+}> {
+  const res = await requestJson<{
+    departures: RawBackendDeparture[];
+    alerts: ServiceAlert[];
+    snapshot: SnapshotMeta;
+  }>(`/v1/departures/${encodeURIComponent(stationId)}`, { signal: opts?.signal });
+
+  const departures: EnrichedDeparture[] = res.departures.map((raw, idx) => {
+    const r = raw.resolved;
+    const delaySec = raw.delaySec ?? (r ? r.departureSec - r.scheduledDepartureSec : 0);
+    return {
+      id: `${stationId}-${r?.platformCode ?? raw.platformCode}-${r?.tripId ?? `raw-${idx}`}-${raw.minutes}`,
+      destinationStationId: r?.destinationStationId ?? raw.destinationStationId ?? "",
+      destinationName: raw.destinationName,
+      platformCode: r?.platformCode || raw.platformCode,
+      direction: raw.direction ?? "",
+      lineId: r?.lineId ?? raw.lineId ?? "grey",
+      length: raw.length,
+      minutes: raw.minutes,
+      isLeaving: raw.isLeaving,
+      delaySec,
+      departureSec: r?.departureSec ?? 0,
+      tripId: r?.tripId ?? null,
+      realtime: r?.realtime ?? true,
+    };
+  });
+
+  return {
+    departures,
+    alerts: res.alerts,
+    snapshot: res.snapshot,
+  };
+}
+
+export async function fetchTrains(
+  lineId?: string,
+  opts?: { signal?: AbortSignal },
+): Promise<{ trains: TrackedTrain[]; snapshot: SnapshotMeta }> {
+  const qs = lineId ? `?lineId=${encodeURIComponent(lineId)}` : "";
+  const res = await requestJson<{ trains: TrainPosition[]; snapshot: SnapshotMeta }>(
+    `/v1/trains${qs}`,
+    { signal: opts?.signal },
+  );
+  return {
+    trains: res.trains.map((t) => ({ ...t, upcomingStops: [] })),
+    snapshot: res.snapshot,
+  };
+}
+
+export async function fetchTrainDetail(
+  tripId: string,
+  opts?: { signal?: AbortSignal },
+): Promise<{
+  train: TrainPosition & { upcomingStops: UpcomingStop[] };
+  snapshot: SnapshotMeta;
+}> {
+  return requestJson<{
+    train: TrainPosition & { upcomingStops: UpcomingStop[] };
+    snapshot: SnapshotMeta;
+  }>(`/v1/trains/${encodeURIComponent(tripId)}`, { signal: opts?.signal });
+}
+
+interface BackendTripItinerary extends TripItinerary {
+  warnings: ServiceAlert[];
+}
+
+export async function fetchTrips(params: {
+  origin: StationId;
+  destination: StationId;
+  mode?: "departAt" | "arriveBy";
+  serviceDate?: string;
+  timeSec?: number;
+  maxResults?: number;
+  fareCategory?: FareCategoryKey;
+  signal?: AbortSignal;
+}): Promise<{ itineraries: ItineraryWithWarnings[]; snapshot: SnapshotMeta }> {
+  const res = await requestJson<{
+    itineraries: BackendTripItinerary[];
+    snapshot: SnapshotMeta;
+  }>("/v1/trip", {
+    method: "POST",
+    signal: params.signal,
+    body: JSON.stringify({
+      origin: params.origin,
+      destination: params.destination,
+      mode: params.mode,
+      serviceDate: params.serviceDate,
+      timeSec: params.timeSec,
+      maxResults: params.maxResults ?? 4,
+      fareCategory: params.fareCategory,
+    }),
+  });
+
+  const allFares = calculateAllFares(fareTable, params.origin, params.destination);
+
+  const itineraries: ItineraryWithWarnings[] = res.itineraries.map((item, idx) => {
+    const legKey = item.legs.map((l) => `${l.tripId}:${l.departureSec}`).join("|");
+    return {
+      ...item,
+      id: legKey || `trip-${idx}-${item.departureSec}`,
+      allFares,
+    };
+  });
+
+  return {
+    itineraries,
+    snapshot: res.snapshot,
+  };
+}
+
+export async function createSyncSession(params: {
+  origin: StationId;
+  label?: string;
+  destination?: StationId;
+  nexusHint?: StationId;
+  padding?: SyncPadding;
+}): Promise<{ session: SyncSession; riderId: string; snapshot: SnapshotMeta }> {
+  return requestJson<{ session: SyncSession; riderId: string; snapshot: SnapshotMeta }>(
+    "/v1/sync",
+    {
+      method: "POST",
+      body: JSON.stringify(params),
+    },
+  );
+}
+
+export async function getSyncSession(
+  code: string,
+  opts?: { signal?: AbortSignal },
+): Promise<{ session: SyncSession; snapshot: SnapshotMeta }> {
+  return requestJson<{ session: SyncSession; snapshot: SnapshotMeta }>(
+    `/v1/sync/${encodeURIComponent(code.trim().toUpperCase())}`,
+    { signal: opts?.signal },
+  );
+}
+
+export async function joinSyncSession(
+  code: string,
+  params: { origin: StationId; label?: string },
+): Promise<{ session: SyncSession; riderId: string; snapshot: SnapshotMeta }> {
+  return requestJson<{ session: SyncSession; riderId: string; snapshot: SnapshotMeta }>(
+    `/v1/sync/${encodeURIComponent(code.trim().toUpperCase())}/join`,
+    {
+      method: "POST",
+      body: JSON.stringify(params),
+    },
+  );
+}
+
+export async function planSyncSession(
+  code: string,
+  params?: {
+    destination?: StationId;
+    nexusHint?: StationId;
+    padding?: SyncPadding;
+    fareCategory?: FareCategoryKey;
+  },
+): Promise<{
+  session: SyncSession;
+  itinerary: SyncItinerary | null;
+  snapshot: SnapshotMeta;
+}> {
+  return requestJson<{
+    session: SyncSession;
+    itinerary: SyncItinerary | null;
+    snapshot: SnapshotMeta;
+  }>(`/v1/sync/${encodeURIComponent(code.trim().toUpperCase())}/plan`, {
+    method: "POST",
+    body: JSON.stringify(params ?? {}),
+  });
+}

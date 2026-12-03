@@ -1,7 +1,7 @@
 "use client";
 
 import type { StationId } from "@baybound/bart-data";
-import type { FareCategoryKey, TripLeg } from "@baybound/bart-math";
+import { toServiceClock, type FareCategoryKey, type TripLeg } from "@baybound/bart-math";
 import { ERROR_COPY } from "@baybound/bart-ui";
 import { ArrowUpDown, ChevronDown, ChevronUp, X } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -12,14 +12,40 @@ import { StopAlarmCard } from "@/components/transit/StopAlarmCard";
 import { Button, IconButton } from "@/components/ui/Button";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { StationPicker } from "@/components/ui/StationPicker";
+import { ApiError, fetchTrips } from "@/lib/api";
 import { fareTable, getStationName, stationById } from "@/lib/bart-static";
-import { MOCK_NOW_SEC, getMockItineraries } from "@/lib/mock-data";
-import { usePreferences } from "@/lib/preferences";
-import type { TrackedTrain } from "@/lib/types";
+import { useLiveTrainDetail } from "@/lib/live-data";
+import { MOCK_NOW_SEC, SAMPLE_DATA_ONLY, getMockItineraries } from "@/lib/mock-data";
+import { useClockNowMs, usePreferences } from "@/lib/preferences";
+import type { ItineraryWithWarnings, TrackedTrain } from "@/lib/types";
 
 import styles from "./PlanView.module.css";
 
 type SearchMode = "now" | "depart" | "arrive";
+
+function formatPacificDateTime(ms: number): { date: string; time: string } {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/Los_Angeles",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  }).formatToParts(new Date(ms));
+  const get = (t: string) => parts.find((p) => p.type === t)?.value ?? "00";
+  const hh = get("hour") === "24" ? "00" : get("hour");
+  return {
+    date: `${get("year")}-${get("month")}-${get("day")}`,
+    time: `${hh}:${get("minute")}`,
+  };
+}
+
+function parseTimeToSec(hhmm: string): number | undefined {
+  const m = /^(\d{2}):(\d{2})$/.exec(hhmm.trim());
+  if (!m) return undefined;
+  return Number(m[1]) * 3600 + Number(m[2]) * 60;
+}
 
 const MODE_OPTIONS = [
   { value: "now", label: "Leave now" },
@@ -31,10 +57,12 @@ export function PlanView() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { fareCategory, setFareCategory } = usePreferences();
+  const nowMs = useClockNowMs();
 
   const paramFrom = searchParams.get("from")?.toUpperCase() ?? null;
   const paramTo = searchParams.get("to")?.toUpperCase() ?? null;
   const paramMode = (searchParams.get("mode") as SearchMode | null) ?? "now";
+  const paramTime = searchParams.get("t");
 
   const [fromStation, setFromStation] = useState<StationId | null>(
     paramFrom && stationById.has(paramFrom) ? paramFrom : "FRMT",
@@ -45,11 +73,34 @@ export function PlanView() {
   const [mode, setMode] = useState<SearchMode>(
     paramMode === "depart" || paramMode === "arrive" ? paramMode : "now",
   );
-  const [dateInput, setDateInput] = useState("2026-12-02");
-  const [timeInput, setTimeInput] = useState("17:42");
+  const [dateInput, setDateInput] = useState(() => {
+    const tDate = paramTime?.split("T")[0];
+    return tDate && /^\d{4}-\d{2}-\d{2}$/.test(tDate) ? tDate : "2026-12-02";
+  });
+  const [timeInput, setTimeInput] = useState(() => {
+    const tClock = paramTime?.split("T")[1];
+    return tClock && /^\d{2}:\d{2}$/.test(tClock) ? tClock : "17:42";
+  });
   const [laterOffsetSec, setLaterOffsetSec] = useState(0);
+  const [laterFromSec, setLaterFromSec] = useState<number | null>(null);
   const [mobileFormOpen, setMobileFormOpen] = useState(false);
   const [alarmLeg, setAlarmLeg] = useState<TripLeg | null>(null);
+
+  const [liveItineraries, setLiveItineraries] = useState<ItineraryWithWarnings[]>([]);
+  const [tripLoading, setTripLoading] = useState(false);
+  const [tripError, setTripError] = useState<string | null>(null);
+
+  const { train: liveAlarmTrain } = useLiveTrainDetail(
+    SAMPLE_DATA_ONLY ? null : (alarmLeg?.tripId ?? null),
+  );
+
+  // Initialize Pacific date/time cleanly on client mount (avoids SSR hydration mismatch).
+  useEffect(() => {
+    if (SAMPLE_DATA_ONLY || paramTime) return;
+    const initial = formatPacificDateTime(Date.now());
+    setDateInput(initial.date);
+    setTimeInput(initial.time);
+  }, [paramTime]);
 
   // Sync URL query params whenever form changes cleanly.
   useEffect(() => {
@@ -66,15 +117,69 @@ export function PlanView() {
 
   const sameStation = Boolean(fromStation && toStation && fromStation === toStation);
 
-  const itineraries = useMemo(() => {
-    if (!fromStation || !toStation || sameStation) return [];
+  useEffect(() => {
+    if (SAMPLE_DATA_ONLY) return;
+    if (!fromStation || !toStation || sameStation) {
+      setLiveItineraries([]);
+      setTripLoading(false);
+      setTripError(null);
+      return;
+    }
+
+    let cancelled = false;
+    const controller = new AbortController();
+    const spinnerTimer = window.setTimeout(() => {
+      if (!cancelled) setTripLoading(true);
+    }, 300);
+    setTripError(null);
+
+    const apiMode: "departAt" | "arriveBy" = mode === "arrive" ? "arriveBy" : "departAt";
+    const serviceDate = mode !== "now" ? dateInput.replace(/-/g, "") : undefined;
+    const parsedTime = mode !== "now" ? parseTimeToSec(timeInput) : undefined;
+    const requestTimeSec = laterFromSec ?? parsedTime;
+
+    void fetchTrips({
+      origin: fromStation,
+      destination: toStation,
+      mode: apiMode,
+      serviceDate: serviceDate && /^\d{8}$/.test(serviceDate) ? serviceDate : undefined,
+      timeSec: requestTimeSec,
+      maxResults: 4,
+      fareCategory,
+      signal: controller.signal,
+    })
+      .then((res) => {
+        if (cancelled) return;
+        window.clearTimeout(spinnerTimer);
+        setTripLoading(false);
+        setLiveItineraries(res.itineraries);
+      })
+      .catch((err) => {
+        if (cancelled || (err instanceof Error && err.name === "AbortError")) return;
+        window.clearTimeout(spinnerTimer);
+        setTripLoading(false);
+        setTripError(err instanceof ApiError ? err.message : "Could not load trips.");
+      });
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(spinnerTimer);
+      controller.abort();
+    };
+  }, [dateInput, fareCategory, fromStation, laterFromSec, mode, sameStation, timeInput, toStation]);
+
+  const mockItineraries = useMemo(() => {
+    if (!SAMPLE_DATA_ONLY || !fromStation || !toStation || sameStation) return [];
     return getMockItineraries(fromStation, toStation, fareCategory, laterOffsetSec);
   }, [fareCategory, fromStation, laterOffsetSec, sameStation, toStation]);
+
+  const itineraries = SAMPLE_DATA_ONLY ? mockItineraries : liveItineraries;
 
   const handleSwap = () => {
     setFromStation(toStation);
     setToStation(fromStation);
     setLaterOffsetSec(0);
+    setLaterFromSec(null);
   };
 
   const summaryModeText =
@@ -84,7 +189,10 @@ export function PlanView() {
         ? `depart ${timeInput}`
         : `arrive by ${timeInput}`;
 
-  const alarmTrain: TrackedTrain | null = alarmLeg
+  const currentNowSec =
+    !SAMPLE_DATA_ONLY && nowMs > 0 ? toServiceClock(new Date(nowMs)).timeSec : MOCK_NOW_SEC;
+
+  const fallbackAlarmTrain: TrackedTrain | null = alarmLeg
     ? {
         tripId: alarmLeg.tripId,
         routeId: alarmLeg.routeId,
@@ -101,7 +209,7 @@ export function PlanView() {
         nextPlatformCode: alarmLeg.destinationPlatformCode,
         progress: 0.4,
         delaySec: alarmLeg.arrivalDelaySec,
-        etaNextSec: Math.max(60, alarmLeg.arrivalSec - MOCK_NOW_SEC),
+        etaNextSec: Math.max(60, alarmLeg.arrivalSec - currentNowSec),
         realtime: alarmLeg.realtime,
         approximate: true,
         cars: 8,
@@ -116,6 +224,7 @@ export function PlanView() {
         ],
       }
     : null;
+  const alarmTrain = liveAlarmTrain ?? fallbackAlarmTrain;
 
   const renderFormControls = () => (
     <div className={styles.formFields}>
@@ -126,6 +235,7 @@ export function PlanView() {
           onSelect={(id) => {
             setFromStation(id);
             setLaterOffsetSec(0);
+            setLaterFromSec(null);
           }}
         />
 
@@ -141,6 +251,7 @@ export function PlanView() {
           onSelect={(id) => {
             setToStation(id);
             setLaterOffsetSec(0);
+            setLaterFromSec(null);
           }}
         />
       </div>
@@ -156,6 +267,7 @@ export function PlanView() {
           onChange={(val) => {
             setMode(val as SearchMode);
             setLaterOffsetSec(0);
+            setLaterFromSec(null);
           }}
         />
       </div>
@@ -170,7 +282,10 @@ export function PlanView() {
               id="plan-date"
               type="date"
               value={dateInput}
-              onChange={(e) => setDateInput(e.target.value)}
+              onChange={(e) => {
+                setDateInput(e.target.value);
+                setLaterFromSec(null);
+              }}
               className={styles.nativeInput}
             />
           </div>
@@ -182,7 +297,10 @@ export function PlanView() {
               id="plan-time"
               type="time"
               value={timeInput}
-              onChange={(e) => setTimeInput(e.target.value)}
+              onChange={(e) => {
+                setTimeInput(e.target.value);
+                setLaterFromSec(null);
+              }}
               className={styles.nativeInput}
             />
           </div>
@@ -258,6 +376,14 @@ export function PlanView() {
             <p className="type-body" style={{ color: "var(--text-2)" }}>
               {ERROR_COPY.sameStations}
             </p>
+          ) : tripError ? (
+            <p className="type-body" style={{ color: "var(--signal-critical)" }} role="alert">
+              {tripError}
+            </p>
+          ) : tripLoading ? (
+            <p className="type-body" style={{ color: "var(--text-2)" }} aria-live="polite">
+              Finding trips...
+            </p>
           ) : itineraries.length === 0 ? (
             <p className="type-body" style={{ color: "var(--text-2)" }}>
               {ERROR_COPY.noTripsFound}
@@ -274,7 +400,19 @@ export function PlanView() {
               ))}
 
               <div className={styles.laterWrap}>
-                <Button variant="quiet" onClick={() => setLaterOffsetSec((prev) => prev + 15 * 60)}>
+                <Button
+                  variant="quiet"
+                  onClick={() => {
+                    if (SAMPLE_DATA_ONLY) {
+                      setLaterOffsetSec((prev) => prev + 15 * 60);
+                    } else {
+                      const lastDep = itineraries[itineraries.length - 1]?.departureSec;
+                      if (lastDep !== undefined) {
+                        setLaterFromSec(lastDep + 60);
+                      }
+                    }
+                  }}
+                >
                   Later trains
                 </Button>
               </div>

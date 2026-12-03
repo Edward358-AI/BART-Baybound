@@ -55,10 +55,7 @@ export function transformGtfs(feed: GtfsFeed, opts: TransformOptions): Generated
   // ---- lines ---------------------------------------------------------------
   const directionByRoute = new Map<string, string>();
   for (const row of feed.directions) {
-    directionByRoute.set(
-      `${row["route_id"]}:${row["direction_id"]}`,
-      row["direction"] ?? "",
-    );
+    directionByRoute.set(`${row["route_id"]}:${row["direction_id"]}`, row["direction"] ?? "");
   }
   const realtimeRoutes = new Set(
     feed.realtimeRoutes
@@ -91,7 +88,10 @@ export function transformGtfs(feed: GtfsFeed, opts: TransformOptions): Generated
       kind,
       routes: [],
     };
-    if (lineDrafts.has(lineId) && draft.color !== `#${(row["route_color"] || "808080").toUpperCase()}`) {
+    if (
+      lineDrafts.has(lineId) &&
+      draft.color !== `#${(row["route_color"] || "808080").toUpperCase()}`
+    ) {
       throw new Error(`Line ${lineId} groups routes with differing colors`);
     }
 
@@ -118,13 +118,9 @@ export function transformGtfs(feed: GtfsFeed, opts: TransformOptions): Generated
       textColor: d.textColor,
       kind: d.kind,
       realtime: d.routes.some((r) => r.realtime),
-      routes: d.routes
-        .map((r) => r.route)
-        .sort((a, b) => byString(a.routeId, b.routeId)),
+      routes: d.routes.map((r) => r.route).sort((a, b) => byString(a.routeId, b.routeId)),
     }))
-    .sort((a, b) =>
-      a.kind === b.kind ? byString(a.id, b.id) : a.kind === "rail" ? -1 : 1,
-    );
+    .sort((a, b) => (a.kind === b.kind ? byString(a.id, b.id) : a.kind === "rail" ? -1 : 1));
 
   // ---- stations & platforms --------------------------------------------------
   interface StationDraft {
@@ -359,9 +355,9 @@ export function transformGtfs(feed: GtfsFeed, opts: TransformOptions): Generated
   const categories: FareTable["categories"] = [
     { key: "clipper", description: "Adult Clipper (base fare)" },
   ];
-  for (const row of feed.riderCategories.slice().sort((a, b) =>
-    byString(a["rider_category_id"] ?? "", b["rider_category_id"] ?? ""),
-  )) {
+  for (const row of feed.riderCategories
+    .slice()
+    .sort((a, b) => byString(a["rider_category_id"] ?? "", b["rider_category_id"] ?? ""))) {
     const id = requireField(row, "rider_category_id", "rider_categories");
     const description = row["rider_category_description"] ?? `Category ${id}`;
     const key = slugForCategory(id, description);

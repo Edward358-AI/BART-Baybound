@@ -61,9 +61,7 @@ function syntheticFeed(): GtfsFeed {
     ],
     calendarAttributes: [{ service_id: "WKDY", service_description: "Weekday" }],
     calendarDates: [{ service_id: "WKDY", date: "20261126", exception_type: "2" }],
-    riderCategories: [
-      { rider_category_id: "5", rider_category_description: "Youth Clipper" },
-    ],
+    riderCategories: [{ rider_category_id: "5", rider_category_description: "Youth Clipper" }],
     fareAttributes: [
       { fare_id: "F1", price: "3.50", currency_type: "USD", payment_method: "1" },
       { fare_id: "F2", price: "2.05", currency_type: "USD", payment_method: "1" },
@@ -103,8 +101,20 @@ function syntheticFeed(): GtfsFeed {
       stopTime("T3", "09:12:00", "09:12:00", "P-C1", "1"),
     ],
     shapes: [
-      { shape_id: "SHP1", shape_pt_lat: "37.1", shape_pt_lon: "-122.1", shape_pt_sequence: "1", shape_dist_traveled: "0" },
-      { shape_id: "SHP1", shape_pt_lat: "37.2", shape_pt_lon: "-122.2", shape_pt_sequence: "2", shape_dist_traveled: "1000" },
+      {
+        shape_id: "SHP1",
+        shape_pt_lat: "37.1",
+        shape_pt_lon: "-122.1",
+        shape_pt_sequence: "1",
+        shape_dist_traveled: "0",
+      },
+      {
+        shape_id: "SHP1",
+        shape_pt_lat: "37.2",
+        shape_pt_lon: "-122.2",
+        shape_pt_sequence: "2",
+        shape_dist_traveled: "1000",
+      },
     ],
   };
 }
@@ -285,7 +295,13 @@ function route(
   };
 }
 
-function trip(id: string, routeId: string, directionId: string, headsign: string, shapeId: string): Row {
+function trip(
+  id: string,
+  routeId: string,
+  directionId: string,
+  headsign: string,
+  shapeId: string,
+): Row {
   return {
     trip_id: id,
     route_id: routeId,
@@ -296,7 +312,13 @@ function trip(id: string, routeId: string, directionId: string, headsign: string
   };
 }
 
-function stopTime(tripId: string, arrival: string, departure: string, stopId: string, seq: string): Row {
+function stopTime(
+  tripId: string,
+  arrival: string,
+  departure: string,
+  stopId: string,
+  seq: string,
+): Row {
   return {
     trip_id: tripId,
     arrival_time: arrival,
