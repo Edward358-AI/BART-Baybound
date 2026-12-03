@@ -17,9 +17,9 @@ export const BRAND_COLORS = {
  */
 export const DARK_LINE_COLORS = {
   yellow: "#FFFF33",
-  orange: "#FF9933",
+  orange: "#FF8019",
   red: "#FF0000",
-  green: "#339933",
+  green: "#00E58A",
   blue: "#0099CC",
   grey: "#B0BEC7",
 } as const;

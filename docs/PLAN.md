@@ -383,14 +383,14 @@ Newest first. Record new decisions here when they're made.
 
 **2026-12-03**
 
-- Colorblind-safe light line palette & button clarity: replaced neutral `#808080` `--line-casing`
-  outlines with print-calibrated, red-green colorblind-safe `LIGHT_LINE_COLORS` in
-  `@tidebound/bart-ui` (Yellow `#BA8E00`, Orange `#D95D00`, Red `#C91818`, Green `#007554`, Blue
-  `#0082B3`, Grey `#6E7D8B`, preserving original BART neon colors in dark mode) so Yellow vs
-  Green separate on both luminance and the Blue-Yellow axis; unified both the home SVG
-  (`NetworkGraphic`) and `/map` (`MapCanvas` / `map-style.ts`) on a single `1.6px` `--bg` arrow
-  border; and upgraded subtle text actions (`Plan trip from here`, `Timetable`, `Switch station`,
-  `Leave sync`) to explicit bordered pill buttons.
+- Colorblind-safe line palette & button clarity: replaced neutral `#808080` `--line-casing`
+  outlines with print-calibrated, red-green colorblind-safe `LIGHT_LINE_COLORS` (Yellow `#BA8E00`,
+  Orange `#D95D00`, Red `#C91818`, Green `#007554`, Blue `#0082B3`, Grey `#6E7D8B`) plus vibrant
+  colorblind-distinct dark Orange `#FF8019` and neon Green `#00E58A` in `@tidebound/bart-ui` so
+  Yellow, Orange, and Green separate on both luminance and the Blue-Yellow axis; unified both the
+  home SVG (`NetworkGraphic`) and `/map` (`MapCanvas` / `map-style.ts`) on a single `1.6px` `--bg`
+  arrow border; and upgraded subtle text actions (`Plan trip from here`, `Timetable`,
+  `Switch station`, `Leave sync`) to explicit bordered pill buttons.
 - Agent workflow gate: committing on a worktree branch (`neon` / `claude`) is encouraged as work
   progresses, but agents must wait for maintainer review and approval before pushing to
   `origin/main` (exception: standalone `TASKS.md`-only claim commits when a branch has nothing else

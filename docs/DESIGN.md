@@ -137,11 +137,11 @@ motion. Only the token values change.
 **Why light-calibrated, colorblind-safe line colors instead of gray casing:** on white, raw dark-mode
 pastels fall below the 3:1 that graphics need (Yellow `#FFFF33` 1.07:1, Grey `#B0BEC7` 1.9:1, Orange
 `#FF9933` 2.1:1), neutral gray casing muddies saturated lines, and dull yellow-ochre collides with
-medium green under red-green colorblindness (deuteranopia/protanopia). Calibrating those hues in
-light mode (`LIGHT_LINE_COLORS`: Yellow `#BA8E00`, Orange `#D95D00`, Red `#C91818`, Green `#007554`,
-Blue `#0082B3`, Grey `#6E7D8B`) puts every line at ≥ 3.0:1 on `--bg` and separates Yellow from
-Green across both luminance and the Blue-Yellow opponent axis, while keeping the original high-contrast
-BART colors in dark mode.
+medium green under red-green colorblindness (deuteranopia/protanopia). Calibrating those hues
+(`LIGHT_LINE_COLORS`: Yellow `#BA8E00`, Orange `#D95D00`, Red `#C91818`, Green `#007554`, Blue
+`#0082B3`, Grey `#6E7D8B`, paired in dark mode with electric Orange `#FF8019` and bright neon Green
+`#00E58A`) puts every line at ≥ 3.0:1 on `--bg` and separates Yellow, Orange, Green, and Red across
+both luminance and the Blue-Yellow opponent axis.
 
 ### Signals (sync states and other "look here" moments)
 
@@ -161,10 +161,11 @@ Red Line. Every signal also has a **shape** and a **word**, so it never relies o
 
 Read `line.color` from `@tidebound/bart-data` at runtime and map it through
 `getLineColor` / `getLineCssColor` in `@tidebound/bart-ui` (`DARK_LINE_COLORS` on dark,
-`LIGHT_LINE_COLORS` on light): Yellow `#FFFF33` (light `#BA8E00`), Orange `#FF9933` (light
-`#D95D00`), Red `#FF0000` (light `#C91818`), Green `#339933` (light `#007554`), Blue `#0099CC`
+`LIGHT_LINE_COLORS` on light): Yellow `#FFFF33` (light `#BA8E00`), Orange `#FF8019` (light
+`#D95D00`), Red `#FF0000` (light `#C91818`), Green `#00E58A` (light `#007554`), Blue `#0099CC`
 (light `#0082B3`), Grey `#B0BEC7` (light `#6E7D8B`). All meet ≥ 3.0:1 against their theme's
-`--bg` without gray casing strokes and separate Yellow from Green for red-green colorblindness.
+`--bg` without gray casing strokes and separate Yellow, Orange, and Green for red-green
+colorblindness.
 
 1. **Line colors only identify lines.** Never use them for buttons, links, focus rings, status,
    or emphasis.
