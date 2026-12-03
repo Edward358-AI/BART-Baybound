@@ -3,7 +3,7 @@
 import type { StationId } from "@tidebound/bart-data";
 import { toServiceClock, type FareCategoryKey, type TripLeg } from "@tidebound/bart-math";
 import { ERROR_COPY } from "@tidebound/bart-ui";
-import { ArrowUpDown, ChevronDown, X } from "lucide-react";
+import { ArrowUpDown, ChevronDown, Clock, X } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 
@@ -192,10 +192,19 @@ export function PlanView() {
 
   const summaryModeText =
     mode === "now"
-      ? "leave now"
+      ? "Leave now"
       : mode === "depart"
-        ? `depart ${formattedSummaryTime}`
-        : `arrive by ${formattedSummaryTime}`;
+        ? `Depart ${formattedSummaryTime}`
+        : `Arrive by ${formattedSummaryTime}`;
+
+  const shortFareLabel =
+    fareCategory === "clipper"
+      ? "Clipper"
+      : fareCategory === "youth"
+        ? "Youth"
+        : fareCategory === "senior"
+          ? "Senior"
+          : "START";
 
   const currentNowSec =
     !SAMPLE_DATA_ONLY && nowMs > 0 ? toServiceClock(new Date(nowMs)).timeSec : MOCK_NOW_SEC;
@@ -345,40 +354,75 @@ export function PlanView() {
     <div className={`container ${styles.page}`}>
       <h1 className={`type-title ${styles.pageHeading}`}>Plan a trip</h1>
 
-      {/* Compact route summary bar — opens native search BottomSheet on narrow viewports */}
-      {fromStation && toStation && (
-        <div className={styles.mobileSummaryWrap}>
+      {/* Mobile route header — stacked From/To connector rail with inline swap and Edit sheet */}
+      <div className={styles.mobileSummaryWrap}>
+        <div className={styles.mobileRouteCard}>
+          <div className={styles.mobileRouteTop}>
+            <button
+              type="button"
+              className={styles.mobileRouteTrigger}
+              aria-expanded={mobileFormOpen}
+              aria-label="Edit trip origin and destination"
+              onClick={() => setMobileFormOpen(true)}
+            >
+              <span className={styles.mobileRouteRail} aria-hidden="true">
+                <span className={styles.railOrigin} />
+                <span className={styles.railStem} />
+                <span className={styles.railDest} />
+              </span>
+              <span className={styles.mobileRouteStops}>
+                <span
+                  className={`${styles.mobileRouteStop} ${!fromStation ? styles.mobileRoutePlaceholder : ""}`}
+                >
+                  {fromStation ? getStationName(fromStation) : "Choose origin"}
+                </span>
+                <span className={styles.mobileRouteDivider} aria-hidden="true" />
+                <span
+                  className={`${styles.mobileRouteStop} ${!toStation ? styles.mobileRoutePlaceholder : ""}`}
+                >
+                  {toStation ? getStationName(toStation) : "Choose destination"}
+                </span>
+              </span>
+            </button>
+            <div className={styles.mobileRouteSwap}>
+              <IconButton aria-label="Swap origin and destination" onClick={handleSwap}>
+                <ArrowUpDown size={18} strokeWidth={1.5} />
+              </IconButton>
+            </div>
+          </div>
+
           <button
             type="button"
-            className={styles.mobileSummaryBtn}
+            className={styles.mobileRouteFooter}
             aria-expanded={mobileFormOpen}
             onClick={() => setMobileFormOpen(true)}
           >
-            <span className={styles.mobileSummaryText}>
-              <span className="type-body-strong">
-                {getStationName(fromStation)} → {getStationName(toStation)}
-              </span>
-              <span className="type-small" style={{ color: "var(--text-2)" }}>
-                {summaryModeText}
+            <span className={styles.mobileRouteMeta}>
+              <Clock size={14} strokeWidth={1.75} aria-hidden="true" />
+              <span>
+                {summaryModeText} · {shortFareLabel}
               </span>
             </span>
-            <ChevronDown size={18} strokeWidth={1.5} aria-hidden="true" />
+            <span className={styles.mobileRouteEdit}>
+              <span>Edit</span>
+              <ChevronDown size={15} strokeWidth={1.75} aria-hidden="true" />
+            </span>
           </button>
-
-          <BottomSheet
-            open={mobileFormOpen}
-            onClose={() => setMobileFormOpen(false)}
-            title="Trip search"
-            footer={
-              <Button variant="primary" mobileLarge onClick={() => setMobileFormOpen(false)}>
-                Done
-              </Button>
-            }
-          >
-            {renderFormControls()}
-          </BottomSheet>
         </div>
-      )}
+
+        <BottomSheet
+          open={mobileFormOpen}
+          onClose={() => setMobileFormOpen(false)}
+          title="Trip search"
+          footer={
+            <Button variant="primary" mobileLarge onClick={() => setMobileFormOpen(false)}>
+              Done
+            </Button>
+          }
+        >
+          {renderFormControls()}
+        </BottomSheet>
+      </div>
 
       <div className={styles.layoutGrid}>
         {/* Desktop left 4 columns sticky form */}

@@ -837,10 +837,12 @@ card after the instructions.
 
 ### 11.3 Plan `/plan`
 
-- **Desktop (`>= 768px`):** a sticky form in the left 4 columns and results in the right 8.
-- **Mobile (`< 768px`):** a compact tappable summary bar (`From → To`, timing & fare subline) opens
-  a native `BottomSheet` ("Trip search") holding the full form and a primary "Done" button. Results
-  render directly as hairline-separated list rows rather than nested cards.
+- **Desktop (`>= 1024px`):** a sticky form in the left 4 columns and results in the right 8.
+- **Mobile (`< 1024px`):** a prominent stacked From/To route card with a vertical origin-to-destination
+  connector rail, inline swap button, and a shaded timing/fare footer (`Leave now · Clipper` +
+  `Edit`) that opens a native `BottomSheet` ("Trip search") holding the full form and sticky primary
+  "Done" footer button. Below `768px`, results render directly as hairline-separated list rows
+  rather than nested cards.
 - **Form:**
   - From, the swap icon button, To.
   - A segmented control: Leave now, Depart at, Arrive by. Date and time inputs appear for the
