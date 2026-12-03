@@ -71,6 +71,37 @@ describe("GTFS-RT & BART legacy parsers", () => {
     expect(parsedTrip.stopTimeUpdates![0]!.departureTimeSec).toBe(postMidnightClockSec);
     expect(parsedTrip.stopTimeUpdates![1]!.stopId).toBe("M16-1");
     expect(parsedTrip.stopTimeUpdates![1]!.skipped).toBe(true);
+    expect(overlay.unmatchedStopIds).toBeUndefined();
+  });
+
+  it("lists platforms reported only under trip IDs missing from the schedule", () => {
+    const sample = findActiveTripOnCorridor(staticData, serviceDate, "ROCK", "EMBR", 8 * 3600);
+    const bytes = transit_realtime.FeedMessage.encode(
+      transit_realtime.FeedMessage.create({
+        header: { gtfsRealtimeVersion: "2.0", timestamp: 1_795_000_000 },
+        entity: [
+          {
+            id: "matched",
+            tripUpdate: {
+              trip: { tripId: sample.tripId, startDate: serviceDate },
+              stopTimeUpdate: [{ stopId: "M16-1", arrival: { delay: 0 } }],
+            },
+          },
+          {
+            id: "unmatched",
+            tripUpdate: {
+              trip: { tripId: "NOT_IN_SCHEDULE", startDate: serviceDate },
+              stopTimeUpdate: [
+                { stopId: "E30-1", arrival: { delay: 0 } },
+                { stopId: "M16-1", arrival: { delay: 0 } },
+              ],
+            },
+          },
+        ],
+      }),
+    ).finish();
+    const overlay = parseTripUpdatesProtobuf(bytes, staticData, 1_795_000_000_000);
+    expect(overlay.unmatchedStopIds).toEqual(["E30-1"]);
   });
 
   it("decodes ServiceAlerts protobuf and maps informedEntity routes and stops", () => {

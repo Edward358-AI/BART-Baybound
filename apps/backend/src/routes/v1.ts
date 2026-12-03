@@ -3,6 +3,7 @@ import {
   calculateAllFares,
   calculateFare,
   DEFAULT_SYNC_PADDING,
+  deriveScheduledDepartures,
   deriveTrainPosition,
   deriveTrainPositions,
   deriveUpcomingStops,
@@ -232,12 +233,26 @@ export function createV1Router(deps: V1RouterDeps): Router {
       resolved: resolvedList[idx] ?? null,
     }));
 
+    // BART publishes no countdowns for some lines (the OAK connector), so fill those from the timetable.
+    const scheduleOnlyLines = station.lines.filter(
+      (id) => index.lineById.get(id)?.realtime === false,
+    );
+    const scheduled =
+      scheduleOnlyLines.length > 0
+        ? deriveScheduledDepartures(staticData, snapshot.overlay, {
+            stationId,
+            now: new Date(now),
+            lineIds: scheduleOnlyLines,
+          })
+        : [];
+
     const alerts = findAlertsForStation(stationId, station.lines, snapshot.alerts);
 
     res.json({
       stationId: station.id,
       stationName: station.name,
       departures,
+      scheduled,
       alerts,
       snapshot: buildSnapshotMeta(snapshot, now),
     });

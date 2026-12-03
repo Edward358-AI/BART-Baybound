@@ -133,6 +133,21 @@ describe("deriveTrainPositions (synthetic fixtures)", () => {
   });
 });
 
+describe("deriveTrainPositions unmatched platforms", () => {
+  const data = createSyntheticData();
+
+  it("marks a train at or next to an unmatched platform as not live", () => {
+    // B-W-04 runs BAYF (A50-1) -> WOAK (M10-1) between 30120 and 31080.
+    const clock = { serviceDate: SYNTHETIC_WEEKDAY, timeSec: 30600 };
+    const live = { trips: { "B-W-04": { tripId: "B-W-04", delaySec: 0 } } };
+    expect(deriveTrainPosition(data, live, "B-W-04", clock)!.realtime).toBe(true);
+    const nextToUnmatched = { ...live, unmatchedStopIds: ["M10-1"] };
+    expect(deriveTrainPosition(data, nextToUnmatched, "B-W-04", clock)!.realtime).toBe(false);
+    const elsewhere = { ...live, unmatchedStopIds: ["M90-1"] };
+    expect(deriveTrainPosition(data, elsewhere, "B-W-04", clock)!.realtime).toBe(true);
+  });
+});
+
 describe("deriveTrainPositions (real BART dataset invariants)", () => {
   const realData = getRealBartStaticData();
   const serviceDate = findActiveServiceDate(realData);

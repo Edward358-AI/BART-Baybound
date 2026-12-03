@@ -1,14 +1,16 @@
 import type { StationId } from "@baybound/bart-data";
 import {
   calculateAllFares,
+  toServiceClock,
   type FareCategoryKey,
+  type ScheduledDeparture,
   type SyncItinerary,
   type SyncPadding,
   type TrainPosition,
   type TripItinerary,
 } from "@baybound/bart-math";
 
-import { fareTable } from "./bart-static";
+import { fareTable, getStationName } from "./bart-static";
 import type {
   EnrichedDeparture,
   ItineraryWithWarnings,
@@ -109,6 +111,8 @@ export async function fetchDepartures(
 }> {
   const res = await requestJson<{
     departures: RawBackendDeparture[];
+    /** Missing from backends deployed before timetable departures existed. */
+    scheduled?: ScheduledDeparture[];
     alerts: ServiceAlert[];
     snapshot: SnapshotMeta;
   }>(`/v1/departures/${encodeURIComponent(stationId)}`, { signal: opts?.signal });
@@ -132,6 +136,25 @@ export async function fetchDepartures(
       realtime: r?.realtime ?? true,
     };
   });
+
+  const nowSec = toServiceClock(new Date()).timeSec;
+  for (const s of res.scheduled ?? []) {
+    departures.push({
+      id: `${stationId}-${s.platformCode}-${s.tripId}-schedule`,
+      destinationStationId: s.destinationStationId,
+      destinationName: getStationName(s.destinationStationId),
+      platformCode: s.platformCode,
+      direction: s.direction,
+      lineId: s.lineId,
+      minutes: Math.max(0, Math.round((s.departureSec - nowSec) / 60)),
+      isLeaving: false,
+      delaySec: s.delaySec,
+      departureSec: s.departureSec,
+      tripId: s.tripId,
+      realtime: s.realtime,
+      fromSchedule: true,
+    });
+  }
 
   return {
     departures,

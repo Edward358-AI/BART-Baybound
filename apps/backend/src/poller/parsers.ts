@@ -95,6 +95,10 @@ export function parseTripUpdatesProtobuf(
   const trips: Record<string, TripUpdateOverlay> = {};
   const canceledEnum = transit_realtime.TripDescriptor.ScheduleRelationship.CANCELED;
   const skippedEnum = transit_realtime.TripUpdate.StopTimeUpdate.ScheduleRelationship.SKIPPED;
+  // Platforms seen under trip IDs the schedule lacks (BART's Antioch extension), minus any a
+  // matched trip also reports, so one stray unmatched trip can't mark a whole line not live.
+  const matchedStopIds = new Set<string>();
+  const unmatchedStopIds = new Set<string>();
 
   for (const entity of feed.entity) {
     const tu = entity.tripUpdate;
@@ -113,6 +117,7 @@ export function parseTripUpdatesProtobuf(
 
     const stopTimeUpdates: StopTimeUpdate[] = [];
     for (const stu of tu.stopTimeUpdate ?? []) {
+      if (stu.stopId) (staticTrip ? matchedStopIds : unmatchedStopIds).add(stu.stopId);
       const update: StopTimeUpdate = {};
 
       // Prefer GTFS stop_sequence when it maps cleanly inside the static trip;
@@ -188,7 +193,10 @@ export function parseTripUpdatesProtobuf(
     trips[tripId] = overlayTrip;
   }
 
-  return { updatedAtMs: receivedAtMs, trips };
+  const overlay: RealtimeOverlay = { updatedAtMs: receivedAtMs, trips };
+  const unmatched = [...unmatchedStopIds].filter((id) => !matchedStopIds.has(id)).sort();
+  if (unmatched.length > 0) overlay.unmatchedStopIds = unmatched;
+  return overlay;
 }
 
 /** Decode a GTFS-RT `ServiceAlerts` protobuf payload and resolve affected lines/stations. */

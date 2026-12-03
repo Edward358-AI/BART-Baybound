@@ -178,6 +178,7 @@ function deriveSingleTripPosition(
   resolved: ResolvedTrip,
   timeSec: number,
   index: TransitIndex,
+  unmatchedStopIds: ReadonlySet<string>,
 ): TrainPosition | null {
   if (resolved.canceled) return null;
   const stops = resolved.stops.filter((s) => !s.skipped);
@@ -246,7 +247,7 @@ function deriveSingleTripPosition(
         progress: 0,
         delaySec: stop.arrivalDelaySec,
         etaNextSec: 0,
-        realtime: isRealtime,
+        realtime: isRealtime && !unmatchedStopIds.has(stop.platformStopId),
         approximate: true,
       };
     }
@@ -283,7 +284,10 @@ function deriveSingleTripPosition(
         progress,
         delaySec: toStop.arrivalDelaySec,
         etaNextSec: Math.max(0, toStop.arrivalSec - timeSec),
-        realtime: isRealtime,
+        realtime:
+          isRealtime &&
+          !unmatchedStopIds.has(fromStop.platformStopId) &&
+          !unmatchedStopIds.has(toStop.platformStopId),
         approximate: true,
       };
     }
@@ -311,12 +315,13 @@ export function deriveTrainPositions(
     includeBus,
   });
 
+  const unmatched = new Set(overlay.unmatchedStopIds);
   const positions: TrainPosition[] = [];
   for (const resolved of activeTrips) {
     if (lineFilter && resolved.route.lineId !== lineFilter) {
       continue;
     }
-    const pos = deriveSingleTripPosition(resolved, clock.timeSec, index);
+    const pos = deriveSingleTripPosition(resolved, clock.timeSec, index, unmatched);
     if (pos) {
       positions.push(pos);
     }
@@ -369,7 +374,12 @@ export function deriveTrainPosition(
 ): TrainPosition | null {
   const ctx = resolveTripForClock(data, overlay, tripId, now);
   if (!ctx) return null;
-  return deriveSingleTripPosition(ctx.resolved, ctx.clock.timeSec, ctx.index);
+  return deriveSingleTripPosition(
+    ctx.resolved,
+    ctx.clock.timeSec,
+    ctx.index,
+    new Set(overlay.unmatchedStopIds),
+  );
 }
 
 /** Derive remaining scheduled/live stops for an active train `tripId` at `now`, or `null` if inactive/canceled. */

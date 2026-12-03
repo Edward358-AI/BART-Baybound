@@ -466,7 +466,9 @@ restyled.
 - **Row** (56px minimum, hairlines between rows):
   - Left: the edge-form line bar.
   - Middle: the destination name in `body` 500. Under it, in `small` `--text-2`: "10 cars", plus
-    "4 min late" when the delay is 60s or more.
+    "4 min late" when the delay is 60s or more. Rows from the timetable (the response's
+    `scheduled` list, for lines BART gives no countdowns for, like the OAK connector) say
+    "Scheduled" there instead of a car count.
   - Right: the countdown in `numeric-l` with "min" in `small`, or "Leaving" in `body` 500.
 - Rows are sorted by time, four per platform, then a quiet "Show all".
 - **Data:** poll `GET /v1/departures/:station` every 10s (there's no socket event for boards).
@@ -969,6 +971,8 @@ the empty Departures page, and the station picker's no-results state ("Browse al
   - "At {station}" or "Between {previous} and {next}".
   - "Next: {station} in 2 min, Platform 1".
   - The delay, if any.
+  - When `realtime` is false (the OAK connector, the Antioch extension, or a train with no live
+    update), "Scheduled time. BART has no live data for this train." in `small` `--text-2`.
   - An "Approximate position" note with the explanation: "BART doesn't publish train
     locations. Baybound estimates them from schedules and live predictions."
   - "Follow train" (primary): the camera follows the train and the client subscribes with

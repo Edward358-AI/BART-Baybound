@@ -173,9 +173,11 @@ export function DepartureBoard({
                           dep.isLeaving || (hasResolvedSec ? secLeft <= 30 : dep.minutes === 0);
                         const delayText = formatDelay(dep.delaySec);
                         const lineName = lineById.get(dep.lineId)?.name ?? dep.lineId;
-                        const ariaLabel = isLeaving
-                          ? `${dep.destinationName} ${lineName} train leaving now, platform ${dep.platformCode}`
-                          : `${dep.destinationName} ${lineName} train in ${minsLeft} minutes, platform ${dep.platformCode}`;
+                        const ariaLabel =
+                          (isLeaving
+                            ? `${dep.destinationName} ${lineName} train leaving now, platform ${dep.platformCode}`
+                            : `${dep.destinationName} ${lineName} train in ${minsLeft} minutes, platform ${dep.platformCode}`) +
+                          (dep.fromSchedule ? ", scheduled time" : "");
 
                         const content = (
                           <div className={styles.rowInner}>
@@ -186,6 +188,11 @@ export function DepartureBoard({
                                 {typeof dep.length === "number" && dep.length > 0 && (
                                   <span className="type-small" style={{ color: "var(--text-2)" }}>
                                     {dep.length} cars
+                                  </span>
+                                )}
+                                {dep.fromSchedule && (
+                                  <span className="type-small" style={{ color: "var(--text-2)" }}>
+                                    Scheduled
                                   </span>
                                 )}
                                 {delayText && (

@@ -59,6 +59,12 @@ export interface RealtimeOverlay {
   updatedAtMs?: number;
   /** Map from `tripId` to its realtime update. */
   trips: Record<string, TripUpdateOverlay>;
+  /**
+   * Platform `stop_id`s the feed reports only under trip IDs missing from the schedule. BART runs
+   * the Antioch extension on a separate system whose trip IDs match nothing, so scheduled trains
+   * at or next to these platforms have no live data of their own.
+   */
+  unmatchedStopIds?: string[];
 }
 
 /** Empty realtime overlay (pure static schedule). */

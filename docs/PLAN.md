@@ -176,7 +176,7 @@ with a freeze around 2026-10-15. It was missed because no work happened that aut
 These are all pure functions, unit-tested against the checked-in dataset plus synthetic delay
 overlays. **Never hard-code stations or transfer points;** derive them from data. Implemented in
 `packages/bart-math/src/` across `types.ts`, `time.ts`, `index-data.ts`, `fares.ts`,
-`planner.ts`, `positions.ts`, `resolve.ts`, and `sync.ts`. Full module/API reference is in
+`planner.ts`, `positions.ts`, `departures.ts`, `resolve.ts`, and `sync.ts`. Full module/API reference is in
 [`packages/bart-math/README.md`](../packages/bart-math/README.md).
 
 1. **Fares:** `calculateFare(fares, orig, dest, category)`, a lookup in `fares.od` → `fares.fares`
@@ -192,6 +192,9 @@ overlays. **Never hard-code stations or transfer points;** derive them from data
    snapshot. Between two stations, position is the elapsed fraction of the travel time, placed
    along the GTFS shape (with a 500m linear fallback for bus bridges and out-of-shape legs), so
    it is approximate by nature. A trip's `trip_id` is the train's identity for riders.
+   `deriveScheduledDepartures(data, overlay, { stationId, now, lineIds? })` lists a station's
+   upcoming departures from the timetable with delays applied. It fills the OAK connector's
+   board, which BART's ETD countdowns leave empty, and will back offline mode.
 4. **Arrival resolution:** `resolveDeparture(data, overlay, params)` and
    `resolveDepartures(data, overlay, params)`. Matches each live ETD estimate (destination,
    minutes, platform; no trip id) to the TripUpdate or scheduled trip it belongs to using 1-to-1
@@ -371,6 +374,16 @@ Newest first. Record new decisions here when they're made.
 
 **2026-12-03**
 
+- "Scheduled" labels (`T-27`, with `T-17`'s `deriveScheduledDepartures`). A one-time check
+  of BART's live GTFS-RT feed, approved by the maintainer, confirmed two gaps:
+  - Antioch-extension trains (Pittsburg Center, Antioch) appear under trip IDs that match
+    nothing in the schedule. The parser now lists platforms seen only under such IDs in
+    `overlay.unmatchedStopIds`, and trains at or next to them are no longer marked live.
+    Departures there were already live, from BART's ETD countdowns.
+  - The OAK connector has no live data, and its departure board was empty. The departures
+    endpoint now adds timetable rows for lines with `realtime: false`.
+  - The map's train card says "Scheduled time" for trains without live data, and the
+    departure board labels timetable rows "Scheduled".
 - Planned advisories (`T-25`): the backend reads bart.gov's planned service, elevator, and
   escalator RSS feeds every 15 minutes, and the alerts page lists them under "Planned work"
   as links to bart.gov. The feeds repeat items, keep them for months, and give no structured

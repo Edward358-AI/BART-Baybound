@@ -55,6 +55,8 @@ export interface EnrichedDeparture {
   departureSec: number;
   tripId: string | null;
   realtime: boolean;
+  /** From the timetable, for lines BART publishes no countdowns for (the OAK connector). */
+  fromSchedule?: boolean;
 }
 
 export interface ItineraryWithWarnings extends TripItinerary {

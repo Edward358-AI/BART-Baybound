@@ -114,6 +114,7 @@ describe("REST /v1 routes", () => {
       expect(depRes.status).toBe(200);
       const depBody = (await depRes.json()) as {
         departures: Array<{ resolved: { tripId: string } | null }>;
+        scheduled: unknown[];
         alerts: Array<{ id: string }>;
         snapshot: { ageMs: number; stale: boolean };
       };
@@ -121,6 +122,20 @@ describe("REST /v1 routes", () => {
       expect(depBody.alerts.length).toBeGreaterThanOrEqual(1);
       expect(depBody.snapshot.ageMs).toBe(4_000);
       expect(depBody.snapshot.stale).toBe(false);
+      expect(depBody.scheduled).toEqual([]);
+
+      // OAK has no ETD countdowns, so its board comes from the timetable.
+      const oakBody = (await (await fetch(`${baseUrl}/v1/departures/OAKL`)).json()) as {
+        departures: unknown[];
+        scheduled: Array<{ lineId: string; realtime: boolean; destinationStationId: string }>;
+      };
+      expect(oakBody.departures).toEqual([]);
+      expect(oakBody.scheduled.length).toBeGreaterThan(0);
+      for (const d of oakBody.scheduled) {
+        expect(d.lineId).toBe("grey");
+        expect(d.realtime).toBe(false);
+        expect(d.destinationStationId).toBe("COLS");
+      }
 
       const missingStnRes = await fetch(`${baseUrl}/v1/departures/XXXX`);
       expect(missingStnRes.status).toBe(404);

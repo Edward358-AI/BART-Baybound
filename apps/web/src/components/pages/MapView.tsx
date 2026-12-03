@@ -152,6 +152,11 @@ export function MapView() {
               {delayLabel}
             </p>
           )}
+          {!selectedTrain.realtime && (
+            <p className="type-small" style={{ color: "var(--text-2)" }}>
+              Scheduled time. BART has no live data for this train.
+            </p>
+          )}
         </div>
 
         <div className={styles.approxBox}>
