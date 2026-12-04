@@ -3,7 +3,7 @@
 **Last updated:** 2026-12-03 · **Canonical:** this file is the source of truth for scope, architecture,
 status, and decisions. The maintainer's published plan page renders the same content from
 [`docs/plan.html`](plan.html); keep the two in sync. The original 2026-08-10 plan is preserved
-verbatim in [`docs/archive/`](archive/original-plan-2026-08-10.md).
+in git history.
 
 Tidebound is an unofficial BART (Bay Area Rapid Transit) utility app: trip planning, fares,
 timetables, live departures, a live train map, service alerts, and the flagship **Train Sync**.
