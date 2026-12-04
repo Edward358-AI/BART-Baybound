@@ -36,9 +36,13 @@ export function SyncStatusBanner({
   onReturnSync?: () => void;
   returnBusy?: boolean;
 }) {
+  const myRider = myRiderId ? (session.riders.find((r) => r.id === myRiderId) ?? null) : null;
   const localPlan = pickLocalRiderPlan(session.itinerary, myRiderId);
   const firstLeg = localPlan?.legs[0];
-  const originName = localPlan ? getStationName(localPlan.origin) : "";
+  const legIdx = localPlan
+    ? Math.min(Math.max(0, myRider?.activeLegIndex ?? 0), Math.max(0, localPlan.legs.length - 1))
+    : 0;
+  const activeLeg = localPlan?.legs[legIdx] ?? firstLeg;
   const lineName = firstLeg ? (lineById.get(firstLeg.lineId)?.name ?? firstLeg.lineId) : "";
 
   let tone: SignalTone = "muted";
@@ -49,11 +53,21 @@ export function SyncStatusBanner({
   if (session.status === "SYNC_OK" && session.itinerary) {
     tone = "fine";
     headline = "In sync";
-    if (localPlan && firstLeg) {
+    if (myRider?.progress === "BOARDED" && activeLeg) {
+      if (localPlan && legIdx < localPlan.legs.length - 1) {
+        supporting = `On board to ${getStationName(activeLeg.destinationStationId)} · transfer around ${formatClockTime(activeLeg.arrivalSec)}.`;
+      } else {
+        supporting = `On board to ${getStationName(activeLeg.destinationStationId)} · arrives ${formatClockTime(activeLeg.arrivalSec)}.`;
+      }
+    } else if (myRider?.progress === "ARRIVAL_PROMPT" && activeLeg) {
+      supporting = `Approaching ${getStationName(activeLeg.destinationStationId)} — get ready to exit.`;
+    } else if (myRider?.progress === "ARRIVED" || myRider?.progress === "LIKELY_ARRIVED") {
+      supporting = `Arrived at ${getStationName(session.destination ?? session.itinerary.destination ?? session.itinerary.meetStationId)}.`;
+    } else if (localPlan && activeLeg) {
       const mins =
         boardInMinutes ??
-        Math.max(1, Math.round((localPlan.departureSec - session.itinerary.request.timeSec) / 60));
-      supporting = `Board at ${originName} in ${mins} min, Platform ${firstLeg.originPlatformCode}.`;
+        Math.max(1, Math.round((activeLeg.departureSec - session.itinerary.request.timeSec) / 60));
+      supporting = `Board at ${getStationName(activeLeg.originStationId)} in ${mins} min, Platform ${activeLeg.originPlatformCode}.`;
     } else {
       supporting = `Meet at ${getStationName(session.itinerary.meetStationId)} at ${formatClockTime(session.itinerary.meetTimeSec)}.`;
     }
@@ -167,34 +181,53 @@ export function SyncStatusBanner({
 }
 
 export function SyncCountdown({
+  label = "Board in",
   minutes,
+  headlineOverride,
+  subtitle,
   stationName,
   platformCode,
   changed = false,
   changeTriggerKey,
 }: {
-  minutes: number;
-  stationName: string;
+  label?: string;
+  minutes?: number | null;
+  headlineOverride?: string;
+  subtitle?: string;
+  stationName?: string;
   platformCode?: string;
   changed?: boolean;
   changeTriggerKey?: string | number;
 }) {
+  const detailText =
+    subtitle ??
+    (stationName ? `${stationName}${platformCode ? `, Platform ${platformCode}` : ""}` : "");
+
   return (
     <div className={styles.countdownBlock}>
       <p className={styles.countdownHeadline}>
-        <span className="type-heading">Board in </span>
-        <ChangedValue changed={changed} triggerKey={changeTriggerKey}>
-          <span className="type-numeric-xl tnum">{minutes}</span>
-        </ChangedValue>
-        <span className="type-small" style={{ color: "var(--text-2)" }}>
-          {" "}
-          min
-        </span>
+        {headlineOverride ? (
+          <ChangedValue changed={changed} triggerKey={changeTriggerKey}>
+            <span className="type-heading">{headlineOverride}</span>
+          </ChangedValue>
+        ) : (
+          <>
+            <span className="type-heading">{label} </span>
+            <ChangedValue changed={changed} triggerKey={changeTriggerKey}>
+              <span className="type-numeric-xl tnum">{minutes ?? "—"}</span>
+            </ChangedValue>
+            <span className="type-small" style={{ color: "var(--text-2)" }}>
+              {" "}
+              min
+            </span>
+          </>
+        )}
       </p>
-      <p className="type-small" style={{ color: "var(--text-2)" }}>
-        {stationName}
-        {platformCode ? `, Platform ${platformCode}` : ""}
-      </p>
+      {detailText && (
+        <p className="type-small" style={{ color: "var(--text-2)" }}>
+          {detailText}
+        </p>
+      )}
     </div>
   );
 }
@@ -339,6 +372,16 @@ export function RiderList({
         const confirming = confirmRemoveId === rider.id;
         const isBusy = busyRiderId === rider.id;
         const { text: progressText, tone: progressTone } = formatRiderProgressText(rider);
+        const boardedTrip =
+          rider.boardedTripId &&
+          (rider.progress === "BOARDED" ||
+            rider.progress === "ARRIVAL_PROMPT" ||
+            rider.progress === "MISSED_STOP")
+            ? rider.boardedTripId
+            : null;
+        const mapHref = boardedTrip
+          ? `/map?train=${encodeURIComponent(boardedTrip)}&follow=1&sync=${encodeURIComponent(session.code)}`
+          : `/map?station=${encodeURIComponent(rider.origin)}&sync=${encodeURIComponent(session.code)}`;
         const canNudge =
           isHost &&
           !isSelf &&
@@ -376,6 +419,11 @@ export function RiderList({
             </div>
 
             <div className={styles.riderRight}>
+              {!confirming && (
+                <ButtonLink href={mapHref} variant="quiet">
+                  {boardedTrip ? "Track" : "Map"}
+                </ButtonLink>
+              )}
               {isSelf && onEditSelf && (
                 <Button variant="quiet" onClick={onEditSelf}>
                   Edit
@@ -428,11 +476,6 @@ export function RiderList({
                     </Button>
                   )}
                 </>
-              )}
-              {!isSelf && !isHost && (
-                <span className="type-small" style={{ color: "var(--text-2)" }}>
-                  Joined
-                </span>
               )}
             </div>
           </div>

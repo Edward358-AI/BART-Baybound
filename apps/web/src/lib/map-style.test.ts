@@ -9,15 +9,18 @@ import {
   calloutImageId,
   DELAY_BADGE_MIN_ZOOM,
   delayRingImageId,
+  deriveMapSyncHighlight,
   parseCalloutImageId,
   parseDelayRingImageId,
   parseTrainIconId,
   resolveMapTap,
+  SYNC_HIGHLIGHT_COLORS,
   trainArrowOffset,
   trainIconId,
   trainIconSize,
   trainsAtPoint,
 } from "./map-style";
+import type { SyncSession } from "./types";
 
 const state = { trains: [], activeLineIds: [], selectedTripId: null, followedTripId: null };
 const TRAIN_LAYERS = ["bart-trains", "bart-trains-top"];
@@ -28,6 +31,8 @@ const CANVAS_IMAGE_LAYERS = [
   "bart-train-delays",
   "bart-train-delay-rings",
   "bart-elevator-badges",
+  "bart-sync-station-labels",
+  "bart-sync-train-labels",
 ];
 
 describe("buildMapStyle", () => {
@@ -518,7 +523,123 @@ describe("disruptions on the map", () => {
     const style = buildMapStyle("dark", origin, state);
     const delaysLayer = layer(style, "bart-train-delays");
     if (delaysLayer.type !== "symbol") throw new Error("delays");
-    expect(JSON.stringify(delaysLayer.layout?.["icon-image"])).toContain(DARK_TOKENS.signalCritical);
+    expect(JSON.stringify(delaysLayer.layout?.["icon-image"])).toContain(
+      DARK_TOKENS.signalCritical,
+    );
     expect(JSON.stringify(delaysLayer.paint?.["text-color"])).toContain(DARK_TOKENS.signalCritical);
+  });
+
+  it("derives cyan self and magenta friend highlights for boarded trains and unboarded origins", () => {
+    const syncSession: SyncSession = {
+      code: "AB12CD",
+      createdAtMs: 1_000,
+      updatedAtMs: 2_000,
+      expiresAtMs: 15_000_000,
+      hostRiderId: "rider-1",
+      isLocked: false,
+      revision: 3,
+      padding: { minMinutes: 5, maxMinutes: 8 },
+      status: "SYNC_OK",
+      itinerary: null,
+      lastSnapshotVersion: 1,
+      lastBreakReasons: [],
+      riders: [
+        {
+          id: "rider-1",
+          label: "Edward",
+          origin: "DUBL",
+          joinedAtMs: 1_000,
+          progress: "BOARDED",
+          boardedTripId: "trip-self",
+        },
+        {
+          id: "rider-2",
+          label: "John",
+          origin: "HAYW",
+          joinedAtMs: 1_100,
+          progress: "BOARDED",
+          boardedTripId: "trip-friend",
+        },
+        {
+          id: "rider-3",
+          label: "Maya",
+          origin: "19TH",
+          joinedAtMs: 1_200,
+          progress: "WAITING",
+        },
+        {
+          id: "rider-4",
+          label: "Sam",
+          origin: "EMBR",
+          joinedAtMs: 1_300,
+          progress: "ARRIVED",
+        },
+      ],
+    };
+
+    const highlight = deriveMapSyncHighlight(syncSession, "rider-1");
+    expect(highlight).toEqual({
+      trains: [
+        { tripId: "trip-self", role: "self", label: "You" },
+        { tripId: "trip-friend", role: "friend", label: "John" },
+      ],
+      stations: [{ stationId: "19TH", role: "friend", label: "Maya" }],
+    });
+
+    const baseTrain = {
+      routeId: "blue",
+      lineId: "blue",
+      headsign: "Daly City",
+      directionId: 0 as const,
+      lat: 37.7,
+      lng: -122.1,
+      bearingDeg: 270,
+      status: "IN_TRANSIT" as const,
+      previousStationId: "DUBL",
+      nextStationId: "WDUB",
+      nextPlatformStopId: "WDUB_2",
+      nextPlatformCode: "2",
+      progress: 0.4,
+      delaySec: 0,
+      etaNextSec: 90,
+      realtime: true,
+      approximate: true as const,
+      cars: 6,
+      upcomingStops: [],
+    };
+    const trainsGeo = buildTrainsGeoJson("dark", {
+      ...state,
+      syncHighlight: highlight,
+      trains: [
+        { ...baseTrain, tripId: "trip-self" },
+        { ...baseTrain, tripId: "trip-friend" },
+      ],
+    });
+    const selfFeature = trainsGeo.features.find((f) => f.properties.tripId === "trip-self")!;
+    const friendFeature = trainsGeo.features.find((f) => f.properties.tripId === "trip-friend")!;
+    expect(selfFeature.properties.top).toBe(true);
+    expect(selfFeature.properties.syncLabel).toBe("You");
+    expect(selfFeature.properties.icon).toBe(
+      `train:${SYNC_HIGHLIGHT_COLORS.dark.self}:${DARK_TOKENS.bg}`,
+    );
+    expect(friendFeature.properties.top).toBe(true);
+    expect(friendFeature.properties.syncLabel).toBe("John");
+    expect(friendFeature.properties.icon).toBe(
+      `train:${SYNC_HIGHLIGHT_COLORS.dark.friend}:${DARK_TOKENS.bg}`,
+    );
+
+    const styled = buildMapStyle("dark", "http://localhost:3000", {
+      ...state,
+      syncHighlight: highlight,
+      trains: [
+        { ...baseTrain, tripId: "trip-self" },
+        { ...baseTrain, tripId: "trip-friend" },
+      ],
+    });
+    const layerIds = styled.layers.map((l) => l.id);
+    expect(layerIds).toContain("bart-sync-stations-ring");
+    expect(layerIds).toContain("bart-sync-station-labels");
+    expect(layerIds).toContain("bart-sync-train-labels");
+    expect(layerIds.slice(-2)).toEqual(TRAIN_LAYERS);
   });
 });

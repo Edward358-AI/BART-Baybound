@@ -26,6 +26,7 @@ import {
   parseTrainIconId,
   resolveMapTap,
   visibleTrains,
+  type MapSyncHighlight,
 } from "@/lib/map-style";
 import { useHydratedReducedMotion } from "@/lib/motion";
 import { createFallbackPmtilesHandler, onOfflineMapChange } from "@/lib/offline-map";
@@ -44,6 +45,7 @@ export interface MapCanvasProps {
   selectedTripId: string | null;
   selectedStationId?: string | null;
   followedTripId: string | null;
+  syncHighlight?: MapSyncHighlight | null;
   /** Width of the desktop side panel (0 when collapsed) so camera padding adapts cleanly. */
   desktopPanelWidth?: number;
   /** A click on a train gives its trip id; a click anywhere else on the map gives null. */
@@ -54,6 +56,8 @@ export interface MapCanvasProps {
   onDisruptionClick?: (disruptionId: string) => void;
   /** Optional request to pan/zoom the camera onto a disrupted stretch. */
   focusDisruption?: { id: string; nonce: number } | null;
+  /** Optional request to pan/zoom the camera onto a station. */
+  focusStation?: { id: string; nonce: number } | null;
 }
 
 const stationCoordById = new Map(
@@ -398,11 +402,13 @@ export function MapCanvas({
   selectedTripId,
   selectedStationId = null,
   followedTripId,
+  syncHighlight = null,
   desktopPanelWidth = DEFAULT_DESKTOP_PANEL_WIDTH_PX,
   onMapClick,
   onStationClick,
   onDisruptionClick,
   focusDisruption = null,
+  focusStation = null,
 }: MapCanvasProps) {
   const { resolvedTheme } = usePreferences();
   const { offline } = useLiveData();
@@ -435,6 +441,7 @@ export function MapCanvas({
     selectedTripId,
     selectedStationId,
     followedTripId,
+    syncHighlight,
     disruptions,
     elevatorStationIds,
   });
@@ -444,6 +451,7 @@ export function MapCanvas({
     selectedTripId,
     selectedStationId,
     followedTripId,
+    syncHighlight,
     disruptions,
     elevatorStationIds,
   };
@@ -649,6 +657,7 @@ export function MapCanvas({
   const activeLinesKey = activeLineIds.join(",");
   const disruptionsKey = JSON.stringify(disruptions);
   const elevatorKey = elevatorStationIds.join(",");
+  const syncKey = JSON.stringify(syncHighlight ?? null);
 
   // MapLibre diffs the new style against the old one; train coordinates stream via GeoJSON setData.
   useEffect(() => {
@@ -665,6 +674,7 @@ export function MapCanvas({
         selectedTripId,
         selectedStationId,
         followedTripId,
+        syncHighlight: overlayRef.current.syncHighlight,
         disruptions: overlayRef.current.disruptions,
         elevatorStationIds: overlayRef.current.elevatorStationIds,
         tileCacheRev: offlineMapRev,
@@ -677,6 +687,7 @@ export function MapCanvas({
     selectedTripId,
     selectedStationId,
     followedTripId,
+    syncKey,
     disruptionsKey,
     elevatorKey,
     offlineMapRev,
@@ -696,6 +707,7 @@ export function MapCanvas({
           activeLineIds: overlay.activeLineIds,
           selectedTripId: overlay.selectedTripId,
           followedTripId: overlay.followedTripId,
+          syncHighlight: overlay.syncHighlight,
         }),
       );
     };
@@ -817,6 +829,19 @@ export function MapCanvas({
       { padding, maxZoom: 12.5, duration },
     );
   }, [map, focusDisruption, reduced]);
+
+  // Focus the camera on a station when requested (e.g. from Train Sync rider map link).
+  useEffect(() => {
+    if (!map || !focusStation) return;
+    const coord = stationCoordById.get(focusStation.id);
+    if (!coord) return;
+    map.easeTo({
+      center: coord,
+      zoom: Math.max(map.getZoom(), 12.5),
+      padding: panelPadding(desktopPanelWidthRef.current, containerRef.current?.clientWidth),
+      duration: reduced ? 0 : 450,
+    });
+  }, [map, focusStation, reduced]);
 
   // Follow the train. MapLibre skips the animation when the rider prefers reduced motion.
   useEffect(() => {

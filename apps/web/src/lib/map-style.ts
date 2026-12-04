@@ -27,7 +27,7 @@ import {
   type CalloutCorner,
   type DelayRingTier,
 } from "./map-disruptions";
-import type { TrackedTrain } from "./types";
+import type { SyncSession, TrackedTrain } from "./types";
 
 // The tile file lives on Cloudflare R2 in production (NEXT_PUBLIC_MAP_TILES_URL, see
 // apps/web/README.md); in dev it's served from the gitignored public/map folder.
@@ -106,12 +106,85 @@ function basemapLayers(theme: ResolvedTheme): LayerSpecification[] {
     });
 }
 
+export const SYNC_HIGHLIGHT_COLORS = {
+  dark: { self: "#22D3EE", friend: "#E879F9" },
+  light: { self: "#0891B2", friend: "#C026D3" },
+} as const;
+
+export interface MapSyncHighlight {
+  trains: ReadonlyArray<{ tripId: string; role: "self" | "friend"; label: string }>;
+  stations: ReadonlyArray<{ stationId: string; role: "self" | "friend"; label: string }>;
+}
+
+const syncStationCoords = new Map(
+  MAP_STATIONS.features.map((f) => [f.properties.id, f.geometry.coordinates] as const),
+);
+
+function formatSyncGroupLabel(
+  riders: ReadonlyArray<{ id: string; label?: string }>,
+  myRiderId: string | null,
+): { role: "self" | "friend"; label: string } {
+  const hasSelf = Boolean(myRiderId && riders.some((r) => r.id === myRiderId));
+  const sorted = hasSelf
+    ? [...riders.filter((r) => r.id === myRiderId), ...riders.filter((r) => r.id !== myRiderId)]
+    : [...riders];
+  const names = sorted.map((r) =>
+    myRiderId && r.id === myRiderId ? "You" : r.label?.trim() || "Friend",
+  );
+  const label =
+    names.length === 1
+      ? names[0]!
+      : names.length === 2
+        ? `${names[0]} & ${names[1]}`
+        : `${names[0]} + ${names.length - 1}`;
+  return { role: hasSelf ? "self" : "friend", label };
+}
+
+export function deriveMapSyncHighlight(
+  session: SyncSession | null,
+  myRiderId: string | null,
+): MapSyncHighlight | null {
+  if (!session || session.status === "COMPLETED") return null;
+
+  const byTrip = new Map<string, Array<{ id: string; label?: string }>>();
+  const byStation = new Map<string, Array<{ id: string; label?: string }>>();
+
+  for (const r of session.riders) {
+    if (r.progress === "ARRIVED" || r.progress === "LIKELY_ARRIVED") continue;
+    const isAboard =
+      Boolean(r.boardedTripId) &&
+      (r.progress === "BOARDED" || r.progress === "ARRIVAL_PROMPT" || r.progress === "MISSED_STOP");
+    if (isAboard && r.boardedTripId) {
+      const list = byTrip.get(r.boardedTripId) ?? [];
+      list.push(r);
+      byTrip.set(r.boardedTripId, list);
+    } else {
+      const list = byStation.get(r.origin) ?? [];
+      list.push(r);
+      byStation.set(r.origin, list);
+    }
+  }
+
+  const trains = [...byTrip.entries()].map(([tripId, list]) => ({
+    tripId,
+    ...formatSyncGroupLabel(list, myRiderId),
+  }));
+  const stations = [...byStation.entries()].map(([stationId, list]) => ({
+    stationId,
+    ...formatSyncGroupLabel(list, myRiderId),
+  }));
+
+  if (trains.length === 0 && stations.length === 0) return null;
+  return { trains, stations };
+}
+
 export interface MapOverlayState {
   trains: readonly TrackedTrain[];
   activeLineIds: readonly string[];
   selectedTripId: string | null;
   selectedStationId?: string | null;
   followedTripId: string | null;
+  syncHighlight?: MapSyncHighlight | null;
   disruptions?: readonly Disruption[];
   elevatorStationIds?: readonly string[];
   tileCacheRev?: number;
@@ -249,11 +322,15 @@ export function resolveMapTap<T>({
 
 export function buildTrainsGeoJson(
   theme: ResolvedTheme,
-  { trains, activeLineIds, selectedTripId, followedTripId }: MapOverlayState,
+  { trains, activeLineIds, selectedTripId, followedTripId, syncHighlight }: MapOverlayState,
 ) {
   const t = getThemeTokens(theme);
+  const syncTrainByTrip = new Map(syncHighlight?.trains.map((e) => [e.tripId, e]) ?? []);
+  const syncPalette = SYNC_HIGHLIGHT_COLORS[theme];
   const trainFeatures = visibleTrains(trains, activeLineIds).map((train) => {
     const selected = train.tripId === selectedTripId;
+    const syncEntry = syncTrainByTrip.get(train.tripId);
+    const syncColor = syncEntry ? syncPalette[syncEntry.role] : null;
     const held = trainHeldText(train);
     const delay = held ?? trainDelayText(train);
     const delayTier = held ? (3 as const) : trainDelayTier(train);
@@ -262,13 +339,20 @@ export function buildTrainsGeoJson(
       properties: {
         tripId: train.tripId,
         bearing: train.bearingDeg,
-        // The selected and followed trains draw in a layer of their own, above the rest.
-        top: selected || train.tripId === followedTripId,
+        // The selected, followed, and active-sync trains draw in a layer above the rest.
+        top: selected || train.tripId === followedTripId || Boolean(syncEntry),
         icon: trainIconId(
-          getLineColor(train.lineId, lineById.get(train.lineId)?.color ?? t.text1, theme),
+          syncColor ??
+            getLineColor(train.lineId, lineById.get(train.lineId)?.color ?? t.text1, theme),
           t.bg,
           selected ? t.text1 : null,
         ),
+        ...(syncEntry
+          ? {
+              syncLabel: syncEntry.label,
+              syncColor,
+            }
+          : {}),
         ...(delay && delayTier
           ? {
               delay,
@@ -328,6 +412,28 @@ export function buildMapStyle(
   const trainsData = buildTrainsGeoJson(theme, overlayState);
   const linesData = splitLinesForClosures(disruptions);
   const disruptionsData = buildDisruptionsGeoJson(disruptions);
+  const syncPalette = SYNC_HIGHLIGHT_COLORS[theme];
+  const syncStationFeatures = (overlayState.syncHighlight?.stations ?? [])
+    .map((entry) => {
+      const coords = syncStationCoords.get(entry.stationId);
+      if (!coords) return null;
+      return {
+        type: "Feature" as const,
+        properties: {
+          stationId: entry.stationId,
+          role: entry.role,
+          label: entry.label,
+          color: syncPalette[entry.role],
+        },
+        geometry: { type: "Point" as const, coordinates: coords },
+      };
+    })
+    .filter((f): f is NonNullable<typeof f> => f !== null);
+  const syncStationsData = {
+    type: "FeatureCollection" as const,
+    features: syncStationFeatures,
+  };
+  const hasSyncTrains = (overlayState.syncHighlight?.trains.length ?? 0) > 0;
 
   const chipFilter: ExpressionSpecification = filtering
     ? [
@@ -463,6 +569,22 @@ export function buildMapStyle(
               "circle-color": "transparent",
               "circle-stroke-color": t.text1,
               "circle-stroke-width": 2,
+            },
+          } satisfies LayerSpecification,
+        ]
+      : []),
+    ...(syncStationFeatures.length > 0
+      ? [
+          {
+            id: "bart-sync-stations-ring",
+            type: "circle",
+            source: "bart-sync-stations",
+            paint: {
+              "circle-radius": 10,
+              "circle-color": ["get", "color"],
+              "circle-opacity": 0.22,
+              "circle-stroke-color": ["get", "color"],
+              "circle-stroke-width": 2.5,
             },
           } satisfies LayerSpecification,
         ]
@@ -607,6 +729,61 @@ export function buildMapStyle(
         ],
       },
     },
+    ...(syncStationFeatures.length > 0
+      ? [
+          {
+            id: "bart-sync-station-labels",
+            type: "symbol",
+            source: "bart-sync-stations",
+            layout: {
+              "text-field": ["get", "label"],
+              "text-font": [FONT_BOLD],
+              "text-size": 11,
+              "text-anchor": "bottom",
+              "text-offset": [0, -1.25],
+              "icon-image": [
+                "case",
+                ["==", ["get", "role"], "self"],
+                chipImageId(t.surface2, syncPalette.self),
+                chipImageId(t.surface2, syncPalette.friend),
+              ],
+              "icon-text-fit": "both",
+              "icon-text-fit-padding": [2, 6, 2, 6],
+              "icon-allow-overlap": true,
+              "text-allow-overlap": true,
+            },
+            paint: { "text-color": ["get", "color"] },
+          } satisfies LayerSpecification,
+        ]
+      : []),
+    ...(hasSyncTrains
+      ? [
+          {
+            id: "bart-sync-train-labels",
+            type: "symbol",
+            source: "bart-trains",
+            filter: ["has", "syncLabel"],
+            layout: {
+              "text-field": ["get", "syncLabel"],
+              "text-font": [FONT_BOLD],
+              "text-size": 11,
+              "text-variable-anchor": ["top", "bottom", "left", "right"],
+              "text-radial-offset": 2.1,
+              "icon-image": [
+                "case",
+                ["==", ["get", "syncColor"], syncPalette.self],
+                chipImageId(t.surface2, syncPalette.self),
+                chipImageId(t.surface2, syncPalette.friend),
+              ],
+              "icon-text-fit": "both",
+              "icon-text-fit-padding": [2, 6, 2, 6],
+              "icon-allow-overlap": true,
+              "text-allow-overlap": true,
+            },
+            paint: { "text-color": ["get", "syncColor"] },
+          } satisfies LayerSpecification,
+        ]
+      : []),
     {
       // An arrow pointing the way the train is heading (DESIGN.md §7), drawn by the canvas.
       // Taps are tested in code (trainsAtPoint), not against these layers.
@@ -639,6 +816,7 @@ export function buildMapStyle(
       },
       "bart-lines": { type: "geojson", data: linesData },
       "bart-stations": { type: "geojson", data: MAP_STATIONS },
+      "bart-sync-stations": { type: "geojson", data: syncStationsData },
       "bart-disruptions": { type: "geojson", data: disruptionsData },
       "bart-trains": {
         type: "geojson",

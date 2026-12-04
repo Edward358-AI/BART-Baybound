@@ -2,6 +2,7 @@
 
 import type { StationId } from "@tidebound/bart-data";
 import { APPROXIMATE_POSITION_EXPLANATION, APPROXIMATE_POSITION_TITLE } from "@tidebound/bart-ui";
+import { formatCarPosition } from "@tidebound/bart-math";
 import {
   Bookmark,
   Check,
@@ -31,9 +32,12 @@ import { StopAlarmCard } from "@/components/transit/StopAlarmCard";
 import { Button, IconButton } from "@/components/ui/Button";
 import { FilterChip } from "@/components/ui/FilterChip";
 import { LineTag } from "@/components/ui/LineTag";
+import { ApiError, getSyncSession } from "@/lib/api";
 import { getStationName, lineById, railLines, stationById } from "@/lib/bart-static";
-import { formatClockTime, formatDelay, formatEpochClockTime } from "@/lib/format";
+import { formatClockTime, formatDelay, formatEpochClockTime, formatShareCode } from "@/lib/format";
 import { useLiveData, useLiveTrainDetail, useLiveTrains } from "@/lib/live-data";
+import { deriveMapSyncHighlight, SYNC_HIGHLIGHT_COLORS } from "@/lib/map-style";
+import { SAMPLE_DATA_ONLY } from "@/lib/mock-data";
 import {
   disruptionLabel,
   formatDisruptionSummary,
@@ -51,9 +55,13 @@ import {
   saveOfflineMap,
   type OfflineMapStatus,
 } from "@/lib/offline-map";
-import { usePreferences } from "@/lib/preferences";
+import { readStoredSyncSession, writeStoredSyncSession } from "@/lib/offline-store";
+import { useActiveSync, usePreferences } from "@/lib/preferences";
+import { subscribeSyncSession } from "@/lib/realtime";
 import { resolveMapSheetSnap, type MapSheetSnap } from "@/lib/sheet-drag";
+import { readStoredRiderId } from "@/lib/sync-storage";
 import { TRAIN_ARROW_PATH } from "@/lib/train-arrow";
+import type { SyncSession } from "@/lib/types";
 
 import styles from "./MapView.module.css";
 
@@ -70,20 +78,26 @@ export function MapView() {
   const { alerts: globalAlerts } = useLiveData();
 
   const initialTrain = searchParams.get("train");
+  const initialFollow = searchParams.get("follow") === "1";
   const initialStationParam = searchParams.get("station");
   const initialStation =
     !initialTrain && initialStationParam && stationById.has(initialStationParam)
       ? (initialStationParam as StationId)
       : null;
   const initialLine = searchParams.get("line");
+  const initialSyncCode = searchParams.get("sync")?.trim().toUpperCase() || null;
 
-  const { hydrated, isStationSaved, toggleSavedStation } = usePreferences();
+  const { hydrated, resolvedTheme, isStationSaved, toggleSavedStation } = usePreferences();
+  const activeSync = useActiveSync();
+  const activeSyncCode = initialSyncCode ?? activeSync?.code ?? null;
 
   const [selectedLineFilter, setSelectedLineFilter] = useState<string | null>(initialLine);
   const [selectedTripId, setSelectedTripId] = useState<string | null>(initialTrain ?? null);
   const [selectedStationId, setSelectedStationId] = useState<StationId | null>(initialStation);
   const [selectedDisruptionId, setSelectedDisruptionId] = useState<string | null>(null);
-  const [followedTripId, setFollowedTripId] = useState<string | null>(null);
+  const [followedTripId, setFollowedTripId] = useState<string | null>(
+    initialTrain && initialFollow ? initialTrain : null,
+  );
   const [showList, setShowList] = useState(false);
   const [showAlarm, setShowAlarm] = useState(false);
   const [showDisruptionsMenu, setShowDisruptionsMenu] = useState(false);
@@ -91,12 +105,20 @@ export function MapView() {
     id: string;
     nonce: number;
   } | null>(null);
+  const [focusStationReq, setFocusStationReq] = useState<{
+    id: string;
+    nonce: number;
+  } | null>(() => (initialStation ? { id: initialStation, nonce: 1 } : null));
+  const [syncSession, setSyncSession] = useState<SyncSession | null>(null);
+  const [syncMyRiderId, setSyncMyRiderId] = useState<string | null>(null);
 
   const { train: detailedTrain, estimated: detailEstimated } = useLiveTrainDetail(selectedTripId, {
     liveSocket: selectedTripId !== null && (followedTripId === selectedTripId || showAlarm),
   });
   const selectedTrainEstimated = detailEstimated || trainsEstimated;
-  const [sheetSnap, setSheetSnap] = useState<MapSheetSnap>("peek");
+  const [sheetSnap, setSheetSnap] = useState<MapSheetSnap>(
+    initialTrain || initialStation ? "half" : "peek",
+  );
   // While the handle or top header is dragged, the sheet follows the finger at this height (px).
   const [dragHeight, setDragHeight] = useState<number | null>(null);
   const sheetRef = useRef<HTMLElement>(null);
@@ -313,18 +335,87 @@ export function MapView() {
     }
   };
 
-  // Sync URL state (`/map?train=<tripId>&station=<id>&line=<lineId>`).
+  // Load & subscribe to active Train Sync so the map highlights boarded trains & rider origins live.
+  useEffect(() => {
+    if (SAMPLE_DATA_ONLY || !activeSyncCode) {
+      setSyncSession(null);
+      setSyncMyRiderId(null);
+      return;
+    }
+
+    const storedRider = readStoredRiderId(activeSyncCode);
+    setSyncMyRiderId(storedRider);
+    const cached = readStoredSyncSession(activeSyncCode);
+    if (cached && cached.expiresAtMs > Date.now()) {
+      setSyncSession(cached);
+    }
+
+    let cancelled = false;
+    const controller = new AbortController();
+    void getSyncSession(activeSyncCode, { signal: controller.signal })
+      .then((res) => {
+        if (cancelled) return;
+        writeStoredSyncSession(res.session);
+        setSyncSession(res.session);
+      })
+      .catch((err: unknown) => {
+        if (cancelled) return;
+        if (err instanceof ApiError && err.status === 404) {
+          setSyncSession(null);
+        }
+      });
+
+    const unsub = subscribeSyncSession(activeSyncCode, {
+      onState: (payload) => {
+        if (cancelled) return;
+        writeStoredSyncSession(payload.session);
+        setSyncSession((cur) =>
+          cur && cur.code === payload.session.code && payload.session.revision < cur.revision
+            ? cur
+            : payload.session,
+        );
+      },
+      onUpdate: (payload) => {
+        if (cancelled) return;
+        if (payload.event === "ROOM_ENDED") {
+          setSyncSession(null);
+          return;
+        }
+        writeStoredSyncSession(payload.session);
+        setSyncSession((cur) =>
+          cur && cur.code === payload.session.code && payload.session.revision < cur.revision
+            ? cur
+            : payload.session,
+        );
+      },
+    });
+
+    return () => {
+      cancelled = true;
+      controller.abort();
+      unsub();
+    };
+  }, [activeSyncCode]);
+
+  const syncHighlight = useMemo(
+    () => deriveMapSyncHighlight(syncSession, syncMyRiderId),
+    [syncSession, syncMyRiderId],
+  );
+
+  // Sync URL state (`/map?train=<tripId>&follow=1&station=<id>&line=<lineId>&sync=<code>`).
   useEffect(() => {
     const params = new URLSearchParams();
     if (selectedTripId) params.set("train", selectedTripId);
+    if (selectedTripId && followedTripId === selectedTripId) params.set("follow", "1");
     if (selectedStationId) params.set("station", selectedStationId);
     if (selectedLineFilter) params.set("line", selectedLineFilter);
+    if (initialSyncCode) params.set("sync", initialSyncCode);
     const qs = params.toString();
     const target = qs ? `/map?${qs}` : "/map";
     if (window.location.pathname + window.location.search !== target) {
       window.history.replaceState(null, "", target);
     }
-  }, [selectedLineFilter, selectedStationId, selectedTripId]);
+  }, [followedTripId, initialSyncCode, selectedLineFilter, selectedStationId, selectedTripId]);
 
   const filteredTrains = useMemo(
     () =>
@@ -607,6 +698,16 @@ export function MapView() {
     const heldLabel = trainHeldText(selectedTrain);
     const delayLabel = formatDelay(selectedTrain.delaySec);
     const etaMin = Math.max(1, Math.round(selectedTrain.etaNextSec / 60));
+    const syncRidersAboard =
+      syncSession && syncSession.status !== "COMPLETED"
+        ? syncSession.riders.filter(
+            (r) =>
+              r.boardedTripId === selectedTrain.tripId &&
+              (r.progress === "BOARDED" ||
+                r.progress === "ARRIVAL_PROMPT" ||
+                r.progress === "MISSED_STOP"),
+          )
+        : [];
 
     const positionText =
       selectedTrain.status === "AT_STATION"
@@ -625,6 +726,17 @@ export function MapView() {
 
         <div className={styles.trainMeta}>
           <p className="type-body">{positionText}</p>
+          {syncRidersAboard.length > 0 && (
+            <p className="type-small-strong" style={{ color: "var(--text-1)" }}>
+              Sync aboard:{" "}
+              {syncRidersAboard
+                .map((r) => {
+                  const name = r.id === syncMyRiderId ? "You" : r.label || "Friend";
+                  return r.carPosition ? `${name} (${formatCarPosition(r.carPosition)})` : name;
+                })
+                .join(", ")}
+            </p>
+          )}
           <p className="type-small tnum" style={{ color: "var(--text-2)" }}>
             Next: {getStationName(selectedTrain.nextStationId)} in{" "}
             {selectedTrain.status === "AT_STATION" && selectedTrain.etaNextSec === 0
@@ -831,6 +943,77 @@ export function MapView() {
               );
             })}
           </div>
+
+          {syncSession && syncSession.status !== "COMPLETED" && (
+            <div className={styles.syncStrip} role="region" aria-label="Active train sync">
+              <div className={styles.syncStripHeader}>
+                <span className="type-small-strong tnum">
+                  Sync {formatShareCode(syncSession.code)}
+                </span>
+                <Link href={`/sync/${syncSession.code}`} className="type-small hairline-link">
+                  Open sync
+                </Link>
+              </div>
+              <div className={styles.syncRidersRow}>
+                {syncSession.riders.map((rider) => {
+                  const isSelf = rider.id === syncMyRiderId;
+                  const palette = SYNC_HIGHLIGHT_COLORS[resolvedTheme];
+                  const dotColor = isSelf ? palette.self : palette.friend;
+                  const boardedTrip =
+                    rider.boardedTripId &&
+                    (rider.progress === "BOARDED" ||
+                      rider.progress === "ARRIVAL_PROMPT" ||
+                      rider.progress === "MISSED_STOP")
+                      ? rider.boardedTripId
+                      : null;
+                  const isFocused = boardedTrip
+                    ? selectedTripId === boardedTrip && followedTripId === boardedTrip
+                    : selectedStationId === rider.origin;
+                  const name = isSelf ? "You" : rider.label || "Friend";
+                  return (
+                    <button
+                      key={rider.id}
+                      type="button"
+                      className={`${styles.syncRiderBtn} ${
+                        isFocused ? styles.syncRiderBtnActive : ""
+                      }`}
+                      onClick={() => {
+                        setSelectedLineFilter(null);
+                        if (boardedTrip) {
+                          handleSelectTrain(boardedTrip);
+                          setFollowedTripId(boardedTrip);
+                        } else if (stationById.has(rider.origin)) {
+                          setSelectedStationId(rider.origin as StationId);
+                          setSelectedTripId(null);
+                          setSelectedDisruptionId(null);
+                          setFollowedTripId(null);
+                          setShowAlarm(false);
+                          setShowList(false);
+                          setDesktopCollapsed(false);
+                          setSheetSnap((prev) => (prev === "peek" ? "half" : prev));
+                          setScrollToDetailNonce((n) => n + 1);
+                          setFocusStationReq((prev) => ({
+                            id: rider.origin,
+                            nonce: (prev?.nonce ?? 0) + 1,
+                          }));
+                        }
+                      }}
+                    >
+                      <span
+                        className={styles.syncRiderDot}
+                        style={{ backgroundColor: dotColor }}
+                        aria-hidden="true"
+                      />
+                      <span className="type-small-strong">{name}</span>
+                      <span className="type-micro" style={{ color: "var(--text-2)" }}>
+                        {boardedTrip ? "On train" : getStationName(rider.origin)}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
         </div>
 
         {showList ? (
@@ -957,8 +1140,10 @@ export function MapView() {
         selectedTripId={selectedTripId}
         selectedStationId={selectedStationId}
         followedTripId={followedTripId}
+        syncHighlight={syncHighlight}
         desktopPanelWidth={desktopCollapsed ? 0 : desktopWidth}
         focusDisruption={focusDisruptionReq}
+        focusStation={focusStationReq}
         onMapClick={handleMapClick}
         onStationClick={handleSelectStation}
         onDisruptionClick={handleSelectDisruption}

@@ -8,7 +8,9 @@ import { ChangedValue } from "@/components/ui/ChangedValue";
 import { getStationName, lineById } from "@/lib/bart-static";
 import { formatClockTime, formatSyncInstructionText } from "@/lib/format";
 import { pickLocalRiderPlan } from "@/lib/sync-perspective";
-import type { SyncChangedFields } from "@/lib/types";
+import type { SyncChangedFields, SyncSessionRider } from "@/lib/types";
+
+type RiderProgress = SyncSessionRider["progress"];
 
 import styles from "./MergeDiagram.module.css";
 
@@ -16,15 +18,37 @@ export interface MergeDiagramProps {
   itinerary: SyncItinerary;
   riderNames?: readonly string[];
   localRiderId?: string | null;
+  localProgress?: RiderProgress;
+  localActiveLegIndex?: number;
   changedFields?: SyncChangedFields;
   changeTriggerKey?: string | number;
   showInstructions?: boolean;
+}
+
+function resolveInstructionStepState(
+  idx: number,
+  total: number,
+  progress: RiderProgress,
+  activeLegIndex: number,
+): "done" | "current" | "upcoming" | null {
+  if (!progress) return null;
+  if (progress === "ARRIVED" || progress === "LIKELY_ARRIVED") return "done";
+  if (progress === "ARRIVAL_PROMPT") return idx < total - 1 ? "done" : "current";
+  if (progress === "BOARDED") {
+    return idx <= activeLegIndex ? "done" : idx === activeLegIndex + 1 ? "current" : "upcoming";
+  }
+  if (progress === "WAITING" || progress === "BOARDING_PROMPT" || progress === "ASSUMED_MISSED") {
+    return idx < activeLegIndex ? "done" : idx === activeLegIndex ? "current" : "upcoming";
+  }
+  return null;
 }
 
 export function MergeDiagram({
   itinerary,
   riderNames = ["You", "Your friend"],
   localRiderId,
+  localProgress,
+  localActiveLegIndex = 0,
   changedFields,
   changeTriggerKey,
   showInstructions = true,
@@ -233,11 +257,27 @@ export function MergeDiagram({
 
       {showInstructions && localRider.instructions.length > 0 && (
         <ol className={styles.instructions}>
-          {localRider.instructions.map((step, idx) => (
-            <li key={idx} className="type-body">
-              {formatSyncInstructionText(step, getStationName)}
-            </li>
-          ))}
+          {localRider.instructions.map((step, idx) => {
+            const stepState = resolveInstructionStepState(
+              idx,
+              localRider.instructions.length,
+              localProgress,
+              Math.max(0, localActiveLegIndex),
+            );
+            const cls =
+              stepState === "done"
+                ? `type-body ${styles.stepDone}`
+                : stepState === "current"
+                  ? `type-body ${styles.stepCurrent}`
+                  : "type-body";
+            return (
+              <li key={idx} className={cls}>
+                {stepState === "done"
+                  ? `✓ ${formatSyncInstructionText(step, getStationName)}`
+                  : formatSyncInstructionText(step, getStationName)}
+              </li>
+            );
+          })}
         </ol>
       )}
     </div>

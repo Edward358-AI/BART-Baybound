@@ -59,3 +59,13 @@
 .instructions li {
   padding-left: 4px;
 }
+
+.stepDone {
+  color: var(--text-3);
+  text-decoration: line-through;
+}
+
+.stepCurrent {
+  color: var(--text-1);
+  font-weight: 500;
+}
