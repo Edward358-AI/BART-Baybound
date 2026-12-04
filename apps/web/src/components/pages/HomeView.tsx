@@ -114,6 +114,7 @@ export function HomeView() {
               options={FEATURE_TABS}
               value={activeTabId}
               onChange={(val) => setActiveTabId(val as HomePromiseTab["id"])}
+              className={styles.featureTabs}
             />
           </div>
 

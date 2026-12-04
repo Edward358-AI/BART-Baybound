@@ -730,7 +730,7 @@ Every page uses the shell (§10.1). The wireframes are desktop layouts unless ma
  ─────────────────────────────────────────────────────────────────────────────
  Your stations (only if saved): compact boards, two or three across
 
- [ Live arrivals ]  Train tracking   Stop alarms   Train Sync   ← active tab inverted
+ [ Arrivals ]  Tracking   Alarms   Sync                            ← active tab inverted
  ╭───────────────────────────────────────────────────────────────────────────╮
  │ Live arrival math                     ┌────────────────────────────────┐  │
  │ ○ Countdowns from BART's live         │ live departure board           │  │
@@ -767,17 +767,18 @@ Every page uses the shell (§10.1). The wireframes are desktop layouts unless ma
 
 **Feature tabs** (Tailscale's tab row and container), one tab per promise (§1)
 
-- Four tabs: Live arrivals, Train tracking, Stop alarms, Train Sync. The active one is
-  inverted. The panel title is the full promise ("Delay-proof stop alarms").
+- Four tabs: Arrivals, Tracking, Alarms, Sync (kept short so all four fit on one phone row
+  without horizontal scrolling). The active one is inverted. The panel title is the full promise
+  ("Delay-proof stop alarms").
 - The 20px-radius container pairs the title and three marker-list lines on the left with a
   **real component** on the right:
 
-  | Tab            | Component                                                                                                  | Link             |
-  | -------------- | ---------------------------------------------------------------------------------------------------------- | ---------------- |
-  | Live arrivals  | A live board for the first saved station, or else the station served by the most lines (derived from data) | "See departures" |
-  | Train tracking | The network SVG with live trains, one of them highlighted with its train card                              | "Open the map"   |
-  | Stop alarms    | The stop-alarm card (§10.13) with example data, labeled "Example"                                          | "Open the map"   |
-  | Train Sync     | The merge diagram with example data, labeled "Example"                                                     | "Start a sync"   |
+  | Tab      | Component                                                                                                  | Link             |
+  | -------- | ---------------------------------------------------------------------------------------------------------- | ---------------- |
+  | Arrivals | A live board for the first saved station, or else the station served by the most lines (derived from data) | "See departures" |
+  | Tracking | The network SVG with live trains, one of them highlighted with its train card                              | "Open the map"   |
+  | Alarms   | The stop-alarm card (§10.13) with example data, labeled "Example"                                          | "Open the map"   |
+  | Sync     | The merge diagram with example data, labeled "Example"                                                     | "Start a sync"   |
 
 - Plan and Alerts aren't promises, so they don't get tabs. They stay one click away in the
   nav, and Plan is the hero's primary button.

@@ -47,7 +47,7 @@ export const HOME_COPY = {
   promises: [
     {
       id: "arrivals",
-      tabLabel: "Live arrivals",
+      tabLabel: "Arrivals",
       title: "Live arrival math",
       bullets: [
         "Countdowns from BART's live predictions, every 10 seconds",
@@ -60,7 +60,7 @@ export const HOME_COPY = {
     },
     {
       id: "tracking",
-      tabLabel: "Train tracking",
+      tabLabel: "Tracking",
       title: "Individual train tracking",
       bullets: [
         "Follow any active train on the network",
@@ -73,7 +73,7 @@ export const HOME_COPY = {
     },
     {
       id: "alarms",
-      tabLabel: "Stop alarms",
+      tabLabel: "Alarms",
       title: "Delay-proof stop alarms",
       bullets: [
         "Tied to your exact train, not a fixed timer",
@@ -86,7 +86,7 @@ export const HOME_COPY = {
     },
     {
       id: "sync",
-      tabLabel: "Train Sync",
+      tabLabel: "Sync",
       title: "Multi-station train syncing",
       bullets: [
         "Two riders from different stations, one train",

@@ -178,6 +178,18 @@
   justify-content: flex-start;
 }
 
+@media (max-width: 639px) {
+  .featureTabs {
+    width: 100%;
+  }
+
+  .featureTabs button {
+    flex: 1 1 auto;
+    padding: 6px 10px;
+    font-size: 13px;
+  }
+}
+
 .featurePanel {
   background-color: var(--surface-1);
   border: 1px solid var(--border);
