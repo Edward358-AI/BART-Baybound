@@ -1,7 +1,7 @@
 import { randomInt, timingSafeEqual } from "node:crypto";
 
 import { DebouncedJsonPersister, readJsonFile } from "./file-state";
-import type { SessionStore, SyncSession, SyncSessionStatus } from "./types";
+import type { SessionStore, SyncSession, SyncSessionRider, SyncSessionStatus } from "./types";
 
 /** 32-character alphabet excluding visually ambiguous glyphs (`0`, `1`, `I`, `O`). */
 export const SHARE_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
@@ -45,6 +45,27 @@ function isValidPersistedSession(raw: unknown, nowMs: number): raw is SyncSessio
     return false;
   }
   return true;
+}
+
+function sanitizeCarPosition(raw: unknown): SyncSessionRider["carPosition"] {
+  if (!raw || typeof raw !== "object") return raw === null ? null : undefined;
+  const c = raw as Record<string, unknown>;
+  if (c.mode === "zone" && (c.value === "front" || c.value === "middle" || c.value === "back")) {
+    return { mode: "zone", value: c.value };
+  }
+  if (
+    c.mode === "car" &&
+    typeof c.car === "number" &&
+    typeof c.totalCars === "number" &&
+    Number.isInteger(c.car) &&
+    Number.isInteger(c.totalCars) &&
+    c.car >= 1 &&
+    c.totalCars >= c.car &&
+    c.totalCars <= 12
+  ) {
+    return { mode: "car", car: c.car, totalCars: c.totalCars };
+  }
+  return undefined;
 }
 
 export function generateShareCode(exists?: (code: string) => boolean): string {
@@ -99,6 +120,10 @@ export class InMemorySessionStore implements SessionStore {
       this.sessions.set(code, {
         ...item,
         code,
+        riders: item.riders.map((r) => {
+          const sanCar = sanitizeCarPosition((r as unknown as Record<string, unknown>).carPosition);
+          return sanCar !== undefined ? { ...r, carPosition: sanCar } : r;
+        }),
         hostRiderId:
           typeof rawItem.hostRiderId === "string" && rawItem.hostRiderId
             ? rawItem.hostRiderId

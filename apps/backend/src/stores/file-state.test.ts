@@ -164,6 +164,7 @@ describe("file state persistence", () => {
           assumedMissedTripId: "TRIP-1",
           undoDeadlineMs: nowMs + 240_000,
           lastNudgedAtMs: nowMs - 3_000,
+          carPosition: { mode: "car", car: 3, totalCars: 8 },
           missedStopRecovery: {
             overshootStationId: "12TH",
             targetStationId: "19TH",
@@ -196,5 +197,6 @@ describe("file state persistence", () => {
     expect(restored?.riders[0]?.missedStopRecovery?.overshootStationId).toBe("12TH");
     expect(restored?.riders[0]?.liveTrainStatus?.tripId).toBe("TRIP-1");
     expect(restored?.riders[0]?.lastNudgedAtMs).toBe(nowMs - 3_000);
+    expect(restored?.riders[0]?.carPosition).toEqual({ mode: "car", car: 3, totalCars: 8 });
   });
 });

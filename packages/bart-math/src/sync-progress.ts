@@ -26,6 +26,17 @@ export type RiderLegStatus =
   | "LIKELY_ARRIVED"
   | "MISSED_STOP";
 
+export type SyncCarPosition =
+  | { mode: "zone"; value: "front" | "middle" | "back" }
+  | { mode: "car"; car: number; totalCars: number };
+
+export function formatCarPosition(car: SyncCarPosition): string {
+  if (car.mode === "car") {
+    return `Car ${car.car} of ${car.totalCars}`;
+  }
+  return car.value === "front" ? "Front car" : car.value === "middle" ? "Middle car" : "Back car";
+}
+
 export interface RiderLiveTrainStatus {
   tripId: string;
   lineId: string;
@@ -35,6 +46,7 @@ export interface RiderLiveTrainStatus {
   etaNextSec: number;
   delaySec: number;
   stopIndex?: number;
+  trainLength?: number;
 }
 
 export interface MissedStopRecovery {
@@ -100,7 +112,8 @@ function sameLiveTrain(
     a.nextStationId === b.nextStationId &&
     Math.abs(a.etaNextSec - b.etaNextSec) < 30 &&
     a.delaySec === b.delaySec &&
-    a.stopIndex === b.stopIndex
+    a.stopIndex === b.stopIndex &&
+    a.trainLength === b.trainLength
   );
 }
 
@@ -400,7 +413,15 @@ export function evaluateRiderProgressTick(
 
   if (state.progress === "BOARDED" || state.progress === "ARRIVAL_PROMPT") {
     const activeTripId = state.boardedTripId ?? leg.tripId;
-    const liveTrainStatus = deriveRiderLiveTrainStatus(data, overlay, activeTripId, ctx.clock);
+    const derivedStatus = deriveRiderLiveTrainStatus(data, overlay, activeTripId, ctx.clock);
+    const liveTrainStatus = derivedStatus
+      ? {
+          ...derivedStatus,
+          ...(state.liveTrainStatus?.trainLength !== undefined
+            ? { trainLength: state.liveTrainStatus.trainLength }
+            : {}),
+        }
+      : null;
 
     if (!isFinalLeg) {
       const reachedTransfer =

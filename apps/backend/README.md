@@ -115,7 +115,7 @@ Implemented in [`src/realtime/socket.ts`](src/realtime/socket.ts). Rooms are key
 - `PATCH /v1/sync/:code` (Host `x-rider-token`) — edit `destination`, `nexusHint`, `padding`, `isLocked` (replans on transit changes, broadcasts `ROOM_LOCKED` / `SETTINGS_UPDATED`)
 - `DELETE /v1/sync/:code` (Host `x-rider-token`) — end sync for all riders, remove watchers, broadcast `ROOM_ENDED`
 - `POST /v1/sync/:code/host` (Host `x-rider-token`) — transfer host role (`{ nextHostRiderId }`, broadcasts `HOST_CHANGED`)
-- `PATCH /v1/sync/:code/riders/:riderId` (Self `x-rider-token`) — edit `origin`, `label`, `earliestDepartureSec` (re-checks availability, replans, broadcasts `SETTINGS_UPDATED`)
+- `PATCH /v1/sync/:code/riders/:riderId` (Self `x-rider-token`) — edit `origin`, `label`, `earliestDepartureSec` (nullable to reset to Now), `carPosition` (`{ mode: "zone", value } | { mode: "car", car, totalCars } | null`, requires `BOARDED`/`ARRIVAL_PROMPT`; broadcasts `SETTINGS_UPDATED` or `RIDER_PROGRESS`)
 - `DELETE /v1/sync/:code/riders/:riderId` (Self or Host `x-rider-token`) — leave room or Host kick; clears token & watchers; auto-succeeds Host if needed; broadcasts `RIDER_LEFT` / `RIDER_KICKED` / `ROOM_ENDED`
 - `POST /v1/sync/:code/requests` (Self `x-rider-token`) — non-host destination suggestion with availability check + impact preview (`CHANGE_REQUESTED`)
 - `POST /v1/sync/:code/requests/:requestId/resolve` (Host `x-rider-token`) — approve or decline suggestion (`CHANGE_REQUEST_RESOLVED`)

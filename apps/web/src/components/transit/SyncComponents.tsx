@@ -1,7 +1,7 @@
 "use client";
 
 import type { StationId } from "@tidebound/bart-data";
-import type { SyncAvailabilityResult } from "@tidebound/bart-math";
+import { formatCarPosition, type SyncAvailabilityResult } from "@tidebound/bart-math";
 import { formatSyncBreakReason } from "@tidebound/bart-ui";
 import { Check, Copy, Share2 } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -24,6 +24,8 @@ export function SyncStatusBanner({
   onFindNewPlan,
   onChangeOrigin,
   onLeaveSync,
+  onReturnSync,
+  returnBusy = false,
 }: {
   session: SyncSession;
   myRiderId?: string | null;
@@ -31,6 +33,8 @@ export function SyncStatusBanner({
   onFindNewPlan?: () => void;
   onChangeOrigin?: () => void;
   onLeaveSync?: () => void;
+  onReturnSync?: () => void;
+  returnBusy?: boolean;
 }) {
   const localPlan = pickLocalRiderPlan(session.itinerary, myRiderId);
   const firstLeg = localPlan?.legs[0];
@@ -149,6 +153,13 @@ export function SyncStatusBanner({
               Leave sync
             </Button>
           )}
+        </div>
+      )}
+      {session.status === "COMPLETED" && onReturnSync && (
+        <div className={styles.bannerActions}>
+          <Button variant="primary" disabled={returnBusy} onClick={onReturnSync}>
+            {returnBusy ? "Starting return..." : "Sync the ride back"}
+          </Button>
         </div>
       )}
     </div>
@@ -285,13 +296,14 @@ function formatRiderProgressText(rider: SyncSessionRider): {
     return { text: "Arrived", tone: "fine" };
   }
   const live = rider.liveTrainStatus;
+  const carSuffix = rider.carPosition ? ` · ${formatCarPosition(rider.carPosition)}` : "";
   if (live?.nextStationId) {
     const nextName = getStationName(live.nextStationId);
     const delayLabel = live.delaySec >= 60 ? ` · +${Math.round(live.delaySec / 60)}m` : "";
     const verb = live.status === "AT_STATION" ? "At" : "Approaching";
-    return { text: `On train · ${verb} ${nextName}${delayLabel}`, tone: "fine" };
+    return { text: `On train · ${verb} ${nextName}${delayLabel}${carSuffix}`, tone: "fine" };
   }
-  return { text: "On board", tone: "fine" };
+  return { text: `On board${carSuffix}`, tone: "fine" };
 }
 
 export function RiderList({

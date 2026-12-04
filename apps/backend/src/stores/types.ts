@@ -6,6 +6,7 @@ import type {
   RiderLiveTrainStatus,
   SyncAvailabilityIssue,
   SyncBreakReason,
+  SyncCarPosition,
   SyncItinerary,
   SyncPadding,
 } from "@tidebound/bart-math";
@@ -99,6 +100,7 @@ export interface SyncSessionRider {
   missedStopRecovery?: MissedStopRecovery | null;
   liveTrainStatus?: RiderLiveTrainStatus | null;
   lastNudgedAtMs?: number | null;
+  carPosition?: SyncCarPosition | null;
 }
 
 export interface SyncDestinationRequest {

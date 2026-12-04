@@ -6,6 +6,7 @@ import {
   buildLockedTripsForRiders,
   deriveMissedStopRecovery,
   evaluateRiderProgressTick,
+  formatCarPosition,
   isGhostUnconfirmedLeg,
   type SyncRiderProgressState,
 } from "./sync-progress";
@@ -221,6 +222,11 @@ describe("sync-progress state machine & recovery helpers", () => {
       ([pi]) => idx.platformByIndex[pi]?.stationId === itin!.meetStationId,
     );
     expect(earlyLocked[0]?.lockedTrip?.currentStopIndex).toBeGreaterThanOrEqual(expectedMinStopIdx);
+
+    expect(formatCarPosition({ mode: "zone", value: "front" })).toBe("Front car");
+    expect(formatCarPosition({ mode: "zone", value: "middle" })).toBe("Middle car");
+    expect(formatCarPosition({ mode: "zone", value: "back" })).toBe("Back car");
+    expect(formatCarPosition({ mode: "car", car: 3, totalCars: 8 })).toBe("Car 3 of 8");
 
     // deriveMissedStopRecovery from EMBR while riding past EMBR toward MONT/POWL
     const index = getTransitIndex(staticData);

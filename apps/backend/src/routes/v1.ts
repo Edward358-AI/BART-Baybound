@@ -15,6 +15,7 @@ import {
   deriveTrainPositions,
   deriveUpcomingStops,
   diagnoseSyncAvailability,
+  formatCarPosition,
   formatServiceTime,
   getTransitIndex,
   planSync,
@@ -173,14 +174,37 @@ const transferHostSchema = z.object({
   nextHostRiderId: z.string().trim().min(1),
 });
 
+const carPositionSchema = z.union([
+  z.object({
+    mode: z.literal("zone"),
+    value: z.enum(["front", "middle", "back"]),
+  }),
+  z
+    .object({
+      mode: z.literal("car"),
+      car: z.number().int().min(1).max(12),
+      totalCars: z.number().int().min(1).max(12),
+    })
+    .refine((d) => d.car <= d.totalCars, {
+      message: "car must not exceed totalCars",
+    }),
+]);
+
 const patchRiderSchema = z
   .object({
     origin: z.string().min(1).optional(),
     label: z.string().trim().min(1).max(60).optional(),
-    earliestDepartureSec: z.union([z.number().int().nonnegative(), z.null()]).optional(),
+    earliestDepartureSec: z
+      .union([z.number().int().nonnegative().max(172800), z.null()])
+      .optional(),
+    carPosition: z.union([carPositionSchema, z.null()]).optional(),
   })
   .refine(
-    (d) => d.origin !== undefined || d.label !== undefined || d.earliestDepartureSec !== undefined,
+    (d) =>
+      d.origin !== undefined ||
+      d.label !== undefined ||
+      d.earliestDepartureSec !== undefined ||
+      d.carPosition !== undefined,
     { message: "At least one rider field is required" },
   );
 
@@ -343,11 +367,36 @@ export function createV1Router(deps: V1RouterDeps): Router {
     return actorId;
   };
 
+  const resolveLiveTrainStatusWithLength = (
+    snapshot: RealtimeSnapshot,
+    riderOrigin: string,
+    tripId: string,
+    evalDate: Date,
+    fallbackLength?: number,
+  ) => {
+    const status = deriveRiderLiveTrainStatus(staticData, snapshot.overlay, tripId, evalDate);
+    if (!status) return null;
+    const candidateEtds = [
+      ...(snapshot.etdByStation[riderOrigin] ?? []),
+      ...(snapshot.etdByStation[status.nextStationId] ?? []),
+    ];
+    const match = candidateEtds.find(
+      (e) =>
+        e.lineId === status.lineId &&
+        typeof e.length === "number" &&
+        e.length >= 2 &&
+        e.length <= 10,
+    );
+    const trainLength = match?.length ?? fallbackLength;
+    return trainLength !== undefined ? { ...status, trainLength } : status;
+  };
+
   const resetUnboardedRider = (rider: SyncSessionRider, keepUndo: boolean): SyncSessionRider => ({
     ...rider,
     activeLegIndex: 0,
     progress: "WAITING",
     boardedTripId: null,
+    carPosition: null,
     assumedMissedAtMs: null,
     assumedMissedTripId: keepUndo ? (rider.assumedMissedTripId ?? null) : null,
     undoDeadlineMs: keepUndo ? (rider.undoDeadlineMs ?? null) : null,
@@ -1385,14 +1434,34 @@ export function createV1Router(deps: V1RouterDeps): Router {
       }
     }
 
+    const originChanged = nextOrigin !== existingRider.origin;
+    const carChanged = parsed.data.carPosition !== undefined;
+    if (carChanged && parsed.data.carPosition !== null) {
+      const canSetCar =
+        !originChanged &&
+        (existingRider.progress === "BOARDED" || existingRider.progress === "ARRIVAL_PROMPT");
+      if (!canSetCar) {
+        res.status(409).json({ error: "Board your train before picking a train car." });
+        return;
+      }
+    }
+    const nextCar = originChanged
+      ? null
+      : parsed.data.carPosition !== undefined
+        ? parsed.data.carPosition
+        : existingRider.carPosition;
+
     const summary =
       nextOrigin !== existingRider.origin
         ? `${nextLabel} changed starting station to ${stationLabel(nextOrigin)}`
         : nextDepSec !== existingRider.earliestDepartureSec
           ? `${nextLabel} updated departure readiness`
-          : `${nextLabel} updated their name`;
+          : !transitChanged && nextLabel === existingRider.label && carChanged
+            ? nextCar
+              ? `${nextLabel} is in ${formatCarPosition(nextCar)}`
+              : `${nextLabel} cleared train car`
+            : `${nextLabel} updated their name`;
 
-    const originChanged = nextOrigin !== existingRider.origin;
     const updatedRiders = session.riders.map((r) =>
       r.id === targetRiderId
         ? {
@@ -1400,11 +1469,13 @@ export function createV1Router(deps: V1RouterDeps): Router {
             origin: nextOrigin,
             label: nextLabel,
             earliestDepartureSec: nextDepSec,
+            ...(carChanged || originChanged ? { carPosition: nextCar } : {}),
             ...(originChanged
               ? {
                   activeLegIndex: 0,
                   progress: "WAITING" as const,
                   boardedTripId: null,
+                  carPosition: null,
                   progressUpdatedAtMs: now,
                   assumedMissedAtMs: null,
                   assumedMissedTripId: null,
@@ -1431,8 +1502,9 @@ export function createV1Router(deps: V1RouterDeps): Router {
       : baseUpdated;
 
     const saved = sessionStore.save(updated);
+    const carOnlyUpdate = !transitChanged && nextLabel === existingRider.label && carChanged;
     deps.onSessionPlanned?.(saved, snapshot, {
-      event: "SETTINGS_UPDATED",
+      event: carOnlyUpdate ? "RIDER_PROGRESS" : "SETTINGS_UPDATED",
       actorLabel: nextLabel,
       changeSummary: summary,
     });
@@ -1784,6 +1856,7 @@ export function createV1Router(deps: V1RouterDeps): Router {
       "UNDO_TRANSFER",
     ]),
     tripId: z.string().min(1).optional(),
+    carPosition: z.union([carPositionSchema, z.null()]).optional(),
   });
 
   router.post("/sync/:code/riders/:riderId/progress", (req, res) => {
@@ -1853,6 +1926,7 @@ export function createV1Router(deps: V1RouterDeps): Router {
               activeLegIndex: 0,
               progress: "WAITING" as const,
               boardedTripId: null,
+              carPosition: null,
               progressUpdatedAtMs: now,
               assumedMissedAtMs: null,
               assumedMissedTripId: missedTripId,
@@ -1923,16 +1997,20 @@ export function createV1Router(deps: V1RouterDeps): Router {
                   ...r,
                   progress: "BOARDED",
                   boardedTripId: tripId,
+                  ...(parsed.data.carPosition !== undefined
+                    ? { carPosition: parsed.data.carPosition }
+                    : {}),
                   progressUpdatedAtMs: now,
                   assumedMissedAtMs: null,
                   assumedMissedTripId: null,
                   undoDeadlineMs: null,
                   missedStopRecovery: null,
-                  liveTrainStatus: deriveRiderLiveTrainStatus(
-                    staticData,
-                    snapshot.overlay,
+                  liveTrainStatus: resolveLiveTrainStatusWithLength(
+                    snapshot,
+                    rider.origin,
                     tripId,
                     evalDate,
+                    r.liveTrainStatus?.trainLength,
                   ),
                 }
               : r,
@@ -1958,6 +2036,7 @@ export function createV1Router(deps: V1RouterDeps): Router {
                   ...r,
                   progress: "WAITING",
                   boardedTripId: null,
+                  carPosition: null,
                   progressUpdatedAtMs: now,
                   liveTrainStatus: null,
                 }
@@ -2189,6 +2268,7 @@ export function createV1Router(deps: V1RouterDeps): Router {
               activeLegIndex: legIdx + 1,
               progress: "WAITING" as const,
               boardedTripId: null,
+              carPosition: null,
               progressUpdatedAtMs: now,
               missedStopRecovery: null,
               liveTrainStatus: null,

@@ -7,6 +7,7 @@ import {
   type RealtimeOverlay,
   type ScheduledDeparture,
   type SyncAvailabilityResult,
+  type SyncCarPosition,
   type SyncItinerary,
   type SyncPadding,
   type TrainPosition,
@@ -421,6 +422,7 @@ export async function updateSyncRider(
     origin?: StationId;
     label?: string;
     earliestDepartureSec?: number | null;
+    carPosition?: SyncCarPosition | null;
   },
 ): Promise<{ session: SyncSession; snapshot: SnapshotMeta }> {
   return requestJson<{ session: SyncSession; snapshot: SnapshotMeta }>(
@@ -507,7 +509,11 @@ export async function submitSyncRiderProgress(
   code: string,
   riderId: string,
   riderToken: string,
-  payload: { action: SyncRiderProgressAction; tripId?: string },
+  payload: {
+    action: SyncRiderProgressAction;
+    tripId?: string;
+    carPosition?: SyncCarPosition | null;
+  },
 ): Promise<{ session: SyncSession; snapshot: SnapshotMeta }> {
   return requestJson<{ session: SyncSession; snapshot: SnapshotMeta }>(
     `/v1/sync/${encodeCode(code)}/riders/${encodeURIComponent(riderId)}/progress`,

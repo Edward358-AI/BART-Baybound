@@ -1321,7 +1321,33 @@ describe("REST /v1 routes", () => {
         "WAITING",
       );
 
-      // Premature ARRIVED while WAITING returns 409; idempotent repeat BOARDED does not bump revision
+      // Premature ARRIVED or unboarded carPosition returns 409; idempotent repeat BOARDED does not bump revision
+      const prematureCar = await fetch(`${baseUrl}/v1/sync/${code}/riders/${joined.riderId}`, {
+        method: "PATCH",
+        headers: { "content-type": "application/json", "x-rider-token": joined.riderToken },
+        body: JSON.stringify({ carPosition: { mode: "zone", value: "front" } }),
+      });
+      expect(prematureCar.status).toBe(409);
+
+      const readyLater = await fetch(`${baseUrl}/v1/sync/${code}/riders/${joined.riderId}`, {
+        method: "PATCH",
+        headers: { "content-type": "application/json", "x-rider-token": joined.riderToken },
+        body: JSON.stringify({ earliestDepartureSec: nowSec + 600 }),
+      });
+      expect(readyLater.status).toBe(200);
+      const readyNow = await fetch(`${baseUrl}/v1/sync/${code}/riders/${joined.riderId}`, {
+        method: "PATCH",
+        headers: { "content-type": "application/json", "x-rider-token": joined.riderToken },
+        body: JSON.stringify({ earliestDepartureSec: null }),
+      });
+      expect(readyNow.status).toBe(200);
+      const readyNowBody = (await readyNow.json()) as {
+        session: { riders: Array<{ id: string; earliestDepartureSec?: number }> };
+      };
+      expect(
+        readyNowBody.session.riders.find((r) => r.id === joined.riderId)?.earliestDepartureSec,
+      ).toBeUndefined();
+
       const prematureArrived = await fetch(
         `${baseUrl}/v1/sync/${code}/riders/${created.riderId}/progress`,
         {
@@ -1351,7 +1377,29 @@ describe("REST /v1 routes", () => {
       await fetch(`${baseUrl}/v1/sync/${code}/riders/${joined.riderId}/progress`, {
         method: "POST",
         headers: { "content-type": "application/json", "x-rider-token": joined.riderToken },
-        body: JSON.stringify({ action: "BOARDED" }),
+        body: JSON.stringify({
+          action: "BOARDED",
+          carPosition: { mode: "car", car: 3, totalCars: 8 },
+        }),
+      });
+
+      // Slice D: ready-time bump/clear & carPosition updates
+      const carUpdate = await fetch(`${baseUrl}/v1/sync/${code}/riders/${joined.riderId}`, {
+        method: "PATCH",
+        headers: { "content-type": "application/json", "x-rider-token": joined.riderToken },
+        body: JSON.stringify({ carPosition: { mode: "zone", value: "middle" } }),
+      });
+      expect(carUpdate.status).toBe(200);
+      const carUpdateBody = (await carUpdate.json()) as {
+        session: {
+          riders: Array<{ id: string; carPosition?: { mode: string; value?: string } | null }>;
+        };
+      };
+      expect(
+        carUpdateBody.session.riders.find((r) => r.id === joined.riderId)?.carPosition,
+      ).toEqual({
+        mode: "zone",
+        value: "middle",
       });
 
       // Both boarded riders arrive -> room status transitions to COMPLETED
