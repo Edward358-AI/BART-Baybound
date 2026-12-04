@@ -2,7 +2,16 @@
 
 import type { StationId } from "@tidebound/bart-data";
 import { APPROXIMATE_POSITION_EXPLANATION, APPROXIMATE_POSITION_TITLE } from "@tidebound/bart-ui";
-import { Bookmark, Check, Clock, PanelLeftClose, PanelLeftOpen, Route, X } from "lucide-react";
+import {
+  Bookmark,
+  Check,
+  ChevronDown,
+  Clock,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Route,
+  X,
+} from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import {
@@ -25,7 +34,11 @@ import { LineTag } from "@/components/ui/LineTag";
 import { getStationName, lineById, railLines, stationById } from "@/lib/bart-static";
 import { formatClockTime, formatDelay, formatEpochClockTime } from "@/lib/format";
 import { useLiveData, useLiveTrainDetail, useLiveTrains } from "@/lib/live-data";
-import { disruptionLabel } from "@/lib/map-disruptions";
+import {
+  disruptionLabel,
+  formatDisruptionSummary,
+  sortDisruptionsBySeverity,
+} from "@/lib/map-disruptions";
 import {
   DEFAULT_OFFLINE_MAP_BYTES,
   fetchOfflineMapSize,
@@ -72,6 +85,10 @@ export function MapView() {
   const [followedTripId, setFollowedTripId] = useState<string | null>(null);
   const [showList, setShowList] = useState(false);
   const [showAlarm, setShowAlarm] = useState(false);
+  const [showDisruptionsMenu, setShowDisruptionsMenu] = useState(false);
+  const [focusDisruptionReq, setFocusDisruptionReq] = useState<{ id: string; nonce: number } | null>(
+    null,
+  );
 
   const { train: detailedTrain, estimated: detailEstimated } = useLiveTrainDetail(selectedTripId, {
     liveSocket: selectedTripId !== null && (followedTripId === selectedTripId || showAlarm),
@@ -332,6 +349,17 @@ export function MapView() {
     [disruptions, selectedDisruptionId],
   );
 
+  const visibleDisruptions = useMemo(() => {
+    const filtered = selectedLineFilter
+      ? disruptions.filter((d) => d.lineId === selectedLineFilter)
+      : disruptions;
+    return sortDisruptionsBySeverity(filtered);
+  }, [disruptions, selectedLineFilter]);
+
+  useEffect(() => {
+    if (visibleDisruptions.length === 0) setShowDisruptionsMenu(false);
+  }, [visibleDisruptions.length]);
+
   const elevatorStationIds = useMemo(() => {
     const ids = new Set<string>();
     for (const alert of globalAlerts) {
@@ -394,8 +422,23 @@ export function MapView() {
     setScrollToDetailNonce((n) => n + 1);
   };
 
+  const handlePickDisruptionFromHud = (disruptionId: string) => {
+    setSelectedDisruptionId(disruptionId);
+    setSelectedStationId(null);
+    setSelectedTripId(null);
+    setFollowedTripId(null);
+    setShowAlarm(false);
+    setShowList(false);
+    setShowDisruptionsMenu(false);
+    setDesktopCollapsed(false);
+    setSheetSnap((prev) => (prev === "peek" ? "half" : prev));
+    setScrollToDetailNonce((n) => n + 1);
+    setFocusDisruptionReq((prev) => ({ id: disruptionId, nonce: (prev?.nonce ?? 0) + 1 }));
+  };
+
   // Clicking empty map, or the selected train again, lets go of the selection.
   const handleMapClick = (tripId: string | null) => {
+    setShowDisruptionsMenu(false);
     if (tripId && tripId !== selectedTripId) {
       handleSelectTrain(tripId);
       return;
@@ -870,10 +913,71 @@ export function MapView() {
         selectedStationId={selectedStationId}
         followedTripId={followedTripId}
         desktopPanelWidth={desktopCollapsed ? 0 : desktopWidth}
+        focusDisruption={focusDisruptionReq}
         onMapClick={handleMapClick}
         onStationClick={handleSelectStation}
         onDisruptionClick={handleSelectDisruption}
       />
+
+      {visibleDisruptions.length > 0 && (
+        <div
+          className={styles.disruptionsHud}
+          onKeyDown={(e) => {
+            if (e.key === "Escape") setShowDisruptionsMenu(false);
+          }}
+        >
+          <button
+            type="button"
+            className={styles.disruptionsHudPill}
+            aria-expanded={showDisruptionsMenu}
+            aria-haspopup="true"
+            onClick={() => setShowDisruptionsMenu((open) => !open)}
+          >
+            <span className={styles.disruptionsDot} aria-hidden="true" />
+            <span className="type-small-strong tnum">
+              {formatDisruptionSummary(visibleDisruptions)}
+            </span>
+            <ChevronDown
+              size={15}
+              strokeWidth={1.75}
+              aria-hidden="true"
+              className={`${styles.disruptionsChevron} ${
+                showDisruptionsMenu ? styles.disruptionsChevronOpen : ""
+              }`}
+            />
+          </button>
+
+          {showDisruptionsMenu && (
+            <div
+              className={styles.disruptionsMenu}
+              role="region"
+              aria-label="Active delays and closures"
+            >
+              {visibleDisruptions.map((d) => {
+                const active = selectedDisruptionId === d.id;
+                return (
+                  <button
+                    key={d.id}
+                    type="button"
+                    className={`${styles.disruptionsRow} ${
+                      active ? styles.disruptionsRowActive : ""
+                    }`}
+                    onClick={() => handlePickDisruptionFromHud(d.id)}
+                  >
+                    <LineTag lineId={d.lineId} variant="bar" />
+                    <span className={styles.disruptionsRowText}>
+                      <span className="type-small-strong">{disruptionLabel(d)}</span>
+                      <span className="type-micro tnum" style={{ color: "var(--text-2)" }}>
+                        Since {formatEpochClockTime(d.sinceMs)}
+                      </span>
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Desktop floating collapsible & resizable panel */}
       {desktopCollapsed ? (

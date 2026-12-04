@@ -119,7 +119,7 @@ export interface MapOverlayState {
 // Crowding (DESIGN.md §11.5): the style draws trains with these numbers and the canvas's tap
 // test reads them back, so what a rider sees is exactly what a tap hits.
 
-/** Zoom threshold at which train delay rings switch to numeric "+N" badges. */
+/** Zoom threshold at which numeric "+N" badges start appearing alongside delay rings. */
 export const DELAY_BADGE_MIN_ZOOM = 10.5;
 
 /** Arrow scale by zoom: smaller across the whole network, full size from street level. */
@@ -270,6 +270,7 @@ export function buildTrainsGeoJson(
         ...(delay && delayTier
           ? {
               delay,
+              delaySortKey: -train.delaySec,
               delayRing: delayRingImageId(t.signalAttention, delayTier),
             }
           : {}),
@@ -485,8 +486,9 @@ export function buildMapStyle(
         "text-field": ["get", "delay"],
         "text-font": [FONT_BOLD],
         "text-size": 11,
-        "text-variable-anchor": ["left", "right"],
-        "text-radial-offset": 1.15,
+        "text-variable-anchor": ["left", "right", "top", "bottom"],
+        "text-radial-offset": 1.05,
+        "symbol-sort-key": ["coalesce", ["get", "delaySortKey"], 0],
         "icon-image": chipImageId(t.surface2, t.signalAttention),
         "icon-text-fit": "both",
         "icon-text-fit-padding": [2, 5, 2, 5],
@@ -522,6 +524,7 @@ export function buildMapStyle(
         "text-field": ["get", "label"],
         "text-font": [FONT_BOLD],
         "text-size": 10.5,
+        "symbol-sort-key": ["coalesce", ["get", "sortKey"], 0],
         "text-anchor": ["get", "anchor"],
         "text-offset": [
           "match",
@@ -559,7 +562,6 @@ export function buildMapStyle(
       id: "bart-train-delay-rings",
       type: "symbol",
       source: "bart-trains",
-      maxzoom: DELAY_BADGE_MIN_ZOOM,
       filter: ["has", "delayRing"],
       layout: {
         "icon-image": ["get", "delayRing"],
@@ -577,6 +579,17 @@ export function buildMapStyle(
         "icon-offset": [TRAIN_LANE_OFFSET, 0],
         "icon-allow-overlap": true,
         "icon-ignore-placement": true,
+      },
+      paint: {
+        "icon-opacity": [
+          "interpolate",
+          ["linear"],
+          ["zoom"],
+          DELAY_BADGE_MIN_ZOOM - 0.5,
+          1,
+          DELAY_BADGE_MIN_ZOOM + 1,
+          0.72,
+        ],
       },
     },
     {

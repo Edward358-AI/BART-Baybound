@@ -98,9 +98,14 @@ A Downtown Oakland sketch, with the Yellow line late toward SFO and an elevator 
 - A train under a mark still opens its own card first. Tap priority: direct train > station label >
   disruption chip > finger-reach train > station circle or elevator badge > marked stretch.
 
-**Crowding:** chips and minutes badges hide when they'd overlap something, like station labels
-do. Trains and elevator badges never hide. With a line filter on, marks on filtered-out lines
-fade like the lines themselves, and their chips hide.
+**Crowding:** tiered delay rings stay visible under every late train at all zoom levels
+(softening slightly once `"+N"` badges appear from zoom 10.5), so a hidden `"+N"` pill never
+makes a delayed train look on-time. `"+N"` badges and stretch callout chips hide when they'd
+overlap higher-priority labels (prioritized worst-first via `symbol-sort-key`), while trains and
+elevator badges never hide. An active-disruptions HUD pill on the map also lists every active
+closure and delay worst-first so riders can jump directly to any affected stretch at any zoom.
+With a line filter on, marks on filtered-out lines fade like the lines themselves, and their
+chips and HUD entries hide.
 
 **One stroke per line:** the map draws each line once, not once per direction. A delay in one
 direction glows the whole stroke for that stretch, and the chip names the direction.

@@ -396,10 +396,27 @@ describe("disruptions on the map", () => {
     expect(delays).toEqual({ late: "+12", ontime: undefined, scheduled: undefined });
   });
 
-  it("gates +N delay badges at DELAY_BADGE_MIN_ZOOM and uses tiered rings below it", () => {
+  it("keeps tiered delay rings at all zooms, unveils sorted 4-way +N badges at DELAY_BADGE_MIN_ZOOM, and sorts disruption chips", () => {
     const style = buildMapStyle("dark", origin, state);
-    expect(layer(style, "bart-train-delays").minzoom).toBe(DELAY_BADGE_MIN_ZOOM);
-    expect(layer(style, "bart-train-delay-rings").maxzoom).toBe(DELAY_BADGE_MIN_ZOOM);
+    const delaysLayer = layer(style, "bart-train-delays");
+    if (delaysLayer.type !== "symbol") throw new Error("delays");
+    expect(delaysLayer.minzoom).toBe(DELAY_BADGE_MIN_ZOOM);
+    expect(delaysLayer.layout?.["text-variable-anchor"]).toEqual([
+      "left",
+      "right",
+      "top",
+      "bottom",
+    ]);
+    expect(JSON.stringify(delaysLayer.layout?.["symbol-sort-key"])).toContain("delaySortKey");
+
+    const ringsLayer = layer(style, "bart-train-delay-rings");
+    if (ringsLayer.type !== "symbol") throw new Error("rings");
+    expect(ringsLayer.maxzoom).toBeUndefined();
+    expect(ringsLayer.paint?.["icon-opacity"]).toBeDefined();
+
+    const chipsLayer = layer(style, "bart-disruption-chips");
+    if (chipsLayer.type !== "symbol") throw new Error("chips");
+    expect(JSON.stringify(chipsLayer.layout?.["symbol-sort-key"])).toContain("sortKey");
 
     expect(parseCalloutImageId(calloutImageId("#161A20", "#38414E", "top-left"))).toEqual({
       fill: "#161A20",
@@ -448,5 +465,15 @@ describe("disruptions on the map", () => {
       ]),
     );
     expect(tiers).toEqual({ t1: 1, t2: 2, t3: 3, ok: undefined });
+
+    const sortKeys = Object.fromEntries(
+      data.features.map((f) => [
+        f.properties.tripId,
+        (f.properties as { delaySortKey?: number }).delaySortKey,
+      ]),
+    );
+    expect(sortKeys).toEqual({ t1: -240, t2: -420, t3: -720, ok: undefined });
+    expect(sortKeys.t3!).toBeLessThan(sortKeys.t2!);
+    expect(sortKeys.t2!).toBeLessThan(sortKeys.t1!);
   });
 });

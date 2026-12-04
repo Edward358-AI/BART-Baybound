@@ -265,9 +265,35 @@ export interface DisruptionFeatureProperties {
   sharedCount?: number;
   label: string;
   anchor?: CalloutCorner;
+  sortKey?: number;
 }
 
-const CHIP_ANCHOR_FRACTIONS = [0.5, 0.4, 0.6, 0.3, 0.7, 0.2, 0.8] as const;
+export function disruptionSeverityRank(d: Disruption): number {
+  return d.kind === "no-service" ? -1_000_000 : -(d.delaySec ?? 300);
+}
+
+export function sortDisruptionsBySeverity(disruptions: readonly Disruption[]): Disruption[] {
+  return [...disruptions].sort((a, b) => {
+    const rankDiff = disruptionSeverityRank(a) - disruptionSeverityRank(b);
+    if (rankDiff !== 0) return rankDiff;
+    return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+  });
+}
+
+export function formatDisruptionSummary(disruptions: readonly Disruption[]): string {
+  let closures = 0;
+  let delays = 0;
+  for (const d of disruptions) {
+    if (d.kind === "no-service") closures++;
+    else delays++;
+  }
+  const parts: string[] = [];
+  if (closures > 0) parts.push(`${closures} ${closures === 1 ? "closure" : "closures"}`);
+  if (delays > 0) parts.push(`${delays} ${delays === 1 ? "delay" : "delays"}`);
+  return parts.join(", ");
+}
+
+const CHIP_ANCHOR_FRACTIONS = [0.5, 0.4, 0.6, 0.3, 0.7, 0.2, 0.8, 0.15, 0.85] as const;
 const ALL_CORNERS: readonly CalloutCorner[] = [
   "bottom-left",
   "bottom-right",
@@ -349,17 +375,27 @@ function calloutBoxM(
   }
 }
 
+interface PlacedCalloutBoxes {
+  wideBox: BoxM;
+  midBox: BoxM;
+  nearBox: BoxM;
+}
+
 function pickCalloutPlacement(
   lineId: string,
   range: { geo: LineGeometry; lo: number; hi: number },
   label: string,
-  placedBoxes: readonly BoxM[],
-): { pt: { lat: number; lng: number }; corner: CalloutCorner; wideBox: BoxM } {
+  placedBoxes: readonly PlacedCalloutBoxes[],
+): { pt: { lat: number; lng: number }; corner: CalloutCorner; boxes: PlacedCalloutBoxes } {
   const span = range.hi - range.lo;
   const { railTracks, stationsPlanar, trackSamplesPlanar, boundsM } = getObstacles();
   let bestPt = sampleTrackAtDistance(range.geo.track, (range.lo + range.hi) / 2);
   let bestCorner: CalloutCorner = "bottom-left";
-  let bestWideBox = calloutBoxM(bestPt.lng, bestPt.lat, bestCorner, label, 85);
+  let bestBoxes: PlacedCalloutBoxes = {
+    wideBox: calloutBoxM(bestPt.lng, bestPt.lat, bestCorner, label, 85),
+    midBox: calloutBoxM(bestPt.lng, bestPt.lat, bestCorner, label, 48),
+    nearBox: calloutBoxM(bestPt.lng, bestPt.lat, bestCorner, label, 26),
+  };
   let bestScore = -Infinity;
 
   for (const frac of CHIP_ANCHOR_FRACTIONS) {
@@ -379,6 +415,7 @@ function pickCalloutPlacement(
 
     for (const corner of ALL_CORNERS) {
       const wideBox = calloutBoxM(pt.lng, pt.lat, corner, label, 85);
+      const midBox = calloutBoxM(pt.lng, pt.lat, corner, label, 48);
       const nearBox = calloutBoxM(pt.lng, pt.lat, corner, label, 26);
 
       let trackPenalty = 0;
@@ -407,9 +444,17 @@ function pickCalloutPlacement(
 
       let siblingPenalty = 0;
       for (const prev of placedBoxes) {
-        const dSib = boxesClearanceM(wideBox, prev);
-        if (dSib < 1400) {
-          siblingPenalty += (1 - dSib / 1400) * 3500 + (dSib === 0 ? 4000 : 0);
+        const dWide = boxesClearanceM(wideBox, prev.wideBox);
+        if (dWide < 1400) {
+          siblingPenalty += (1 - dWide / 1400) * 3500 + (dWide === 0 ? 4000 : 0);
+        }
+        const dMid = boxesClearanceM(midBox, prev.midBox);
+        if (dMid < 800) {
+          siblingPenalty += (1 - dMid / 800) * 3000 + (dMid === 0 ? 3600 : 0);
+        }
+        const dNear = boxesClearanceM(nearBox, prev.nearBox);
+        if (dNear < 420) {
+          siblingPenalty += (1 - dNear / 420) * 2400 + (dNear === 0 ? 3000 : 0);
         }
       }
 
@@ -424,12 +469,12 @@ function pickCalloutPlacement(
         bestScore = score;
         bestPt = pt;
         bestCorner = corner;
-        bestWideBox = wideBox;
+        bestBoxes = { wideBox, midBox, nearBox };
       }
     }
   }
 
-  return { pt: bestPt, corner: bestCorner, wideBox: bestWideBox };
+  return { pt: bestPt, corner: bestCorner, boxes: bestBoxes };
 }
 
 let lastDisruptionsGeoJson: {
@@ -459,8 +504,8 @@ export function buildDisruptionsGeoJson(disruptions: readonly Disruption[]) {
     return lastDisruptionsGeoJson.result;
   }
   const features: Feature[] = [];
-  const placedBoxes: BoxM[] = [];
-  const ordered = [...disruptions].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  const placedBoxes: PlacedCalloutBoxes[] = [];
+  const ordered = sortDisruptionsBySeverity(disruptions);
 
   for (const d of ordered) {
     const first = d.stationIds[0] ?? "";
@@ -479,10 +524,15 @@ export function buildDisruptionsGeoJson(disruptions: readonly Disruption[]) {
       }
     }
     const placement = pickCalloutPlacement(d.lineId, range, label, placedBoxes);
-    placedBoxes.push(placement.wideBox);
+    placedBoxes.push(placement.boxes);
     features.push({
       type: "Feature",
-      properties: { ...base, offset: 0, anchor: placement.corner },
+      properties: {
+        ...base,
+        offset: 0,
+        anchor: placement.corner,
+        sortKey: disruptionSeverityRank(d),
+      },
       geometry: { type: "Point", coordinates: [placement.pt.lng, placement.pt.lat] },
     });
   }

@@ -6,7 +6,10 @@ import { getOrderedStationsForLine } from "./bart-timetable";
 import {
   buildDisruptionsGeoJson,
   disruptionLabel,
+  disruptionSeverityRank,
+  formatDisruptionSummary,
   sliceLineBetween,
+  sortDisruptionsBySeverity,
   splitLinesForClosures,
   trainDelayText,
   trainDelayTier,
@@ -247,6 +250,54 @@ describe("buildDisruptionsGeoJson", () => {
       chips[0]!.geometry.coordinates[1] === chips[1]!.geometry.coordinates[1] &&
       chips[0]!.properties.anchor === chips[1]!.properties.anchor;
     expect(sameSpot).toBe(false);
+  });
+
+  it("ranks closures ahead of worst delays, assigns chip sortKey, and formats summaries", () => {
+    const red = order("red");
+    const mild = disruption({
+      id: "mild",
+      kind: "delayed",
+      cause: "late-trains",
+      stationIds: red.slice(0, 3),
+      delaySec: 300,
+    });
+    const severe = disruption({
+      id: "severe",
+      kind: "delayed",
+      cause: "late-trains",
+      stationIds: red.slice(3, 6),
+      delaySec: 900,
+    });
+    const closed = disruption({
+      id: "closed",
+      kind: "no-service",
+      cause: "schedule",
+      stationIds: red.slice(-3),
+    });
+
+    expect(disruptionSeverityRank(closed)).toBeLessThan(disruptionSeverityRank(severe));
+    expect(disruptionSeverityRank(severe)).toBeLessThan(disruptionSeverityRank(mild));
+    expect(sortDisruptionsBySeverity([mild, closed, severe]).map((d) => d.id)).toEqual([
+      "closed",
+      "severe",
+      "mild",
+    ]);
+
+    const data = buildDisruptionsGeoJson([mild, closed, severe]);
+    const chipSortById = Object.fromEntries(
+      data.features
+        .filter((f) => f.geometry.type === "Point")
+        .map((f) => [f.properties.disruptionId, f.properties.sortKey]),
+    );
+    expect(chipSortById.closed!).toBeLessThan(chipSortById.severe!);
+    expect(chipSortById.severe!).toBeLessThan(chipSortById.mild!);
+
+    expect(formatDisruptionSummary([])).toBe("");
+    expect(formatDisruptionSummary([closed])).toBe("1 closure");
+    expect(formatDisruptionSummary([closed, { ...closed, id: "c2" }])).toBe("2 closures");
+    expect(formatDisruptionSummary([mild])).toBe("1 delay");
+    expect(formatDisruptionSummary([mild, severe])).toBe("2 delays");
+    expect(formatDisruptionSummary([closed, mild, severe])).toBe("1 closure, 2 delays");
   });
 
   it("skips a disruption whose stations aren't on the map", () => {

@@ -10,7 +10,7 @@ import { useEffect, useRef, useState, type CSSProperties } from "react";
 
 import { IconButton } from "@/components/ui/Button";
 import { LineTag } from "@/components/ui/LineTag";
-import { MAP_BOUNDS } from "@/generated/map-geo";
+import { MAP_BOUNDS, MAP_STATIONS } from "@/generated/map-geo";
 import { getStationName } from "@/lib/bart-static";
 import { useLiveData } from "@/lib/live-data";
 import type { CalloutCorner, DelayRingTier } from "@/lib/map-disruptions";
@@ -57,7 +57,13 @@ export interface MapCanvasProps {
   onStationClick?: (stationId: string) => void;
   /** Called when clicking a disruption chip or marked stretch on the map. */
   onDisruptionClick?: (disruptionId: string) => void;
+  /** Optional request to pan/zoom the camera onto a disrupted stretch. */
+  focusDisruption?: { id: string; nonce: number } | null;
 }
+
+const stationCoordById = new Map(
+  MAP_STATIONS.features.map((f) => [f.properties.id, f.geometry.coordinates] as const),
+);
 
 let pmtilesRegistered = false;
 
@@ -392,6 +398,7 @@ export function MapCanvas({
   onMapClick,
   onStationClick,
   onDisruptionClick,
+  focusDisruption = null,
 }: MapCanvasProps) {
   const { resolvedTheme } = usePreferences();
   const { offline } = useLiveData();
@@ -763,6 +770,49 @@ export function MapCanvas({
       });
     }
   }, [map, desktopPanelWidth, followedTripId, reduced]);
+
+  // Focus the camera on a disrupted stretch when picked from the HUD.
+  useEffect(() => {
+    if (!map || !focusDisruption) return;
+    const disruption = overlayRef.current.disruptions.find((d) => d.id === focusDisruption.id);
+    if (!disruption) return;
+    const coords = disruption.stationIds
+      .map((id) => stationCoordById.get(id))
+      .filter((pt): pt is [number, number] => pt !== undefined);
+    if (coords.length === 0) return;
+
+    const padding = panelPadding(desktopPanelWidthRef.current, containerRef.current?.clientWidth);
+    const duration = reduced ? 0 : 450;
+
+    let minLng = Infinity;
+    let maxLng = -Infinity;
+    let minLat = Infinity;
+    let maxLat = -Infinity;
+    for (const [lng, lat] of coords) {
+      if (lng < minLng) minLng = lng;
+      if (lng > maxLng) maxLng = lng;
+      if (lat < minLat) minLat = lat;
+      if (lat > maxLat) maxLat = lat;
+    }
+
+    if (coords.length === 1 || (minLng === maxLng && minLat === maxLat)) {
+      map.easeTo({
+        center: coords[0]!,
+        zoom: Math.max(map.getZoom(), 12),
+        padding,
+        duration,
+      });
+      return;
+    }
+
+    map.fitBounds(
+      [
+        [minLng, minLat],
+        [maxLng, maxLat],
+      ],
+      { padding, maxZoom: 12.5, duration },
+    );
+  }, [map, focusDisruption, reduced]);
 
   // Follow the train. MapLibre skips the animation when the rider prefers reduced motion.
   useEffect(() => {
