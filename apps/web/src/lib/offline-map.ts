@@ -99,9 +99,21 @@ export async function getOfflineMapStatus(): Promise<OfflineMapStatus> {
   if (opfsFile && opfsFile.size > 0) {
     return { saved: true, bytes: opfsFile.size, backend: "opfs" };
   }
-  const cacheBlob = await readCacheBlob();
-  if (cacheBlob && cacheBlob.size > 0) {
-    return { saved: true, bytes: cacheBlob.size, backend: "cache" };
+  if (typeof caches !== "undefined") {
+    try {
+      const cache = await caches.open(OFFLINE_CACHE_NAME);
+      const res = await cache.match(OFFLINE_CACHE_KEY);
+      if (res) {
+        const headerLen = Number(res.headers.get("content-length"));
+        const bytes =
+          Number.isFinite(headerLen) && headerLen > 0 ? headerLen : (await res.blob()).size;
+        if (bytes > 0) {
+          return { saved: true, bytes, backend: "cache" };
+        }
+      }
+    } catch {
+      // Ignore cache read failures.
+    }
   }
   return { saved: false, bytes: null, backend: null };
 }
@@ -138,7 +150,7 @@ async function openSavedOfflinePmtiles(): Promise<PMTiles | null> {
 export async function saveOfflineMap(opts?: {
   onProgress?: (loadedBytes: number, totalBytes: number) => void;
   signal?: AbortSignal;
-}): Promise<{ bytes: number }> {
+}): Promise<{ bytes: number; backend: OfflineMapBackend }> {
   if (typeof navigator !== "undefined" && navigator.storage?.persist) {
     try {
       await navigator.storage.persist();
@@ -244,7 +256,7 @@ export async function saveOfflineMap(opts?: {
   }
 
   invalidateOfflinePmtiles();
-  return { bytes: loaded };
+  return { bytes: loaded, backend: usedOpfs ? "opfs" : "cache" };
 }
 
 export async function removeOfflineMap(): Promise<void> {
@@ -324,6 +336,24 @@ function withTimeoutSignal(parent: AbortSignal, timeoutMs: number): {
   };
 }
 
+async function raceWithSignal<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
+  signal.throwIfAborted();
+  return await new Promise<T>((resolve, reject) => {
+    const onAbort = () => reject(signal.reason);
+    signal.addEventListener("abort", onAbort, { once: true });
+    promise.then(
+      (val) => {
+        signal.removeEventListener("abort", onAbort);
+        resolve(val);
+      },
+      (err) => {
+        signal.removeEventListener("abort", onAbort);
+        reject(err);
+      },
+    );
+  });
+}
+
 /**
  * Tile-by-tile PMTiles handler: requests each tile from the online archive first, and falls
  * back to the saved offline archive (or empty tile bytes so BART lines never blank) on failure.
@@ -332,8 +362,10 @@ export function createFallbackPmtilesHandler(deps?: {
   isOnline?: () => boolean;
   getOnlineArchive?: (url: string) => PmtilesArchiveLike;
   getOfflineArchive?: () => Promise<PmtilesArchiveLike | null>;
+  onlineTimeoutMs?: number;
 }): AddProtocolAction {
   const onlineCache = new Map<string, PMTiles>();
+  const onlineTimeoutMs = deps?.onlineTimeoutMs ?? ONLINE_ARCHIVE_TIMEOUT_MS;
   const isOnline =
     deps?.isOnline ?? (() => typeof navigator === "undefined" || navigator.onLine !== false);
   const getOnlineArchive =
@@ -358,10 +390,15 @@ export function createFallbackPmtilesHandler(deps?: {
       > | null = null;
 
       if (isOnline()) {
+        const { signal, cleanup } = withTimeoutSignal(abortController.signal, onlineTimeoutMs);
         try {
-          header = await getOnlineArchive(archiveUrl).getHeader();
-        } catch {
+          header = await raceWithSignal(getOnlineArchive(archiveUrl).getHeader(), signal);
+        } catch (err) {
+          onlineCache.delete(archiveUrl);
+          if (abortController.signal.aborted) throw err;
           header = null;
+        } finally {
+          cleanup();
         }
       }
       abortController.signal.throwIfAborted();
@@ -399,10 +436,7 @@ export function createFallbackPmtilesHandler(deps?: {
 
     if (isOnline()) {
       const online = getOnlineArchive(archiveUrl);
-      const { signal, cleanup } = withTimeoutSignal(
-        abortController.signal,
-        ONLINE_ARCHIVE_TIMEOUT_MS,
-      );
+      const { signal, cleanup } = withTimeoutSignal(abortController.signal, onlineTimeoutMs);
       try {
         const res = await online.getZxy(z, x, y, signal);
         if (abortController.signal.aborted) abortController.signal.throwIfAborted();

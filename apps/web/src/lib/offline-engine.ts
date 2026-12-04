@@ -74,7 +74,6 @@ export function estimateDeparturesOffline(
 export function estimateTrainsOffline(overlay: RealtimeOverlay, nowMs: number): TrackedTrain[] {
   return deriveTrainPositions(staticData, overlay, new Date(nowMs), {
     includeBus: false,
-    hideUnconfirmedRealtime: true,
   }).map((t) => ({ ...t, upcomingStops: [] }));
 }
 

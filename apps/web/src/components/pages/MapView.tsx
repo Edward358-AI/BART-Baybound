@@ -131,20 +131,26 @@ export function MapView() {
     setSaveProgressPct(0);
     setOfflineMapError(null);
     try {
-      const { bytes } = await saveOfflineMap({
+      const { bytes, backend } = await saveOfflineMap({
         signal: ac.signal,
         onProgress: (loaded, total) => {
-          setSaveProgressPct(Math.min(100, Math.round((loaded / Math.max(1, total)) * 100)));
+          if (saveMapAbortRef.current === ac) {
+            setSaveProgressPct(Math.min(100, Math.round((loaded / Math.max(1, total)) * 100)));
+          }
         },
       });
-      setOfflineStatus({ saved: true, bytes, backend: "opfs" });
+      if (saveMapAbortRef.current === ac) {
+        setOfflineStatus({ saved: true, bytes, backend });
+      }
     } catch (err) {
-      if (!(err instanceof Error && err.name === "AbortError")) {
+      if (saveMapAbortRef.current === ac && !(err instanceof Error && err.name === "AbortError")) {
         setOfflineMapError(err instanceof Error ? err.message : "Could not save offline map.");
       }
     } finally {
-      setSavingOfflineMap(false);
-      saveMapAbortRef.current = null;
+      if (saveMapAbortRef.current === ac) {
+        setSavingOfflineMap(false);
+        saveMapAbortRef.current = null;
+      }
     }
   };
 

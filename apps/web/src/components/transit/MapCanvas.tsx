@@ -12,6 +12,7 @@ import { IconButton } from "@/components/ui/Button";
 import { LineTag } from "@/components/ui/LineTag";
 import { MAP_BOUNDS } from "@/generated/map-geo";
 import { getStationName } from "@/lib/bart-static";
+import { useLiveData } from "@/lib/live-data";
 import type { CalloutCorner, DelayRingTier } from "@/lib/map-disruptions";
 import {
   buildMapStyle,
@@ -393,6 +394,7 @@ export function MapCanvas({
   onDisruptionClick,
 }: MapCanvasProps) {
   const { resolvedTheme } = usePreferences();
+  const { offline } = useLiveData();
   const reduced = useHydratedReducedMotion();
   const containerRef = useRef<HTMLDivElement>(null);
   const onClickRef = useRef(onMapClick);
@@ -401,8 +403,16 @@ export function MapCanvas({
   const desktopPanelWidthRef = useRef(desktopPanelWidth);
   desktopPanelWidthRef.current = desktopPanelWidth;
   const prevCollapsedRef = useRef(desktopPanelWidth === 0);
+  const prevOfflineRef = useRef(offline);
   const [map, setMap] = useState<MapLibreMap | null>(null);
   const [offlineMapRev, setOfflineMapRev] = useState(0);
+
+  useEffect(() => {
+    if (prevOfflineRef.current === offline) return;
+    prevOfflineRef.current = offline;
+    // Re-read PMTiles header maxzoom (15 online vs 14 saved offline) when connectivity changes.
+    setOfflineMapRev((r) => r + 1);
+  }, [offline]);
   // Several trains under one tap: the rider picks one from a short list at the tap.
   const [chooser, setChooser] = useState<Chooser | null>(null);
   const chooserRef = useRef<Chooser | null>(null);

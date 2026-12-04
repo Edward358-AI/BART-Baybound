@@ -11,7 +11,7 @@ import {
 import { ERROR_COPY } from "@tidebound/bart-ui";
 import { ArrowUpDown, ChevronDown, Clock, X } from "lucide-react";
 import { useSearchParams } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import { ItineraryCard } from "@/components/transit/ItineraryCard";
 import { StopAlarmCard } from "@/components/transit/StopAlarmCard";
@@ -19,7 +19,7 @@ import { BottomSheet } from "@/components/ui/BottomSheet";
 import { Button, IconButton } from "@/components/ui/Button";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { StationPicker } from "@/components/ui/StationPicker";
-import { ApiError, fetchTrips } from "@/lib/api";
+import { ApiError, fetchTrips, isOfflineError } from "@/lib/api";
 import { fareTable, getStationName, stationById } from "@/lib/bart-static";
 import { formatClockTime, formatOfflineEstimateNote } from "@/lib/format";
 import { useLiveData, useLiveTrainDetail } from "@/lib/live-data";
@@ -68,6 +68,10 @@ export function PlanView() {
   const searchParams = useSearchParams();
   const { fareCategory, setFareCategory } = usePreferences();
   const { alerts, reportSnapshot, setOffline, storedOverlay } = useLiveData();
+  const alertsRef = useRef(alerts);
+  alertsRef.current = alerts;
+  const storedOverlayRef = useRef(storedOverlay);
+  storedOverlayRef.current = storedOverlay;
   const nowMs = useClockNowMs();
 
   const paramFrom = searchParams.get("from")?.toUpperCase() ?? null;
@@ -179,7 +183,7 @@ export function PlanView() {
       try {
         const engine = await loadOfflineEngine();
         if (cancelled) return;
-        const resolved = resolveOfflineOverlay(storedOverlay ?? readStoredOverlay());
+        const resolved = resolveOfflineOverlay(storedOverlayRef.current ?? readStoredOverlay());
         const offlineTrips = engine.planTripsOffline(
           {
             origin: fromStation,
@@ -192,7 +196,7 @@ export function PlanView() {
           },
           resolved.overlay,
           serverNowMs(),
-          alerts,
+          alertsRef.current,
         );
         window.clearTimeout(spinnerTimer);
         setTripLoading(false);
@@ -234,11 +238,18 @@ export function PlanView() {
         window.clearTimeout(spinnerTimer);
         setTripLoading(false);
         setOfflineEstimate(null);
-        reportSnapshot(res.snapshot, "alerts");
+        reportSnapshot(res.snapshot);
         setLiveItineraries(res.itineraries);
       })
       .catch((err) => {
         if (cancelled || (err instanceof Error && err.name === "AbortError")) return;
+        if (!isOfflineError(err)) {
+          window.clearTimeout(spinnerTimer);
+          setTripLoading(false);
+          setOfflineEstimate(null);
+          setTripError(err instanceof ApiError ? err.message : "Could not load trips.");
+          return;
+        }
         setOffline(true);
         void runOfflineFallback(err);
       });
@@ -249,7 +260,6 @@ export function PlanView() {
       controller.abort();
     };
   }, [
-    alerts,
     dateInput,
     fareCategory,
     fromStation,
@@ -259,7 +269,6 @@ export function PlanView() {
     reportSnapshot,
     sameStation,
     setOffline,
-    storedOverlay,
     timeInput,
     toStation,
   ]);

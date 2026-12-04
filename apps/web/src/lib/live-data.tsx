@@ -20,6 +20,7 @@ import {
   fetchOverlay,
   fetchTrainDetail,
   fetchTrains,
+  isOfflineError,
 } from "./api";
 import { shouldAcceptSnapshot } from "./format";
 import {
@@ -351,11 +352,17 @@ export function useLiveDepartures(
         setEstimated(false);
         setOfflineMode(null);
         setOfflineAgeMs(null);
-        reportSnapshot(res.snapshot, "alerts");
+        reportSnapshot(res.snapshot);
         scheduleNext(intervalMs);
       } catch (err) {
         if (cancelled || isAbortError(err)) return;
         if (spinnerTimer !== null) window.clearTimeout(spinnerTimer);
+        if (!isOfflineError(err)) {
+          setLoading(false);
+          setError(err instanceof ApiError ? err.message : "Could not load departures.");
+          scheduleNext(intervalMs);
+          return;
+        }
         setOffline(true);
         await runOfflineFallback(err);
         scheduleNext(OFFLINE_RETRY_MS);
@@ -407,8 +414,6 @@ export function useLiveTrains(intervalMs = 10_000): {
   disruptions: readonly Disruption[];
   loading: boolean;
   estimated: boolean;
-  offlineMode: "estimated" | "schedule-only" | null;
-  offlineAgeMs: number | null;
 } {
   const { reportSnapshot, setOffline, storedOverlay } = useLiveData();
   const storedOverlayRef = useRef(storedOverlay);
@@ -420,8 +425,6 @@ export function useLiveTrains(intervalMs = 10_000): {
   const [disruptions, setDisruptions] = useState<readonly Disruption[]>([]);
   const [loading, setLoading] = useState(false);
   const [estimated, setEstimated] = useState(false);
-  const [offlineMode, setOfflineMode] = useState<"estimated" | "schedule-only" | null>(null);
-  const [offlineAgeMs, setOfflineAgeMs] = useState<number | null>(null);
   const hasLoadedRef = useRef(false);
 
   useEffect(() => {
@@ -430,8 +433,6 @@ export function useLiveTrains(intervalMs = 10_000): {
       setDisruptions([]);
       setLoading(false);
       setEstimated(false);
-      setOfflineMode(null);
-      setOfflineAgeMs(null);
       return;
     }
 
@@ -457,8 +458,6 @@ export function useLiveTrains(intervalMs = 10_000): {
         setTrains(est);
         setDisruptions([]);
         setEstimated(true);
-        setOfflineMode(resolved.mode);
-        setOfflineAgeMs(resolved.ageMs);
         setLoading(false);
         hasLoadedRef.current = true;
       } catch {
@@ -499,13 +498,16 @@ export function useLiveTrains(intervalMs = 10_000): {
         setDisruptions(res.disruptions);
         setLoading(false);
         setEstimated(false);
-        setOfflineMode(null);
-        setOfflineAgeMs(null);
-        reportSnapshot(res.snapshot, "alerts");
+        reportSnapshot(res.snapshot);
         scheduleNext(intervalMs);
       } catch (err) {
         if (cancelled || isAbortError(err)) return;
         if (spinnerTimer !== null) window.clearTimeout(spinnerTimer);
+        if (!isOfflineError(err)) {
+          setLoading(false);
+          scheduleNext(intervalMs);
+          return;
+        }
         setOffline(true);
         await runOfflineFallback();
         scheduleNext(OFFLINE_RETRY_MS);
@@ -535,7 +537,7 @@ export function useLiveTrains(intervalMs = 10_000): {
     };
   }, [intervalMs, reportSnapshot, setOffline]);
 
-  return { trains, disruptions, loading, estimated, offlineMode, offlineAgeMs };
+  return { trains, disruptions, loading, estimated };
 }
 
 export function useLiveTrainDetail(
@@ -614,10 +616,16 @@ export function useLiveTrainDetail(
         setLoading(false);
         setEstimated(false);
         setTrain(res.train);
-        reportSnapshot(res.snapshot, "alerts");
+        reportSnapshot(res.snapshot);
       } catch (err) {
         if (cancelled || isAbortError(err)) return;
         if (spinnerTimer !== null) window.clearTimeout(spinnerTimer);
+        if (!isOfflineError(err)) {
+          setLoading(false);
+          setTrain(null);
+          setEstimated(false);
+          return;
+        }
         setOffline(true);
         await runOfflineEstimate();
       }

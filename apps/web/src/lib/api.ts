@@ -35,6 +35,11 @@ export class ApiError extends Error {
   }
 }
 
+/** True when an error means the server couldn't be reached (network/timeout/5xx), not a 4xx. */
+export function isOfflineError(err: unknown): boolean {
+  return !(err instanceof ApiError) || err.status >= 500;
+}
+
 export function getApiBaseUrl(): string {
   const configured = process.env.NEXT_PUBLIC_API_URL?.trim().replace(/\/+$/, "");
   if (configured) return configured;

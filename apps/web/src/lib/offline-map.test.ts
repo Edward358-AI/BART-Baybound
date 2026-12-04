@@ -92,4 +92,25 @@ describe("offline map tile fallback", () => {
       bounds: [-123.03, 37.1, -121.25, 38.32],
     });
   });
+
+  it("times out a hanging online header request and falls back to the saved archive", async () => {
+    const handler = createFallbackPmtilesHandler({
+      isOnline: () => true,
+      onlineTimeoutMs: 25,
+      getOnlineArchive: () => ({
+        getHeader: () => new Promise(() => {}),
+        getZxy: async () => undefined,
+      }),
+      getOfflineArchive: async () => ({
+        getHeader: async () => SAMPLE_HEADER,
+        getZxy: async () => undefined,
+      }),
+    });
+
+    const res = await handler(
+      { url: "pmtiles://https://cdn.example/bay-area.pmtiles", type: "json" },
+      new AbortController(),
+    );
+    expect(res.data).toMatchObject({ maxzoom: 14 });
+  });
 });
