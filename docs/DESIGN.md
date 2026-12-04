@@ -425,12 +425,12 @@ response arrived, timed on the device's own clock (`snapshotAgeMs`). It never co
 clock with the server's `updatedAtMs`, because a device clock set hours off would show data hours
 old.
 
-| State                                | Glyph                 | Text                                        |
-| ------------------------------------ | --------------------- | ------------------------------------------- |
-| `ageMs` < 15s                        | ● `--text-1`          | "Live". The tooltip shows "Updated 4s ago". |
-| 15–30s                               | ● `--text-1`          | "Updated 22s ago"                           |
-| `stale` (> 30s, `STALE_SNAPSHOT_MS`) | ○ `--text-2`          | "Data 1 min old"                            |
-| Requests failing or socket down      | ■ `--signal-critical` | "Offline"                                   |
+| State                                        | Glyph                 | Text                                        |
+| -------------------------------------------- | --------------------- | ------------------------------------------- |
+| `ageMs` < 15s                                | ● `--text-1`          | "Live". The tooltip shows "Updated 4s ago". |
+| 15–59s (not `stale`)                         | ● `--text-1`          | "Updated 22s ago"                           |
+| `stale` (> 30s fast feeds, or >= 60s anyway) | ○ `--text-2`          | "Data 1 min old"                            |
+| Requests failing or socket down              | ■ `--signal-critical` | "Offline"                                   |
 
 Offline mode adds "Estimated" and "Schedule only" states ([`OFFLINE.md`](OFFLINE.md) §3);
 they move into this table when `T-20` builds them.

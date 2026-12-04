@@ -11,6 +11,7 @@ import {
   formatSyncInstructionText,
   isGenericAlertHeader,
   normalizeShareCodeInput,
+  shouldAcceptSnapshot,
   snapshotAgeMs,
   splitAdvisoryTitle,
 } from "./format";
@@ -50,6 +51,18 @@ describe("web formatters and static lookups", () => {
       tooltip: "Updated 22s ago",
     });
 
+    expect(formatFreshness({ version: 1, updatedAtMs: 0, ageMs: 45000, stale: false })).toEqual({
+      tone: "fine",
+      label: "Updated 45s ago",
+      tooltip: "Updated 45s ago",
+    });
+
+    expect(formatFreshness({ version: 1, updatedAtMs: 0, ageMs: 60000, stale: false })).toEqual({
+      tone: "stale",
+      label: "Data 1 min old",
+      tooltip: "Live data is 1 min old",
+    });
+
     expect(formatFreshness({ version: 1, updatedAtMs: 0, ageMs: 75000, stale: true })).toEqual({
       tone: "stale",
       label: "Data 1 min old",
@@ -59,6 +72,28 @@ describe("web formatters and static lookups", () => {
     expect(
       formatFreshness({ version: 1, updatedAtMs: 0, ageMs: 4000, stale: false }, true).label,
     ).toBe("Offline");
+  });
+
+  it("ignores older feed timestamps even if global snapshot.version incremented", () => {
+    const freshTrains = { version: 675, updatedAtMs: 1_796_353_345_000, ageMs: 4000, stale: false };
+    const olderAlerts = {
+      version: 676,
+      updatedAtMs: 1_796_353_300_000,
+      ageMs: 49_000,
+      stale: false,
+    };
+    expect(shouldAcceptSnapshot(freshTrains, olderAlerts)).toBe(false);
+    expect(shouldAcceptSnapshot(freshTrains, { ...freshTrains, version: 677, stale: true })).toBe(
+      true,
+    );
+    expect(
+      shouldAcceptSnapshot(freshTrains, {
+        version: 1,
+        updatedAtMs: 1_796_353_355_000,
+        ageMs: 2000,
+        stale: false,
+      }),
+    ).toBe(true);
   });
 
   it("ages a snapshot on the device's own clock, so a clock set hours off doesn't matter", () => {

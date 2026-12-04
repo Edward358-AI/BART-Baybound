@@ -14,6 +14,7 @@ import {
 } from "react";
 
 import { ApiError, fetchAlerts, fetchDepartures, fetchTrainDetail, fetchTrains } from "./api";
+import { shouldAcceptSnapshot } from "./format";
 import {
   MOCK_ALERTS,
   MOCK_SNAPSHOT,
@@ -63,7 +64,7 @@ export function LiveDataProvider({ children }: { children: ReactNode }) {
     noteServerTime(next);
     const receivedAtMs = serverNowMs();
     setSnapshot((prev) => {
-      if (next.version > prev.version || next.updatedAtMs !== prev.updatedAtMs) {
+      if (shouldAcceptSnapshot(prev, next)) {
         return { ...next, receivedAtMs };
       }
       return prev;

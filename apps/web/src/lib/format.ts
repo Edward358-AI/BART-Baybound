@@ -88,6 +88,20 @@ export function snapshotAgeMs(snapshot: SnapshotMeta, nowMs: number): number | n
   return snapshot.ageMs + Math.max(0, nowMs - snapshot.receivedAtMs);
 }
 
+/**
+ * Only replace the header's snapshot when the incoming response actually has newer feed data
+ * (so a 60s `/v1/alerts` poll with an older `alertsUpdatedAtMs` never clobbers a fresh
+ * `/v1/trains` or `/v1/departures` snapshot), or when the current feed newly turns stale.
+ */
+export function shouldAcceptSnapshot(prev: SnapshotMeta, next: SnapshotMeta): boolean {
+  if (next.updatedAtMs === null) {
+    return prev.updatedAtMs === null && next.version > prev.version;
+  }
+  if (prev.updatedAtMs === null) return true;
+  if (next.updatedAtMs > prev.updatedAtMs) return true;
+  return next.updatedAtMs === prev.updatedAtMs && next.stale && !prev.stale;
+}
+
 export function formatFreshness(snapshot: SnapshotMeta, offline = false): FreshnessDisplay {
   if (offline) {
     return {
@@ -97,7 +111,7 @@ export function formatFreshness(snapshot: SnapshotMeta, offline = false): Freshn
     };
   }
   const ageSec = snapshot.ageMs === null ? 0 : Math.max(0, Math.round(snapshot.ageMs / 1000));
-  if (snapshot.stale || ageSec > 30) {
+  if (snapshot.stale || ageSec >= 60) {
     const mins = Math.max(1, Math.round(ageSec / 60));
     return {
       tone: "stale",
