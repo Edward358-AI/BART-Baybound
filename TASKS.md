@@ -37,8 +37,9 @@ in the repo, including the worktree each agent works in.
 
 ## In progress
 
-| ID  | Task | Owner | Notes |
-| --- | ---- | ----- | ----- |
+| ID   | Task                                                                                                                                                      | Owner | Notes                                                                                                                   |
+| ---- | --------------------------------------------------------------------------------------------------------------------------------------------------------- | ----- | ----------------------------------------------------------------------------------------------------------------------- |
+| T-29 | Show disruptions on the map: where BART's alerts (plain text, no structured stations) or the live trains themselves show service is cut or badly delayed. | Neon  | Spec: [`docs/DISRUPTIONS.md`](docs/DISRUPTIONS.md). Completing web layers, taps, panel card, and docs; land outside rush. |
 
 ## Blocked
 
@@ -47,13 +48,12 @@ in the repo, including the worktree each agent works in.
 
 ## Open
 
-| ID   | Task                                                                                                                                                      | Owner      | Notes                                                                                                                           |
-| ---- | --------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| T-29 | Show disruptions on the map: where BART's alerts (plain text, no structured stations) or the live trains themselves show service is cut or badly delayed. | Claude     | Spec: [`docs/DISRUPTIONS.md`](docs/DISRUPTIONS.md), awaiting the maintainer's approval. Backend change: land outside rush hour. |
-| T-20 | Offline mode: departures, map trains, and train details computed on the device when the server can't be reached, plus the "Estimated" pill.               | —          | OFFLINE.md §3 and §4.5. Needs T-18 and T-19.                                                                                    |
-| T-21 | Offline mode: trip planning on the device, stop alarms that keep counting with the socket down, and Train Sync's offline note.                            | —          | OFFLINE.md §3 and §4.5. Needs T-20.                                                                                             |
-| T-23 | Offline mode: "Save offline map" on the map page, and the map falls back to the saved file tile by tile.                                                  | —          | OFFLINE.md §4.6. Needs T-19 and T-22.                                                                                           |
-| T-24 | Offline mode: ride through the Transbay Tube with departures, the map, and a stop alarm open, and file what breaks.                                       | Maintainer | OFFLINE.md §5. After T-20, T-21, and T-23.                                                                                      |
+| ID   | Task                                                                                                                                       | Owner      | Notes                                               |
+| ---- | ------------------------------------------------------------------------------------------------------------------------------------------ | ---------- | --------------------------------------------------- |
+| T-20 | Offline mode: departures, map trains, and train details computed on the device when the server can't be reached, plus the "Estimated" pill. | —          | OFFLINE.md §3 and §4.5. Needs T-18 and T-19.        |
+| T-21 | Offline mode: trip planning on the device, stop alarms that keep counting with the socket down, and Train Sync's offline note.             | —          | OFFLINE.md §3 and §4.5. Needs T-20.                 |
+| T-23 | Offline mode: "Save offline map" on the map page, and the map falls back to the saved file tile by tile.                                   | —          | OFFLINE.md §4.6. Needs T-19 and T-22.               |
+| T-24 | Offline mode: ride through the Transbay Tube with departures, the map, and a stop alarm open, and file what breaks.                        | Maintainer | OFFLINE.md §5. After T-20, T-21, and T-23.          |
 
 ## Backlog
 
