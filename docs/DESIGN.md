@@ -402,12 +402,12 @@ disruptions immediately without squeezing tool sub-pages (`/sync`, `/plan`, `/de
 
 **Bottom nav** (below `768px`).
 
-- Fixed, 56px tall plus the safe-area inset, `--bg` with a top hairline.
-- Six items, each a lucide icon (20px, 1.5 stroke) above a compact `micro` label (`clamp(10px, 2.9vw, 12px)`): Home `house`, Sync `merge`, Plan `route`, Departures `clock`, Map `map`, Alerts `triangle-alert`.
+- Floating rounded capsule dock (`max-width: 440px`, centered with `12px` side gutters, `10px` + safe-area inset above the bottom edge), `surface-1` fill with a `1px` `--border-strong` edge and `var(--radius-pill)` corners.
+- Six items, each a lucide icon (`18px`, `1.5` stroke, `1.85` active) above a compact `clamp(9.5px, 2.6vw, 11px)` label: Home `house`, Sync `merge`, Plan `route`, Arrivals `clock`, Map `map`, Alerts `triangle-alert`.
 - `Alerts` renders a 6px `--signal-attention` dot when undismissed `gtfs-rt` advisories exist;
   visiting `/alerts` marks active `gtfs-rt` advisories as seen and clears the dot until a new
   advisory ID appears.
-- The active item is `--text-1`; the others are `--text-3`.
+- The active item slides a full-height rounded inner pill (`layoutId="bottom-nav-active-pill"` in `--surface-3` on dark / `--bg` on light) behind the `--text-1` icon and label; inactive items are `--text-2`.
 
 **Footer** (every page except Map).
 

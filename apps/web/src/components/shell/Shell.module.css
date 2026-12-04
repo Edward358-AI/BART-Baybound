@@ -279,37 +279,51 @@
   }
 }
 
-/* Bottom nav (below md) */
-.bottomNav {
+/* Bottom nav (floating capsule dock below md) */
+.bottomNavWrap {
   position: fixed;
-  bottom: 0;
   left: 0;
   right: 0;
+  bottom: calc(10px + env(safe-area-inset-bottom, 0px));
   z-index: var(--z-nav);
+  padding-inline: 12px;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.bottomNav {
+  pointer-events: auto;
+  width: 100%;
+  max-width: 440px;
   display: grid;
   grid-template-columns: repeat(6, minmax(0, 1fr));
-  min-height: 56px;
-  padding-bottom: env(safe-area-inset-bottom, 0px);
-  background-color: var(--bg);
-  border-top: 1px solid var(--border);
+  align-items: stretch;
+  gap: 2px;
+  padding: 4px;
+  border-radius: var(--radius-pill);
+  background-color: var(--surface-1);
+  border: 1px solid var(--border-strong);
 }
 
 @media (min-width: 768px) {
-  .bottomNav {
+  .bottomNavWrap {
     display: none;
   }
 }
 
 .bottomNavItem {
+  position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   gap: 2px;
   min-width: 0;
-  min-height: 52px;
-  padding-inline: 2px;
-  color: var(--text-3);
+  min-height: 48px;
+  padding: 6px 2px;
+  border-radius: var(--radius-pill);
+  color: var(--text-2);
   transition: color var(--dur-1) var(--ease-out);
 }
 
@@ -317,16 +331,40 @@
   color: var(--text-1);
 }
 
+.bottomNavActivePill {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  border-radius: var(--radius-pill);
+  background-color: var(--surface-3);
+  border: 1px solid var(--border);
+}
+
+:global([data-theme="light"]) .bottomNavActivePill {
+  background-color: var(--bg);
+  border-color: var(--border-strong);
+}
+
 .bottomNavLabel {
-  font-size: clamp(10px, 2.9vw, 12px);
+  position: relative;
+  z-index: 1;
+  font-size: clamp(9.5px, 2.6vw, 11px);
+  line-height: 13px;
+  font-weight: 500;
+  letter-spacing: 0;
   max-width: 100%;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
+.bottomNavItemActive .bottomNavLabel {
+  font-weight: 600;
+}
+
 .bottomNavIconWrap {
   position: relative;
+  z-index: 1;
   display: inline-flex;
 }
 
@@ -344,7 +382,7 @@
 .footer {
   border-top: 1px solid var(--border);
   padding-top: 20px;
-  padding-bottom: calc(24px + 64px);
+  padding-bottom: calc(24px + 80px + env(safe-area-inset-bottom, 0px));
   margin-top: 32px;
   color: var(--text-3);
   font-size: 14px;
@@ -402,7 +440,7 @@
 /* Main wrapper reserves bottom-nav space on mobile */
 .main {
   flex: 1;
-  padding-bottom: 68px;
+  padding-bottom: calc(80px + env(safe-area-inset-bottom, 0px));
 }
 
 .mainMap {
@@ -410,8 +448,8 @@
   min-height: 0;
   display: flex;
   flex-direction: column;
-  /* Clears the bottom nav, which grows by the home-indicator inset. */
-  padding-bottom: calc(56px + env(safe-area-inset-bottom, 0px));
+  /* Clears the floating bottom dock, which offsets from the home-indicator inset. */
+  padding-bottom: calc(74px + env(safe-area-inset-bottom, 0px));
 }
 
 @media (min-width: 768px) {
@@ -470,7 +508,7 @@
   z-index: var(--z-toast);
   left: 20px;
   right: 20px;
-  bottom: calc(76px + env(safe-area-inset-bottom, 0px));
+  bottom: calc(82px + env(safe-area-inset-bottom, 0px));
   pointer-events: none;
   display: flex;
   justify-content: flex-start;
