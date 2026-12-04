@@ -521,8 +521,8 @@ Newest first. Record new decisions here when they're made.
   progresses, but agents must wait for maintainer review and approval before pushing to
   `origin/main` (exception: standalone `TASKS.md`-only claim commits when a branch has nothing else
   waiting to land). Also configured a single-origin Tailscale HTTPS dev switcher
-  (`https://edwardj-home-desktop.taild49d84.ts.net`, allowing `**.ts.net` in Next.js
-  `allowedDevOrigins`) so all three checkouts (`3000`/`3100`/`3200`) can be previewed before push.
+  (allowing `**.ts.net` in Next.js `allowedDevOrigins`) so all three checkouts
+  (`3000`/`3100`/`3200`) can be previewed before push.
 - Minimalist mobile UI refactor (`T-30`, `< 768px` shared mobile web & Expo app spec):
   - Kept the desktop UI (`>= 768px`) completely unchanged while eliminating phone-width chrome bloat
     and nested card frames (`AdvisoryBar` hidden below `768px` in favor of an `Alerts` bottom-tab
