@@ -1,5 +1,6 @@
 import os from "node:os";
 import path from "node:path";
+import process from "node:process";
 import { fileURLToPath } from "node:url";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -13,14 +14,33 @@ const lanAddresses = Object.values(os.networkInterfaces())
   .filter((net) => net && net.family === "IPv4" && !net.internal)
   .map((net) => net.address);
 
+const swVersion =
+  process.env.VERCEL_GIT_COMMIT_SHA?.slice(0, 12) ||
+  process.env.NEXT_PUBLIC_SW_VERSION ||
+  String(Date.now());
+
 /** @type {import("next").NextConfig} */
 const nextConfig = {
   outputFileTracingRoot: repoRoot,
   allowedDevOrigins: [...lanAddresses, "**.ts.net"],
+  env: {
+    NEXT_PUBLIC_SW_VERSION: swVersion,
+  },
   turbopack: {
     root: repoRoot,
   },
   transpilePackages: ["@tidebound/bart-data", "@tidebound/bart-math", "@tidebound/bart-ui"],
+  async headers() {
+    return [
+      {
+        source: "/sw.js",
+        headers: [
+          { key: "Cache-Control", value: "no-cache, no-store, must-revalidate" },
+          { key: "Service-Worker-Allowed", value: "/" },
+        ],
+      },
+    ];
+  },
 };
 
 export default nextConfig;

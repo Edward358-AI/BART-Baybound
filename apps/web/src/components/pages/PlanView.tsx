@@ -4,7 +4,7 @@ import type { StationId } from "@tidebound/bart-data";
 import { toServiceClock, type FareCategoryKey, type TripLeg } from "@tidebound/bart-math";
 import { ERROR_COPY } from "@tidebound/bart-ui";
 import { ArrowUpDown, ChevronDown, Clock, X } from "lucide-react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 
 import { ItineraryCard } from "@/components/transit/ItineraryCard";
@@ -57,7 +57,6 @@ const MODE_OPTIONS = [
 ] as const;
 
 export function PlanView() {
-  const router = useRouter();
   const searchParams = useSearchParams();
   const { fareCategory, setFareCategory } = usePreferences();
   const nowMs = useClockNowMs();
@@ -115,8 +114,11 @@ export function PlanView() {
       next.set("t", `${dateInput}T${timeInput}`);
     }
     const qs = next.toString();
-    router.replace(qs ? `/plan?${qs}` : "/plan", { scroll: false });
-  }, [dateInput, fromStation, mode, router, timeInput, toStation]);
+    const target = qs ? `/plan?${qs}` : "/plan";
+    if (window.location.pathname + window.location.search !== target) {
+      window.history.replaceState(null, "", target);
+    }
+  }, [dateInput, fromStation, mode, timeInput, toStation]);
 
   const sameStation = Boolean(fromStation && toStation && fromStation === toStation);
 

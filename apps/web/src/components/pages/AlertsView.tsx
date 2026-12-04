@@ -3,7 +3,7 @@
 import type { StationId } from "@tidebound/bart-data";
 import { EMPTY_COPY } from "@tidebound/bart-ui";
 import { ExternalLink, SlidersHorizontal, X } from "lucide-react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 
 import { AlertCard } from "@/components/transit/AlertCard";
@@ -30,7 +30,6 @@ const TYPE_OPTIONS = [
 ] as const;
 
 export function AlertsView() {
-  const router = useRouter();
   const searchParams = useSearchParams();
   const { alerts, planned, snapshot } = useLiveData();
   const { hydrated, dismissedAlerts, dismissAlert } = usePreferences();
@@ -67,8 +66,11 @@ export function AlertsView() {
     if (lineFilter) params.set("line", lineFilter);
     if (stationFilter) params.set("station", stationFilter);
     const qs = params.toString();
-    router.replace(qs ? `/alerts?${qs}` : "/alerts", { scroll: false });
-  }, [lineFilter, router, sourceFilter, stationFilter]);
+    const target = qs ? `/alerts?${qs}` : "/alerts";
+    if (window.location.pathname + window.location.search !== target) {
+      window.history.replaceState(null, "", target);
+    }
+  }, [lineFilter, sourceFilter, stationFilter]);
 
   const filteredAlerts = useMemo(() => {
     return alerts

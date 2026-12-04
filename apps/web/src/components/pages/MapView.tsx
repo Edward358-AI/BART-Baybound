@@ -4,7 +4,7 @@ import type { StationId } from "@tidebound/bart-data";
 import { APPROXIMATE_POSITION_EXPLANATION, APPROXIMATE_POSITION_TITLE } from "@tidebound/bart-ui";
 import { Bookmark, Check, Clock, PanelLeftClose, PanelLeftOpen, Route, X } from "lucide-react";
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import {
   type KeyboardEvent,
   type PointerEvent,
@@ -38,7 +38,6 @@ const nextSnap = (s: MapSheetSnap): MapSheetSnap =>
   s === "peek" ? "half" : s === "half" ? "full" : "peek";
 
 export function MapView() {
-  const router = useRouter();
   const searchParams = useSearchParams();
   const { trains: allTrains } = useLiveTrains(10_000);
 
@@ -210,8 +209,11 @@ export function MapView() {
     if (selectedStationId) params.set("station", selectedStationId);
     if (selectedLineFilter) params.set("line", selectedLineFilter);
     const qs = params.toString();
-    router.replace(qs ? `/map?${qs}` : "/map", { scroll: false });
-  }, [router, selectedLineFilter, selectedStationId, selectedTripId]);
+    const target = qs ? `/map?${qs}` : "/map";
+    if (window.location.pathname + window.location.search !== target) {
+      window.history.replaceState(null, "", target);
+    }
+  }, [selectedLineFilter, selectedStationId, selectedTripId]);
 
   const filteredTrains = useMemo(
     () =>

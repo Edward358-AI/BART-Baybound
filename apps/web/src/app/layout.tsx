@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import { Manrope } from "next/font/google";
 import type { ReactNode } from "react";
 
+import { ServiceWorkerRegistrar } from "@/components/shell/ServiceWorkerRegistrar";
 import { LiveDataProvider } from "@/lib/live-data";
 import { PreferencesProvider } from "@/lib/preferences";
 
@@ -28,6 +29,11 @@ export const metadata: Metadata = {
     template: "%s | Tidebound",
   },
   description: SITE_METADATA.defaultDescription,
+  appleWebApp: {
+    capable: true,
+    title: "Tidebound",
+    statusBarStyle: "black-translucent",
+  },
 };
 
 const THEME_INIT_SCRIPT = `(function(){try{var k=${JSON.stringify(STORAGE_KEYS.theme)};var m=localStorage.getItem(k)||"dark";var t=m==="system"?(window.matchMedia("(prefers-color-scheme: light)").matches?"light":"dark"):(m==="light"?"light":"dark");document.documentElement.dataset.theme=t;document.documentElement.style.colorScheme=t;var meta=document.querySelector('meta[name="theme-color"]');if(meta)meta.setAttribute("content",t==="light"?"#FFFFFF":"#000000");}catch(e){}})();`;
@@ -43,6 +49,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
         <PreferencesProvider>
           <LiveDataProvider>{children}</LiveDataProvider>
         </PreferencesProvider>
+        <ServiceWorkerRegistrar />
       </body>
     </html>
   );

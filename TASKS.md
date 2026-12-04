@@ -39,7 +39,7 @@ in the repo, including the worktree each agent works in.
 
 | ID   | Task                                                                                                 | Owner | Notes                                                                                                  |
 | ---- | ---------------------------------------------------------------------------------------------------- | ----- | ------------------------------------------------------------------------------------------------------ |
-| T-18 | Offline mode: `GET /v1/overlay` on the backend, sending the raw per-train delays with snapshot meta. | Neon  | OFFLINE.md §4.3. A backend push restarts Northflank and ends live syncs, so land it outside rush hour. |
+| T-19 | Offline mode: a service worker and web app manifest, so the app's pages and code open with no signal. | Neon  | OFFLINE.md §4.4. Includes the Privacy page line.                                                       |
 
 ## Blocked
 
@@ -51,7 +51,6 @@ in the repo, including the worktree each agent works in.
 | ID   | Task                                                                                                                                                      | Owner      | Notes                                                                                                                      |
 | ---- | --------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- | -------------------------------------------------------------------------------------------------------------------------- |
 | T-29 | Show disruptions on the map: where BART's alerts (plain text, no structured stations) or the live trains themselves show service is cut or badly delayed. | Claude     | The maintainer asked for this 2026-12-03. Design it with the maintainer first.                                             |
-| T-19 | Offline mode: a service worker and web app manifest, so the app's pages and code open with no signal.                                                     | —          | OFFLINE.md §4.4. Includes the Privacy page line.                                                                           |
 | T-20 | Offline mode: departures, map trains, and train details computed on the device when the server can't be reached, plus the "Estimated" pill.               | —          | OFFLINE.md §3 and §4.5. Needs T-18 and T-19.                                                                               |
 | T-21 | Offline mode: trip planning on the device, stop alarms that keep counting with the socket down, and Train Sync's offline note.                            | —          | OFFLINE.md §3 and §4.5. Needs T-20.                                                                                        |
 | T-22 | Offline mode: cut the offline street map file (zoom 14 and below, around BART) from `bay-area.pmtiles` and upload it to R2.                               | Maintainer | OFFLINE.md §4.6. Cut complete (`bay-area-offline.pmtiles`, 43.7 MB, zoom 0–14); R2 upload and Vercel env var remain yours. |
@@ -69,6 +68,7 @@ Deferred by the maintainer and not assigned yet:
 
 | ID   | Task                                                                                                                                                                                             | Owner  | Landed                |
 | ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------ | --------------------- |
+| T-18 | Offline mode: `GET /v1/overlay` on the backend, sending the raw per-train delays with snapshot meta.                                                                                             | Neon   | `81057a2`, 2026-12-03 |
 | T-31 | Hide unconfirmed ghost trains on the live map and display real terminal destination names instead of BART's corridor headsigns.                                                                  | Neon   | `2c433ac`, 2026-12-03 |
 | T-30 | Mobile UI refactor (shared spec for mobile web + Expo app): minimalist, full-width native-app layout below 768px, documented in DESIGN.md.                                                       | Neon   | `2b50b17`, 2026-12-03 |
 | T-28 | Refresh the schedule automatically: a daily GitHub job lands BART's next schedule file on `main` after `pnpm check` passes, and fails (emailing the maintainer) 7 days before the data runs out. | Claude | `038a253`, 2026-12-03 |
@@ -78,4 +78,3 @@ Deferred by the maintainer and not assigned yet:
 | T-25 | Planned advisories: bart.gov's planned service, elevator, and escalator RSS feeds, polled every 15 min and listed on the alerts page.                                                            | Claude | `fdc87d0`, 2026-12-03 |
 | T-06 | Check the crowded map on live data at a weekday peak (lanes, the train picker, and the 10s tweening together) and retune the numbers if needed.                                                  | Neon   | `aa7a0c1`, 2026-12-03 |
 | T-16 | Offline mode spec: how the app behaves with no signal ([`docs/OFFLINE.md`](docs/OFFLINE.md)), split into T-17 to T-24.                                                                           | Claude | `90695a1`, 2026-12-03 |
-| T-07 | Shared-track line offsets on the map: draw routes that share track side by side instead of stacked, with the shared segments derived from the data.                                              | Neon   | `1c1e294`, 2026-12-03 |

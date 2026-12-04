@@ -26,6 +26,10 @@ const SECTIONS: readonly LegalSection[] = [
           <li>Whether the home page animation already played, for the current visit only</li>
         </ul>
         <p>Clearing your browser&apos;s site data for Tidebound removes all of it.</p>
+        <p>
+          Tidebound also saves its pages, code, and BART&apos;s schedule on your device for offline
+          use so the app still opens with no signal. Nothing about you leaves your device.
+        </p>
       </>
     ),
   },

@@ -1,0 +1,291 @@
+import fs from "node:fs";
+import path from "node:path";
+import vm from "node:vm";
+
+import { describe, expect, it, vi } from "vitest";
+
+import manifest from "../app/manifest";
+
+const SW_SOURCE = fs.readFileSync(path.resolve(__dirname, "../../public/sw.js"), "utf8");
+
+function createMockCacheStorage(initial: Record<string, Record<string, Response>> = {}) {
+  const stores = new Map<string, Map<string, Response>>();
+  for (const [name, entries] of Object.entries(initial)) {
+    stores.set(name, new Map(Object.entries(entries)));
+  }
+
+  return {
+    stores,
+    async open(name: string) {
+      let map = stores.get(name);
+      if (!map) {
+        map = new Map();
+        stores.set(name, map);
+      }
+      return {
+        async match(req: Request | string) {
+          const key = typeof req === "string" ? req : req.url;
+          return map!.get(key);
+        },
+        async put(req: Request | string, res: Response) {
+          const key = typeof req === "string" ? req : req.url;
+          map!.set(key, res);
+        },
+      };
+    },
+    async keys() {
+      return [...stores.keys()];
+    },
+    async delete(name: string) {
+      return stores.delete(name);
+    },
+  };
+}
+
+function loadServiceWorker({
+  version = "abc123",
+  initialCaches = {},
+  fetchImpl,
+}: {
+  version?: string;
+  initialCaches?: Record<string, Record<string, Response>>;
+  fetchImpl: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
+}) {
+  const listeners = new Map<string, Array<(event: unknown) => void>>();
+  const cacheStorage = createMockCacheStorage(initialCaches);
+  const skipWaiting = vi.fn();
+  const claim = vi.fn().mockResolvedValue(undefined);
+
+  const selfObj = {
+    location: {
+      href: `https://tidebound.org/sw.js?v=${encodeURIComponent(version)}`,
+      origin: "https://tidebound.org",
+    },
+    skipWaiting,
+    clients: { claim },
+    addEventListener(type: string, cb: (event: unknown) => void) {
+      const list = listeners.get(type) ?? [];
+      list.push(cb);
+      listeners.set(type, list);
+    },
+  };
+
+  const sandbox = {
+    self: selfObj,
+    caches: cacheStorage,
+    fetch: fetchImpl,
+    URL,
+    Response,
+    Headers,
+    AbortController,
+    setTimeout,
+    clearTimeout,
+  };
+
+  vm.runInNewContext(SW_SOURCE, sandbox);
+
+  async function dispatchLifecycle(type: "install" | "activate") {
+    const promises: Promise<unknown>[] = [];
+    for (const cb of listeners.get(type) ?? []) {
+      cb({
+        waitUntil(p: Promise<unknown>) {
+          promises.push(p);
+        },
+      });
+    }
+    await Promise.all(promises);
+  }
+
+  async function dispatchFetch(request: {
+    url: string;
+    method?: string;
+    mode?: string;
+    headers?: Record<string, string>;
+  }): Promise<{ handled: boolean; response?: Response }> {
+    let responsePromise: Promise<Response> | null = null;
+    const reqObj = {
+      url: request.url,
+      method: request.method ?? "GET",
+      mode: request.mode ?? "cors",
+      headers: new Headers(request.headers),
+    };
+    for (const cb of listeners.get("fetch") ?? []) {
+      cb({
+        request: reqObj,
+        respondWith(p: Promise<Response>) {
+          responsePromise = p;
+        },
+      });
+    }
+    if (!responsePromise) return { handled: false };
+    return { handled: true, response: await responsePromise };
+  }
+
+  return { cacheStorage, skipWaiting, claim, dispatchLifecycle, dispatchFetch };
+}
+
+describe("manifest", () => {
+  it("exposes standalone metadata and dark-ground icons for installable PWAs", () => {
+    const m = manifest();
+    expect(m.name).toBe("Tidebound");
+    expect(m.short_name).toBe("Tidebound");
+    expect(m.display).toBe("standalone");
+    expect(m.background_color).toBe("#000000");
+    expect(m.theme_color).toBe("#000000");
+    expect(m.start_url).toBe("/");
+    expect(m.icons).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ src: "/icon.svg", type: "image/svg+xml" }),
+        expect.objectContaining({ src: "/manifest-icon/192", sizes: "192x192", type: "image/png" }),
+        expect.objectContaining({ src: "/manifest-icon/512", sizes: "512x512", type: "image/png" }),
+      ]),
+    );
+  });
+});
+
+describe("service worker (public/sw.js)", () => {
+  it("precaches main routes, map worker, and fonts on install while skipping failed fetches", async () => {
+    const sw = loadServiceWorker({
+      version: "build42",
+      fetchImpl: async (input) => {
+        const url = typeof input === "string" ? input : input.toString();
+        if (url === "/terms") return new Response("missing", { status: 404 });
+        if (url === "/plan") {
+          return new Response(
+            '<html><head><link rel="stylesheet" href="/_next/static/chunks/styles.css"/><script src="/_next/static/chunks/plan-page.js"></script></head></html>',
+            { status: 200, headers: { "content-type": "text/html; charset=utf-8" } },
+          );
+        }
+        return new Response(`ok:${url}`, { status: 200 });
+      },
+    });
+
+    await sw.dispatchLifecycle("install");
+    expect(sw.skipWaiting).toHaveBeenCalledTimes(1);
+
+    const stored = sw.cacheStorage.stores.get("tidebound-build42")!;
+    expect(stored.has("https://tidebound.org/")).toBe(true);
+    expect(stored.has("https://tidebound.org/departures")).toBe(true);
+    expect(stored.has("https://tidebound.org/map")).toBe(true);
+    expect(stored.has("https://tidebound.org/map/maplibre-gl-worker.mjs")).toBe(true);
+    expect(stored.has("https://tidebound.org/map/fonts/Manrope-Medium.ttf")).toBe(true);
+    expect(stored.has("https://tidebound.org/_next/static/chunks/plan-page.js")).toBe(true);
+    expect(stored.has("https://tidebound.org/_next/static/chunks/styles.css")).toBe(true);
+    expect(stored.has("https://tidebound.org/terms")).toBe(false);
+  });
+
+  it("cleans up old tidebound caches on activate while leaving current and unrelated caches", async () => {
+    const sw = loadServiceWorker({
+      version: "newver",
+      initialCaches: {
+        "tidebound-oldver": {},
+        "tidebound-newver": {},
+        "other-app-cache": {},
+      },
+      fetchImpl: async () => new Response("ok", { status: 200 }),
+    });
+
+    await sw.dispatchLifecycle("activate");
+    expect(sw.claim).toHaveBeenCalledTimes(1);
+    expect(sw.cacheStorage.stores.has("tidebound-oldver")).toBe(false);
+    expect(sw.cacheStorage.stores.has("tidebound-newver")).toBe(true);
+    expect(sw.cacheStorage.stores.has("other-app-cache")).toBe(true);
+  });
+
+  it("never intercepts API calls, cross-origin requests, range requests, or PMTiles", async () => {
+    const fetchSpy = vi.fn(async () => new Response("net", { status: 200 }));
+    const sw = loadServiceWorker({ fetchImpl: fetchSpy });
+
+    expect((await sw.dispatchFetch({ url: "https://api.tidebound.org/v1/trains" })).handled).toBe(
+      false,
+    );
+    expect((await sw.dispatchFetch({ url: "https://tidebound.org/v1/departures/EMBR" })).handled).toBe(
+      false,
+    );
+    expect(
+      (
+        await sw.dispatchFetch({
+          url: "https://tidebound.org/map/bay-area.pmtiles",
+          headers: { range: "bytes=0-100" },
+        })
+      ).handled,
+    ).toBe(false);
+    expect((await sw.dispatchFetch({ url: "https://tidebound.org/sw.js" })).handled).toBe(false);
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it("serves static bundles and map worker cache-first", async () => {
+    const fetchSpy = vi.fn(async () => new Response("network-copy", { status: 200 }));
+    const sw = loadServiceWorker({
+      version: "v9",
+      initialCaches: {
+        "tidebound-v9": {
+          "https://tidebound.org/map/maplibre-gl-worker.mjs": new Response("cached-worker", {
+            status: 200,
+          }),
+        },
+      },
+      fetchImpl: fetchSpy,
+    });
+
+    const hit = await sw.dispatchFetch({
+      url: "https://tidebound.org/map/maplibre-gl-worker.mjs",
+    });
+    expect(hit.handled).toBe(true);
+    expect(await hit.response!.text()).toBe("cached-worker");
+    expect(fetchSpy).not.toHaveBeenCalled();
+
+    const miss = await sw.dispatchFetch({
+      url: "https://tidebound.org/_next/static/chunks/app.js",
+    });
+    expect(miss.handled).toBe(true);
+    expect(await miss.response!.text()).toBe("network-copy");
+    expect(
+      sw.cacheStorage.stores
+        .get("tidebound-v9")!
+        .has("https://tidebound.org/_next/static/chunks/app.js"),
+    ).toBe(true);
+  });
+
+  it("serves navigations network-first with cached pathname fallback and isolates RSC keys", async () => {
+    let online = true;
+    const sw = loadServiceWorker({
+      version: "v9",
+      fetchImpl: async (input) => {
+        if (!online) throw new Error("network down");
+        const url =
+          typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+        return new Response(`fresh:${url}`, { status: 200 });
+      },
+    });
+
+    // 1. Online navigation caches /map under its pathname
+    const liveNav = await sw.dispatchFetch({
+      url: "https://tidebound.org/map",
+      mode: "navigate",
+    });
+    expect(await liveNav.response!.text()).toBe("fresh:https://tidebound.org/map");
+
+    // 2. Online RSC fetch caches under a separate /__sw_rsc__ key so it never overwrites HTML
+    const liveRsc = await sw.dispatchFetch({
+      url: "https://tidebound.org/map?_rsc=xyz",
+      headers: { rsc: "1" },
+    });
+    expect(await liveRsc.response!.text()).toBe("fresh:https://tidebound.org/map?_rsc=xyz");
+
+    // 3. Offline navigation with query string falls back cleanly to cached /map HTML
+    online = false;
+    const offlineNav = await sw.dispatchFetch({
+      url: "https://tidebound.org/map?station=EMBR",
+      mode: "navigate",
+    });
+    expect(await offlineNav.response!.text()).toBe("fresh:https://tidebound.org/map");
+
+    // 4. Offline uncached RSC returns a network error so Next falls back to cached HTML navigation
+    const offlineUncachedRsc = await sw.dispatchFetch({
+      url: "https://tidebound.org/stations/EMBR?_rsc=123",
+      headers: { rsc: "1" },
+    });
+    expect(offlineUncachedRsc.response!.type).toBe("error");
+  });
+});
