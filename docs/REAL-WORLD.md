@@ -84,6 +84,11 @@ These have a date attached, so do them first.
   - On a phone, open the map and check the network requests (or ask an agent to check).
   - Pass if tiles load from `map.tidebound.org`. Once that's confirmed, the old `r2.dev`
     address can be turned off.
+- [ ] **Held trains badge `Held (+Nm)` before BART posts alerts, and layovers stay quiet** 🏠
+  - Watch the live map during a train hold/delay and during normal 4–9 min scheduled station
+    layovers (e.g. `R60-1`, `K30-2`, or terminals).
+  - Pass if a train stalled ≥4 min at the same `nextStationId` gets the `Held (+Nm)` pill,
+    critical ring, and `held-train` disruption mark while scheduled layovers show no held badge.
 
 ## Alerts
 

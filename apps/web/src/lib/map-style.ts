@@ -23,6 +23,7 @@ import {
   splitLinesForClosures,
   trainDelayText,
   trainDelayTier,
+  trainHeldText,
   type CalloutCorner,
   type DelayRingTier,
 } from "./map-disruptions";
@@ -253,8 +254,9 @@ export function buildTrainsGeoJson(
   const t = getThemeTokens(theme);
   const trainFeatures = visibleTrains(trains, activeLineIds).map((train) => {
     const selected = train.tripId === selectedTripId;
-    const delay = trainDelayText(train);
-    const delayTier = trainDelayTier(train);
+    const held = trainHeldText(train);
+    const delay = held ?? trainDelayText(train);
+    const delayTier = held ? (3 as const) : trainDelayTier(train);
     return {
       type: "Feature" as const,
       properties: {
@@ -270,8 +272,9 @@ export function buildTrainsGeoJson(
         ...(delay && delayTier
           ? {
               delay,
-              delaySortKey: -train.delaySec,
-              delayRing: delayRingImageId(t.signalAttention, delayTier),
+              held: Boolean(held),
+              delaySortKey: held ? -1_000_000 - (train.heldSec ?? 0) : -train.delaySec,
+              delayRing: delayRingImageId(held ? t.signalCritical : t.signalAttention, delayTier),
             }
           : {}),
       },
@@ -489,11 +492,23 @@ export function buildMapStyle(
         "text-variable-anchor": ["left", "right", "top", "bottom"],
         "text-radial-offset": 1.05,
         "symbol-sort-key": ["coalesce", ["get", "delaySortKey"], 0],
-        "icon-image": chipImageId(t.surface2, t.signalAttention),
+        "icon-image": [
+          "case",
+          ["boolean", ["get", "held"], false],
+          chipImageId(t.surface2, t.signalCritical),
+          chipImageId(t.surface2, t.signalAttention),
+        ],
         "icon-text-fit": "both",
         "icon-text-fit-padding": [2, 5, 2, 5],
       },
-      paint: { "text-color": t.signalAttention },
+      paint: {
+        "text-color": [
+          "case",
+          ["boolean", ["get", "held"], false],
+          t.signalCritical,
+          t.signalAttention,
+        ],
+      },
     },
     {
       // Transfer stations are always labeled; the rest from zoom 11 (DESIGN.md §11.5).

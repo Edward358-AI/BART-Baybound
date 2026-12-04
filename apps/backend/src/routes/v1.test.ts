@@ -1,4 +1,6 @@
 import {
+  deriveTrainPositions,
+  EMPTY_OVERLAY,
   serviceClockToEpochSec,
   type Disruption,
   type deriveDisruptions,
@@ -590,6 +592,70 @@ describe("REST /v1 routes", () => {
       });
       expect(testRes.status).toBe(200);
       expect(delivered.some((p) => p.kind === "test")).toBe(true);
+    } finally {
+      await server.close();
+    }
+  });
+
+  it("exposes heldSec and heldSinceMs on GET /v1/trains and GET /v1/trains/:tripId when held", async () => {
+    let currentMs = baseEpochMs;
+    const server = createBackendServer({
+      config: loadConfig({ PORT: "0", RAW_LOG_DIR: "off", SESSION_TTL_MS: "14400000" }),
+      staticData,
+      nowMs: () => currentMs,
+      enablePoller: false,
+    });
+    const boundPort = await server.start(0);
+    const baseUrl = `http://127.0.0.1:${boundPort}`;
+
+    try {
+      const candidate = deriveTrainPositions(staticData, EMPTY_OVERLAY, new Date(currentMs)).find(
+        (t) => t.status === "IN_TRANSIT" && t.etaNextSec >= 180 && t.lineId !== "grey",
+      )!;
+      expect(candidate).toBeDefined();
+
+      const t0 = currentMs;
+      server.snapshotStore.update((cur) => ({
+        ...cur,
+        version: cur.version + 1,
+        updatedAtMs: currentMs,
+        tripUpdatesUpdatedAtMs: currentMs,
+        overlay: {
+          updatedAtMs: currentMs,
+          trips: { [candidate.tripId]: { tripId: candidate.tripId, serviceDate, delaySec: 0 } },
+        },
+      }));
+
+      currentMs += 300_000;
+      server.snapshotStore.update((cur) => ({
+        ...cur,
+        version: cur.version + 1,
+        updatedAtMs: currentMs,
+        tripUpdatesUpdatedAtMs: currentMs,
+        overlay: {
+          updatedAtMs: currentMs,
+          trips: { [candidate.tripId]: { tripId: candidate.tripId, serviceDate, delaySec: 300 } },
+        },
+      }));
+
+      const listRes = await fetch(`${baseUrl}/v1/trains`);
+      expect(listRes.status).toBe(200);
+      const listBody = (await listRes.json()) as {
+        trains: Array<{ tripId: string; heldSec?: number; heldSinceMs?: number }>;
+        disruptions: Disruption[];
+      };
+      const listed = listBody.trains.find((t) => t.tripId === candidate.tripId);
+      expect(listed?.heldSec).toBe(300);
+      expect(listed?.heldSinceMs).toBe(t0);
+      expect(listBody.disruptions.some((d) => d.cause === "held-train")).toBe(true);
+
+      const detailRes = await fetch(`${baseUrl}/v1/trains/${encodeURIComponent(candidate.tripId)}`);
+      expect(detailRes.status).toBe(200);
+      const detailBody = (await detailRes.json()) as {
+        train: { tripId: string; heldSec?: number; heldSinceMs?: number };
+      };
+      expect(detailBody.train.heldSec).toBe(300);
+      expect(detailBody.train.heldSinceMs).toBe(t0);
     } finally {
       await server.close();
     }

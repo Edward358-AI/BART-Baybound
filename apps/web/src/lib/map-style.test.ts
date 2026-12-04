@@ -1,5 +1,5 @@
 import type { Disruption } from "@tidebound/bart-math";
-import { LIGHT_LINE_COLORS, LIGHT_TOKENS } from "@tidebound/bart-ui";
+import { DARK_TOKENS, LIGHT_LINE_COLORS, LIGHT_TOKENS } from "@tidebound/bart-ui";
 import { describe, expect, it } from "vitest";
 
 import { getOrderedStationsForLine } from "./bart-timetable";
@@ -475,5 +475,50 @@ describe("disruptions on the map", () => {
     expect(sortKeys).toEqual({ t1: -240, t2: -420, t3: -720, ok: undefined });
     expect(sortKeys.t3!).toBeLessThan(sortKeys.t2!);
     expect(sortKeys.t2!).toBeLessThan(sortKeys.t1!);
+  });
+
+  it("badges held trains with Held (+Nm), critical tier-3 ring, and top sort priority", () => {
+    const base = {
+      routeId: "yellow",
+      lineId: "yellow",
+      headsign: "Antioch",
+      directionId: 0 as const,
+      lat: 37.8,
+      lng: -122.27,
+      bearingDeg: 45,
+      status: "IN_TRANSIT" as const,
+      previousStationId: "12TH",
+      nextStationId: "19TH",
+      nextPlatformStopId: "19TH_1",
+      nextPlatformCode: "1",
+      progress: 0.5,
+      etaNextSec: 60,
+      approximate: true as const,
+      cars: 8,
+      upcomingStops: [],
+    };
+    const data = buildTrainsGeoJson("dark", {
+      ...state,
+      trains: [
+        { ...base, tripId: "held", delaySec: 120, heldSec: 300, realtime: true },
+        { ...base, tripId: "late", delaySec: 720, realtime: true },
+      ],
+    });
+    const heldFeat = data.features.find((f) => f.properties.tripId === "held")!;
+    const lateFeat = data.features.find((f) => f.properties.tripId === "late")!;
+    expect(heldFeat.properties).toMatchObject({
+      delay: "Held (+5m)",
+      held: true,
+      delayRing: delayRingImageId(DARK_TOKENS.signalCritical, 3),
+    });
+    expect((heldFeat.properties as { delaySortKey: number }).delaySortKey).toBeLessThan(
+      (lateFeat.properties as { delaySortKey: number }).delaySortKey,
+    );
+
+    const style = buildMapStyle("dark", origin, state);
+    const delaysLayer = layer(style, "bart-train-delays");
+    if (delaysLayer.type !== "symbol") throw new Error("delays");
+    expect(JSON.stringify(delaysLayer.layout?.["icon-image"])).toContain(DARK_TOKENS.signalCritical);
+    expect(JSON.stringify(delaysLayer.paint?.["text-color"])).toContain(DARK_TOKENS.signalCritical);
   });
 });

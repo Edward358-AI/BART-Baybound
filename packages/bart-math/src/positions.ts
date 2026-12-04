@@ -33,6 +33,10 @@ export interface TrainPosition {
   progress: number;
   /** Realtime delay (seconds) at the active or upcoming stop. */
   delaySec: number;
+  /** Seconds the predicted arrival at `nextStationId` has slipped while held (≥240 s when held). */
+  heldSec?: number;
+  /** Epoch ms when the current unbroken hold/creep at `nextStationId` started. */
+  heldSinceMs?: number;
   /** Seconds until arrival at `nextStationId` (`0` when `AT_STATION`). */
   etaNextSec: number;
   /** True when live TripUpdate data backs this trip on a realtime line. */
@@ -249,6 +253,7 @@ function deriveSingleTripPosition(
       }
 
       const bearingDeg = bearingDegrees(refFrom.lat, refFrom.lng, refTo.lat, refTo.lng);
+      const leavingStop = inConsecutiveSameStationDwell ? next! : stop;
       return {
         tripId: resolved.trip.id,
         routeId: resolved.route.routeId,
@@ -264,7 +269,7 @@ function deriveSingleTripPosition(
         nextPlatformStopId: stop.platformStopId,
         nextPlatformCode: stop.platformCode,
         progress: 0,
-        delaySec: stop.arrivalDelaySec,
+        delaySec: Math.max(stop.arrivalDelaySec, leavingStop.departureDelaySec),
         etaNextSec: 0,
         realtime: isRealtime && !touchesUnmatched,
         approximate: true,

@@ -1,5 +1,7 @@
 import { meta } from "@tidebound/bart-data";
 import {
+  annotateHeldTrain,
+  annotateHeldTrains,
   calculateAllFares,
   calculateFare,
   DEFAULT_SYNC_PADDING,
@@ -15,6 +17,7 @@ import {
   type BartStaticData,
   type Disruption,
   type EtdEstimate,
+  type HeldTrainInfo,
   type ServiceClock,
 } from "@tidebound/bart-math";
 
@@ -43,6 +46,8 @@ export interface V1RouterDeps {
   onSessionPlanned?: (session: SyncSession, snapshot: RealtimeSnapshot) => void;
   /** The disruption watcher's current list (docs/DISRUPTIONS.md). */
   disruptions?: () => Disruption[];
+  /** Currently held trains tracked by the disruption watcher. */
+  heldTrains?: () => ReadonlyMap<string, HeldTrainInfo>;
   pushService?: WebPushService;
 }
 
@@ -364,11 +369,12 @@ export function createV1Router(deps: V1RouterDeps): Router {
     }
     const now = nowMs();
     const snapshot = snapshotStore.get();
-    const trains = deriveTrainPositions(staticData, snapshot.overlay, new Date(now), {
+    const rawTrains = deriveTrainPositions(staticData, snapshot.overlay, new Date(now), {
       lineId: parsed.data.lineId,
       includeBus: parsed.data.includeBus === "true",
       hideUnconfirmedRealtime: true,
     });
+    const trains = annotateHeldTrains(rawTrains, deps.heldTrains?.());
     const lineId = parsed.data.lineId;
     const disruptions = (deps.disruptions?.() ?? []).filter((d) => !lineId || d.lineId === lineId);
 
@@ -385,14 +391,15 @@ export function createV1Router(deps: V1RouterDeps): Router {
     const tripId = String(req.params.tripId ?? "").trim();
     const now = nowMs();
     const snapshot = snapshotStore.get();
-    const train = deriveTrainPosition(staticData, snapshot.overlay, tripId, new Date(now));
-    if (!train) {
+    const rawTrain = deriveTrainPosition(staticData, snapshot.overlay, tripId, new Date(now));
+    if (!rawTrain) {
       res.status(404).json({
         error: `Active train "${tripId}" not found`,
         snapshot: buildSnapshotMeta(snapshot, now, snapshot.tripUpdatesUpdatedAtMs),
       });
       return;
     }
+    const train = annotateHeldTrain(rawTrain, deps.heldTrains?.());
     const upcomingStops =
       deriveUpcomingStops(staticData, snapshot.overlay, tripId, new Date(now)) ?? [];
     res.json({

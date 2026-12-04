@@ -58,7 +58,7 @@ used only to label a mark and to link to the full notice.
 | No service    | The stretch fades to a dashed ghost of the line: the line's color, dashed, at about 35% opacity, with the solid line hidden under it.                                                           | A closure (§4.3)                                        |
 | Delayed       | A soft `--signal-attention` glow under the stretch. The line itself stays solid.                                                                                                                | A delayed stretch or a held train (§4.3)                |
 | Label chip    | A small `--surface-2` chip with a `--border-strong` outline beside the stretch, one per disruption.                                                                                             | With every stretch mark                                 |
-| Minutes badge | A "+12" pill beside a train's arrow: `--surface-2` fill, `--signal-attention` outline and text. It moves with the train.                                                                        | Any live-tracked train 3 or more minutes late           |
+| Minutes badge | A "+12" pill beside a train's arrow: `--surface-2` fill, `--signal-attention` outline and text. It moves with the train. Held trains (`T-32`) show `"Held (+Nm)"` with `--signal-critical` outline, text, and tier-3 ring and sort ahead of moving delays. | Any live-tracked train 3+ min late, or held ≥4 min (`heldSec`) |
 | Elevator out  | A 14 px badge on the station circle's top-right corner: `--surface-2` circle, 1 px `--text-1` ring, elevator up/down arrows, and a line from its top-right to its bottom-left like a "no" sign. | A station with an elevator alert (`source: "elevator"`) |
 
 Light theme uses the same tokens, so the glow and badge text become `#6e56cf`.
@@ -189,8 +189,28 @@ interface TrainDelaySample {
   delaySec: number;
   previousStationId: StationId;
   nextStationId: StationId;
+  /** Predicted arrival at `nextStationId` in Unix epoch ms (set when `IN_TRANSIT`). */
+  predictedArrivalMs?: number;
 }
+
+interface HeldTrainInfo {
+  nextStationId: StationId;
+  heldSec: number;
+  heldSinceMs: number;
+}
+
+function deriveHeldTrains(
+  trains: readonly TrainPosition[],
+  delayHistory: ReadonlyMap<string, readonly TrainDelaySample[]> | undefined,
+  nowMs: number,
+): Map<string, HeldTrainInfo>;
+
+function annotateHeldTrains(
+  trains: readonly TrainPosition[],
+  heldByTrip: ReadonlyMap<string, HeldTrainInfo> | undefined,
+): TrainPosition[];
 ```
+`TrainPosition` also carries optional `heldSec` and `heldSinceMs` when `deriveHeldTrains` flags a train.
 
 **Station order.** The rules need each line's stations in order. For each line and direction,
 use the stop order of the longest trip pattern in the timetable. The web app already does this
@@ -244,10 +264,7 @@ station. `delaySec` is the median delay of those trains. When both directions of
 delayed stretches that share stations, they merge into one with `directionId: null`, covering
 both, with the median taken over all their trains.
 
-**Held train.** Using `delayHistory`, a train is held when its delay grew by 3+ minutes over the
-last 5 minutes while it stayed between the same two stations. It marks those two stations even
-on its own, since one stuck train often means the line is blocked. If it sits inside a delayed
-stretch, it adds to that stretch (`cause: "held-train"`) instead of making a second mark.
+**Held train (`T-32`).** Using a 15-minute sliding `delayHistory` window (`heldWindowMs = 900_000`) keyed by `tripId`, `deriveHeldTrains` tracks each live train's `predictedArrivalMs` (`nowMs + etaNextSec * 1000` while `IN_TRANSIT`) at the same `nextStationId`. When the ETA slips by ≥4 minutes (`heldSlipSec = 240`) over at least 3 minutes (`heldMinElapsedMs = 180_000`) from its lowest sample on that stay without advancing to the next station, the train gets `heldSec` and `heldSinceMs`. While `AT_STATION` (`etaNextSec === 0`), `toTrainDelaySample` omits `predictedArrivalMs` and compares `delaySec` (which includes `departureDelaySec`) so normal 4–9 minute scheduled layovers never false-alarm while real platform holds still trigger. A held train marks those two stations even on its own, since one stuck train often means the line is blocked. If it sits inside a delayed stretch, it adds to that stretch (`cause: "held-train"`) instead of making a second mark.
 
 **Merging and steady IDs.** Closures merge both directions only when their station sets match
 exactly. Delayed stretches merge when they share 2 or more stations. Disruption `id`s carry over
@@ -264,7 +281,7 @@ transit logic, only memory and timing:
 - **Runs once per trip-updates update** (every 10 s), not per request, and reruns every 60 s while
   the feed is stale so schedule closures don't freeze. It derives positions once, appends each
   live-tracked train's sample to `delayHistory`, calls `deriveDisruptions`, and keeps the result.
-- **History is trimmed** to the last 10 minutes. Trips gone for 10 minutes are dropped.
+- **History is trimmed** to the last 15 minutes (`historyMs = 900_000`). Trips gone for 15 minutes are dropped. Each update also computes `heldByTrip` (`deriveHeldTrains`), feeds `annotateHeldTrains` into `deriveDisruptions`, and exposes `heldTrains()` so `/v1/trains`, `/v1/trains/:tripId`, and `train:position` carry `heldSec`/`heldSinceMs` (cleared once the feed exceeds the 2-minute staleness grace).
 - **No flicker.** A live disruption that's missing from one result is kept until it's missing
   from 2 updates in a row.
 - **Feed gaps.** While the trip-updates feed is stale (over 30 s old, the existing
@@ -319,9 +336,7 @@ includes them. Elevator alerts never attach to stretches.
 
 ### 4.7 API
 
-`GET /v1/trains` adds `disruptions: Disruption[]` to its response. With `?lineId=`, only that
-line's disruptions are sent. Nothing else changes. No socket event is added, because the map
-already polls this endpoint every 10 s.
+`GET /v1/trains` adds `disruptions: Disruption[]` to its response, and each `TrainPosition` on `GET /v1/trains`, `GET /v1/trains/:tripId`, and `socket.io` `train:position` carries optional `heldSec` and `heldSinceMs` when held. With `?lineId=`, only that line's disruptions are sent. Nothing else changes on `/v1/trains`; the map already polls it every 10 s.
 
 ### 4.8 Drawing it (web)
 

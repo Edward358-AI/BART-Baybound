@@ -43,6 +43,14 @@ export interface TrainDelaySample {
   delaySec: number;
   previousStationId: StationId;
   nextStationId: StationId;
+  /** Predicted arrival at `nextStationId` in Unix epoch ms (set when `IN_TRANSIT`). */
+  predictedArrivalMs?: number;
+}
+
+export interface HeldTrainInfo {
+  nextStationId: StationId;
+  heldSec: number;
+  heldSinceMs: number;
 }
 
 export interface DeriveDisruptionsParams {
@@ -64,9 +72,14 @@ export const DISRUPTION_THRESHOLDS = {
   /** …and this late to keep one that already exists. */
   keepDelaySec: 180,
   minLateTrains: 2,
-  /** Held: delay grew this much within `heldWindowMs` between the same two stations. */
-  heldGrowthSec: 180,
-  heldWindowMs: 300_000,
+  /** Held: ETA at `nextStationId` slipped this many seconds without advancing. */
+  heldSlipSec: 240,
+  /** Compatibility alias for `heldSlipSec`. */
+  heldGrowthSec: 240,
+  /** Held: minimum elapsed time at the same `nextStationId` to reject 1-poll feed spikes. */
+  heldMinElapsedMs: 180_000,
+  /** Held: sliding window over which ETA creep is evaluated (15 min). */
+  heldWindowMs: 900_000,
   /** Trains at least this late get a "+N" badge on the map. */
   badgeDelaySec: 180,
   /** Delays outside [min, max] are feed noise. */
@@ -81,8 +94,8 @@ export const DISRUPTION_THRESHOLDS = {
   feedFreshMs: 30_000,
   /** Watcher: live marks outlast a stale feed by this long. */
   liveGraceMs: 120_000,
-  /** Watcher: delay history kept per trip. */
-  historyMs: 600_000,
+  /** Watcher: delay history kept per trip (15 min sliding window). */
+  historyMs: 900_000,
   /** Watcher: a live mark is dropped after missing from this many updates in a row. */
   missingUpdatesToDrop: 2,
 } as const;
@@ -105,6 +118,116 @@ interface Mark {
 /** Whether a delay is believable; anything else is feed noise. */
 export function isPlausibleDelay(delaySec: number): boolean {
   return delaySec >= T.minDelaySec && delaySec <= T.maxDelaySec;
+}
+
+/**
+ * Snapshot one train's current stop/ETA state for the held-train sliding window.
+ * `predictedArrivalMs` is only recorded while `IN_TRANSIT`; `AT_STATION` uses `etaNextSec === 0`
+ * and would otherwise treat normal 4–9 min scheduled station layovers as ETA creep.
+ */
+export function toTrainDelaySample(train: TrainPosition, atMs: number): TrainDelaySample {
+  return {
+    atMs,
+    delaySec: train.delaySec,
+    previousStationId: train.previousStationId,
+    nextStationId: train.nextStationId,
+    ...(train.status === "IN_TRANSIT"
+      ? { predictedArrivalMs: Math.round(atMs + train.etaNextSec * 1000) }
+      : {}),
+  };
+}
+
+/**
+ * Detect live-tracked trains whose predicted arrival at `nextStationId` slipped by at least
+ * `heldSlipSec` (4 min) across at least `heldMinElapsedMs` (3 min) inside the 15-min sliding
+ * window without advancing to the next station.
+ */
+export function deriveHeldTrains(
+  trains: readonly TrainPosition[],
+  delayHistory: ReadonlyMap<string, readonly TrainDelaySample[]> | undefined,
+  nowMs: number,
+): Map<string, HeldTrainInfo> {
+  const out = new Map<string, HeldTrainInfo>();
+  if (!delayHistory || delayHistory.size === 0) return out;
+
+  for (const train of trains) {
+    if (!train.realtime || !isPlausibleDelay(train.delaySec)) continue;
+    const raw = delayHistory.get(train.tripId);
+    if (!raw || raw.length === 0) continue;
+
+    const windowStart = nowMs - T.heldWindowMs;
+    const windowSamples = raw.filter(
+      (s) => s.atMs >= windowStart && s.atMs <= nowMs && isPlausibleDelay(s.delaySec),
+    );
+    if (windowSamples.length === 0) continue;
+
+    const suffix: TrainDelaySample[] = [];
+    for (let i = windowSamples.length - 1; i >= 0; i--) {
+      const s = windowSamples[i]!;
+      if (s.nextStationId !== train.nextStationId) break;
+      suffix.push(s);
+    }
+    if (suffix.length === 0) continue;
+    suffix.reverse();
+
+    const stay =
+      suffix.at(-1)!.atMs < nowMs ? [...suffix, toTrainDelaySample(train, nowMs)] : suffix;
+    if (stay.length < 2) continue;
+
+    const latest = stay.at(-1)!;
+    const etaSamples = stay.filter((s) => s.predictedArrivalMs !== undefined);
+    const useEta = latest.predictedArrivalMs !== undefined && etaSamples.length >= 2;
+    const candidates = useEta ? etaSamples : stay;
+
+    let base = candidates[0]!;
+    for (let i = 1; i < candidates.length; i++) {
+      const s = candidates[i]!;
+      const sVal = useEta ? s.predictedArrivalMs! : s.delaySec;
+      const baseVal = useEta ? base.predictedArrivalMs! : base.delaySec;
+      if (sVal <= baseVal) {
+        base = s;
+      }
+    }
+
+    const slipSec = useEta
+      ? Math.round((latest.predictedArrivalMs! - base.predictedArrivalMs!) / 1000)
+      : Math.round(latest.delaySec - base.delaySec);
+    const elapsedMs = latest.atMs - base.atMs;
+
+    if (elapsedMs >= T.heldMinElapsedMs && slipSec >= T.heldSlipSec && slipSec <= T.maxDelaySec) {
+      out.set(train.tripId, {
+        nextStationId: train.nextStationId,
+        heldSec: slipSec,
+        heldSinceMs: base.atMs,
+      });
+    }
+  }
+
+  return out;
+}
+
+/** Attach `heldSec` / `heldSinceMs` to one train if it is currently held at `nextStationId`. */
+export function annotateHeldTrain(
+  train: TrainPosition,
+  heldByTrip: ReadonlyMap<string, HeldTrainInfo> | undefined,
+): TrainPosition {
+  if (!heldByTrip || !train.realtime) return train;
+  const info = heldByTrip.get(train.tripId);
+  if (!info || info.nextStationId !== train.nextStationId) return train;
+  return {
+    ...train,
+    heldSec: info.heldSec,
+    heldSinceMs: info.heldSinceMs,
+  };
+}
+
+/** Attach `heldSec` / `heldSinceMs` to all trains currently held at their `nextStationId`. */
+export function annotateHeldTrains(
+  trains: readonly TrainPosition[],
+  heldByTrip: ReadonlyMap<string, HeldTrainInfo> | undefined,
+): TrainPosition[] {
+  if (!heldByTrip || heldByTrip.size === 0) return [...trains];
+  return trains.map((train) => annotateHeldTrain(train, heldByTrip));
 }
 
 export function deriveDisruptions(
@@ -506,38 +629,36 @@ function delayedStretches(
     }
     flush();
 
-    // Held trains: delay grew 3+ minutes over 3+ minutes while staying between the same two stations.
+    const heldMap = deriveHeldTrains(
+      placed.map((p) => p.train),
+      params.delayHistory,
+      nowMs,
+    );
+
+    // Held trains: ETA slipped 4+ minutes while staying at the same next station.
     for (const p of placed) {
-      const samples = (params.delayHistory?.get(p.train.tripId) ?? []).filter(
-        (s) => s.atMs >= nowMs - T.heldWindowMs,
-      );
-      let stayFirst: TrainDelaySample | undefined;
-      for (let i = samples.length - 1; i >= 0; i--) {
-        const s = samples[i]!;
-        if (
-          s.previousStationId !== p.train.previousStationId ||
-          s.nextStationId !== p.train.nextStationId
-        ) {
-          break;
-        }
-        stayFirst = s;
-      }
-      if (
-        !stayFirst ||
-        nowMs - stayFirst.atMs < T.heldGrowthSec * 1000 ||
-        p.train.delaySec - stayFirst.delaySec < T.heldGrowthSec
-      ) {
-        continue;
-      }
+      const heldInfo = heldMap.get(p.train.tripId);
+      const preHeldSec =
+        typeof p.train.heldSec === "number" &&
+        p.train.heldSec >= T.heldSlipSec &&
+        isPlausibleDelay(p.train.heldSec)
+          ? p.train.heldSec
+          : undefined;
+      const effectiveHeldSec = heldInfo?.heldSec ?? preHeldSec;
+      if (effectiveHeldSec === undefined) continue;
+
+      const reportedDelaySec = Math.max(p.train.delaySec, effectiveHeldSec);
       const inside = marks.find((m) => {
         const [lo, hi] = range.get(m)!;
         return m.lineId === lineId && m.directionId === dir && lo <= p.lo && p.hi <= hi;
       });
       if (inside) {
         inside.cause = "held-train";
-        inside.delays!.set(p.train.tripId, p.train.delaySec);
+        inside.delays!.set(p.train.tripId, reportedDelaySec);
       } else {
-        add(...delayedMark(lineId, dir, order, p.lo, p.hi, "held-train", [p]));
+        const [mark, lo, hi] = delayedMark(lineId, dir, order, p.lo, p.hi, "held-train", [p]);
+        mark.delays!.set(p.train.tripId, reportedDelaySec);
+        add(mark, lo, hi);
       }
     }
   }

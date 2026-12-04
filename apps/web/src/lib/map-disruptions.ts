@@ -586,6 +586,23 @@ export function disruptionLabel(d: Disruption): string {
   return `${line}${toward}, ~${minutes} min late`;
 }
 
+/** True when a live-tracked train's ETA slipped ≥4 min without advancing (T-32). */
+export function isTrainHeld(train: { heldSec?: number; realtime: boolean }): boolean {
+  return (
+    train.realtime &&
+    typeof train.heldSec === "number" &&
+    train.heldSec >= DISRUPTION_THRESHOLDS.heldSlipSec &&
+    isPlausibleDelay(train.heldSec)
+  );
+}
+
+/** Held badge label ("Held (+4m)") when a train is held/stalled, or null. */
+export function trainHeldText(train: { heldSec?: number; realtime: boolean }): string | null {
+  if (!isTrainHeld(train)) return null;
+  const min = Math.max(1, Math.round(train.heldSec! / 60));
+  return `Held (+${min}m)`;
+}
+
 /** The "+12" badge beside a live-tracked train 3 or more minutes late, or null. */
 export function trainDelayText(train: { delaySec: number; realtime: boolean }): string | null {
   return train.realtime &&

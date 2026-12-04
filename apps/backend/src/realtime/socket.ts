@@ -1,11 +1,13 @@
 import type { Server as HttpServer } from "node:http";
 
 import {
+  annotateHeldTrain,
   deriveTrainPosition,
   deriveUpcomingStops,
   replanSync,
   toServiceClock,
   type BartStaticData,
+  type HeldTrainInfo,
 } from "@tidebound/bart-math";
 import { Server as SocketIOServer } from "socket.io";
 
@@ -20,6 +22,7 @@ export interface AttachRealtimeDeps {
   sessionStore: SessionStore;
   corsOrigin?: BackendConfig["corsOrigin"];
   nowMs?: () => number;
+  heldTrains?: () => ReadonlyMap<string, HeldTrainInfo>;
   onSyncEvent?: (event: PushSyncEvent) => void;
 }
 
@@ -45,9 +48,11 @@ function deriveTrackedTrain(
   snapshot: RealtimeSnapshot,
   tripId: string,
   nowMs: number,
+  heldByTrip?: ReadonlyMap<string, HeldTrainInfo>,
 ) {
-  const train = deriveTrainPosition(staticData, snapshot.overlay, tripId, new Date(nowMs));
-  if (!train) return null;
+  const rawTrain = deriveTrainPosition(staticData, snapshot.overlay, tripId, new Date(nowMs));
+  if (!rawTrain) return null;
+  const train = annotateHeldTrain(rawTrain, heldByTrip);
   return {
     ...train,
     upcomingStops: deriveUpcomingStops(staticData, snapshot.overlay, tripId, new Date(nowMs)) ?? [],
@@ -111,7 +116,7 @@ export function attachRealtime(httpServer: HttpServer, deps: AttachRealtimeDeps)
         void socket.join(trainRoomName(tripId));
         const now = nowMs();
         const snapshot = snapshotStore.get();
-        const train = deriveTrackedTrain(staticData, snapshot, tripId, now);
+        const train = deriveTrackedTrain(staticData, snapshot, tripId, now, deps.heldTrains?.());
         const snapshotMeta = buildSnapshotMeta(snapshot, now, snapshot.tripUpdatesUpdatedAtMs);
         socket.emit("train:position", { tripId, train, snapshot: snapshotMeta });
         ack?.({ ok: true, train, snapshot: snapshotMeta });
@@ -249,7 +254,7 @@ export function attachRealtime(httpServer: HttpServer, deps: AttachRealtimeDeps)
     for (const roomName of io.sockets.adapter.rooms.keys()) {
       if (!roomName.startsWith(TRAIN_ROOM_PREFIX)) continue;
       const tripId = roomName.slice(TRAIN_ROOM_PREFIX.length);
-      const train = deriveTrackedTrain(staticData, snapshot, tripId, now);
+      const train = deriveTrackedTrain(staticData, snapshot, tripId, now, deps.heldTrains?.());
       io.to(roomName).emit("train:position", {
         tripId,
         train,

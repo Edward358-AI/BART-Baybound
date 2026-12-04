@@ -1,7 +1,14 @@
 import type { StationId, Trip } from "@tidebound/bart-data";
 import { describe, expect, it } from "vitest";
 
-import { deriveDisruptions, type Disruption, type TrainDelaySample } from "./disruptions";
+import {
+  annotateHeldTrains,
+  deriveDisruptions,
+  deriveHeldTrains,
+  toTrainDelaySample,
+  type Disruption,
+  type TrainDelaySample,
+} from "./disruptions";
 import { getLineStationOrder } from "./line-order";
 import type { TrainPosition } from "./positions";
 import { createSyntheticData, getRealBartStaticData } from "./test-fixtures";
@@ -215,6 +222,152 @@ describe("deriveDisruptions: held trains", () => {
     const [d, ...rest] = live([shuttle], { now, delayHistory });
     expect(rest).toEqual([]);
     expect(d).toMatchObject({ cause: "held-train", stationIds: ["EMBR", "DALY"] });
+  });
+
+  it("detects IN_TRANSIT ETA creep >= 4 min across a 15-min sliding window and annotates trains", () => {
+    const t0 = nowMs - 10 * 60_000;
+    const baseEtaMs = t0 + 180_000; // initially expected at t0 + 3m
+    const mkTransit = (atMs: number, etaNextSec: number, delaySec: number, nextStationId: StationId = "EMBR") =>
+      train("CREEP", {
+        previousStationId: "WOAK",
+        nextStationId,
+        status: "IN_TRANSIT",
+        etaNextSec,
+        delaySec,
+      });
+
+    const history = new Map<string, TrainDelaySample[]>([
+      [
+        "CREEP",
+        [
+          {
+            ...toTrainDelaySample(mkTransit(t0, 180, 0), t0),
+            predictedArrivalMs: baseEtaMs,
+          },
+          {
+            ...toTrainDelaySample(mkTransit(t0 + 4 * 60_000, 180, 240), t0 + 4 * 60_000),
+            predictedArrivalMs: baseEtaMs + 240_000,
+          },
+          {
+            ...toTrainDelaySample(mkTransit(nowMs, 150, 570), nowMs),
+            predictedArrivalMs: baseEtaMs + 570_000,
+          },
+        ],
+      ],
+    ]);
+
+    const current = mkTransit(nowMs, 150, 570);
+    const held = deriveHeldTrains([current], history, nowMs);
+    expect(held.get("CREEP")).toEqual({
+      nextStationId: "EMBR",
+      heldSec: 570,
+      heldSinceMs: t0,
+    });
+
+    const [annotated] = annotateHeldTrains([current], held);
+    expect(annotated!.heldSec).toBe(570);
+    expect(annotated!.heldSinceMs).toBe(t0);
+
+    // Sub-threshold slip (< 240s) is not held
+    const mildHistory = new Map<string, TrainDelaySample[]>([
+      [
+        "CREEP",
+        [
+          { atMs: t0, delaySec: 0, previousStationId: "WOAK", nextStationId: "EMBR", predictedArrivalMs: baseEtaMs },
+          { atMs: nowMs, delaySec: 230, previousStationId: "WOAK", nextStationId: "EMBR", predictedArrivalMs: baseEtaMs + 230_000 },
+        ],
+      ],
+    ]);
+    expect(deriveHeldTrains([mkTransit(nowMs, 60, 230)], mildHistory, nowMs).size).toBe(0);
+
+    // Advancing to nextStationId resets the hold
+    const advanced = mkTransit(nowMs, 120, 570, "DALY");
+    expect(deriveHeldTrains([advanced], history, nowMs).size).toBe(0);
+    expect(annotateHeldTrains([advanced], held)[0]!.heldSec).toBeUndefined();
+
+    // Sudden 10-second jump after 5 normal minutes on the same segment is rejected (< 3 min elapsed from min)
+    const lateJumpHistory = new Map<string, TrainDelaySample[]>([
+      [
+        "CREEP",
+        [
+          { atMs: nowMs - 300_000, delaySec: 0, previousStationId: "WOAK", nextStationId: "EMBR", predictedArrivalMs: nowMs + 60_000 },
+          { atMs: nowMs - 10_000, delaySec: 0, previousStationId: "WOAK", nextStationId: "EMBR", predictedArrivalMs: nowMs + 60_000 },
+        ],
+      ],
+    ]);
+    expect(deriveHeldTrains([mkTransit(nowMs, 360, 300)], lateJumpHistory, nowMs).size).toBe(0);
+
+    // Feed directly into deriveDisruptions without any BART alerts
+    const disruptions = live([annotated!], { now, alerts: [] });
+    expect(disruptions).toMatchObject([
+      {
+        kind: "delayed",
+        cause: "held-train",
+        lineId: "yellow",
+        stationIds: ["WOAK", "EMBR"],
+      },
+    ]);
+  });
+
+  it("ignores normal AT_STATION scheduled layovers while catching real platform holds", () => {
+    const t0 = nowMs - 5 * 60_000;
+    const layoverSamples: TrainDelaySample[] = [];
+    for (let m = 0; m <= 5; m++) {
+      const at = t0 + m * 60_000;
+      layoverSamples.push(
+        toTrainDelaySample(
+          train("LAY", {
+            previousStationId: "MCAR",
+            nextStationId: "MCAR",
+            status: "AT_STATION",
+            etaNextSec: 0,
+            delaySec: 0,
+          }),
+          at,
+        ),
+      );
+    }
+    expect(layoverSamples[0]!.predictedArrivalMs).toBeUndefined();
+    const layoverCurrent = train("LAY", {
+      previousStationId: "MCAR",
+      nextStationId: "MCAR",
+      status: "AT_STATION",
+      etaNextSec: 0,
+      delaySec: 0,
+    });
+    expect(deriveHeldTrains([layoverCurrent], new Map([["LAY", layoverSamples]]), nowMs).size).toBe(0);
+
+    // Real platform hold: train arrived on time, then departureDelaySec crept to +240s over 4 min
+    const holdHistory = new Map<string, TrainDelaySample[]>([
+      [
+        "PLAT",
+        [
+          toTrainDelaySample(
+            train("PLAT", {
+              previousStationId: "WOAK",
+              nextStationId: "WOAK",
+              status: "AT_STATION",
+              etaNextSec: 0,
+              delaySec: 0,
+            }),
+            nowMs - 240_000,
+          ),
+        ],
+      ],
+    ]);
+    const heldPlat = train("PLAT", {
+      previousStationId: "WOAK",
+      nextStationId: "WOAK",
+      status: "AT_STATION",
+      etaNextSec: 0,
+      delaySec: 240,
+    });
+    const res = deriveHeldTrains([heldPlat], holdHistory, nowMs);
+    expect(res.get("PLAT")).toEqual({
+      nextStationId: "WOAK",
+      heldSec: 240,
+      heldSinceMs: nowMs - 240_000,
+    });
   });
 });
 

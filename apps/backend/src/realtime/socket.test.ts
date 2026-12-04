@@ -243,4 +243,70 @@ describe("socket.io realtime sync & train tracking", () => {
       await server.close();
     }
   });
+
+  it("emits heldSec and heldSinceMs on train:position when a subscribed train stalls", async () => {
+    let currentMs = baseEpochMs;
+    const server = createBackendServer({
+      config: loadConfig({ PORT: "0", RAW_LOG_DIR: "off" }),
+      staticData,
+      nowMs: () => currentMs,
+      enablePoller: false,
+    });
+
+    let client: Socket | undefined;
+    try {
+      const port = await server.start(0);
+      const candidate = deriveTrainPositions(staticData, EMPTY_OVERLAY, new Date(currentMs)).find(
+        (t) => t.status === "IN_TRANSIT" && t.etaNextSec >= 180 && t.lineId !== "grey",
+      )!;
+      expect(candidate).toBeDefined();
+
+      const t0 = currentMs;
+      server.snapshotStore.update((cur) => ({
+        ...cur,
+        version: cur.version + 1,
+        updatedAtMs: currentMs,
+        tripUpdatesUpdatedAtMs: currentMs,
+        overlay: {
+          updatedAtMs: currentMs,
+          trips: { [candidate.tripId]: { tripId: candidate.tripId, serviceDate, delaySec: 0 } },
+        },
+      }));
+
+      client = createClient(`http://127.0.0.1:${port}`, { transports: ["websocket"] });
+      await waitForConnect(client);
+
+      const initPosP = waitForEvent<{
+        tripId: string;
+        train: { heldSec?: number; heldSinceMs?: number } | null;
+      }>(client, "train:position");
+      client.emit("train:subscribe", { tripId: candidate.tripId });
+      const initPos = await initPosP;
+      expect(initPos.train?.heldSec).toBeUndefined();
+
+      const heldPosP = waitForEvent<{
+        tripId: string;
+        train: { heldSec?: number; heldSinceMs?: number } | null;
+      }>(client, "train:position");
+      currentMs += 300_000;
+      server.snapshotStore.update((cur) => ({
+        ...cur,
+        version: cur.version + 1,
+        updatedAtMs: currentMs,
+        tripUpdatesUpdatedAtMs: currentMs,
+        overlay: {
+          updatedAtMs: currentMs,
+          trips: { [candidate.tripId]: { tripId: candidate.tripId, serviceDate, delaySec: 300 } },
+        },
+      }));
+
+      const heldPos = await heldPosP;
+      expect(heldPos.tripId).toBe(candidate.tripId);
+      expect(heldPos.train?.heldSec).toBe(300);
+      expect(heldPos.train?.heldSinceMs).toBe(t0);
+    } finally {
+      client?.disconnect();
+      await server.close();
+    }
+  });
 });

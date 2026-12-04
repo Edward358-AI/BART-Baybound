@@ -102,6 +102,7 @@ export function createBackendServer(options: BackendServerOptions = {}): Backend
     sessionStore,
     corsOrigin: config.corsOrigin,
     nowMs,
+    heldTrains: () => disruptionWatcher.heldTrains(),
     onSyncEvent: (evt) => {
       void pushService.notifySyncEvent(evt);
     },

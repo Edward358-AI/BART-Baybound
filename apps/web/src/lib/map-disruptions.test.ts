@@ -8,11 +8,13 @@ import {
   disruptionLabel,
   disruptionSeverityRank,
   formatDisruptionSummary,
+  isTrainHeld,
   sliceLineBetween,
   sortDisruptionsBySeverity,
   splitLinesForClosures,
   trainDelayText,
   trainDelayTier,
+  trainHeldText,
 } from "./map-disruptions";
 import { getStitchedTracks, projectOntoTrack } from "./track-snap";
 
@@ -392,5 +394,20 @@ describe("trainDelayTier", () => {
     expect(trainDelayTier(train(1800))).toBe(3);
     expect(trainDelayTier(train(600, false))).toBeNull();
     expect(trainDelayTier(train(10_801))).toBeNull();
+  });
+});
+
+describe("trainHeldText", () => {
+  const train = (heldSec: number | undefined, realtime = true) => ({ heldSec, realtime });
+
+  it("formats Held (+Nm) for live trains held 4+ minutes and omits others", () => {
+    expect(isTrainHeld(train(undefined))).toBe(false);
+    expect(isTrainHeld(train(239))).toBe(false);
+    expect(trainHeldText(train(239))).toBeNull();
+    expect(isTrainHeld(train(240))).toBe(true);
+    expect(trainHeldText(train(240))).toBe("Held (+4m)");
+    expect(trainHeldText(train(330))).toBe("Held (+6m)");
+    expect(trainHeldText(train(300, false))).toBeNull();
+    expect(trainHeldText(train(10_801))).toBeNull();
   });
 });

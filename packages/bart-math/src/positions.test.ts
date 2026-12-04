@@ -344,4 +344,32 @@ describe("deriveTrainPositions (real BART dataset invariants)", () => {
     expect(stops).not.toBeNull();
     expect(stops!.length).toBe(orig.stopTimes.length - 1);
   });
+
+  it("reflects held departureDelaySec on AT_STATION trains while keeping scheduled layovers at 0", () => {
+    const data = createSyntheticData();
+    // Y-S-04 arrives/departs ROCK at 28800; when departure slips +300s (held at platform), delaySec is 300.
+    const normal = deriveTrainPosition(data, EMPTY_OVERLAY, "Y-S-04", {
+      serviceDate: SYNTHETIC_WEEKDAY,
+      timeSec: 28800,
+    })!;
+    expect(normal.status).toBe("AT_STATION");
+    expect(normal.delaySec).toBe(0);
+
+    const heldAtPlatform = deriveTrainPosition(
+      data,
+      {
+        trips: {
+          "Y-S-04": {
+            tripId: "Y-S-04",
+            stopTimeUpdates: [{ stopIndex: 0, arrivalDelaySec: 0, departureDelaySec: 300 }],
+          },
+        },
+      },
+      "Y-S-04",
+      { serviceDate: SYNTHETIC_WEEKDAY, timeSec: 28950 },
+    )!;
+    expect(heldAtPlatform.status).toBe("AT_STATION");
+    expect(heldAtPlatform.nextStationId).toBe("ROCK");
+    expect(heldAtPlatform.delaySec).toBe(300);
+  });
 });

@@ -13,7 +13,7 @@ import { LineTag } from "@/components/ui/LineTag";
 import { MAP_BOUNDS, MAP_STATIONS } from "@/generated/map-geo";
 import { getStationName } from "@/lib/bart-static";
 import { useLiveData } from "@/lib/live-data";
-import type { CalloutCorner, DelayRingTier } from "@/lib/map-disruptions";
+import { trainHeldText, type CalloutCorner, type DelayRingTier } from "@/lib/map-disruptions";
 import {
   buildMapStyle,
   buildTrainsGeoJson,
@@ -862,22 +862,28 @@ export function MapCanvas({
           }}
         >
           <p className={`type-small ${styles.chooserTitle}`}>{chooser.trains.length} trains here</p>
-          {chooser.trains.map((train) => (
-            <button
-              key={train.tripId}
-              type="button"
-              className={styles.chooserRow}
-              onClick={() => choose(train.tripId)}
-            >
-              <LineTag lineId={train.lineId} variant="bar" />
-              <span className={styles.chooserText}>
-                <span className="type-small-strong">Toward {train.headsign}</span>
-                <span className="type-small" style={{ color: "var(--text-2)" }}>
-                  Next {getStationName(train.nextStationId)}
+          {chooser.trains.map((train) => {
+            const heldLabel = trainHeldText(train);
+            return (
+              <button
+                key={train.tripId}
+                type="button"
+                className={styles.chooserRow}
+                onClick={() => choose(train.tripId)}
+              >
+                <LineTag lineId={train.lineId} variant="bar" />
+                <span className={styles.chooserText}>
+                  <span className="type-small-strong">Toward {train.headsign}</span>
+                  <span className={styles.chooserSubRow}>
+                    <span className="type-small" style={{ color: "var(--text-2)" }}>
+                      Next {getStationName(train.nextStationId)}
+                    </span>
+                    {heldLabel && <span className={styles.chooserHeldBadge}>{heldLabel}</span>}
+                  </span>
                 </span>
-              </span>
-            </button>
-          ))}
+              </button>
+            );
+          })}
         </div>
       )}
 

@@ -38,6 +38,7 @@ import {
   disruptionLabel,
   formatDisruptionSummary,
   sortDisruptionsBySeverity,
+  trainHeldText,
 } from "@/lib/map-disruptions";
 import {
   DEFAULT_OFFLINE_MAP_BYTES,
@@ -603,6 +604,7 @@ export function MapView() {
       );
     }
     const isFollowing = followedTripId === selectedTrain.tripId;
+    const heldLabel = trainHeldText(selectedTrain);
     const delayLabel = formatDelay(selectedTrain.delaySec);
     const etaMin = Math.max(1, Math.round(selectedTrain.etaNextSec / 60));
 
@@ -614,7 +616,10 @@ export function MapView() {
     return (
       <div className={styles.trainCard}>
         <div className={styles.trainCardTop}>
-          <LineTag lineId={selectedTrain.lineId} variant="full" />
+          <div className={styles.trainCardTopRow}>
+            <LineTag lineId={selectedTrain.lineId} variant="full" />
+            {heldLabel && <span className={styles.heldBadge}>{heldLabel}</span>}
+          </div>
           <span className="type-subheading">Toward {selectedTrain.headsign}</span>
         </div>
 
@@ -627,6 +632,13 @@ export function MapView() {
               : `${selectedTrainEstimated ? "~" : ""}${etaMin} min`}
             , Platform {selectedTrain.nextPlatformCode}
           </p>
+          {heldLabel && (
+            <p className="type-small tnum" style={{ color: "var(--signal-critical)" }}>
+              {selectedTrain.heldSinceMs !== undefined
+                ? `${heldLabel} · ETA slipped since ${formatEpochClockTime(selectedTrain.heldSinceMs)} without advancing`
+                : `${heldLabel} · ETA slipping without advancing`}
+            </p>
+          )}
           {delayLabel && (
             <p className="type-small" style={{ color: "var(--signal-attention)" }}>
               {selectedTrainEstimated ? `~${delayLabel}` : delayLabel}
@@ -823,26 +835,30 @@ export function MapView() {
 
         {showList ? (
           <div className={styles.trainList} role="list" aria-label="Active trains">
-            {filteredTrains.map((train) => (
-              <button
-                key={train.tripId}
-                type="button"
-                role="listitem"
-                className={`${styles.trainListRow} ${train.tripId === selectedTripId ? styles.trainListRowActive : ""}`}
-                onClick={() => {
-                  handleSelectTrain(train.tripId);
-                  setShowList(false);
-                }}
-              >
-                <LineTag lineId={train.lineId} variant="bar" />
-                <div className={styles.trainListText}>
-                  <span className="type-small-strong">Toward {train.headsign}</span>
-                  <span className="type-small tnum" style={{ color: "var(--text-2)" }}>
-                    Next {getStationName(train.nextStationId)}, Platform {train.nextPlatformCode}
-                  </span>
-                </div>
-              </button>
-            ))}
+            {filteredTrains.map((train) => {
+              const heldLabel = trainHeldText(train);
+              return (
+                <button
+                  key={train.tripId}
+                  type="button"
+                  role="listitem"
+                  className={`${styles.trainListRow} ${train.tripId === selectedTripId ? styles.trainListRowActive : ""}`}
+                  onClick={() => {
+                    handleSelectTrain(train.tripId);
+                    setShowList(false);
+                  }}
+                >
+                  <LineTag lineId={train.lineId} variant="bar" />
+                  <div className={styles.trainListText}>
+                    <span className="type-small-strong">Toward {train.headsign}</span>
+                    <span className="type-small tnum" style={{ color: "var(--text-2)" }}>
+                      Next {getStationName(train.nextStationId)}, Platform {train.nextPlatformCode}
+                    </span>
+                  </div>
+                  {heldLabel && <span className={styles.heldBadge}>{heldLabel}</span>}
+                </button>
+              );
+            })}
           </div>
         ) : (
           <div ref={detailRef} className={styles.detailAnchor}>

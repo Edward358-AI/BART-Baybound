@@ -1,9 +1,13 @@
 import {
+  annotateHeldTrains,
   deriveDisruptions,
+  deriveHeldTrains,
   deriveTrainPositions,
   DISRUPTION_THRESHOLDS as T,
+  toTrainDelaySample,
   type BartStaticData,
   type Disruption,
+  type HeldTrainInfo,
   type TrainDelaySample,
 } from "@tidebound/bart-math";
 
@@ -37,6 +41,7 @@ export class DisruptionWatcher {
 
   private published: Disruption[] = [];
   private readonly history = new Map<string, TrainDelaySample[]>();
+  private heldByTrip = new Map<string, HeldTrainInfo>();
   /** Live disruption id → updates in a row it has been missing from. */
   private readonly missing = new Map<string, number>();
   private lastFeedMs: number | null | undefined;
@@ -77,6 +82,11 @@ export class DisruptionWatcher {
       : this.published;
   }
 
+  /** Currently held trains keyed by `tripId` (cleared once the live feed expires). */
+  heldTrains(): ReadonlyMap<string, HeldTrainInfo> {
+    return this.liveExpired(this.store.get()) ? new Map() : this.heldByTrip;
+  }
+
   update(): void {
     const snapshot = this.store.get();
     const now = this.nowMs();
@@ -90,12 +100,18 @@ export class DisruptionWatcher {
         })
       : [];
     if (liveFresh && newFeed) this.record(trains, now);
+    if (liveFresh) {
+      this.heldByTrip = deriveHeldTrains(trains, this.history, now);
+    } else if (this.liveExpired(snapshot)) {
+      this.heldByTrip = new Map();
+    }
+    const annotatedTrains = liveFresh ? annotateHeldTrains(trains, this.heldByTrip) : [];
 
     let result: Disruption[];
     try {
       result = this.derive(this.staticData, snapshot.overlay, {
         now: new Date(now),
-        trains,
+        trains: annotatedTrains,
         liveFresh,
         alerts: snapshot.alerts,
         previous: this.published,
@@ -143,12 +159,7 @@ export class DisruptionWatcher {
     for (const t of trains) {
       if (!t.realtime) continue;
       const samples = this.history.get(t.tripId) ?? [];
-      samples.push({
-        atMs: now,
-        delaySec: t.delaySec,
-        previousStationId: t.previousStationId,
-        nextStationId: t.nextStationId,
-      });
+      samples.push(toTrainDelaySample(t, now));
       this.history.set(t.tripId, samples);
     }
     for (const [tripId, samples] of this.history) {

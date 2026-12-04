@@ -393,16 +393,18 @@
         <tr>
           <td>Phase 1b: transit logic (<code>bart-math</code>)</td>
           <td class="state-done">
-            Done (added <code>deriveUpcomingStops</code> and <code>deriveDisruptions</code> /
-            <code>matchDisruptionAlerts</code>)
+            Done (added <code>deriveUpcomingStops</code>, <code>deriveDisruptions</code> /
+            <code>matchDisruptionAlerts</code>, and <code>deriveHeldTrains</code> /
+            <code>annotateHeldTrains</code> for <code>T-32</code>)
           </td>
           <td><code>05a217a</code> · Nov 19 / Dec 3, 2026</td>
         </tr>
         <tr>
           <td>Phase 1c: backend engine</td>
           <td class="state-done">
-            Done (live BART feeds verified; <code>upcomingStops</code> and
-            <code>DisruptionWatcher</code> on <code>GET /v1/trains</code> wired)
+            Done (live BART feeds verified; <code>upcomingStops</code>,
+            <code>DisruptionWatcher</code>, and 15-min held-train
+            <code>heldSec</code>/<code>heldSinceMs</code> detection wired)
           </td>
           <td>Dec 3, 2026</td>
         </tr>
@@ -411,7 +413,8 @@
           <td class="state-done">
             Live (<code>apps/backend</code> REST + <code>socket.io</code>, stop alarms, 10s map
             tweening, T-09–T-15 visual fixes, shared-track offsets, peak crowding, map disruptions
-            <code>T-29</code>, and offline mode <code>T-17</code>–<code>T-23</code>)
+            <code>T-29</code>, <code>Held (+Nm)</code> <code>T-32</code>, and offline mode
+            <code>T-17</code>–<code>T-23</code>)
           </td>
           <td>Dec 3, 2026</td>
         </tr>
