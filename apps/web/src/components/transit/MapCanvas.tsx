@@ -30,12 +30,7 @@ import {
 import { useHydratedReducedMotion } from "@/lib/motion";
 import { createFallbackPmtilesHandler, onOfflineMapChange } from "@/lib/offline-map";
 import { usePreferences } from "@/lib/preferences";
-import {
-  approxDistM,
-  evalTrainTween,
-  prepareTrainTween,
-  snapTrainToTrack,
-} from "@/lib/track-snap";
+import { approxDistM, evalTrainTween, prepareTrainTween, snapTrainToTrack } from "@/lib/track-snap";
 import { TRAIN_ARROW_PATH, TRAIN_ARROW_RING } from "@/lib/train-arrow";
 import type { TrackedTrain } from "@/lib/types";
 
@@ -473,163 +468,163 @@ export function MapCanvas({
       }
 
       const m = new maplibregl.Map({
-          container,
-          style: { version: 8, sources: {}, layers: [] },
-          bounds: MAP_BOUNDS,
-          fitBoundsOptions: {
-            padding: panelPadding(desktopPanelWidthRef.current, container.clientWidth),
-          },
-          // Never pan or zoom out past the street data, so no empty strip shows.
-          maxBounds: MAP_TILE_BOUNDS,
-          minZoom: 8,
-          maxZoom: 18,
-          attributionControl: false,
-          dragRotate: false,
-          pitchWithRotate: false,
-          touchPitch: false,
-        });
-        m.touchZoomRotate.disableRotation();
-        m.keyboard.disableRotation();
-
-        // The furthest a rider can zoom out is the whole network; the streets around it are margin.
-        const fitNetworkMinZoom = () => {
-          const fit = m.cameraForBounds(MAP_BOUNDS, {
-            padding: panelPadding(desktopPanelWidthRef.current, container.clientWidth),
-          });
-          if (fit?.zoom !== undefined) m.setMinZoom(fit.zoom);
-        };
-        fitNetworkMinZoom();
-        m.on("resize", fitNetworkMinZoom);
-
-        // Train arrows, pill chips, callouts, delay rings, and elevator badges are drawn on demand.
-        m.setMissingStyleImageResolver((id) => resolveMissingMapImage(m, id));
-
-        const trainHitsAt = (point: { x: number; y: number }) =>
-          classifyTrainHitsAtPoint(
-            shownRef.current,
-            (t) => m.project([t.lng, t.lat]),
-            m.getZoom(),
-            point,
-          );
-
-        const queryFeatureProp = (
-          layerId: string,
-          radiusPx: number,
-          prop: string,
-          lineFilter?: readonly string[],
-        ): string | null => {
-          if (!m.getLayer(layerId)) return null;
-          const features = m.queryRenderedFeatures(
-            [
-              [pointBox(radiusPx).minX, pointBox(radiusPx).minY],
-              [pointBox(radiusPx).maxX, pointBox(radiusPx).maxY],
-            ],
-            { layers: [layerId] },
-          );
-          for (const f of features) {
-            if (lineFilter && lineFilter.length > 0) {
-              const lid = f.properties?.id;
-              if (typeof lid !== "string" || !lineFilter.includes(lid)) continue;
-            }
-            const raw = f.properties?.[prop];
-            if (typeof raw === "string" && raw.length > 0) return raw;
-          }
-          return null;
-        };
-
-        let activePoint = { x: 0, y: 0 };
-        const pointBox = (radiusPx: number) => ({
-          minX: activePoint.x - radiusPx,
-          minY: activePoint.y - radiusPx,
-          maxX: activePoint.x + radiusPx,
-          maxY: activePoint.y + radiusPx,
-        });
-
-        const featureHitsAt = (point: { x: number; y: number }) => {
-          activePoint = point;
-          const activeLines = overlayRef.current.activeLineIds;
-          const labelStationId = queryFeatureProp("bart-station-labels", 4, "id");
-          const circleStationId =
-            queryFeatureProp("bart-stations", 10, "id") ??
-            queryFeatureProp("bart-elevator-badges", 8, "id");
-          const chipDisruptionId = queryFeatureProp("bart-disruption-chips", 4, "disruptionId");
-          const stretchDisruptionId =
-            queryFeatureProp("bart-disruption-glow", 6, "disruptionId", activeLines) ??
-            queryFeatureProp("bart-disruption-ghost", 6, "closedBy", activeLines);
-          return { labelStationId, circleStationId, chipDisruptionId, stretchDisruptionId };
-        };
-
-        const hasAnyHoverHit = (point: { x: number; y: number }): boolean => {
-          if (trainHitsAt(point).reach.length > 0) return true;
-          activePoint = point;
-          const activeLines = overlayRef.current.activeLineIds;
-          return (
-            queryFeatureProp("bart-station-labels", 4, "id") !== null ||
-            queryFeatureProp("bart-stations", 10, "id") !== null ||
-            queryFeatureProp("bart-elevator-badges", 8, "id") !== null ||
-            queryFeatureProp("bart-disruption-chips", 4, "disruptionId") !== null ||
-            queryFeatureProp("bart-disruption-glow", 6, "disruptionId", activeLines) !== null ||
-            queryFeatureProp("bart-disruption-ghost", 6, "closedBy", activeLines) !== null
-          );
-        };
-
-        // MapLibre only fires click when the pointer barely moved, so a drag never counts.
-        m.on("click", (e) => {
-          const { direct, reach } = trainHitsAt(e.point);
-          const { labelStationId, circleStationId, chipDisruptionId, stretchDisruptionId } =
-            featureHitsAt(e.point);
-          const tap = resolveMapTap({
-            directTrainHits: direct,
-            reachTrainHits: reach,
-            labelStationId,
-            circleStationId,
-            chipDisruptionId,
-            stretchDisruptionId,
-          });
-          const wasChoosing = chooserRef.current !== null;
-
-          if (tap.kind === "trains") {
-            const hits = tap.trains;
-            const next =
-              hits.length > 1
-                ? { trains: hits, placement: chooserPlacement(e.point, hits.length, container) }
-                : null;
-            chooserRef.current = next;
-            setChooser(next);
-            if (next) return;
-            onClickRef.current(hits[0]!.tripId);
-            return;
-          }
-
-          chooserRef.current = null;
-          setChooser(null);
-
-          if (tap.kind === "station") {
-            onStationClickRef.current?.(tap.stationId);
-            return;
-          }
-
-          if (tap.kind === "disruption") {
-            onDisruptionClickRef.current?.(tap.disruptionId);
-            return;
-          }
-
-          // A click on empty map while the chooser list was open only closes the list.
-          if (wasChoosing) return;
-          onClickRef.current(null);
-        });
-        m.on("mousemove", (e) => {
-          m.getCanvas().style.cursor = hasAnyHoverHit(e.point) ? "pointer" : "";
-        });
-        // The list points at where the trains were; once the map moves, it's stale.
-        m.on("movestart", () => {
-          chooserRef.current = null;
-          setChooser(null);
-        });
-
-        instance = m;
-        setMap(m);
+        container,
+        style: { version: 8, sources: {}, layers: [] },
+        bounds: MAP_BOUNDS,
+        fitBoundsOptions: {
+          padding: panelPadding(desktopPanelWidthRef.current, container.clientWidth),
+        },
+        // Never pan or zoom out past the street data, so no empty strip shows.
+        maxBounds: MAP_TILE_BOUNDS,
+        minZoom: 8,
+        maxZoom: 18,
+        attributionControl: false,
+        dragRotate: false,
+        pitchWithRotate: false,
+        touchPitch: false,
       });
+      m.touchZoomRotate.disableRotation();
+      m.keyboard.disableRotation();
+
+      // The furthest a rider can zoom out is the whole network; the streets around it are margin.
+      const fitNetworkMinZoom = () => {
+        const fit = m.cameraForBounds(MAP_BOUNDS, {
+          padding: panelPadding(desktopPanelWidthRef.current, container.clientWidth),
+        });
+        if (fit?.zoom !== undefined) m.setMinZoom(fit.zoom);
+      };
+      fitNetworkMinZoom();
+      m.on("resize", fitNetworkMinZoom);
+
+      // Train arrows, pill chips, callouts, delay rings, and elevator badges are drawn on demand.
+      m.setMissingStyleImageResolver((id) => resolveMissingMapImage(m, id));
+
+      const trainHitsAt = (point: { x: number; y: number }) =>
+        classifyTrainHitsAtPoint(
+          shownRef.current,
+          (t) => m.project([t.lng, t.lat]),
+          m.getZoom(),
+          point,
+        );
+
+      const queryFeatureProp = (
+        layerId: string,
+        radiusPx: number,
+        prop: string,
+        lineFilter?: readonly string[],
+      ): string | null => {
+        if (!m.getLayer(layerId)) return null;
+        const features = m.queryRenderedFeatures(
+          [
+            [pointBox(radiusPx).minX, pointBox(radiusPx).minY],
+            [pointBox(radiusPx).maxX, pointBox(radiusPx).maxY],
+          ],
+          { layers: [layerId] },
+        );
+        for (const f of features) {
+          if (lineFilter && lineFilter.length > 0) {
+            const lid = f.properties?.id;
+            if (typeof lid !== "string" || !lineFilter.includes(lid)) continue;
+          }
+          const raw = f.properties?.[prop];
+          if (typeof raw === "string" && raw.length > 0) return raw;
+        }
+        return null;
+      };
+
+      let activePoint = { x: 0, y: 0 };
+      const pointBox = (radiusPx: number) => ({
+        minX: activePoint.x - radiusPx,
+        minY: activePoint.y - radiusPx,
+        maxX: activePoint.x + radiusPx,
+        maxY: activePoint.y + radiusPx,
+      });
+
+      const featureHitsAt = (point: { x: number; y: number }) => {
+        activePoint = point;
+        const activeLines = overlayRef.current.activeLineIds;
+        const labelStationId = queryFeatureProp("bart-station-labels", 4, "id");
+        const circleStationId =
+          queryFeatureProp("bart-stations", 10, "id") ??
+          queryFeatureProp("bart-elevator-badges", 8, "id");
+        const chipDisruptionId = queryFeatureProp("bart-disruption-chips", 4, "disruptionId");
+        const stretchDisruptionId =
+          queryFeatureProp("bart-disruption-glow", 6, "disruptionId", activeLines) ??
+          queryFeatureProp("bart-disruption-ghost", 6, "closedBy", activeLines);
+        return { labelStationId, circleStationId, chipDisruptionId, stretchDisruptionId };
+      };
+
+      const hasAnyHoverHit = (point: { x: number; y: number }): boolean => {
+        if (trainHitsAt(point).reach.length > 0) return true;
+        activePoint = point;
+        const activeLines = overlayRef.current.activeLineIds;
+        return (
+          queryFeatureProp("bart-station-labels", 4, "id") !== null ||
+          queryFeatureProp("bart-stations", 10, "id") !== null ||
+          queryFeatureProp("bart-elevator-badges", 8, "id") !== null ||
+          queryFeatureProp("bart-disruption-chips", 4, "disruptionId") !== null ||
+          queryFeatureProp("bart-disruption-glow", 6, "disruptionId", activeLines) !== null ||
+          queryFeatureProp("bart-disruption-ghost", 6, "closedBy", activeLines) !== null
+        );
+      };
+
+      // MapLibre only fires click when the pointer barely moved, so a drag never counts.
+      m.on("click", (e) => {
+        const { direct, reach } = trainHitsAt(e.point);
+        const { labelStationId, circleStationId, chipDisruptionId, stretchDisruptionId } =
+          featureHitsAt(e.point);
+        const tap = resolveMapTap({
+          directTrainHits: direct,
+          reachTrainHits: reach,
+          labelStationId,
+          circleStationId,
+          chipDisruptionId,
+          stretchDisruptionId,
+        });
+        const wasChoosing = chooserRef.current !== null;
+
+        if (tap.kind === "trains") {
+          const hits = tap.trains;
+          const next =
+            hits.length > 1
+              ? { trains: hits, placement: chooserPlacement(e.point, hits.length, container) }
+              : null;
+          chooserRef.current = next;
+          setChooser(next);
+          if (next) return;
+          onClickRef.current(hits[0]!.tripId);
+          return;
+        }
+
+        chooserRef.current = null;
+        setChooser(null);
+
+        if (tap.kind === "station") {
+          onStationClickRef.current?.(tap.stationId);
+          return;
+        }
+
+        if (tap.kind === "disruption") {
+          onDisruptionClickRef.current?.(tap.disruptionId);
+          return;
+        }
+
+        // A click on empty map while the chooser list was open only closes the list.
+        if (wasChoosing) return;
+        onClickRef.current(null);
+      });
+      m.on("mousemove", (e) => {
+        m.getCanvas().style.cursor = hasAnyHoverHit(e.point) ? "pointer" : "";
+      });
+      // The list points at where the trains were; once the map moves, it's stale.
+      m.on("movestart", () => {
+        chooserRef.current = null;
+        setChooser(null);
+      });
+
+      instance = m;
+      setMap(m);
+    });
 
     const unsubOfflineMap = onOfflineMapChange(() => {
       setOfflineMapRev((r) => r + 1);
@@ -879,11 +874,15 @@ export function MapCanvas({
 
       <div className={styles.controls}>
         <div className={styles.zoomGroup}>
-          <IconButton aria-label="Zoom in" onClick={() => map?.zoomIn()}>
-            <Plus size={18} strokeWidth={1.5} />
+          <IconButton aria-label="Zoom in" className={styles.zoomBtn} onClick={() => map?.zoomIn()}>
+            <Plus size={16} strokeWidth={1.5} />
           </IconButton>
-          <IconButton aria-label="Zoom out" onClick={() => map?.zoomOut()}>
-            <Minus size={18} strokeWidth={1.5} />
+          <IconButton
+            aria-label="Zoom out"
+            className={styles.zoomBtn}
+            onClick={() => map?.zoomOut()}
+          >
+            <Minus size={16} strokeWidth={1.5} />
           </IconButton>
         </div>
         <MapAttribution className={styles.attribution} />
