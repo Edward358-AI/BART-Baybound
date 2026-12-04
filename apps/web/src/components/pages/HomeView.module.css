@@ -358,17 +358,39 @@
 
 .boardHeaderRow {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
   justify-content: space-between;
   gap: 8px 12px;
   padding-top: 8px;
   border-top: 1px solid var(--border);
+  min-width: 0;
+}
+
+.boardHeaderWrap {
+  flex-wrap: wrap;
 }
 
 .boardStationLink {
+  font-size: 20px;
+  line-height: 25px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
   color: var(--text-1);
   transition: opacity var(--dur-1) var(--ease-out);
+}
+
+.carouselStationLink {
+  flex: 1;
+  min-width: 0;
+}
+
+@media (min-width: 768px) {
+  .boardStationLink {
+    font-size: 24px;
+    line-height: 30px;
+  }
 }
 
 .boardStationLink:hover {
@@ -379,7 +401,7 @@
   display: inline-flex;
   align-items: center;
   gap: 2px;
-  margin-left: auto;
+  flex-shrink: 0;
 }
 
 .carouselViewport {

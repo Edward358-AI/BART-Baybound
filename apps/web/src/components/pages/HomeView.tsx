@@ -622,7 +622,7 @@ export function HomeView() {
                   <div className={styles.boardHeaderRow}>
                     <Link
                       href={`/stations/${activeSavedStationId}`}
-                      className={`type-heading ${styles.boardStationLink}`}
+                      className={`${styles.boardStationLink} ${styles.carouselStationLink}`}
                     >
                       {getStationName(activeSavedStationId)}
                     </Link>
@@ -691,10 +691,10 @@ export function HomeView() {
                 <div className={styles.carouselBody}>
                   {previewStationId ? (
                     <>
-                      <div className={styles.boardHeaderRow}>
+                      <div className={`${styles.boardHeaderRow} ${styles.boardHeaderWrap}`}>
                         <Link
                           href={`/stations/${previewStationId}`}
-                          className={`type-heading ${styles.boardStationLink}`}
+                          className={styles.boardStationLink}
                         >
                           {getStationName(previewStationId)}
                         </Link>
