@@ -432,8 +432,9 @@ describe("planSync & replanSync (real BART dataset invariants)", () => {
     expect(transferLocked).not.toBeNull();
     expect(transferLocked!.riders[0]!.legs[0]!.tripId).toBe(legA.tripId);
 
-    // If a locked rider waits at meetStationId (`approachLegs: []`, `transfers: [meetXfer]`) and a massive
-    // delay hits their locked train so they miss `sharedTripId`, replanSync detects MISSED_MEET_TRAIN
+    // When a locked rider's train approaches meetStationId before switching onto sharedTripId,
+    // keep the boarded train as approachLegs[0] so legs stay [currentTrain, sharedLeg] and
+    // replanSync does not confuse the unboarded shared train with their current train.
     const meetIdx = legA.destinationStopIndex;
     const lockedAtMeet = planSync(realData, EMPTY_OVERLAY, {
       riders: [
@@ -449,12 +450,22 @@ describe("planSync & replanSync (real BART dataset invariants)", () => {
       timeSec: 8 * 3600 + 30 * 60,
       maxTransfersPerRider: 1,
     });
+    expect(lockedAtMeet).not.toBeNull();
     if (
       lockedAtMeet &&
       lockedAtMeet.kind === "nexus-board" &&
-      lockedAtMeet.riders[0]!.approachLegs.length === 0 &&
-      lockedAtMeet.riders[0]!.transfers.length > 0
+      lockedAtMeet.riders[0]!.legs[0]!.tripId !== lockedAtMeet.sharedTripId
     ) {
+      const rA = lockedAtMeet.riders[0]!;
+      expect(rA.legs.length).toBe(2);
+      expect(rA.approachLegs[0]!.tripId).toBe(legA.tripId);
+      expect(rA.approachLegs[0]!.destinationStationId).toBe(lockedAtMeet.meetStationId);
+      expect(rA.sharedLeg?.tripId).toBe(lockedAtMeet.sharedTripId);
+
+      // Nominal overlay stays SYNC_OK on replan
+      expect(replanSync(realData, EMPTY_OVERLAY, lockedAtMeet).status).toBe("SYNC_OK");
+
+      // Massive delay on legA breaks the transfer onto sharedTripId with MISSED_MEET_TRAIN
       const brokenMeet = replanSync(
         realData,
         { trips: { [legA.tripId]: { tripId: legA.tripId, delaySec: 2400 } } },

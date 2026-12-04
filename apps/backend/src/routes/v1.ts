@@ -24,6 +24,7 @@ import {
   READY_TOGGLE_COOLDOWN_MS,
   resolveDepartures,
   toServiceClock,
+  TRANSFER_LEAD_SEC,
   UNDO_WINDOW_MS,
   type BartStaticData,
   type Disruption,
@@ -513,13 +514,37 @@ export function createV1Router(deps: V1RouterDeps): Router {
         lockedById.has(r.id) &&
         r.boardedTripId
       ) {
+        const nextRiderPlan = itinerary?.riders.find((item) => item.riderId === r.id);
+        const matchIdx =
+          nextRiderPlan?.legs.findIndex((l) => l.tripId === r.boardedTripId) ?? -1;
+        if (itinerary && matchIdx === -1) {
+          const firstLeg = nextRiderPlan?.legs[0];
+          const nextProgress =
+            firstLeg && clock.timeSec >= firstLeg.departureSec - TRANSFER_LEAD_SEC
+              ? ("BOARDING_PROMPT" as const)
+              : ("WAITING" as const);
+          return {
+            ...r,
+            activeLegIndex: 0,
+            progress: nextProgress,
+            boardedTripId: null,
+            carPosition: null,
+            liveTrainStatus: null,
+            assumedMissedAtMs: null,
+            assumedMissedTripId:
+              r.id === opts?.keepUndoRiderId ? (r.assumedMissedTripId ?? null) : null,
+            undoDeadlineMs: r.id === opts?.keepUndoRiderId ? (r.undoDeadlineMs ?? null) : null,
+            missedStopRecovery: null,
+          };
+        }
+        const activeIdx = matchIdx >= 0 ? matchIdx : 0;
         const prevLegOrigin =
           session.itinerary?.riders.find((item) => item.riderId === r.id)?.legs[
             r.activeLegIndex ?? 0
           ]?.originStationId ?? r.origin;
         return {
           ...r,
-          activeLegIndex: 0,
+          activeLegIndex: activeIdx,
           liveTrainStatus: resolveLiveTrainStatusWithLength(
             snapshot,
             prevLegOrigin,

@@ -12,6 +12,7 @@ import {
   planSync,
   replanSync,
   toServiceClock,
+  TRANSFER_LEAD_SEC,
   type BartStaticData,
   type Disruption,
   type HeldTrainInfo,
@@ -255,6 +256,43 @@ export function attachRealtime(httpServer: HttpServer, deps: AttachRealtimeDeps)
         progressUpdatedAtMs: now,
       };
     });
+
+  const reconcileRidersWithPlan = (
+    riders: SyncSessionRider[],
+    itinerary: SyncItinerary,
+    clock: { timeSec: number },
+    now: number,
+    keepUndoRiderId?: string,
+  ): SyncSessionRider[] => {
+    const base = resetUnboardedForNewPlan(riders, now, keepUndoRiderId);
+    return base.map((r) => {
+      if (r.progress !== "BOARDED" && r.progress !== "ARRIVAL_PROMPT") {
+        return r;
+      }
+      const riderPlan = itinerary.riders.find((rp) => rp.riderId === r.id);
+      const matchIdx = r.boardedTripId
+        ? (riderPlan?.legs.findIndex((l) => l.tripId === r.boardedTripId) ?? -1)
+        : -1;
+      if (matchIdx >= 0) {
+        return { ...r, activeLegIndex: matchIdx };
+      }
+      const firstLeg = riderPlan?.legs[0];
+      const nextProgress =
+        firstLeg && clock.timeSec >= firstLeg.departureSec - TRANSFER_LEAD_SEC
+          ? ("BOARDING_PROMPT" as const)
+          : ("WAITING" as const);
+      return {
+        ...r,
+        activeLegIndex: 0,
+        progress: nextProgress,
+        boardedTripId: null,
+        carPosition: null,
+        liveTrainStatus: null,
+        missedStopRecovery: null,
+        progressUpdatedAtMs: now,
+      };
+    });
+  };
 
   const evaluateRidersStep = (
     session: SyncSession,
@@ -620,7 +658,7 @@ export function attachRealtime(httpServer: HttpServer, deps: AttachRealtimeDeps)
           ...(recovered
             ? {
                 status: "SYNC_OK",
-                riders: resetUnboardedForNewPlan(session.riders, now),
+                riders: reconcileRidersWithPlan(session.riders, recovered, clock, now),
                 itinerary: recovered,
                 standbyItinerary: null,
                 brokenReplacementItinerary: null,
@@ -730,7 +768,7 @@ export function attachRealtime(httpServer: HttpServer, deps: AttachRealtimeDeps)
             updatedAtMs: now,
             revision: (session.revision ?? 1) + 1,
             status: "ADJUSTED",
-            riders: resetUnboardedForNewPlan(session.riders, now),
+            riders: reconcileRidersWithPlan(session.riders, replacement, clock, now),
             itinerary: replacement,
             standbyItinerary: null,
             brokenReplacementItinerary: null,
@@ -809,7 +847,7 @@ export function attachRealtime(httpServer: HttpServer, deps: AttachRealtimeDeps)
             workingSession = saved;
           } else if (result.status === "ADJUSTED") {
             const baseRiders = result.planChanged
-              ? resetUnboardedForNewPlan(session.riders, now)
+              ? reconcileRidersWithPlan(session.riders, result.itinerary, clock, now)
               : session.riders;
             const tick = evaluateRidersStep(
               {
@@ -935,7 +973,12 @@ export function attachRealtime(httpServer: HttpServer, deps: AttachRealtimeDeps)
                   updatedAtMs: now,
                   revision: (session.revision ?? 1) + 1,
                   status: "ADJUSTED",
-                  riders: unlockedRiders,
+                  riders: reconcileRidersWithPlan(
+                    unlockedRiders,
+                    recoveredFromShortTurn,
+                    clock,
+                    now,
+                  ),
                   itinerary: recoveredFromShortTurn,
                   standbyItinerary: null,
                   brokenReplacementItinerary: null,
@@ -1107,7 +1150,13 @@ export function attachRealtime(httpServer: HttpServer, deps: AttachRealtimeDeps)
           continue;
         }
         const summary = `${missedLabel} missed the train — switched to the next departure`;
-        const resetRiders = resetUnboardedForNewPlan(committedRiders, now, missedRiderId);
+        const resetRiders = reconcileRidersWithPlan(
+          committedRiders,
+          nextPlan,
+          clock,
+          now,
+          missedRiderId,
+        );
         const saved = sessionStore.save({
           ...workingSession,
           updatedAtMs: now,

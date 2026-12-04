@@ -536,10 +536,21 @@ function computeLockedReachableStations(
   );
 }
 
+function buildLockedAnchorLeg(locked: ResolvedLockedTrip, riderOrigin: StationId): TripLeg | null {
+  const anchorIdx = locked.anchorStop.stopIndex;
+  const startStop =
+    locked.rt.stops.find(
+      (s) => !s.skipped && s.stopIndex < anchorIdx && s.stationId === riderOrigin,
+    ) ??
+    [...locked.rt.stops].reverse().find((s) => !s.skipped && s.stopIndex < anchorIdx);
+  return startStop ? buildTripLeg(locked.rt, startStop.stopIndex, anchorIdx) : null;
+}
+
 function buildLockedFeederPareto(
   index: TransitIndex,
   activeTrips: ResolvedTrip[],
   locked: ResolvedLockedTrip,
+  riderOrigin: StationId,
   nexusId: StationId,
   upperArrSec: number,
   maxTransfersPerRider: number,
@@ -550,6 +561,7 @@ function buildLockedFeederPareto(
     locked.anchorStop.stationId !== nexusId &&
     index.stationById.get(locked.anchorStop.stationId)?.isTransfer
   ) {
+    const lockedAnchorLeg = buildLockedAnchorLeg(locked, riderOrigin);
     const anchorTransfers = findLatestDeparturePareto(
       index,
       activeTrips,
@@ -572,7 +584,7 @@ function buildLockedFeederPareto(
         BUS_XFER_OPTS,
       );
       if (minXfer !== null && firstRest.departureSec - locked.anchorStop.arrivalSec >= minXfer) {
-        results.push(rest);
+        results.push(lockedAnchorLeg ? [lockedAnchorLeg, ...rest] : rest);
       }
     }
   }
@@ -1031,6 +1043,7 @@ function planSyncWithTransferCap(
           index,
           activeTrips,
           locked,
+          rider.origin,
           nexusId,
           upperArrSec,
           maxTransfersPerRider,
@@ -1257,6 +1270,7 @@ function planSyncWithTransferCap(
         }
         const legEndIdx = params.destination ? destStopIdx : mIdx;
         const sharedLeg = buildTripLeg(rt, meetStop.stopIndex, activeStops[legEndIdx]!.stopIndex);
+        const lockedApproachLeg = buildLockedAnchorLeg(locked, rider.origin);
         const meetXfer: TripTransfer = {
           stationId: nexusId,
           fromPlatformStopId: locked.anchorStop.platformStopId,
@@ -1269,18 +1283,33 @@ function planSyncWithTransferCap(
           waitSec: wait,
           marginSec: wait - minXfer,
         };
-        riderDrafts.push({
-          rider,
-          approachLegs: [],
-          approachTransfers: [],
-          sharedLeg,
-          legs: [sharedLeg],
-          transfers: [meetXfer],
-          departureSec: locked.anchorStop.arrivalSec,
-          arrivalAtMeetSec: locked.anchorStop.arrivalSec,
-          finalArrivalSec: finalArr,
-          meetWaitSec: wait,
-        });
+        if (lockedApproachLeg) {
+          riderDrafts.push({
+            rider,
+            approachLegs: [lockedApproachLeg],
+            approachTransfers: [],
+            sharedLeg,
+            legs: [lockedApproachLeg, sharedLeg],
+            transfers: [meetXfer],
+            departureSec: lockedApproachLeg.departureSec,
+            arrivalAtMeetSec: lockedApproachLeg.arrivalSec,
+            finalArrivalSec: finalArr,
+            meetWaitSec: wait,
+          });
+        } else {
+          riderDrafts.push({
+            rider,
+            approachLegs: [],
+            approachTransfers: [],
+            sharedLeg,
+            legs: [sharedLeg],
+            transfers: [meetXfer],
+            departureSec: locked.anchorStop.arrivalSec,
+            arrivalAtMeetSec: locked.anchorStop.arrivalSec,
+            finalArrivalSec: finalArr,
+            meetWaitSec: wait,
+          });
+        }
         continue;
       }
 

@@ -198,7 +198,7 @@ export function MergeDiagram({
                   >
                     {formatClockTime(riderPlan.departureSec)}
                   </ChangedValue>
-                  <span>{getStationName(riderPlan.origin)}</span>
+                  <span>{getStationName(riderPlan.legs[0]?.originStationId ?? riderPlan.origin)}</span>
                 </div>
                 {hasBus ? (
                   <span className="type-small" style={{ color: "var(--signal-attention)" }}>
