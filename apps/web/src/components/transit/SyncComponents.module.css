@@ -16,10 +16,6 @@
 }
 
 .countdownBlock {
-  background-color: var(--surface-1);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-card);
-  padding: 16px;
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -62,13 +58,6 @@
   .banner {
     padding: 16px 20px;
     gap: 8px;
-  }
-
-  .countdownBlock {
-    background: transparent;
-    border: none;
-    border-radius: 0;
-    padding: 0;
   }
 
   .shareCard {

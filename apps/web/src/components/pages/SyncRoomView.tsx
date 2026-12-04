@@ -108,7 +108,9 @@ export function SyncRoomView({ code }: { code: string }) {
         const cached = readStoredSyncSession(normalized);
         if (cached) {
           setSession(cached);
-          const recognized = Boolean(storedRider && cached.riders.some((r) => r.id === storedRider));
+          const recognized = Boolean(
+            storedRider && cached.riders.some((r) => r.id === storedRider),
+          );
           setIsParticipant(recognized || cached.status !== "WAITING");
         } else {
           setSession(null);
@@ -408,6 +410,8 @@ export function SyncRoomView({ code }: { code: string }) {
   const displayRider = localRiderPlan ?? activeItinerary?.riders[0];
   const firstLeg = displayRider?.legs[0];
   const riderJoinedCount = session.riders.length;
+  const showCountdown =
+    Boolean(displayRider && firstLeg && boardInMinutes !== null) && session.status !== "WAITING";
 
   return (
     <div className={`container ${styles.page}`}>
@@ -435,34 +439,37 @@ export function SyncRoomView({ code }: { code: string }) {
             </div>
           )}
 
-          {displayRider && firstLeg && boardInMinutes !== null && session.status !== "WAITING" && (
-            <SyncCountdown
-              minutes={boardInMinutes}
-              stationName={getStationName(displayRider.origin)}
-              platformCode={firstLeg.originPlatformCode}
-              changed={Boolean(session.changedFields?.departureTime)}
-              changeTriggerKey={triggerKey}
-            />
-          )}
+          {(showCountdown || activeItinerary) && (
+            <div className={styles.planCard}>
+              {showCountdown && displayRider && firstLeg && boardInMinutes !== null && (
+                <div className={styles.planCardSection}>
+                  <SyncCountdown
+                    minutes={boardInMinutes}
+                    stationName={getStationName(displayRider.origin)}
+                    platformCode={firstLeg.originPlatformCode}
+                    changed={Boolean(session.changedFields?.departureTime)}
+                    changeTriggerKey={triggerKey}
+                  />
+                </div>
+              )}
 
-          {session.status === "BROKEN" && session.brokenReplacementItinerary && (
-            <p className="type-small-strong" style={{ color: "var(--text-1)" }}>
-              New plan
-            </p>
-          )}
-
-          {activeItinerary && (
-            <div className={styles.diagramCard}>
-              <MergeDiagram
-                itinerary={activeItinerary}
-                riderNames={[
-                  session.riders[0]?.label || "You",
-                  session.riders[1]?.label || "Your friend",
-                ]}
-                localRiderId={myRiderId}
-                changedFields={session.changedFields}
-                changeTriggerKey={triggerKey}
-              />
+              {activeItinerary && (
+                <div className={styles.planCardSection}>
+                  {session.status === "BROKEN" && session.brokenReplacementItinerary && (
+                    <p className={`type-small-strong ${styles.replacementHeading}`}>New plan</p>
+                  )}
+                  <MergeDiagram
+                    itinerary={activeItinerary}
+                    riderNames={[
+                      session.riders[0]?.label || "You",
+                      session.riders[1]?.label || "Your friend",
+                    ]}
+                    localRiderId={myRiderId}
+                    changedFields={session.changedFields}
+                    changeTriggerKey={triggerKey}
+                  />
+                </div>
+              )}
             </div>
           )}
         </div>

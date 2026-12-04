@@ -58,11 +58,25 @@
   }
 }
 
-.diagramCard {
+.planCard {
   background-color: var(--surface-1);
   border: 1px solid var(--border);
   border-radius: var(--radius-card);
+  display: flex;
+  flex-direction: column;
+}
+
+.planCardSection {
   padding: 16px;
+}
+
+.planCardSection + .planCardSection {
+  border-top: 1px solid var(--border);
+}
+
+.replacementHeading {
+  margin-bottom: 12px;
+  color: var(--text-1);
 }
 
 .metaCard {
@@ -80,7 +94,7 @@
     gap: 24px;
   }
 
-  .diagramCard {
+  .planCardSection {
     padding: 20px;
   }
 }
