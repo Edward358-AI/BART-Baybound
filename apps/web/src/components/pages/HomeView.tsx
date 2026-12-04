@@ -1,6 +1,7 @@
 "use client";
 
 import type { StationId } from "@tidebound/bart-data";
+import { toServiceClock } from "@tidebound/bart-math";
 import { ERROR_COPY, HOME_COPY, type HomePromiseTab } from "@tidebound/bart-ui";
 import { ArrowLeftRight, Bell, ChevronLeft, ChevronRight } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
@@ -17,11 +18,14 @@ import { Button, ButtonLink, IconButton } from "@/components/ui/Button";
 import { LineTag } from "@/components/ui/LineTag";
 import { ScrollReveal } from "@/components/ui/ScrollReveal";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
+import { SignalGlyph } from "@/components/ui/SignalGlyph";
 import { StationPicker } from "@/components/ui/StationPicker";
+import { ApiError, getSyncSession } from "@/lib/api";
 import { allStations, getStationName, mostConnectedStation } from "@/lib/bart-static";
 import { formatShareCode } from "@/lib/format";
 import {
   clampCarouselIndex,
+  formatActiveSyncSummary,
   pickRandomStationId,
   readShowHomeFeatures,
   resolveSwipeDelta,
@@ -29,9 +33,14 @@ import {
   writeShowHomeFeatures,
 } from "@/lib/home-dashboard";
 import { EXAMPLE_STOP_ALARM_TRAIN, EXAMPLE_SYNC_ITINERARY } from "@/lib/home-examples";
-import { useLiveTrains } from "@/lib/live-data";
+import { useLiveData, useLiveTrains } from "@/lib/live-data";
+import { MOCK_NOW_SEC, MOCK_SYNC_SESSIONS, SAMPLE_DATA_ONLY } from "@/lib/mock-data";
 import { useHydratedReducedMotion } from "@/lib/motion";
-import { usePreferences } from "@/lib/preferences";
+import { readStoredSyncSession, writeStoredSyncSession } from "@/lib/offline-store";
+import { useClockNowMs, useElapsedTickSec, usePreferences } from "@/lib/preferences";
+import { subscribeSyncSession } from "@/lib/realtime";
+import { clearStoredRiderId, readStoredRiderId } from "@/lib/sync-storage";
+import type { SyncSession } from "@/lib/types";
 
 import styles from "./HomeView.module.css";
 
@@ -44,13 +53,25 @@ const ALL_STATION_IDS: readonly StationId[] = allStations.map((st) => st.id);
 
 export function HomeView() {
   const router = useRouter();
-  const { savedStations, addSavedStation, activeSync, stopAlarms, hydrated } = usePreferences();
+  const {
+    savedStations,
+    addSavedStation,
+    activeSync,
+    setActiveSync,
+    clearActiveSync,
+    stopAlarms,
+    hydrated,
+  } = usePreferences();
+  const { reportSnapshot } = useLiveData();
   const { trains: liveTrains, disruptions, loading: trainsLoading } = useLiveTrains(10_000);
+  const nowMs = useClockNowMs();
+  const elapsedTickSec = useElapsedTickSec();
   const reduced = useHydratedReducedMotion();
 
   const [fromStation, setFromStation] = useState<StationId | null>(null);
   const [toStation, setToStation] = useState<StationId | null>(null);
   const [tripError, setTripError] = useState<string | null>(null);
+  const [activeSyncSession, setActiveSyncSession] = useState<SyncSession | null>(null);
 
   const [carouselIndex, setCarouselIndex] = useState(0);
   const [previewStationId, setPreviewStationId] = useState<StationId | null>(null);
@@ -68,6 +89,80 @@ export function HomeView() {
     if (!hydrated || savedStations.length > 0) return;
     setPreviewStationId((prev) => prev ?? pickRandomStationId(ALL_STATION_IDS));
   }, [hydrated, savedStations.length]);
+
+  const activeSyncCode = hydrated && activeSync ? activeSync.code.trim().toUpperCase() : null;
+
+  useEffect(() => {
+    if (!activeSyncCode) {
+      setActiveSyncSession(null);
+      return;
+    }
+
+    if (SAMPLE_DATA_ONLY) {
+      setActiveSyncSession(MOCK_SYNC_SESSIONS[activeSyncCode] ?? null);
+      return;
+    }
+
+    const cached = readStoredSyncSession(activeSyncCode);
+    setActiveSyncSession(cached);
+
+    let cancelled = false;
+    const controller = new AbortController();
+
+    void getSyncSession(activeSyncCode, { signal: controller.signal })
+      .then((res) => {
+        if (cancelled) return;
+        reportSnapshot(res.snapshot);
+        writeStoredSyncSession(res.session);
+        setActiveSync(res.session.code, res.session.expiresAtMs);
+        setActiveSyncSession(res.session);
+      })
+      .catch((err: unknown) => {
+        if (cancelled || controller.signal.aborted) return;
+        if (err instanceof ApiError && err.status === 404) {
+          clearActiveSync(activeSyncCode);
+          clearStoredRiderId(activeSyncCode);
+          setActiveSyncSession(null);
+        }
+      });
+
+    const unsub = subscribeSyncSession(activeSyncCode, {
+      onState: (payload) => {
+        if (cancelled) return;
+        reportSnapshot(payload.snapshot);
+        writeStoredSyncSession(payload.session);
+        setActiveSyncSession(payload.session);
+      },
+      onUpdate: (payload) => {
+        if (cancelled) return;
+        reportSnapshot(payload.snapshot);
+        writeStoredSyncSession(payload.session);
+        setActiveSyncSession(payload.session);
+      },
+    });
+
+    return () => {
+      cancelled = true;
+      controller.abort();
+      unsub();
+    };
+  }, [activeSyncCode, clearActiveSync, reportSnapshot, setActiveSync]);
+
+  const nowSec = SAMPLE_DATA_ONLY
+    ? MOCK_NOW_SEC + elapsedTickSec
+    : nowMs > 0
+      ? toServiceClock(new Date(nowMs)).timeSec
+      : null;
+
+  const activeSyncSummary = useMemo(() => {
+    if (!activeSyncCode || !activeSyncSession) return null;
+    const myRiderId = readStoredRiderId(activeSyncCode);
+    return formatActiveSyncSummary(activeSyncSession, {
+      myRiderId,
+      nowSec,
+      getStationName,
+    });
+  }, [activeSyncCode, activeSyncSession, nowSec]);
 
   const safeCarouselIndex = clampCarouselIndex(carouselIndex, savedStations.length);
   const activeSavedStationId = savedStations[safeCarouselIndex] ?? null;
@@ -220,12 +315,28 @@ export function HomeView() {
 
               <div className={styles.quickSyncSlot}>
                 {hydrated && activeSync ? (
-                  <Link href={`/sync/${activeSync.code}`} className={styles.activeSyncPill}>
-                    <span className={styles.activeSyncDot} aria-hidden="true" />
-                    <span className="type-small-strong">Continue sync</span>
-                    <span className={`tnum type-small-strong ${styles.activeSyncCode}`}>
-                      {formatShareCode(activeSync.code)}
+                  <Link
+                    href={`/sync/${activeSync.code}`}
+                    className={`${styles.activeSyncPill} ${
+                      activeSyncSummary?.tone === "attention"
+                        ? styles.activeSyncAttention
+                        : activeSyncSummary?.tone === "critical"
+                          ? styles.activeSyncCritical
+                          : ""
+                    }`}
+                  >
+                    <span className={styles.activeSyncTop}>
+                      <span className={styles.activeSyncTitle}>
+                        <SignalGlyph tone={activeSyncSummary?.tone ?? "fine"} size={8} />
+                        <span className="type-small-strong">Continue sync</span>
+                      </span>
+                      <span className={`tnum type-small-strong ${styles.activeSyncCode}`}>
+                        {formatShareCode(activeSync.code)}
+                      </span>
                     </span>
+                    {activeSyncSummary && (
+                      <span className={styles.activeSyncSummary}>{activeSyncSummary.line}</span>
+                    )}
                   </Link>
                 ) : (
                   <ButtonLink href="/sync" variant="secondary" className={styles.quickSyncButton}>

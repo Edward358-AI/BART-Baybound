@@ -78,14 +78,15 @@
 }
 
 .activeSyncPill {
-  display: inline-flex;
-  align-items: center;
+  display: flex;
+  flex-direction: column;
   justify-content: center;
-  gap: 10px;
+  gap: 2px;
   width: 100%;
-  min-height: 40px;
-  padding-inline: 16px;
-  border-radius: var(--radius-pill);
+  min-width: 0;
+  min-height: 44px;
+  padding: 8px 14px;
+  border-radius: var(--radius-card);
   border: 1px solid var(--border-strong);
   background-color: var(--bg);
   color: var(--text-1);
@@ -99,17 +100,45 @@
   border-color: var(--border-control);
 }
 
-.activeSyncDot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background-color: var(--text-1);
-  flex-shrink: 0;
+.activeSyncAttention,
+.activeSyncAttention:hover {
+  border-color: var(--signal-attention);
+}
+
+.activeSyncCritical,
+.activeSyncCritical:hover {
+  border-color: var(--signal-critical);
+}
+
+.activeSyncTop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-width: 0;
+}
+
+.activeSyncTitle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
 }
 
 .activeSyncCode {
   color: var(--text-2);
   letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+
+.activeSyncSummary {
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 @media (min-width: 768px) {
@@ -149,10 +178,16 @@
     flex-shrink: 0;
   }
 
-  .quickSyncButton,
-  .activeSyncPill {
+  .quickSyncButton {
     width: auto;
     height: 44px;
+  }
+
+  .activeSyncPill {
+    width: auto;
+    min-height: 44px;
+    height: auto;
+    max-width: 260px;
   }
 }
 

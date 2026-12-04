@@ -1,6 +1,103 @@
 import type { StationId } from "@tidebound/bart-data";
 import { STORAGE_KEYS } from "@tidebound/bart-ui";
 
+import { formatClockTime } from "./format";
+import { pickLocalRiderPlan } from "./sync-perspective";
+import type { SyncSession } from "./types";
+
+export type ActiveSyncSummaryTone = "fine" | "muted" | "attention" | "critical";
+
+export interface ActiveSyncSummary {
+  tone: ActiveSyncSummaryTone;
+  line: string;
+}
+
+/** Formats a single-line status summary for an active Train Sync session on the dashboard. */
+export function formatActiveSyncSummary(
+  session: SyncSession,
+  opts: {
+    myRiderId?: string | null;
+    nowSec: number | null;
+    getStationName: (id: StationId) => string;
+  },
+): ActiveSyncSummary {
+  if (session.status === "WAITING") {
+    return { tone: "muted", line: "Waiting for another rider" };
+  }
+  if (session.status === "BROKEN") {
+    return {
+      tone: "critical",
+      line: session.brokenReplacementItinerary
+        ? "Plan broken, new train ready"
+        : "Plan broken, needs replan",
+    };
+  }
+
+  const tone: ActiveSyncSummaryTone = session.status === "ADJUSTED" ? "attention" : "fine";
+  const localPlan = pickLocalRiderPlan(session.itinerary, opts.myRiderId);
+  const firstLeg = localPlan?.legs[0];
+
+  if (!session.itinerary || !localPlan) {
+    return { tone, line: "In sync" };
+  }
+
+  if (opts.nowSec === null) {
+    return { tone, line: `Board at ${formatClockTime(localPlan.departureSec)}` };
+  }
+
+  const boardDeltaSec = localPlan.departureSec - opts.nowSec;
+  const meetDeltaSec = session.itinerary.meetTimeSec - opts.nowSec;
+  const arriveDeltaSec = localPlan.finalArrivalSec - opts.nowSec;
+
+  if (boardDeltaSec > 60) {
+    const mins = Math.max(1, Math.round(boardDeltaSec / 60));
+    if (session.status === "ADJUSTED") {
+      return {
+        tone,
+        line: session.planChanged
+          ? `New train, board in ${mins} min`
+          : `Plan updated, board in ${mins} min`,
+      };
+    }
+    return {
+      tone,
+      line: firstLeg?.originPlatformCode
+        ? `Board in ${mins} min, Platform ${firstLeg.originPlatformCode}`
+        : `Board in ${mins} min`,
+    };
+  }
+
+  if (boardDeltaSec > -90) {
+    if (session.status === "ADJUSTED") {
+      return {
+        tone,
+        line: session.planChanged ? "New train, board now" : "Plan updated, board now",
+      };
+    }
+    return {
+      tone,
+      line: firstLeg?.originPlatformCode
+        ? `Board now, Platform ${firstLeg.originPlatformCode}`
+        : "Board now",
+    };
+  }
+
+  if (meetDeltaSec > 60) {
+    const mins = Math.max(1, Math.round(meetDeltaSec / 60));
+    return {
+      tone,
+      line: `Meeting at ${opts.getStationName(session.itinerary.meetStationId)} in ${mins} min`,
+    };
+  }
+
+  if (arriveDeltaSec > 0) {
+    const mins = Math.max(1, Math.round(arriveDeltaSec / 60));
+    return { tone, line: `On board, ${mins} min left` };
+  }
+
+  return { tone, line: "Trip complete" };
+}
+
 /** Picks a random station ID from a list (post-mount to avoid SSR hydration mismatches). */
 export function pickRandomStationId(
   stationIds: readonly StationId[],

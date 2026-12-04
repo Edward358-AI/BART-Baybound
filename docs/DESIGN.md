@@ -769,8 +769,10 @@ four-promises feature carousel underneath for exploration.
    - Compact `From` → `To` station pickers + swap icon + primary `Plan trip` button (routes to
      `/plan?from=…&to=…`).
    - Beside it (or second row on mobile): secondary `Start a sync` action linking to `/sync`
-     — or, when an active Train Sync is persisted in `localStorage`, a live status pill/link
-     (`Continue sync · K7P 4M2`) straight to `/sync/[code]`.
+     — or, when an active Train Sync is persisted in `localStorage`, a live status link
+     (`Continue sync` + monospace `K7P 4M2` + 1-line live progress summary such as
+     `"Waiting for another rider"`, `"Board in 6 min, Platform 2"`, or updated/broken status)
+     straight to `/sync/[code]`.
 4. **Primary dashboard grid (12 columns on desktop: 7 left / 5 right; single column on mobile where live departures render above the quick trip & sync bar):**
    - **Live departures carousel (7 cols):**
      - **When `savedStations` is non-empty:** renders one compact `DepartureBoard` card (`surface-1`,

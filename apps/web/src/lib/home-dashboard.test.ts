@@ -3,12 +3,15 @@ import { describe, expect, it } from "vitest";
 
 import {
   clampCarouselIndex,
+  formatActiveSyncSummary,
   pickRandomStationId,
   readShowHomeFeatures,
   resolveSwipeDelta,
   stepCarouselIndex,
   writeShowHomeFeatures,
 } from "./home-dashboard";
+import { EXAMPLE_SYNC_ITINERARY } from "./home-examples";
+import type { SyncSession } from "./types";
 
 function createMemoryStorage(initial: Record<string, string> = {}): Storage {
   const store = new Map<string, string>(Object.entries(initial));
@@ -76,5 +79,120 @@ describe("home dashboard helpers", () => {
     expect(readShowHomeFeatures(storage)).toBe(true);
 
     expect(readShowHomeFeatures(null)).toBe(true);
+  });
+
+  it("formats a single-line summary for active Train Sync sessions", () => {
+    const baseSession: SyncSession = {
+      code: "K7P4M2",
+      createdAtMs: 1_000,
+      updatedAtMs: 1_000,
+      expiresAtMs: 100_000,
+      riders: [
+        { id: "rider-you", label: "You", origin: "FRMT", joinedAtMs: 1_000 },
+        { id: "rider-maya", label: "Maya", origin: "HAYW", joinedAtMs: 2_000 },
+      ],
+      destination: "EMBR",
+      padding: { minMinutes: 5, maxMinutes: 8 },
+      status: "SYNC_OK",
+      itinerary: EXAMPLE_SYNC_ITINERARY,
+      lastSnapshotVersion: 1,
+      lastBreakReasons: [],
+    };
+    const getStationName = (id: string) => ({ BAYF: "Bay Fair", FRMT: "Fremont" })[id] ?? id;
+
+    expect(
+      formatActiveSyncSummary(
+        { ...baseSession, status: "WAITING", itinerary: null },
+        { myRiderId: "rider-you", nowSec: 63_000, getStationName },
+      ),
+    ).toEqual({ tone: "muted", line: "Waiting for another rider" });
+
+    const depYou = EXAMPLE_SYNC_ITINERARY.riders[0]!.departureSec;
+    expect(
+      formatActiveSyncSummary(baseSession, {
+        myRiderId: "rider-you",
+        nowSec: depYou - 6 * 60,
+        getStationName,
+      }),
+    ).toEqual({ tone: "fine", line: "Board in 6 min, Platform 2" });
+
+    expect(
+      formatActiveSyncSummary(baseSession, {
+        myRiderId: "rider-you",
+        nowSec: depYou - 20,
+        getStationName,
+      }),
+    ).toEqual({ tone: "fine", line: "Board now, Platform 2" });
+
+    expect(
+      formatActiveSyncSummary(baseSession, {
+        myRiderId: "rider-you",
+        nowSec: depYou + 5 * 60,
+        getStationName,
+      }),
+    ).toEqual({ tone: "fine", line: "Meeting at Bay Fair in 23 min" });
+
+    const meetSec = EXAMPLE_SYNC_ITINERARY.meetTimeSec;
+    expect(
+      formatActiveSyncSummary(baseSession, {
+        myRiderId: "rider-you",
+        nowSec: meetSec + 10 * 60,
+        getStationName,
+      }),
+    ).toEqual({ tone: "fine", line: "On board, 17 min left" });
+
+    expect(
+      formatActiveSyncSummary(baseSession, {
+        myRiderId: "rider-you",
+        nowSec: EXAMPLE_SYNC_ITINERARY.riders[0]!.finalArrivalSec + 60,
+        getStationName,
+      }),
+    ).toEqual({ tone: "fine", line: "Trip complete" });
+
+    // Rider 2 perspective uses Maya's departure time
+    const depMaya = EXAMPLE_SYNC_ITINERARY.riders[1]!.departureSec;
+    expect(
+      formatActiveSyncSummary(baseSession, {
+        myRiderId: "rider-maya",
+        nowSec: depMaya - 4 * 60,
+        getStationName,
+      }),
+    ).toEqual({ tone: "fine", line: "Board in 4 min, Platform 2" });
+
+    expect(
+      formatActiveSyncSummary(
+        { ...baseSession, status: "ADJUSTED", planChanged: false },
+        { myRiderId: "rider-you", nowSec: depYou - 4 * 60, getStationName },
+      ),
+    ).toEqual({ tone: "attention", line: "Plan updated, board in 4 min" });
+
+    expect(
+      formatActiveSyncSummary(
+        { ...baseSession, status: "ADJUSTED", planChanged: true },
+        { myRiderId: "rider-you", nowSec: depYou - 4 * 60, getStationName },
+      ),
+    ).toEqual({ tone: "attention", line: "New train, board in 4 min" });
+
+    expect(
+      formatActiveSyncSummary(
+        { ...baseSession, status: "BROKEN" },
+        { myRiderId: "rider-you", nowSec: depYou, getStationName },
+      ),
+    ).toEqual({ tone: "critical", line: "Plan broken, needs replan" });
+
+    expect(
+      formatActiveSyncSummary(
+        { ...baseSession, status: "BROKEN", brokenReplacementItinerary: EXAMPLE_SYNC_ITINERARY },
+        { myRiderId: "rider-you", nowSec: depYou, getStationName },
+      ),
+    ).toEqual({ tone: "critical", line: "Plan broken, new train ready" });
+
+    expect(
+      formatActiveSyncSummary(baseSession, {
+        myRiderId: "rider-you",
+        nowSec: null,
+        getStationName,
+      }),
+    ).toEqual({ tone: "fine", line: "Board at 5:42 pm" });
   });
 });
