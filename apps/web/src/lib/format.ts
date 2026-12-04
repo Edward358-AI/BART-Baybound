@@ -113,8 +113,47 @@ export function shouldAcceptSnapshot(prev: SnapshotMeta, next: SnapshotMeta): bo
   return next.updatedAtMs === prev.updatedAtMs && (next.stale || !prev.stale);
 }
 
-export function formatFreshness(snapshot: SnapshotMeta, offline = false): FreshnessDisplay {
+export interface OfflineFreshnessInput {
+  mode: "estimated" | "schedule-only" | "offline";
+  ageMs: number | null;
+}
+
+function formatAgo(ageMs: number | null): string {
+  const mins = ageMs !== null ? Math.round(ageMs / 60_000) : 0;
+  return mins < 1 ? "<1 min ago" : `${mins} min ago`;
+}
+
+export function formatOfflineEstimateNote(
+  mode: "estimated" | "schedule-only",
+  ageMs: number | null,
+  subject: "Times" | "Trips" = "Times",
+): string {
+  if (mode === "estimated") {
+    return `No connection. ${subject} are estimates from ${formatAgo(ageMs)}.`;
+  }
+  return `No connection. ${subject} come from the timetable.`;
+}
+
+export function formatFreshness(
+  snapshot: SnapshotMeta,
+  offline = false,
+  offlineEstimate?: OfflineFreshnessInput,
+): FreshnessDisplay {
   if (offline) {
+    if (offlineEstimate?.mode === "estimated") {
+      return {
+        tone: "stale",
+        label: "Estimated",
+        tooltip: `No connection. Using delays from ${formatAgo(offlineEstimate.ageMs)}.`,
+      };
+    }
+    if (offlineEstimate?.mode === "schedule-only") {
+      return {
+        tone: "stale",
+        label: "Schedule only",
+        tooltip: "No connection. Times come from the timetable.",
+      };
+    }
     return {
       tone: "critical",
       label: "Offline",

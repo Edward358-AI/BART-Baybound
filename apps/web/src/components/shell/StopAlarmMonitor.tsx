@@ -7,8 +7,11 @@ import { getStationName } from "@/lib/bart-static";
 import { formatClockTime } from "@/lib/format";
 import { useLiveData } from "@/lib/live-data";
 import { SAMPLE_DATA_ONLY } from "@/lib/mock-data";
+import { loadOfflineEngine } from "@/lib/offline-loader";
+import { readStoredOverlay, resolveOfflineOverlay } from "@/lib/offline-store";
 import { useClockNowMs, usePreferences } from "@/lib/preferences";
-import { subscribeTrain } from "@/lib/realtime";
+import { getRealtimeSocket, subscribeTrain } from "@/lib/realtime";
+import { serverNowMs } from "@/lib/server-clock";
 import { evaluateStopAlarms } from "@/lib/stop-alarm-logic";
 
 function playAlarmChime(): void {
@@ -54,8 +57,10 @@ function sendStopNotification(title: string, body: string): void {
 
 export function StopAlarmMonitor() {
   const { stopAlarms, updateStopAlarm, cancelStopAlarm, showToast } = usePreferences();
-  const { reportSnapshot } = useLiveData();
+  const { reportSnapshot, offline, storedOverlay } = useLiveData();
   const nowMs = useClockNowMs();
+  const storedOverlayRef = useRef(storedOverlay);
+  storedOverlayRef.current = storedOverlay;
 
   const armedAlarms = useMemo(() => stopAlarms.filter((a) => a.state === "ARMED"), [stopAlarms]);
   const bannerAlarms = useMemo(
@@ -135,6 +140,54 @@ export function StopAlarmMonitor() {
       for (const unsub of unsubs) unsub();
     };
   }, [armedTripKey, reportSnapshot, showToast, updateStopAlarm]);
+
+  // Keep armed alarms updating from the local timetable + cached delays while socket is down.
+  useEffect(() => {
+    if (SAMPLE_DATA_ONLY || !armedTripKey) return;
+    let cancelled = false;
+
+    const refreshOfflineStops = async () => {
+      const socket = getRealtimeSocket();
+      if (!offline && socket?.connected) return;
+      try {
+        const engine = await loadOfflineEngine();
+        if (cancelled) return;
+        const resolved = resolveOfflineOverlay(storedOverlayRef.current ?? readStoredOverlay());
+        const now = serverNowMs();
+        for (const alarm of alarmsRef.current) {
+          if (alarm.state !== "ARMED") continue;
+          const stops = engine.estimateUpcomingStopsOffline(alarm.tripId, resolved.overlay, now);
+          const match = stops.find((s) => s.stationId === alarm.stationId);
+          if (!match) continue;
+          const newAlarmSec = match.arrivalSec - alarm.leadMinutes * 60;
+          if (
+            match.arrivalSec !== alarm.arrivalSec ||
+            match.delaySec !== alarm.delaySec ||
+            newAlarmSec !== alarm.alarmSec
+          ) {
+            updateStopAlarm(alarm.tripId, (cur) => ({
+              ...cur,
+              arrivalSec: match.arrivalSec,
+              delaySec: match.delaySec,
+              alarmSec: newAlarmSec,
+            }));
+          }
+        }
+      } catch {
+        // Keep the existing armed alarm timing if engine loading fails cleanly.
+      }
+    };
+
+    void refreshOfflineStops();
+    const timer = window.setInterval(() => {
+      void refreshOfflineStops();
+    }, 15_000);
+
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [armedTripKey, offline, updateStopAlarm]);
 
   // Trigger armed alarms when the live Pacific service clock reaches alarmSec, dropping yesterday's stale alarms.
   useEffect(() => {

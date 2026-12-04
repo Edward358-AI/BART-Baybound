@@ -43,6 +43,8 @@ export function ItineraryCard({
         ? "1 transfer"
         : `${itinerary.transferCount} transfers`;
 
+  const prefix = itinerary.estimated ? "~" : "";
+
   return (
     <article className={`${styles.card} ${expanded ? styles.cardExpanded : ""}`}>
       <button
@@ -54,7 +56,9 @@ export function ItineraryCard({
         <div className={styles.headerTop}>
           <div className={styles.headerLeft}>
             <span className="type-heading tnum">
-              {formatClockTime(itinerary.departureSec)} – {formatClockTime(itinerary.arrivalSec)}
+              {prefix}
+              {formatClockTime(itinerary.departureSec)} – {prefix}
+              {formatClockTime(itinerary.arrivalSec)}
             </span>
             <div className={styles.legSummary}>
               <span className={styles.tagsRow}>
@@ -128,6 +132,7 @@ export function ItineraryCard({
                     <div className={styles.stationRow}>
                       <div className={styles.stationInfo}>
                         <span className="type-body-strong tnum">
+                          {prefix}
                           {formatClockTime(leg.departureSec)}
                         </span>
                         <span className="type-body-strong">
@@ -192,6 +197,7 @@ export function ItineraryCard({
                     <div className={styles.stationRow}>
                       <div className={styles.stationInfo}>
                         <span className="type-body-strong tnum">
+                          {prefix}
                           {formatClockTime(leg.arrivalSec)}
                         </span>
                         <span className="type-body-strong">

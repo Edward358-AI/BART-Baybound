@@ -1,9 +1,9 @@
 # Offline mode
 
 **Status:** agreed with the maintainer on 2026-12-03 (`T-16`), revised on 2026-12-03 to match the
-current Next.js 16 + MapLibre codebase. `T-17` landed in `c9be88c`; the remaining build is split
-into `T-18` to `T-24` in [`TASKS.md`](../TASKS.md). [`PLAN.md`](PLAN.md) covers scope and status,
-and [`DESIGN.md`](DESIGN.md) covers the look. This file covers how Tidebound behaves with no
+current Next.js 16 + MapLibre codebase. `T-17` through `T-23` are implemented (`c9be88c`,
+`81057a2`, `71b7196`, `b035d9b`, and branch `neon`); `T-24` (live Transbay Tube check) remains in
+[`TASKS.md`](../TASKS.md). [`PLAN.md`](PLAN.md) covers scope and status, and [`DESIGN.md`](DESIGN.md) covers the look. This file covers how Tidebound behaves with no
 signal.
 
 ## 1. Why

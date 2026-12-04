@@ -7,6 +7,7 @@ import {
   formatDelay,
   formatDuration,
   formatFreshness,
+  formatOfflineEstimateNote,
   formatShareCode,
   formatSyncInstructionText,
   isGenericAlertHeader,
@@ -72,6 +73,35 @@ describe("web formatters and static lookups", () => {
     expect(
       formatFreshness({ version: 1, updatedAtMs: 0, ageMs: 4000, stale: false }, true).label,
     ).toBe("Offline");
+
+    expect(
+      formatFreshness({ version: 1, updatedAtMs: 0, ageMs: 4000, stale: false }, true, {
+        mode: "estimated",
+        ageMs: 4 * 60_000,
+      }),
+    ).toEqual({
+      tone: "stale",
+      label: "Estimated",
+      tooltip: "No connection. Using delays from 4 min ago.",
+    });
+
+    expect(
+      formatFreshness({ version: 1, updatedAtMs: 0, ageMs: 4000, stale: false }, true, {
+        mode: "schedule-only",
+        ageMs: null,
+      }),
+    ).toEqual({
+      tone: "stale",
+      label: "Schedule only",
+      tooltip: "No connection. Times come from the timetable.",
+    });
+
+    expect(formatOfflineEstimateNote("estimated", 4 * 60_000)).toBe(
+      "No connection. Times are estimates from 4 min ago.",
+    );
+    expect(formatOfflineEstimateNote("schedule-only", null, "Trips")).toBe(
+      "No connection. Trips come from the timetable.",
+    );
 
     // Alerts-only pages poll every 60s and only go stale at the 3-minute server threshold.
     expect(

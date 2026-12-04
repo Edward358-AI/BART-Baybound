@@ -23,9 +23,20 @@ import { Button, IconButton } from "@/components/ui/Button";
 import { FilterChip } from "@/components/ui/FilterChip";
 import { LineTag } from "@/components/ui/LineTag";
 import { getStationName, lineById, railLines, stationById } from "@/lib/bart-static";
-import { formatDelay, formatEpochClockTime } from "@/lib/format";
+import { formatClockTime, formatDelay, formatEpochClockTime } from "@/lib/format";
 import { useLiveData, useLiveTrainDetail, useLiveTrains } from "@/lib/live-data";
 import { disruptionLabel } from "@/lib/map-disruptions";
+import {
+  DEFAULT_OFFLINE_MAP_BYTES,
+  fetchOfflineMapSize,
+  formatMb,
+  getOfflineMapStatus,
+  isIosSafariNotStandalone,
+  onOfflineMapChange,
+  removeOfflineMap,
+  saveOfflineMap,
+  type OfflineMapStatus,
+} from "@/lib/offline-map";
 import { usePreferences } from "@/lib/preferences";
 import { resolveMapSheetSnap, type MapSheetSnap } from "@/lib/sheet-drag";
 import { TRAIN_ARROW_PATH } from "@/lib/train-arrow";
@@ -41,7 +52,7 @@ const nextSnap = (s: MapSheetSnap): MapSheetSnap =>
 
 export function MapView() {
   const searchParams = useSearchParams();
-  const { trains: allTrains, disruptions } = useLiveTrains(10_000);
+  const { trains: allTrains, disruptions, estimated: trainsEstimated } = useLiveTrains(10_000);
   const { alerts: globalAlerts } = useLiveData();
 
   const initialTrain = searchParams.get("train");
@@ -62,9 +73,10 @@ export function MapView() {
   const [showList, setShowList] = useState(false);
   const [showAlarm, setShowAlarm] = useState(false);
 
-  const { train: detailedTrain } = useLiveTrainDetail(selectedTripId, {
+  const { train: detailedTrain, estimated: detailEstimated } = useLiveTrainDetail(selectedTripId, {
     liveSocket: selectedTripId !== null && (followedTripId === selectedTripId || showAlarm),
   });
+  const selectedTrainEstimated = detailEstimated || trainsEstimated;
   const [sheetSnap, setSheetSnap] = useState<MapSheetSnap>("peek");
   // While the handle or top header is dragged, the sheet follows the finger at this height (px).
   const [dragHeight, setDragHeight] = useState<number | null>(null);
@@ -77,6 +89,76 @@ export function MapView() {
   const [desktopWidth, setDesktopWidth] = useState(DESKTOP_PANEL_DEFAULT_PX);
   const [resizingDesktop, setResizingDesktop] = useState(false);
   const desktopResizeDrag = useRef<{ startX: number; startWidth: number } | null>(null);
+
+  const [offlineStatus, setOfflineStatus] = useState<OfflineMapStatus>({
+    saved: false,
+    bytes: null,
+    backend: null,
+  });
+  const [offlineSizeBytes, setOfflineSizeBytes] = useState(DEFAULT_OFFLINE_MAP_BYTES);
+  const [savingOfflineMap, setSavingOfflineMap] = useState(false);
+  const [saveProgressPct, setSaveProgressPct] = useState(0);
+  const [offlineMapError, setOfflineMapError] = useState<string | null>(null);
+  const [iosSafariHint, setIosSafariHint] = useState(false);
+  const saveMapAbortRef = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    setIosSafariHint(isIosSafariNotStandalone());
+    let active = true;
+    const refreshStatus = () => {
+      void getOfflineMapStatus().then((st) => {
+        if (active) setOfflineStatus(st);
+      });
+    };
+    refreshStatus();
+    const ac = new AbortController();
+    void fetchOfflineMapSize(ac.signal).then((bytes) => {
+      if (active) setOfflineSizeBytes(bytes);
+    });
+    const unsub = onOfflineMapChange(refreshStatus);
+    return () => {
+      active = false;
+      ac.abort();
+      unsub();
+    };
+  }, []);
+
+  const handleSaveOfflineMap = async () => {
+    saveMapAbortRef.current?.abort();
+    const ac = new AbortController();
+    saveMapAbortRef.current = ac;
+    setSavingOfflineMap(true);
+    setSaveProgressPct(0);
+    setOfflineMapError(null);
+    try {
+      const { bytes } = await saveOfflineMap({
+        signal: ac.signal,
+        onProgress: (loaded, total) => {
+          setSaveProgressPct(Math.min(100, Math.round((loaded / Math.max(1, total)) * 100)));
+        },
+      });
+      setOfflineStatus({ saved: true, bytes, backend: "opfs" });
+    } catch (err) {
+      if (!(err instanceof Error && err.name === "AbortError")) {
+        setOfflineMapError(err instanceof Error ? err.message : "Could not save offline map.");
+      }
+    } finally {
+      setSavingOfflineMap(false);
+      saveMapAbortRef.current = null;
+    }
+  };
+
+  const handleCancelOfflineSave = () => {
+    saveMapAbortRef.current?.abort();
+    saveMapAbortRef.current = null;
+    setSavingOfflineMap(false);
+  };
+
+  const handleRemoveOfflineMap = async () => {
+    setOfflineMapError(null);
+    await removeOfflineMap();
+    setOfflineStatus({ saved: false, bytes: null, backend: null });
+  };
 
   const clampDesktopWidth = (rawWidth: number) => {
     const viewportCap =
@@ -475,15 +557,25 @@ export function MapView() {
             Next: {getStationName(selectedTrain.nextStationId)} in{" "}
             {selectedTrain.status === "AT_STATION" && selectedTrain.etaNextSec === 0
               ? "now"
-              : `${etaMin} min`}
+              : `${selectedTrainEstimated ? "~" : ""}${etaMin} min`}
             , Platform {selectedTrain.nextPlatformCode}
           </p>
           {delayLabel && (
             <p className="type-small" style={{ color: "var(--signal-attention)" }}>
-              {delayLabel}
+              {selectedTrainEstimated ? `~${delayLabel}` : delayLabel}
             </p>
           )}
-          {!selectedTrain.realtime && (
+          {selectedTrainEstimated && selectedTrain.upcomingStops.length > 0 && (
+            <p className="type-small tnum" style={{ color: "var(--text-2)" }}>
+              Upcoming:{" "}
+              {selectedTrain.upcomingStops
+                .filter((s) => !s.skipped)
+                .slice(0, 4)
+                .map((s) => `${getStationName(s.stationId)} ~${formatClockTime(s.arrivalSec)}`)
+                .join(" · ")}
+            </p>
+          )}
+          {!selectedTrain.realtime && !selectedTrainEstimated && (
             <p className="type-small" style={{ color: "var(--text-2)" }}>
               Scheduled time. BART has no live data for this train.
             </p>
@@ -685,12 +777,68 @@ export function MapView() {
         )}
 
         <div className={styles.panelLegal}>
-          <Link href="/privacy" className="type-micro" style={{ color: "var(--text-3)" }}>
-            Privacy
-          </Link>
-          <Link href="/terms" className="type-micro" style={{ color: "var(--text-3)" }}>
-            Terms
-          </Link>
+          <div className={styles.offlineMapRow}>
+            {savingOfflineMap ? (
+              <>
+                <div className={styles.offlineMapSaved}>
+                  <span className="type-small tnum" style={{ color: "var(--text-2)" }}>
+                    Saving offline map… {saveProgressPct}%
+                  </span>
+                  <Button variant="quiet" onClick={handleCancelOfflineSave}>
+                    Cancel
+                  </Button>
+                </div>
+                <div
+                  className={styles.offlineMapProgress}
+                  role="progressbar"
+                  aria-valuenow={saveProgressPct}
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                >
+                  <div
+                    className={styles.offlineMapProgressFill}
+                    style={{ width: `${saveProgressPct}%` }}
+                  />
+                </div>
+              </>
+            ) : offlineStatus.saved ? (
+              <div className={styles.offlineMapSaved}>
+                <span className="type-small tnum" style={{ color: "var(--text-2)" }}>
+                  Offline map saved ({formatMb(offlineStatus.bytes ?? offlineSizeBytes)})
+                </span>
+                <Button variant="quiet" onClick={() => void handleRemoveOfflineMap()}>
+                  Remove
+                </Button>
+              </div>
+            ) : (
+              <div>
+                <Button variant="secondary" onClick={() => void handleSaveOfflineMap()}>
+                  Save offline map ({formatMb(offlineSizeBytes)})
+                </Button>
+              </div>
+            )}
+
+            {iosSafariHint && (
+              <p className="type-micro" style={{ margin: 0, color: "var(--text-3)" }}>
+                Safari may delete it after a week without a visit. Add Tidebound to your Home Screen
+                to keep it.
+              </p>
+            )}
+            {offlineMapError && (
+              <p className="type-micro" style={{ margin: 0, color: "var(--signal-critical)" }}>
+                {offlineMapError}
+              </p>
+            )}
+          </div>
+
+          <div className={styles.panelLegalLinks}>
+            <Link href="/privacy" className="type-micro" style={{ color: "var(--text-3)" }}>
+              Privacy
+            </Link>
+            <Link href="/terms" className="type-micro" style={{ color: "var(--text-3)" }}>
+              Terms
+            </Link>
+          </div>
         </div>
       </div>
     );

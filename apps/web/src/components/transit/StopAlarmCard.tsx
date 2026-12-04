@@ -12,6 +12,7 @@ import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { SignalGlyph } from "@/components/ui/SignalGlyph";
 import { getStationName } from "@/lib/bart-static";
 import { formatClockTime } from "@/lib/format";
+import { useLiveData } from "@/lib/live-data";
 import { SAMPLE_DATA_ONLY } from "@/lib/mock-data";
 import { usePreferences } from "@/lib/preferences";
 import type { TrackedTrain } from "@/lib/types";
@@ -39,6 +40,8 @@ export function StopAlarmCard({
   previewState,
 }: StopAlarmCardProps) {
   const { stopAlarms, armStopAlarm, cancelStopAlarm, showToast } = usePreferences();
+  const { offline } = useLiveData();
+  const timePrefix = offline ? "~" : "";
 
   const selectableStops = useMemo(
     () => train.upcomingStops.filter((s) => !s.skipped),
@@ -166,11 +169,13 @@ export function StopAlarmCard({
         <p className="type-heading tnum">
           Alarm at{" "}
           <ChangedValue changed={movedByDelay} triggerKey={simulatedShiftSec}>
+            {timePrefix}
             {formatClockTime(alarmSec)}
           </ChangedValue>
         </p>
         <p className="type-small tnum" style={{ color: "var(--text-2)" }}>
-          Arrives {formatClockTime(arrivalSec)}
+          Arrives {timePrefix}
+          {formatClockTime(arrivalSec)}
         </p>
         {movedByDelay && (
           <p className="type-small" style={{ color: "var(--signal-attention)" }}>

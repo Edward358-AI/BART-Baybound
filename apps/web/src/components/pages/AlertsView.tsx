@@ -31,7 +31,7 @@ const TYPE_OPTIONS = [
 
 export function AlertsView() {
   const searchParams = useSearchParams();
-  const { alerts, planned, snapshot } = useLiveData();
+  const { alerts, planned, snapshot, offline, alertsUpdatedAtMs } = useLiveData();
   const { hydrated, dismissedAlerts, dismissAlert } = usePreferences();
 
   // Visiting /alerts acknowledges active service advisories so the mobile bottom-tab dot clears
@@ -98,16 +98,21 @@ export function AlertsView() {
       (sourceFilter === "gtfs-rt" ? item.kind === "service" : item.kind !== "service"),
   );
 
-  const checkedTime = snapshot.updatedAtMs
-    ? formatEpochClockTime(snapshot.updatedAtMs)
-    : "Checking now";
+  const lastCheckedTs = alertsUpdatedAtMs ?? snapshot.updatedAtMs;
+  const checkedText = offline
+    ? lastCheckedTs
+      ? `As of ${formatEpochClockTime(lastCheckedTs)}`
+      : "Offline"
+    : lastCheckedTs
+      ? `Checked at ${formatEpochClockTime(lastCheckedTs)}`
+      : "Checking now";
 
   return (
     <div className={`container ${styles.page}`}>
       <header className={styles.header}>
         <h1 className="type-title">Alerts</h1>
         <p className="type-small tnum" style={{ color: "var(--text-3)" }}>
-          Checked at {checkedTime}
+          {checkedText}
         </p>
       </header>
 

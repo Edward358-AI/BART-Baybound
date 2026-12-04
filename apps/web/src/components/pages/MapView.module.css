@@ -457,5 +457,37 @@
   padding-top: 12px;
   border-top: 1px solid var(--border);
   display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.offlineMapRow {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.offlineMapSaved {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.offlineMapProgress {
+  height: 3px;
+  border-radius: 999px;
+  background-color: var(--surface-3);
+  overflow: hidden;
+}
+
+.offlineMapProgressFill {
+  height: 100%;
+  background-color: var(--text-1);
+  transition: width 150ms linear;
+}
+
+.panelLegalLinks {
+  display: flex;
   gap: 16px;
 }

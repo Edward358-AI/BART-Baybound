@@ -27,8 +27,10 @@ const SECTIONS: readonly LegalSection[] = [
         </ul>
         <p>Clearing your browser&apos;s site data for Tidebound removes all of it.</p>
         <p>
-          Tidebound also saves its pages, code, and BART&apos;s schedule on your device for offline
-          use so the app still opens with no signal. Nothing about you leaves your device.
+          Tidebound also caches its pages, code, BART&apos;s schedule, the last live delays and
+          alerts, and the server clock offset locally on your device so estimates keep working with
+          no signal. If you tap &quot;Save offline map&quot;, the offline street map stays in your
+          browser&apos;s local storage until you remove it. Nothing about you leaves your device.
         </p>
       </>
     ),

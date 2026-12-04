@@ -13,7 +13,14 @@ import {
   type ReactNode,
 } from "react";
 
-import { ApiError, fetchAlerts, fetchDepartures, fetchTrainDetail, fetchTrains } from "./api";
+import {
+  ApiError,
+  fetchAlerts,
+  fetchDepartures,
+  fetchOverlay,
+  fetchTrainDetail,
+  fetchTrains,
+} from "./api";
 import { shouldAcceptSnapshot } from "./format";
 import {
   MOCK_ALERTS,
@@ -22,6 +29,15 @@ import {
   SAMPLE_DATA_ONLY,
   getMockDeparturesForStation,
 } from "./mock-data";
+import { loadOfflineEngine } from "./offline-loader";
+import {
+  readStoredAlerts,
+  readStoredOverlay,
+  resolveOfflineOverlay,
+  writeStoredAlerts,
+  writeStoredOverlay,
+  type StoredOverlayRecord,
+} from "./offline-store";
 import { normalizeSocketTrain, subscribeTrain } from "./realtime";
 import { noteServerTime, serverNowMs } from "./server-clock";
 import type {
@@ -35,8 +51,10 @@ import type {
 interface LiveDataContextValue {
   alerts: readonly ServiceAlert[];
   planned: readonly PlannedAdvisory[];
+  alertsUpdatedAtMs: number | null;
   snapshot: SnapshotMeta;
   offline: boolean;
+  storedOverlay: StoredOverlayRecord | null;
   reportSnapshot: (meta: SnapshotMeta, source?: "live" | "alerts") => void;
   setOffline: (offline: boolean) => void;
 }
@@ -48,6 +66,17 @@ const INITIAL_LIVE_SNAPSHOT: SnapshotMeta = {
   stale: false,
 };
 
+const OFFLINE_RETRY_MS = 10_000;
+const SLOW_POLL_MS = 60_000;
+
+function isAbortError(err: unknown): boolean {
+  return err instanceof Error && err.name === "AbortError";
+}
+
+function isNavigatorOffline(): boolean {
+  return typeof navigator !== "undefined" && navigator.onLine === false;
+}
+
 const LiveDataContext = createContext<LiveDataContextValue | null>(null);
 
 export function LiveDataProvider({ children }: { children: ReactNode }) {
@@ -55,10 +84,12 @@ export function LiveDataProvider({ children }: { children: ReactNode }) {
     SAMPLE_DATA_ONLY ? MOCK_ALERTS : [],
   );
   const [planned, setPlanned] = useState<readonly PlannedAdvisory[]>([]);
+  const [alertsUpdatedAtMs, setAlertsUpdatedAtMs] = useState<number | null>(null);
   const [snapshot, setSnapshot] = useState<SnapshotMeta>(
     SAMPLE_DATA_ONLY ? MOCK_SNAPSHOT : INITIAL_LIVE_SNAPSHOT,
   );
   const [offline, setOffline] = useState(false);
+  const [storedOverlay, setStoredOverlay] = useState<StoredOverlayRecord | null>(null);
 
   const reportSnapshot = useCallback((next: SnapshotMeta, source: "live" | "alerts" = "live") => {
     noteServerTime(next);
@@ -70,42 +101,107 @@ export function LiveDataProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (SAMPLE_DATA_ONLY) return;
 
+    const cachedAlerts = readStoredAlerts();
+    if (cachedAlerts) {
+      setAlerts(cachedAlerts.alerts);
+      setPlanned(cachedAlerts.planned);
+      setAlertsUpdatedAtMs(cachedAlerts.updatedAtMs);
+    }
+    const cachedOverlay = readStoredOverlay();
+    if (cachedOverlay) {
+      setStoredOverlay(cachedOverlay);
+    }
+
+    // Warm the lazy timetable/math chunk shortly after initial mount so SW caches it while online.
+    const warmTimer = window.setTimeout(() => {
+      void loadOfflineEngine().catch(() => {});
+    }, 1_500);
+
     let cancelled = false;
     let controller: AbortController | null = null;
+    let nextTimer: number | null = null;
 
-    const loadAlerts = async () => {
-      if (document.hidden) return;
-      controller?.abort();
-      controller = new AbortController();
-      try {
-        const res = await fetchAlerts({ signal: controller.signal });
-        if (cancelled) return;
-        setAlerts(res.alerts);
-        setPlanned(res.planned ?? []);
-        reportSnapshot(res.snapshot, "alerts");
-      } catch (err) {
-        if (cancelled || (err instanceof Error && err.name === "AbortError")) return;
-        setOffline(true);
-      }
+    const scheduleNext = (delayMs: number) => {
+      if (nextTimer !== null) window.clearTimeout(nextTimer);
+      if (cancelled) return;
+      nextTimer = window.setTimeout(() => {
+        void pollSlowFeeds(false);
+      }, delayMs);
     };
 
-    void loadAlerts();
-    const timer = window.setInterval(() => {
-      void loadAlerts();
-    }, 60_000);
+    const pollSlowFeeds = async (force: boolean) => {
+      if (cancelled || (document.hidden && !force)) {
+        scheduleNext(SLOW_POLL_MS);
+        return;
+      }
+      if (isNavigatorOffline()) {
+        setOffline(true);
+        scheduleNext(OFFLINE_RETRY_MS);
+        return;
+      }
+
+      controller?.abort();
+      controller = new AbortController();
+      let anyFailed = false;
+
+      const [alertsRes, overlayRes] = await Promise.allSettled([
+        fetchAlerts({ signal: controller.signal }),
+        fetchOverlay({ signal: controller.signal }),
+      ]);
+      if (cancelled) return;
+
+      if (alertsRes.status === "fulfilled") {
+        const res = alertsRes.value;
+        setAlerts(res.alerts);
+        setPlanned(res.planned ?? []);
+        setAlertsUpdatedAtMs(res.snapshot.updatedAtMs);
+        writeStoredAlerts(res.alerts, res.planned ?? [], res.snapshot);
+        reportSnapshot(res.snapshot, "alerts");
+      } else if (!isAbortError(alertsRes.reason)) {
+        anyFailed = true;
+      }
+
+      if (overlayRes.status === "fulfilled") {
+        const res = overlayRes.value;
+        noteServerTime(res.snapshot);
+        const saved = writeStoredOverlay(res.overlay, res.snapshot);
+        setStoredOverlay(saved);
+      } else if (!isAbortError(overlayRes.reason)) {
+        anyFailed = true;
+      }
+
+      if (anyFailed && alertsRes.status === "rejected" && !isAbortError(alertsRes.reason)) {
+        setOffline(true);
+      }
+
+      scheduleNext(anyFailed ? OFFLINE_RETRY_MS : SLOW_POLL_MS);
+    };
+
+    void pollSlowFeeds(true);
 
     const onVisibility = () => {
       if (!document.hidden) {
-        void loadAlerts();
+        void pollSlowFeeds(false);
       }
     };
+    const onOnline = () => {
+      void pollSlowFeeds(true);
+    };
+    const onOffline = () => {
+      setOffline(true);
+    };
     document.addEventListener("visibilitychange", onVisibility);
+    window.addEventListener("online", onOnline);
+    window.addEventListener("offline", onOffline);
 
     return () => {
       cancelled = true;
+      window.clearTimeout(warmTimer);
+      if (nextTimer !== null) window.clearTimeout(nextTimer);
       controller?.abort();
-      window.clearInterval(timer);
       document.removeEventListener("visibilitychange", onVisibility);
+      window.removeEventListener("online", onOnline);
+      window.removeEventListener("offline", onOffline);
     };
   }, [reportSnapshot]);
 
@@ -113,12 +209,14 @@ export function LiveDataProvider({ children }: { children: ReactNode }) {
     () => ({
       alerts,
       planned,
+      alertsUpdatedAtMs,
       snapshot,
       offline,
+      storedOverlay,
       reportSnapshot,
       setOffline,
     }),
-    [alerts, offline, planned, reportSnapshot, snapshot],
+    [alerts, alertsUpdatedAtMs, offline, planned, reportSnapshot, snapshot, storedOverlay],
   );
 
   return <LiveDataContext.Provider value={value}>{children}</LiveDataContext.Provider>;
@@ -140,10 +238,15 @@ export function useLiveDepartures(
   alerts: readonly ServiceAlert[];
   loading: boolean;
   error: string | null;
+  estimated: boolean;
+  offlineMode: "estimated" | "schedule-only" | null;
+  offlineAgeMs: number | null;
 } {
-  const { reportSnapshot, setOffline, alerts: globalAlerts } = useLiveData();
+  const { reportSnapshot, setOffline, alerts: globalAlerts, storedOverlay } = useLiveData();
   const intervalMs = opts?.intervalMs ?? 15_000;
   const enabled = opts?.enabled ?? true;
+  const storedOverlayRef = useRef(storedOverlay);
+  storedOverlayRef.current = storedOverlay;
 
   const [departures, setDepartures] = useState<readonly EnrichedDeparture[]>(() =>
     SAMPLE_DATA_ONLY ? getMockDeparturesForStation(stationId) : [],
@@ -153,6 +256,9 @@ export function useLiveDepartures(
   );
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [estimated, setEstimated] = useState(false);
+  const [offlineMode, setOfflineMode] = useState<"estimated" | "schedule-only" | null>(null);
+  const [offlineAgeMs, setOfflineAgeMs] = useState<number | null>(null);
   const hasLoadedRef = useRef(false);
 
   useEffect(() => {
@@ -161,6 +267,9 @@ export function useLiveDepartures(
       setStationAlerts(MOCK_ALERTS.filter((a) => a.affectedStationIds.includes(stationId)));
       setLoading(false);
       setError(null);
+      setEstimated(false);
+      setOfflineMode(null);
+      setOfflineAgeMs(null);
       return;
     }
     if (!enabled) return;
@@ -169,12 +278,56 @@ export function useLiveDepartures(
     setDepartures([]);
     setStationAlerts([]);
     setError(null);
+    setEstimated(false);
+    setOfflineMode(null);
+    setOfflineAgeMs(null);
     let cancelled = false;
     let controller: AbortController | null = null;
     let spinnerTimer: number | null = null;
+    let nextTimer: number | null = null;
+
+    const scheduleNext = (delayMs: number) => {
+      if (nextTimer !== null) window.clearTimeout(nextTimer);
+      if (cancelled) return;
+      nextTimer = window.setTimeout(() => {
+        void load(false);
+      }, delayMs);
+    };
+
+    const runOfflineFallback = async (fallbackErr?: unknown) => {
+      try {
+        const engine = await loadOfflineEngine();
+        if (cancelled) return;
+        const resolved = resolveOfflineOverlay(storedOverlayRef.current ?? readStoredOverlay());
+        const est = engine.estimateDeparturesOffline(stationId, resolved.overlay, serverNowMs());
+        setDepartures(est);
+        setEstimated(true);
+        setOfflineMode(resolved.mode);
+        setOfflineAgeMs(resolved.ageMs);
+        setError(null);
+        setLoading(false);
+        hasLoadedRef.current = true;
+      } catch {
+        if (cancelled) return;
+        setLoading(false);
+        setError(
+          fallbackErr instanceof ApiError ? fallbackErr.message : "Could not load departures.",
+        );
+      }
+    };
 
     const load = async (initial: boolean) => {
-      if (document.hidden && !initial) return;
+      if (cancelled || (document.hidden && !initial)) {
+        scheduleNext(intervalMs);
+        return;
+      }
+      if (isNavigatorOffline()) {
+        setOffline(true);
+        await runOfflineFallback();
+        scheduleNext(OFFLINE_RETRY_MS);
+        return;
+      }
+
       controller?.abort();
       controller = new AbortController();
 
@@ -195,34 +348,40 @@ export function useLiveDepartures(
         setStationAlerts(res.alerts);
         setLoading(false);
         setError(null);
+        setEstimated(false);
+        setOfflineMode(null);
+        setOfflineAgeMs(null);
         reportSnapshot(res.snapshot, "alerts");
+        scheduleNext(intervalMs);
       } catch (err) {
-        if (cancelled || (err instanceof Error && err.name === "AbortError")) return;
+        if (cancelled || isAbortError(err)) return;
         if (spinnerTimer !== null) window.clearTimeout(spinnerTimer);
-        setLoading(false);
-        setError(err instanceof ApiError ? err.message : "Could not load departures.");
         setOffline(true);
+        await runOfflineFallback(err);
+        scheduleNext(OFFLINE_RETRY_MS);
       }
     };
 
     void load(true);
-    const timer = window.setInterval(() => {
-      void load(false);
-    }, intervalMs);
 
     const onVisibility = () => {
       if (!document.hidden) {
         void load(false);
       }
     };
+    const onOnline = () => {
+      void load(false);
+    };
     document.addEventListener("visibilitychange", onVisibility);
+    window.addEventListener("online", onOnline);
 
     return () => {
       cancelled = true;
       if (spinnerTimer !== null) window.clearTimeout(spinnerTimer);
+      if (nextTimer !== null) window.clearTimeout(nextTimer);
       controller?.abort();
-      window.clearInterval(timer);
       document.removeEventListener("visibilitychange", onVisibility);
+      window.removeEventListener("online", onOnline);
     };
   }, [enabled, intervalMs, reportSnapshot, setOffline, stationId]);
 
@@ -237,6 +396,9 @@ export function useLiveDepartures(
     alerts: effectiveAlerts,
     loading,
     error,
+    estimated,
+    offlineMode,
+    offlineAgeMs,
   };
 }
 
@@ -244,13 +406,22 @@ export function useLiveTrains(intervalMs = 10_000): {
   trains: readonly TrackedTrain[];
   disruptions: readonly Disruption[];
   loading: boolean;
+  estimated: boolean;
+  offlineMode: "estimated" | "schedule-only" | null;
+  offlineAgeMs: number | null;
 } {
-  const { reportSnapshot, setOffline } = useLiveData();
+  const { reportSnapshot, setOffline, storedOverlay } = useLiveData();
+  const storedOverlayRef = useRef(storedOverlay);
+  storedOverlayRef.current = storedOverlay;
+
   const [trains, setTrains] = useState<readonly TrackedTrain[]>(
     SAMPLE_DATA_ONLY ? MOCK_TRAINS : [],
   );
   const [disruptions, setDisruptions] = useState<readonly Disruption[]>([]);
   const [loading, setLoading] = useState(false);
+  const [estimated, setEstimated] = useState(false);
+  const [offlineMode, setOfflineMode] = useState<"estimated" | "schedule-only" | null>(null);
+  const [offlineAgeMs, setOfflineAgeMs] = useState<number | null>(null);
   const hasLoadedRef = useRef(false);
 
   useEffect(() => {
@@ -258,15 +429,56 @@ export function useLiveTrains(intervalMs = 10_000): {
       setTrains(MOCK_TRAINS);
       setDisruptions([]);
       setLoading(false);
+      setEstimated(false);
+      setOfflineMode(null);
+      setOfflineAgeMs(null);
       return;
     }
 
     let cancelled = false;
     let controller: AbortController | null = null;
     let spinnerTimer: number | null = null;
+    let nextTimer: number | null = null;
+
+    const scheduleNext = (delayMs: number) => {
+      if (nextTimer !== null) window.clearTimeout(nextTimer);
+      if (cancelled) return;
+      nextTimer = window.setTimeout(() => {
+        void load(false);
+      }, delayMs);
+    };
+
+    const runOfflineFallback = async () => {
+      try {
+        const engine = await loadOfflineEngine();
+        if (cancelled) return;
+        const resolved = resolveOfflineOverlay(storedOverlayRef.current ?? readStoredOverlay());
+        const est = engine.estimateTrainsOffline(resolved.overlay, serverNowMs());
+        setTrains(est);
+        setDisruptions([]);
+        setEstimated(true);
+        setOfflineMode(resolved.mode);
+        setOfflineAgeMs(resolved.ageMs);
+        setLoading(false);
+        hasLoadedRef.current = true;
+      } catch {
+        if (cancelled) return;
+        setLoading(false);
+      }
+    };
 
     const load = async (initial: boolean) => {
-      if (document.hidden && !initial) return;
+      if (cancelled || (document.hidden && !initial)) {
+        scheduleNext(intervalMs);
+        return;
+      }
+      if (isNavigatorOffline()) {
+        setOffline(true);
+        await runOfflineFallback();
+        scheduleNext(OFFLINE_RETRY_MS);
+        return;
+      }
+
       controller?.abort();
       controller = new AbortController();
 
@@ -286,99 +498,159 @@ export function useLiveTrains(intervalMs = 10_000): {
         setTrains(res.trains);
         setDisruptions(res.disruptions);
         setLoading(false);
+        setEstimated(false);
+        setOfflineMode(null);
+        setOfflineAgeMs(null);
         reportSnapshot(res.snapshot, "alerts");
+        scheduleNext(intervalMs);
       } catch (err) {
-        if (cancelled || (err instanceof Error && err.name === "AbortError")) return;
+        if (cancelled || isAbortError(err)) return;
         if (spinnerTimer !== null) window.clearTimeout(spinnerTimer);
-        setLoading(false);
         setOffline(true);
+        await runOfflineFallback();
+        scheduleNext(OFFLINE_RETRY_MS);
       }
     };
 
     void load(true);
-    const timer = window.setInterval(() => {
-      void load(false);
-    }, intervalMs);
 
     const onVisibility = () => {
       if (!document.hidden) {
         void load(false);
       }
     };
+    const onOnline = () => {
+      void load(false);
+    };
     document.addEventListener("visibilitychange", onVisibility);
+    window.addEventListener("online", onOnline);
 
     return () => {
       cancelled = true;
       if (spinnerTimer !== null) window.clearTimeout(spinnerTimer);
+      if (nextTimer !== null) window.clearTimeout(nextTimer);
       controller?.abort();
-      window.clearInterval(timer);
       document.removeEventListener("visibilitychange", onVisibility);
+      window.removeEventListener("online", onOnline);
     };
   }, [intervalMs, reportSnapshot, setOffline]);
 
-  return { trains, disruptions, loading };
+  return { trains, disruptions, loading, estimated, offlineMode, offlineAgeMs };
 }
 
 export function useLiveTrainDetail(
   tripId: string | null,
   opts?: { liveSocket?: boolean },
-): { train: TrackedTrain | null; loading: boolean } {
-  const { reportSnapshot } = useLiveData();
+): { train: TrackedTrain | null; loading: boolean; estimated: boolean } {
+  const { reportSnapshot, setOffline, storedOverlay } = useLiveData();
+  const storedOverlayRef = useRef(storedOverlay);
+  storedOverlayRef.current = storedOverlay;
   const liveSocket = opts?.liveSocket ?? false;
   const [train, setTrain] = useState<TrackedTrain | null>(() =>
     SAMPLE_DATA_ONLY && tripId ? (MOCK_TRAINS.find((t) => t.tripId === tripId) ?? null) : null,
   );
   const [loading, setLoading] = useState(false);
+  const [estimated, setEstimated] = useState(false);
 
   useEffect(() => {
     if (!tripId) {
       setTrain(null);
       setLoading(false);
+      setEstimated(false);
       return;
     }
 
     if (SAMPLE_DATA_ONLY) {
       setTrain(MOCK_TRAINS.find((t) => t.tripId === tripId) ?? null);
       setLoading(false);
+      setEstimated(false);
       return;
     }
 
     let cancelled = false;
-    const controller = new AbortController();
-    const spinnerTimer = window.setTimeout(() => {
-      if (!cancelled) setLoading(true);
-    }, 300);
+    let controller: AbortController | null = null;
+    let spinnerTimer: number | null = null;
+    let offlineTimer: number | null = null;
 
-    void fetchTrainDetail(tripId, { signal: controller.signal })
-      .then((res) => {
+    const runOfflineEstimate = async () => {
+      try {
+        const engine = await loadOfflineEngine();
         if (cancelled) return;
-        window.clearTimeout(spinnerTimer);
+        const resolved = resolveOfflineOverlay(storedOverlayRef.current ?? readStoredOverlay());
+        const est = engine.estimateTrainDetailOffline(tripId, resolved.overlay, serverNowMs());
+        setTrain(est);
+        setEstimated(true);
         setLoading(false);
+      } catch {
+        if (cancelled) return;
+        setLoading(false);
+      }
+      if (!cancelled) {
+        if (offlineTimer !== null) window.clearTimeout(offlineTimer);
+        offlineTimer = window.setTimeout(() => {
+          void fetchDetail();
+        }, OFFLINE_RETRY_MS);
+      }
+    };
+
+    const fetchDetail = async () => {
+      if (cancelled) return;
+      if (isNavigatorOffline()) {
+        setOffline(true);
+        await runOfflineEstimate();
+        return;
+      }
+
+      controller?.abort();
+      controller = new AbortController();
+      spinnerTimer = window.setTimeout(() => {
+        if (!cancelled) setLoading(true);
+      }, 300);
+
+      try {
+        const res = await fetchTrainDetail(tripId, { signal: controller.signal });
+        if (cancelled) return;
+        if (spinnerTimer !== null) window.clearTimeout(spinnerTimer);
+        setLoading(false);
+        setEstimated(false);
         setTrain(res.train);
         reportSnapshot(res.snapshot, "alerts");
-      })
-      .catch((err) => {
-        if (cancelled || (err instanceof Error && err.name === "AbortError")) return;
-        window.clearTimeout(spinnerTimer);
-        setLoading(false);
-      });
+      } catch (err) {
+        if (cancelled || isAbortError(err)) return;
+        if (spinnerTimer !== null) window.clearTimeout(spinnerTimer);
+        setOffline(true);
+        await runOfflineEstimate();
+      }
+    };
+
+    void fetchDetail();
 
     let unsub = () => {};
     if (liveSocket) {
       unsub = subscribeTrain(tripId, (payload) => {
         if (cancelled) return;
+        if (offlineTimer !== null) window.clearTimeout(offlineTimer);
+        setEstimated(false);
         reportSnapshot(payload.snapshot);
         setTrain(normalizeSocketTrain(payload.train));
       });
     }
 
+    const onOnline = () => {
+      if (offlineTimer !== null) window.clearTimeout(offlineTimer);
+      void fetchDetail();
+    };
+    window.addEventListener("online", onOnline);
+
     return () => {
       cancelled = true;
-      window.clearTimeout(spinnerTimer);
-      controller.abort();
+      if (spinnerTimer !== null) window.clearTimeout(spinnerTimer);
+      if (offlineTimer !== null) window.clearTimeout(offlineTimer);
+      controller?.abort();
+      window.removeEventListener("online", onOnline);
       unsub();
     };
-  }, [liveSocket, reportSnapshot, tripId]);
+  }, [liveSocket, reportSnapshot, setOffline, tripId]);
 
-  return { train, loading };
+  return { train, loading, estimated };
 }

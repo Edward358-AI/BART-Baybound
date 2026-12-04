@@ -113,6 +113,7 @@ export interface MapOverlayState {
   followedTripId: string | null;
   disruptions?: readonly Disruption[];
   elevatorStationIds?: readonly string[];
+  tileCacheRev?: number;
 }
 
 // Crowding (DESIGN.md §11.5): the style draws trains with these numbers and the canvas's tap
@@ -605,7 +606,7 @@ export function buildMapStyle(
     sources: {
       protomaps: {
         type: "vector",
-        url: `pmtiles://${new URL(MAP_TILES_PATH, origin).href}`,
+        url: `pmtiles://${new URL(MAP_TILES_PATH, origin).href}${overlayState.tileCacheRev ? `#${overlayState.tileCacheRev}` : ""}`,
         attribution: OSM_ATTRIBUTION,
       },
       "bart-lines": { type: "geojson", data: linesData },

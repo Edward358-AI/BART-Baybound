@@ -163,6 +163,9 @@ export const STORAGE_KEYS = {
   activeSync: "tidebound.activeSync",
   stopAlarms: "tidebound.stopAlarms",
   heroPlayed: "tidebound.heroPlayed",
+  offlineOverlay: "tidebound.offlineOverlay",
+  offlineAlerts: "tidebound.offlineAlerts",
+  serverClockOffset: "tidebound.serverClockOffset",
 } as const;
 
 export const SITE_METADATA = {

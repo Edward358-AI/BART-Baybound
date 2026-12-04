@@ -59,12 +59,16 @@ export interface EnrichedDeparture {
   realtime: boolean;
   /** From the timetable, for lines BART publishes no countdowns for (the OAK connector). */
   fromSchedule?: boolean;
+  /** True when computed locally in offline fallback mode. */
+  estimated?: boolean;
 }
 
 export interface ItineraryWithWarnings extends TripItinerary {
   id: string;
   warnings: ServiceAlert[];
   allFares: Record<FareCategoryKey, number>;
+  /** True when planned locally on device in offline fallback mode. */
+  estimated?: boolean;
 }
 
 export interface UpcomingStop {

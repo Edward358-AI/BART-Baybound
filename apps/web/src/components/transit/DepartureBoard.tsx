@@ -12,7 +12,7 @@ import { Button } from "@/components/ui/Button";
 import { LineTag } from "@/components/ui/LineTag";
 import { RollingDigits } from "@/components/ui/RollingDigits";
 import { getStationName, lineById } from "@/lib/bart-static";
-import { formatDelay } from "@/lib/format";
+import { formatDelay, formatOfflineEstimateNote } from "@/lib/format";
 import { useLiveData, useLiveDepartures } from "@/lib/live-data";
 import { MOCK_NOW_SEC, SAMPLE_DATA_ONLY } from "@/lib/mock-data";
 import { useHydratedReducedMotion } from "@/lib/motion";
@@ -116,17 +116,26 @@ export function DepartureBoard({
       : null;
 
   const staleMin =
-    snapshot.stale && snapshot.ageMs !== null
+    !live.estimated && snapshot.stale && snapshot.ageMs !== null
       ? Math.max(1, Math.round(snapshot.ageMs / 60_000))
+      : null;
+
+  const offlineNote =
+    departures === undefined && live.estimated
+      ? formatOfflineEstimateNote(live.offlineMode ?? "schedule-only", live.offlineAgeMs, "Times")
       : null;
 
   return (
     <div className={boardClassName}>
-      {staleMin !== null && (
+      {offlineNote ? (
+        <p className="type-small" style={{ color: "var(--text-2)" }}>
+          {offlineNote}
+        </p>
+      ) : staleMin !== null ? (
         <p className="type-small" style={{ color: "var(--text-2)" }}>
           Live data is {staleMin} min old. Times may be off.
         </p>
-      )}
+      ) : null}
 
       {!compact && elevatorAlerts.length > 0 && (
         <Link href={`/alerts?station=${stationId}&type=elevator`} className={styles.elevatorRow}>
@@ -185,11 +194,12 @@ export function DepartureBoard({
                           dep.isLeaving || (hasResolvedSec ? secLeft <= 30 : dep.minutes === 0);
                         const delayText = formatDelay(dep.delaySec);
                         const lineName = lineById.get(dep.lineId)?.name ?? dep.lineId;
+                        const minsText = dep.estimated ? `~${minsLeft}` : String(minsLeft);
                         const ariaLabel =
                           (isLeaving
                             ? `${dep.destinationName} ${lineName} train leaving now, platform ${dep.platformCode}`
-                            : `${dep.destinationName} ${lineName} train in ${minsLeft} minutes, platform ${dep.platformCode}`) +
-                          (dep.fromSchedule ? ", scheduled time" : "");
+                            : `${dep.destinationName} ${lineName} train in ${dep.estimated ? "about " : ""}${minsLeft} minutes, platform ${dep.platformCode}`) +
+                          (dep.fromSchedule ? ", scheduled time" : dep.estimated ? ", estimate" : "");
 
                         const content = (
                           <div className={styles.rowInner}>
@@ -212,7 +222,7 @@ export function DepartureBoard({
                                     className="type-small"
                                     style={{ color: "var(--signal-attention)" }}
                                   >
-                                    {delayText}
+                                    {dep.estimated ? `~${delayText}` : delayText}
                                   </span>
                                 )}
                               </span>
@@ -220,9 +230,16 @@ export function DepartureBoard({
 
                             <div className={styles.rowCountdown}>
                               {isLeaving ? (
-                                <span className="type-body-strong">Leaving</span>
+                                <span className="type-body-strong">
+                                  {dep.estimated ? "~Leaving" : "Leaving"}
+                                </span>
                               ) : (
-                                <span className={styles.countdownPair}>
+                                <span className={styles.countdownPair} aria-label={`${minsText} min`}>
+                                  {dep.estimated && (
+                                    <span className="type-numeric-l" aria-hidden="true">
+                                      ~
+                                    </span>
+                                  )}
                                   <RollingDigits value={minsLeft} className="type-numeric-l" />
                                   <span className="type-small" style={{ color: "var(--text-2)" }}>
                                     min

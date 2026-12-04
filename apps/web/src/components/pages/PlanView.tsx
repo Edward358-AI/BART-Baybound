@@ -21,9 +21,11 @@ import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { StationPicker } from "@/components/ui/StationPicker";
 import { ApiError, fetchTrips } from "@/lib/api";
 import { fareTable, getStationName, stationById } from "@/lib/bart-static";
-import { formatClockTime } from "@/lib/format";
-import { useLiveTrainDetail } from "@/lib/live-data";
+import { formatClockTime, formatOfflineEstimateNote } from "@/lib/format";
+import { useLiveData, useLiveTrainDetail } from "@/lib/live-data";
 import { MOCK_NOW_SEC, SAMPLE_DATA_ONLY, getMockItineraries } from "@/lib/mock-data";
+import { loadOfflineEngine } from "@/lib/offline-loader";
+import { readStoredOverlay, resolveOfflineOverlay } from "@/lib/offline-store";
 import { useClockNowMs, usePreferences } from "@/lib/preferences";
 import { serverNowMs } from "@/lib/server-clock";
 import type { ItineraryWithWarnings, TrackedTrain } from "@/lib/types";
@@ -65,6 +67,7 @@ const MODE_OPTIONS = [
 export function PlanView() {
   const searchParams = useSearchParams();
   const { fareCategory, setFareCategory } = usePreferences();
+  const { alerts, reportSnapshot, setOffline, storedOverlay } = useLiveData();
   const nowMs = useClockNowMs();
 
   const paramFrom = searchParams.get("from")?.toUpperCase() ?? null;
@@ -97,6 +100,17 @@ export function PlanView() {
   const [liveItineraries, setLiveItineraries] = useState<ItineraryWithWarnings[]>([]);
   const [tripLoading, setTripLoading] = useState(false);
   const [tripError, setTripError] = useState<string | null>(null);
+  const [offlineEstimate, setOfflineEstimate] = useState<{
+    mode: "estimated" | "schedule-only";
+    ageMs: number | null;
+  } | null>(null);
+  const [onlineTick, setOnlineTick] = useState(0);
+
+  useEffect(() => {
+    const onOnline = () => setOnlineTick((t) => t + 1);
+    window.addEventListener("online", onOnline);
+    return () => window.removeEventListener("online", onOnline);
+  }, []);
 
   const { train: liveAlarmTrain } = useLiveTrainDetail(
     SAMPLE_DATA_ONLY ? null : (alarmLeg?.tripId ?? null),
@@ -132,6 +146,7 @@ export function PlanView() {
     if (SAMPLE_DATA_ONLY) return;
     if (!fromStation || !toStation || sameStation) {
       setLiveItineraries([]);
+      setOfflineEstimate(null);
       setTripLoading(false);
       setTripError(null);
       return;
@@ -158,12 +173,57 @@ export function PlanView() {
       adjustedParsedTime += 86_400;
     }
     const requestTimeSec = laterFromSec ?? adjustedParsedTime;
+    const validServiceDate = serviceDate && /^\d{8}$/.test(serviceDate) ? serviceDate : undefined;
+
+    const runOfflineFallback = async (fallbackErr?: unknown) => {
+      try {
+        const engine = await loadOfflineEngine();
+        if (cancelled) return;
+        const resolved = resolveOfflineOverlay(storedOverlay ?? readStoredOverlay());
+        const offlineTrips = engine.planTripsOffline(
+          {
+            origin: fromStation,
+            destination: toStation,
+            mode: apiMode,
+            serviceDate: validServiceDate,
+            timeSec: requestTimeSec,
+            maxResults: 4,
+            fareCategory,
+          },
+          resolved.overlay,
+          serverNowMs(),
+          alerts,
+        );
+        window.clearTimeout(spinnerTimer);
+        setTripLoading(false);
+        setTripError(null);
+        setOfflineEstimate({ mode: resolved.mode, ageMs: resolved.ageMs });
+        setLiveItineraries(offlineTrips);
+      } catch {
+        if (cancelled) return;
+        window.clearTimeout(spinnerTimer);
+        setTripLoading(false);
+        setTripError(
+          fallbackErr instanceof ApiError ? fallbackErr.message : "Could not load trips.",
+        );
+      }
+    };
+
+    if (typeof navigator !== "undefined" && navigator.onLine === false) {
+      setOffline(true);
+      void runOfflineFallback();
+      return () => {
+        cancelled = true;
+        window.clearTimeout(spinnerTimer);
+        controller.abort();
+      };
+    }
 
     void fetchTrips({
       origin: fromStation,
       destination: toStation,
       mode: apiMode,
-      serviceDate: serviceDate && /^\d{8}$/.test(serviceDate) ? serviceDate : undefined,
+      serviceDate: validServiceDate,
       timeSec: requestTimeSec,
       maxResults: 4,
       fareCategory,
@@ -173,13 +233,14 @@ export function PlanView() {
         if (cancelled) return;
         window.clearTimeout(spinnerTimer);
         setTripLoading(false);
+        setOfflineEstimate(null);
+        reportSnapshot(res.snapshot, "alerts");
         setLiveItineraries(res.itineraries);
       })
       .catch((err) => {
         if (cancelled || (err instanceof Error && err.name === "AbortError")) return;
-        window.clearTimeout(spinnerTimer);
-        setTripLoading(false);
-        setTripError(err instanceof ApiError ? err.message : "Could not load trips.");
+        setOffline(true);
+        void runOfflineFallback(err);
       });
 
     return () => {
@@ -187,7 +248,21 @@ export function PlanView() {
       window.clearTimeout(spinnerTimer);
       controller.abort();
     };
-  }, [dateInput, fareCategory, fromStation, laterFromSec, mode, sameStation, timeInput, toStation]);
+  }, [
+    alerts,
+    dateInput,
+    fareCategory,
+    fromStation,
+    laterFromSec,
+    mode,
+    onlineTick,
+    reportSnapshot,
+    sameStation,
+    setOffline,
+    storedOverlay,
+    timeInput,
+    toStation,
+  ]);
 
   const mockItineraries = useMemo(() => {
     if (!SAMPLE_DATA_ONLY || !fromStation || !toStation || sameStation) return [];
@@ -472,6 +547,11 @@ export function PlanView() {
             </p>
           ) : (
             <div className={styles.itinerariesStack}>
+              {offlineEstimate && (
+                <p className="type-small" style={{ color: "var(--text-2)" }}>
+                  {formatOfflineEstimateNote(offlineEstimate.mode, offlineEstimate.ageMs, "Trips")}
+                </p>
+              )}
               {itineraries.map((itinerary, idx) => (
                 <ItineraryCard
                   key={itinerary.id}

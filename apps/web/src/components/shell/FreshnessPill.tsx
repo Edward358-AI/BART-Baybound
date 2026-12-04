@@ -1,15 +1,19 @@
 "use client";
 
+import { usePathname } from "next/navigation";
+
 import { SignalGlyph } from "@/components/ui/SignalGlyph";
 import { formatFreshness, snapshotAgeMs } from "@/lib/format";
 import { useLiveData } from "@/lib/live-data";
 import { SAMPLE_DATA_ONLY } from "@/lib/mock-data";
+import { resolveOfflineOverlay } from "@/lib/offline-store";
 import { useClockNowMs } from "@/lib/preferences";
 
 import styles from "./Shell.module.css";
 
 export function FreshnessPill() {
-  const { snapshot, offline } = useLiveData();
+  const pathname = usePathname();
+  const { snapshot, offline, storedOverlay } = useLiveData();
   const nowMs = useClockNowMs();
 
   if (SAMPLE_DATA_ONLY) {
@@ -21,8 +25,18 @@ export function FreshnessPill() {
     );
   }
 
+  const offlineEstimate = offline
+    ? pathname.startsWith("/sync")
+      ? { mode: "offline" as const, ageMs: null }
+      : resolveOfflineOverlay(storedOverlay, Date.now())
+    : undefined;
+
   const liveAgeMs = snapshotAgeMs(snapshot, nowMs);
-  const display = formatFreshness({ ...snapshot, ageMs: liveAgeMs }, offline);
+  const display = formatFreshness(
+    { ...snapshot, ageMs: liveAgeMs },
+    offline,
+    offlineEstimate ? { mode: offlineEstimate.mode, ageMs: offlineEstimate.ageMs } : undefined,
+  );
 
   const glyphTone =
     display.tone === "critical" ? "critical" : display.tone === "stale" ? "muted" : "fine";

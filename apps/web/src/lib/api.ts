@@ -4,6 +4,7 @@ import {
   toServiceClock,
   type Disruption,
   type FareCategoryKey,
+  type RealtimeOverlay,
   type ScheduledDeparture,
   type SyncItinerary,
   type SyncPadding,
@@ -43,32 +44,68 @@ export function getApiBaseUrl(): string {
   return "http://localhost:4000";
 }
 
-async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(`${getApiBaseUrl()}${path}`, {
-    ...init,
-    cache: "no-store",
-    headers: {
-      ...(init?.body ? { "content-type": "application/json" } : {}),
-      ...init?.headers,
-    },
-  });
-  const text = await res.text();
-  let data: unknown = null;
-  if (text) {
-    try {
-      data = JSON.parse(text);
-    } catch {
-      data = null;
+const DEFAULT_TIMEOUT_MS = 5_500;
+
+async function requestJson<T>(
+  path: string,
+  init?: RequestInit,
+  timeoutMs: number = DEFAULT_TIMEOUT_MS,
+): Promise<T> {
+  const controller = new AbortController();
+  let timedOut = false;
+  const callerSignal = init?.signal;
+  const onCallerAbort = () => controller.abort(callerSignal?.reason);
+  if (callerSignal) {
+    if (callerSignal.aborted) {
+      controller.abort(callerSignal.reason);
+    } else {
+      callerSignal.addEventListener("abort", onCallerAbort, { once: true });
     }
   }
-  if (!res.ok) {
-    const errMsg =
-      data && typeof data === "object" && "error" in data && typeof data.error === "string"
-        ? data.error
-        : `Request failed (${res.status})`;
-    throw new ApiError(res.status, errMsg);
+  const timer =
+    timeoutMs > 0
+      ? setTimeout(() => {
+          timedOut = true;
+          controller.abort();
+        }, timeoutMs)
+      : null;
+
+  try {
+    const res = await fetch(`${getApiBaseUrl()}${path}`, {
+      ...init,
+      signal: controller.signal,
+      cache: "no-store",
+      headers: {
+        ...(init?.body ? { "content-type": "application/json" } : {}),
+        ...init?.headers,
+      },
+    });
+    const text = await res.text();
+    let data: unknown = null;
+    if (text) {
+      try {
+        data = JSON.parse(text);
+      } catch {
+        data = null;
+      }
+    }
+    if (!res.ok) {
+      const errMsg =
+        data && typeof data === "object" && "error" in data && typeof data.error === "string"
+          ? data.error
+          : `Request failed (${res.status})`;
+      throw new ApiError(res.status, errMsg);
+    }
+    return data as T;
+  } catch (err) {
+    if (timedOut) {
+      throw new Error("Request timed out");
+    }
+    throw err;
+  } finally {
+    if (timer !== null) clearTimeout(timer);
+    callerSignal?.removeEventListener("abort", onCallerAbort);
   }
-  return data as T;
 }
 
 interface RawBackendDeparture {
@@ -101,6 +138,15 @@ interface AlertsResponse {
 
 export async function fetchAlerts(opts?: { signal?: AbortSignal }): Promise<AlertsResponse> {
   return requestJson<AlertsResponse>("/v1/alerts", { signal: opts?.signal });
+}
+
+export async function fetchOverlay(opts?: { signal?: AbortSignal }): Promise<{
+  overlay: RealtimeOverlay;
+  snapshot: SnapshotMeta;
+}> {
+  return requestJson<{ overlay: RealtimeOverlay; snapshot: SnapshotMeta }>("/v1/overlay", {
+    signal: opts?.signal,
+  });
 }
 
 export async function fetchDepartures(

@@ -14,7 +14,7 @@ TypeScript. One maintainer works on it with AI coding agents.
 ## Where things stand
 
 See **PLAN.md §1 (Status)** for the current state. In short: Phases 0, 1a (`bart-data`, on BART's `google_transit_20260810-20270108_v04.zip`, service through `2027-01-10`), 1b
-(`bart-math` including `deriveUpcomingStops` and `deriveDisruptions`), 1c (`apps/backend`, verified against live BART GTFS-RT & legacy feeds, with `DisruptionWatcher` on `/v1/trains`), `packages/bart-ui`, and `apps/web` (built to [`docs/DESIGN.md`](docs/DESIGN.md) with live `apps/backend` REST + `socket.io` wiring, shared-track map offsets, 10s map tweening verified on live weekday peak traffic, visual-review fixes `T-09`–`T-15`, `StopAlarmMonitor`, and map disruptions `T-29`) are complete. Remaining for Phase 2 launch:
+(`bart-math` including `deriveUpcomingStops` and `deriveDisruptions`), 1c (`apps/backend`, verified against live BART GTFS-RT & legacy feeds, with `DisruptionWatcher` on `/v1/trains`), `packages/bart-ui`, and `apps/web` (built to [`docs/DESIGN.md`](docs/DESIGN.md) with live `apps/backend` REST + `socket.io` wiring, shared-track map offsets, 10s map tweening verified on live weekday peak traffic, visual-review fixes `T-09`–`T-15`, `StopAlarmMonitor`, map disruptions `T-29`, and offline mode `T-17`–`T-23`) are complete. Remaining for Phase 2 launch:
 
 - the maintainer's final read of the Privacy / Terms copy before public launch (plus ongoing work in `TASKS.md`).
 

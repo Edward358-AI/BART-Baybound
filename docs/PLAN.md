@@ -21,7 +21,7 @@ meet at a transfer station, and re-plans live as delays happen.
 | Phase 1a: GTFS data pipeline (`bart-data`)  | ✅ done (BART's `_v04` file, service through `2027-01-10`)                                                                                                          | `97a3bb6` · 2026-09-22 / 2026-12-03 |
 | Phase 1b: transit logic (`bart-math`)       | ✅ done (added `deriveUpcomingStops` and `deriveDisruptions` / `matchDisruptionAlerts`)                                                                             | `05a217a` · 2026-11-19 / 2026-12-03 |
 | Phase 1c: backend engine (`apps/backend`)   | ✅ done (verified against live BART GTFS-RT & legacy feeds; `upcomingStops` and `DisruptionWatcher` on `GET /v1/trains` wired)                                      | 2026-12-03                          |
-| Phase 2: web portal (`apps/web`)            | ✅ live (`apps/backend` REST + `socket.io`, stop alarms, 10s map tweening, T-09–T-15 visual fixes, shared-track offsets, peak crowding, and map disruptions `T-29`) | 2026-12-03                          |
+| Phase 2: web portal (`apps/web`)            | ✅ live (`apps/backend` REST + `socket.io`, stop alarms, 10s map tweening, T-09–T-15 visual fixes, shared-track offsets, peak crowding, map disruptions `T-29`, and offline mode `T-17`–`T-23`) | 2026-12-03                          |
 | Web deploy                                  | ✅ live at https://tidebound-1.vercel.app with live BART data (Vercel; map tiles on Cloudflare R2)                                                                  | 2026-12-03                          |
 | Backend deploy                              | ✅ live on Northflank's free Sandbox, one always-on instance (settings in `apps/backend/README.md`)                                                                 | `a55974b` · 2026-12-03              |
 | Design spec ([`docs/DESIGN.md`](DESIGN.md)) | ✅ settled; all design questions answered                                                                                                                           | 2026-12-02                          |
@@ -35,7 +35,7 @@ September/October timeline below was missed and has been revised.
 
 1. **Legal copy final read**: the Privacy / Terms pages were checked against the live-wired code on
    2026-12-03; the maintainer gives them a final read before public launch.
-2. **Offline mode** (`T-17`–`T-24`): build what [`docs/OFFLINE.md`](OFFLINE.md) specifies.
+2. **Offline mode** (`T-17`–`T-23` built; `T-24` Transbay Tube check remaining): see [`docs/OFFLINE.md`](OFFLINE.md).
 3. **Schedule refresh** (automated by `T-28`): the daily `Refresh schedule` job lands
    BART's next file on its own. The current dataset expires `2027-01-10`; from 7 days before
    that, the job fails (and GitHub emails the maintainer) until BART posts a newer file.

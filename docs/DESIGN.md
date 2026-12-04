@@ -425,15 +425,17 @@ response arrived, timed on the device's own clock (`snapshotAgeMs`). It never co
 clock with the server's `updatedAtMs`, because a device clock set hours off would show data hours
 old.
 
-| State                                                         | Glyph                 | Text                                        |
-| ------------------------------------------------------------- | --------------------- | ------------------------------------------- |
-| `ageMs` < 15s                                                 | ● `--text-1`          | "Live". The tooltip shows "Updated 4s ago". |
-| 15–59s (not `stale`)                                          | ● `--text-1`          | "Updated 22s ago"                           |
-| `stale` (> 30s fast feeds, >= 60s client, >= 3m alerts-only)  | ○ `--text-2`          | "Data 1 min old"                            |
-| Requests failing or socket down                               | ■ `--signal-critical` | "Offline"                                   |
+| State                                                         | Glyph                 | Text                                          |
+| ------------------------------------------------------------- | --------------------- | --------------------------------------------- |
+| `ageMs` < 15s                                                 | ● `--text-1`          | "Live". The tooltip shows "Updated 4s ago".   |
+| 15–59s (not `stale`)                                          | ● `--text-1`          | "Updated 22s ago"                             |
+| `stale` (> 30s fast feeds, >= 60s client, >= 3m alerts-only)  | ○ `--text-2`          | "Data 1 min old"                              |
+| No connection, delays under 30 min old                        | ○ `--text-2`          | "Estimated" (`~` prefix on estimated times)   |
+| No connection, no delays or delays >= 30 min old              | ○ `--text-2`          | "Schedule only" (`~` prefix on estimated times) |
+| Requests failing or socket down (or offline on `/sync`)       | ■ `--signal-critical` | "Offline"                                     |
 
-Offline mode adds "Estimated" and "Schedule only" states ([`OFFLINE.md`](OFFLINE.md) §3);
-they move into this table when `T-20` builds them.
+Offline estimates add `"~"` before estimated times (`~4 min`, `~5:42 pm`), and departure/trip
+lists show a quiet note above the rows stating whether cached delays or the timetable are in use.
 
 Announce state _transitions_ with `aria-live="polite"`, not every tick. When data is stale,
 each departure board also shows one line above the rows: "Live data is 2 min old. Times may be
@@ -1030,6 +1032,7 @@ the empty Departures page, and the station picker's no-results state ("Browse al
     its direction"), a station ring ("Station"), plus swatches for "Delayed", "No service", and
     "Elevator out".
   - A "Show as list" toggle that lists trains in text, for screen readers and keyboard users.
+  - **"Save offline map" control (`T-23`, [`docs/OFFLINE.md`](OFFLINE.md) §4.6):** sits above Privacy/Terms in the panel footer (`Save offline map (43.7 MB)` → progress bar with `Cancel` → `Offline map saved (…)` with `Remove`, plus a quiet iOS home-screen retention note when outside standalone mode). Map tiles try the online archive first and fall back per tile to the saved zoom 0–14 extract without loading the file into RAM.
   - Privacy and Terms links at the bottom.
 - **Train card** (when a train is selected):
   - The line tag and "Toward {headsign}".

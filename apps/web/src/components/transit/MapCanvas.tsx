@@ -27,6 +27,7 @@ import {
   visibleTrains,
 } from "@/lib/map-style";
 import { useHydratedReducedMotion } from "@/lib/motion";
+import { createFallbackPmtilesHandler, onOfflineMapChange } from "@/lib/offline-map";
 import { usePreferences } from "@/lib/preferences";
 import {
   approxDistM,
@@ -401,6 +402,7 @@ export function MapCanvas({
   desktopPanelWidthRef.current = desktopPanelWidth;
   const prevCollapsedRef = useRef(desktopPanelWidth === 0);
   const [map, setMap] = useState<MapLibreMap | null>(null);
+  const [offlineMapRev, setOfflineMapRev] = useState(0);
   // Several trains under one tap: the rider picks one from a short list at the tap.
   const [chooser, setChooser] = useState<Chooser | null>(null);
   const chooserRef = useRef<Chooser | null>(null);
@@ -443,18 +445,17 @@ export function MapCanvas({
     let disposed = false;
     let instance: MapLibreMap | null = null;
 
-    void Promise.all([import("maplibre-gl"), import("pmtiles")]).then(
-      ([maplibregl, { Protocol }]) => {
-        const container = containerRef.current;
-        if (disposed || !container) return;
-        if (!pmtilesRegistered) {
-          // Copied there by scripts/copy-map-worker.mjs on dev and build.
-          maplibregl.setWorkerUrl(`${window.location.origin}/map/maplibre-gl-worker.mjs`);
-          maplibregl.addProtocol("pmtiles", new Protocol().tile);
-          pmtilesRegistered = true;
-        }
+    void Promise.all([import("maplibre-gl")]).then(([maplibregl]) => {
+      const container = containerRef.current;
+      if (disposed || !container) return;
+      if (!pmtilesRegistered) {
+        // Copied there by scripts/copy-map-worker.mjs on dev and build.
+        maplibregl.setWorkerUrl(`${window.location.origin}/map/maplibre-gl-worker.mjs`);
+        maplibregl.addProtocol("pmtiles", createFallbackPmtilesHandler());
+        pmtilesRegistered = true;
+      }
 
-        const m = new maplibregl.Map({
+      const m = new maplibregl.Map({
           container,
           style: { version: 8, sources: {}, layers: [] },
           bounds: MAP_BOUNDS,
@@ -611,11 +612,15 @@ export function MapCanvas({
 
         instance = m;
         setMap(m);
-      },
-    );
+      });
+
+    const unsubOfflineMap = onOfflineMapChange(() => {
+      setOfflineMapRev((r) => r + 1);
+    });
 
     return () => {
       disposed = true;
+      unsubOfflineMap();
       instance?.remove();
     };
   }, []);
@@ -641,6 +646,7 @@ export function MapCanvas({
         followedTripId,
         disruptions: overlayRef.current.disruptions,
         elevatorStationIds: overlayRef.current.elevatorStationIds,
+        tileCacheRev: offlineMapRev,
       }),
     );
   }, [
@@ -652,6 +658,7 @@ export function MapCanvas({
     followedTripId,
     disruptionsKey,
     elevatorKey,
+    offlineMapRev,
   ]);
 
   // Smoothly tween train markers along rendered track curves over 10s between polls/pushes.

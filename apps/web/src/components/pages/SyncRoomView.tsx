@@ -28,8 +28,9 @@ import {
   SAMPLE_DATA_ONLY,
   SYNC_PREVIEW_LINKS,
 } from "@/lib/mock-data";
+import { readStoredSyncSession, writeStoredSyncSession } from "@/lib/offline-store";
 import { useClockNowMs, useElapsedTickSec, usePreferences } from "@/lib/preferences";
-import { subscribeSyncSession } from "@/lib/realtime";
+import { getRealtimeSocket, subscribeSyncSession } from "@/lib/realtime";
 import { diffItineraryFields, pickLocalRiderPlan } from "@/lib/sync-perspective";
 import { clearStoredRiderId, readStoredRiderId, writeStoredRiderId } from "@/lib/sync-storage";
 import type { SyncSession } from "@/lib/types";
@@ -39,9 +40,10 @@ import styles from "./SyncRoomView.module.css";
 export function SyncRoomView({ code }: { code: string }) {
   const router = useRouter();
   const { showToast, setActiveSync, clearActiveSync } = usePreferences();
-  const { reportSnapshot } = useLiveData();
+  const { reportSnapshot, offline, setOffline } = useLiveData();
   const elapsedTickSec = useElapsedTickSec();
   const nowMs = useClockNowMs();
+  const [socketDisconnected, setSocketDisconnected] = useState(false);
 
   const normalized = code.trim().toUpperCase();
   const initialSession = SAMPLE_DATA_ONLY ? (MOCK_SYNC_SESSIONS[normalized] ?? null) : null;
@@ -82,6 +84,7 @@ export function SyncRoomView({ code }: { code: string }) {
       .then((res) => {
         if (cancelled) return;
         reportSnapshot(res.snapshot);
+        writeStoredSyncSession(res.session);
         setSession(res.session);
         const recognized = Boolean(
           storedRider && res.session.riders.some((r) => r.id === storedRider),
@@ -97,15 +100,35 @@ export function SyncRoomView({ code }: { code: string }) {
         if (err instanceof ApiError && err.status === 404) {
           clearActiveSync(normalized);
           clearStoredRiderId(normalized);
+          setSession(null);
+          setLoading(false);
+          return;
         }
-        setSession(null);
+        setOffline(true);
+        const cached = readStoredSyncSession(normalized);
+        if (cached) {
+          setSession(cached);
+          const recognized = Boolean(storedRider && cached.riders.some((r) => r.id === storedRider));
+          setIsParticipant(recognized || cached.status !== "WAITING");
+        } else {
+          setSession(null);
+        }
         setLoading(false);
       });
+
+    const socket = getRealtimeSocket();
+    const onDisconnect = () => setSocketDisconnected(true);
+    const onConnect = () => setSocketDisconnected(false);
+    socket?.on("disconnect", onDisconnect);
+    socket?.on("connect_error", onDisconnect);
+    socket?.on("connect", onConnect);
 
     const unsub = subscribeSyncSession(normalized, {
       onState: (payload) => {
         if (cancelled) return;
+        setSocketDisconnected(false);
         reportSnapshot(payload.snapshot);
+        writeStoredSyncSession(payload.session);
         setSession((cur) => {
           if (
             cur &&
@@ -120,6 +143,7 @@ export function SyncRoomView({ code }: { code: string }) {
       },
       onUpdate: (payload) => {
         if (cancelled) return;
+        setSocketDisconnected(false);
         reportSnapshot(payload.snapshot);
 
         // DESIGN.md §10.8: quiet ADJUSTED suppression under 60s when the plan itself didn't change.
@@ -130,23 +154,29 @@ export function SyncRoomView({ code }: { code: string }) {
         ) {
           setSession((cur) => {
             if (!cur) return payload.session;
-            return {
+            const next = {
               ...cur,
               updatedAtMs: payload.session.updatedAtMs,
               lastSnapshotVersion: payload.session.lastSnapshotVersion,
               itinerary: payload.itinerary ?? payload.session.itinerary,
             };
+            writeStoredSyncSession(next);
+            return next;
           });
           return;
         }
 
         if (payload.event === "BROKEN") {
-          setSession((cur) => ({
-            ...payload.session,
-            itinerary: payload.brokenItinerary ?? cur?.itinerary ?? null,
-            brokenReplacementItinerary: payload.itinerary ?? null,
-            lastBreakReasons: payload.reasons ?? payload.session.lastBreakReasons,
-          }));
+          setSession((cur) => {
+            const next = {
+              ...payload.session,
+              itinerary: payload.brokenItinerary ?? cur?.itinerary ?? null,
+              brokenReplacementItinerary: payload.itinerary ?? null,
+              lastBreakReasons: payload.reasons ?? payload.session.lastBreakReasons,
+            };
+            writeStoredSyncSession(next);
+            return next;
+          });
           setTriggerKey((k) => k + 1);
           return;
         }
@@ -157,12 +187,14 @@ export function SyncRoomView({ code }: { code: string }) {
             payload.itinerary,
             myRiderIdRef.current,
           );
-          return {
+          const next = {
             ...payload.session,
             planChanged: payload.planChanged,
             maxTimeShiftSec: payload.maxTimeShiftSec,
             changedFields,
           };
+          writeStoredSyncSession(next);
+          return next;
         });
         setTriggerKey((k) => k + 1);
       },
@@ -178,9 +210,12 @@ export function SyncRoomView({ code }: { code: string }) {
     return () => {
       cancelled = true;
       controller.abort();
+      socket?.off("disconnect", onDisconnect);
+      socket?.off("connect_error", onDisconnect);
+      socket?.off("connect", onConnect);
       unsub();
     };
-  }, [clearActiveSync, normalized, reportSnapshot, setActiveSync]);
+  }, [clearActiveSync, normalized, reportSnapshot, setActiveSync, setOffline]);
 
   const activeItinerary = useMemo(
     () =>
@@ -387,6 +422,12 @@ export function SyncRoomView({ code }: { code: string }) {
             boardInMinutes={boardInMinutes}
             onFindNewPlan={handleFindNewPlan}
           />
+
+          {(offline || socketDisconnected) && (
+            <p className="type-small" style={{ color: "var(--text-2)" }}>
+              You&apos;ll get the other rider&apos;s updates when you&apos;re back online.
+            </p>
+          )}
 
           {session.status === "WAITING" && (
             <div className={styles.waitingShareMobile}>
