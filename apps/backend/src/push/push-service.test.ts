@@ -495,6 +495,51 @@ describe("WebPushService", () => {
     expect(sent[0]!.payload.title).toContain("Powell St");
     expect(service2.alarmCount()).toBe(0);
 
+    // NO_SERVICE room never sends "Train Sync ready"
+    const noSvcSent: PushNotificationPayload[] = [];
+    const noSvcPush = new WebPushService({
+      staticData,
+      snapshotStore: new InMemorySnapshotStore(),
+      nowMs: () => nowMs,
+      sendFn: async (_sub, raw) => {
+        noSvcSent.push(JSON.parse(raw) as PushNotificationPayload);
+      },
+    });
+    noSvcPush.registerSyncWatcher({
+      code: "NOSVC1",
+      riderId: "r1",
+      subscription: makeSubscription("no-svc"),
+      expiresAtMs: nowMs + 60_000,
+    });
+    await noSvcPush.notifySyncEvent({
+      event: "PLANNED",
+      code: "NOSVC1",
+      itinerary: null,
+      session: {
+        code: "NOSVC1",
+        createdAtMs: nowMs,
+        updatedAtMs: nowMs,
+        expiresAtMs: nowMs + 60_000,
+        riders: [
+          { id: "r1", label: "R1", origin: "FRMT", joinedAtMs: nowMs },
+          { id: "r2", label: "R2", origin: "EMBR", joinedAtMs: nowMs },
+        ],
+        padding: { minMinutes: 5, maxMinutes: 8 },
+        status: "NO_SERVICE",
+        itinerary: null,
+        lastSnapshotVersion: 0,
+        lastBreakReasons: [],
+        unplannableReason: {
+          code: "STATION_CLOSED",
+          severity: "block",
+          message: "No trains leaving Fremont right now.",
+        },
+      },
+    });
+    expect(noSvcSent).toHaveLength(1);
+    expect(noSvcSent[0]!.title).toBe("No service right now");
+    expect(noSvcSent[0]!.body).toContain("Fremont");
+
     // Corrupt state file never throws on startup
     const corruptFilePath = path.join(dir, "corrupt-push.json");
     writeFileSync(corruptFilePath, "{broken", "utf8");

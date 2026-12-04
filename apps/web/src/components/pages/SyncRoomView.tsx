@@ -1,7 +1,7 @@
 "use client";
 
 import type { StationId } from "@tidebound/bart-data";
-import { toServiceClock, type SyncAvailabilityResult } from "@tidebound/bart-math";
+import { toServiceClock } from "@tidebound/bart-math";
 import { ERROR_COPY } from "@tidebound/bart-ui";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -20,13 +20,7 @@ import { Button } from "@/components/ui/Button";
 import { FilterChip } from "@/components/ui/FilterChip";
 import { StationPicker } from "@/components/ui/StationPicker";
 import { TextInput } from "@/components/ui/TextInput";
-import {
-  ApiError,
-  checkSyncAvailability,
-  getSyncSession,
-  joinSyncSession,
-  planSyncSession,
-} from "@/lib/api";
+import { ApiError, getSyncSession, joinSyncSession, planSyncSession } from "@/lib/api";
 import { getStationName } from "@/lib/bart-static";
 import { formatShareCode } from "@/lib/format";
 import { useLiveData } from "@/lib/live-data";
@@ -48,6 +42,7 @@ import {
 import { diffItineraryFields, pickLocalRiderPlan } from "@/lib/sync-perspective";
 import { clearStoredRiderId, readStoredRiderId, writeStoredRiderId } from "@/lib/sync-storage";
 import type { SyncSession } from "@/lib/types";
+import { useSyncAvailabilityCheck } from "@/lib/use-sync-check";
 
 import styles from "./SyncRoomView.module.css";
 
@@ -74,7 +69,6 @@ export function SyncRoomView({ code }: { code: string }) {
   const [joinName, setJoinName] = useState("");
   const [joinError, setJoinError] = useState<string | null>(null);
   const [joinBusy, setJoinBusy] = useState(false);
-  const [joinAvailability, setJoinAvailability] = useState<SyncAvailabilityResult | null>(null);
   const [isParticipant, setIsParticipant] = useState(SAMPLE_DATA_ONLY);
   const [syncPushEnv, setSyncPushEnv] = useState<PushEnvironment>("unsupported");
   const [syncPushActive, setSyncPushActive] = useState(false);
@@ -279,33 +273,11 @@ export function SyncRoomView({ code }: { code: string }) {
     return Math.max(1, Math.round((localRiderPlan.departureSec - nowSec) / 60));
   }, [elapsedTickSec, localRiderPlan, nowMs]);
 
-  // Mirror state in document.title (DESIGN.md §10.8).
-  useEffect(() => {
-    if (
-      SAMPLE_DATA_ONLY ||
-      isParticipant ||
-      !session ||
-      session.status !== "WAITING" ||
-      !joinOrigin
-    ) {
-      setJoinAvailability(null);
-      return;
-    }
-    const controller = new AbortController();
-    const timer = window.setTimeout(() => {
-      void checkSyncAvailability({
-        origin: joinOrigin,
-        code: normalized,
-        signal: controller.signal,
-      })
-        .then((res) => setJoinAvailability({ canProceed: res.canProceed, issues: res.issues }))
-        .catch(() => {});
-    }, 200);
-    return () => {
-      window.clearTimeout(timer);
-      controller.abort();
-    };
-  }, [isParticipant, joinOrigin, normalized, session]);
+  const joinAvailability = useSyncAvailabilityCheck({
+    origin: joinOrigin,
+    code: normalized,
+    enabled: !SAMPLE_DATA_ONLY && !isParticipant && session?.status === "WAITING",
+  });
 
   useEffect(() => {
     if (!session) {

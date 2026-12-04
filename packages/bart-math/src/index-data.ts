@@ -221,10 +221,19 @@ export function getTransferTimeSec(
   toStopId: string,
   fromRouteId: string,
   toRouteId: string,
-  opts?: { samePlatformSec?: number; crossPlatformSec?: number },
+  opts?: {
+    samePlatformSec?: number;
+    crossPlatformSec?: number;
+    /** Extra margin added when transferring off a scheduled `kind === "bus"` leg. */
+    minBusTransferBufferSec?: number;
+  },
 ): number | null {
   const samePlatformSec = opts?.samePlatformSec ?? DEFAULT_SAME_PLATFORM_TRANSFER_SEC;
   const crossPlatformSec = opts?.crossPlatformSec ?? DEFAULT_CROSS_PLATFORM_TRANSFER_SEC;
+  const busExtra =
+    opts?.minBusTransferBufferSec && index.routeById.get(fromRouteId)?.kind === "bus"
+      ? opts.minBusTransferBufferSec
+      : 0;
 
   const rules = index.transferRulesByPair.get(`${fromStopId}->${toStopId}`);
   if (rules && rules.length > 0) {
@@ -242,7 +251,7 @@ export function getTransferTimeSec(
         return null;
       }
       if (bestRule.minTransferTimeSec !== undefined) {
-        return bestRule.minTransferTimeSec;
+        return bestRule.minTransferTimeSec + busExtra;
       }
     }
   }
@@ -252,7 +261,8 @@ export function getTransferTimeSec(
   if (!fromPlat || !toPlat || fromPlat.stationId !== toPlat.stationId) {
     return null;
   }
-  return fromStopId === toStopId ? samePlatformSec : crossPlatformSec;
+  const base = fromStopId === toStopId ? samePlatformSec : crossPlatformSec;
+  return base + busExtra;
 }
 
 function mapStopUpdates(

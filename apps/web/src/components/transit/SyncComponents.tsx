@@ -38,25 +38,34 @@ export function SyncStatusBanner({
   let supporting = "Send them the code below.";
   let borderColor = "var(--border-strong)";
 
-  if (session.status === "SYNC_OK" && session.itinerary && localPlan && firstLeg) {
+  if (session.status === "SYNC_OK" && session.itinerary) {
     tone = "fine";
     headline = "In sync";
-    const mins =
-      boardInMinutes ??
-      Math.max(1, Math.round((localPlan.departureSec - session.itinerary.request.timeSec) / 60));
-    supporting = `Board at ${originName} in ${mins} min, Platform ${firstLeg.originPlatformCode}.`;
+    if (localPlan && firstLeg) {
+      const mins =
+        boardInMinutes ??
+        Math.max(1, Math.round((localPlan.departureSec - session.itinerary.request.timeSec) / 60));
+      supporting = `Board at ${originName} in ${mins} min, Platform ${firstLeg.originPlatformCode}.`;
+    } else {
+      supporting = `Meet at ${getStationName(session.itinerary.meetStationId)} at ${formatClockTime(session.itinerary.meetTimeSec)}.`;
+    }
     borderColor = "var(--border-strong)";
-  } else if (session.status === "ADJUSTED" && localPlan && firstLeg) {
+  } else if (session.status === "ADJUSTED" && session.itinerary) {
     tone = "attention";
     borderColor = "var(--signal-attention)";
-    if (session.planChanged) {
-      headline = "New train";
-      supporting = `Board the ${formatClockTime(localPlan.departureSec)} ${lineName} line train at Platform ${firstLeg.originPlatformCode}.`;
+    if (localPlan && firstLeg) {
+      if (session.planChanged) {
+        headline = "New train";
+        supporting = `Board the ${formatClockTime(localPlan.departureSec)} ${lineName} line train at Platform ${firstLeg.originPlatformCode}.`;
+      } else {
+        headline = "Plan updated";
+        const scheduled = formatClockTime(firstLeg.scheduledDepartureSec);
+        const actual = formatClockTime(localPlan.departureSec);
+        supporting = `Board at ${actual} instead of ${scheduled}. Same train as your friend.`;
+      }
     } else {
       headline = "Plan updated";
-      const scheduled = formatClockTime(firstLeg.scheduledDepartureSec);
-      const actual = formatClockTime(localPlan.departureSec);
-      supporting = `Board at ${actual} instead of ${scheduled}. Same train as your friend.`;
+      supporting = `Meet at ${getStationName(session.itinerary.meetStationId)} at ${formatClockTime(session.itinerary.meetTimeSec)}.`;
     }
   } else if (session.status === "BROKEN") {
     tone = "critical";
@@ -327,6 +336,11 @@ export function SyncAvailabilityNotice({
                 <Button variant="quiet" onClick={() => onUseNexus(null)}>
                   Let Tidebound pick
                 </Button>
+              )}
+              {isBlock && isNexusIssue && !onUseNexus && (
+                <span className="type-small" style={{ color: "var(--text-2)" }}>
+                  Ask the organizer to change or clear the meeting station.
+                </span>
               )}
             </div>
           </div>

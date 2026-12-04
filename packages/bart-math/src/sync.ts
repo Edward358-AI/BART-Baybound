@@ -27,20 +27,7 @@ export const DEFAULT_TIME_SHIFT_TOLERANCE_SEC = 30;
 export const DEFAULT_SYNC_SEARCH_WINDOW_SEC = 2 * 3600;
 /** Extra margin added on top of GTFS transfer rules when transferring off a scheduled bus leg. */
 export const MIN_BUS_TRANSFER_BUFFER_SEC = 600;
-
-function getSyncTransferTimeSec(
-  index: TransitIndex,
-  fromStopId: string,
-  toStopId: string,
-  fromRouteId: string,
-  toRouteId: string,
-): number | null {
-  const base = getTransferTimeSec(index, fromStopId, toStopId, fromRouteId, toRouteId);
-  if (base === null) return null;
-  return index.routeById.get(fromRouteId)?.kind === "bus"
-    ? base + MIN_BUS_TRANSFER_BUFFER_SEC
-    : base;
-}
+const BUS_XFER_OPTS = { minBusTransferBufferSec: MIN_BUS_TRANSFER_BUFFER_SEC };
 
 export interface SyncRiderInput {
   id: string;
@@ -437,12 +424,13 @@ function computeReachableStations(
         const prevCandidates = prevByStation.get(stop.stationId);
         if (prevCandidates) {
           for (const prev of prevCandidates) {
-            const minXfer = getSyncTransferTimeSec(
+            const minXfer = getTransferTimeSec(
               index,
               prev.stopId,
               stop.platformStopId,
               prev.routeId,
               rt.route.routeId,
+              BUS_XFER_OPTS,
             );
             if (minXfer !== null && prev.arrSec + minXfer <= stop.departureSec) {
               boarded = true;
@@ -501,23 +489,24 @@ function buildFeederPlanFromLegs(
   minTransferToSharedSec: number;
   waitAtSharedSec: number;
 } | null {
-  const itin = assembleItinerary(index, serviceDate, origin, nexusId, legs, fareCategory);
+  const itin = assembleItinerary(
+    index,
+    serviceDate,
+    origin,
+    nexusId,
+    legs,
+    fareCategory,
+    BUS_XFER_OPTS,
+  );
   if (!itin) return null;
-  for (const xfer of itin.transfers) {
-    if (
-      index.routeById.get(xfer.fromRouteId)?.kind === "bus" &&
-      xfer.marginSec < MIN_BUS_TRANSFER_BUFFER_SEC
-    ) {
-      return null;
-    }
-  }
   const lastLeg = itin.legs[itin.legs.length - 1]!;
-  const minXfer = getSyncTransferTimeSec(
+  const minXfer = getTransferTimeSec(
     index,
     lastLeg.destinationPlatformStopId,
     sharedStop.platformStopId,
     lastLeg.routeId,
     sharedTrip.route.routeId,
+    BUS_XFER_OPTS,
   );
   if (minXfer === null) return null;
   const wait = sharedStop.departureSec - lastLeg.arrivalSec;
@@ -658,6 +647,40 @@ function planSyncWithTransferCap(
       bestSync = candidate;
     }
   };
+
+  // If every rider already starts at destination (and no different nexusHint is forced),
+  // stay at destination with zero-leg drafts rather than taking an out-and-back loop.
+  if (
+    params.destination !== undefined &&
+    riders.every((r) => r.origin === params.destination) &&
+    (!params.nexusHint || params.nexusHint === params.destination)
+  ) {
+    const meetTimeSec = Math.max(...riders.map((r) => r.earliestDepartureSec));
+    const stationaryDrafts = riders.map((rider) => ({
+      rider,
+      approachLegs: [],
+      approachTransfers: [],
+      sharedLeg: null,
+      legs: [],
+      transfers: [],
+      departureSec: rider.earliestDepartureSec,
+      arrivalAtMeetSec: rider.earliestDepartureSec,
+      finalArrivalSec: meetTimeSec,
+      meetWaitSec: Math.max(0, meetTimeSec - rider.earliestDepartureSec),
+    }));
+    const stationaryPlan = scoreAndFinalizeSync(
+      index,
+      "nexus-meet",
+      params.destination,
+      null,
+      null,
+      meetTimeSec,
+      params.destination,
+      request,
+      stationaryDrafts,
+    );
+    if (stationaryPlan) return stationaryPlan;
+  }
 
   // ---- Candidate Family A: same-train -------------------------------------
   for (const rt of activeTrips) {
@@ -804,6 +827,7 @@ function planSyncWithTransferCap(
       rider.earliestDepartureSec,
       upperArrSec,
       maxTransfersPerRider,
+      BUS_XFER_OPTS,
     );
     if (cachedList) {
       cachedList.push({ upper: upperArrSec, pareto });
@@ -873,6 +897,15 @@ function planSyncWithTransferCap(
 
       // Skip if every rider can ride `rt` directly (covered by same-train)
       if (directBoardIdxPerRider.every((idx) => idx !== -1)) {
+        continue;
+      }
+      // If someone already starts at the final destination, prefer nexus-meet at destination
+      // instead of routing that rider out-and-back via an intermediate transfer station.
+      if (
+        params.destination &&
+        !params.nexusHint &&
+        riders.some((r) => r.origin === params.destination)
+      ) {
         continue;
       }
 
@@ -1153,6 +1186,7 @@ function planSyncWithTransferCap(
           searchWindowSec,
           fareCategory,
           includeBus,
+          minBusTransferBufferSec: MIN_BUS_TRANSFER_BUFFER_SEC,
         });
         if (trips.length === 0) {
           viable = false;
@@ -1169,6 +1203,9 @@ function planSyncWithTransferCap(
         for (const opt of optionsPerRider[rIdx]!) {
           anchorTimes.add(opt.arrivalSec);
         }
+      }
+      if (anchorTimes.size === 0) {
+        anchorTimes.add(Math.max(...riders.map((r) => r.earliestDepartureSec)));
       }
 
       for (const anchorArr of anchorTimes) {
@@ -1437,12 +1474,13 @@ export function replanSync(
     for (let i = 0; i < approachLegs.length - 1; i++) {
       const prev = approachLegs[i]!;
       const next = approachLegs[i + 1]!;
-      const minXfer = getSyncTransferTimeSec(
+      const minXfer = getTransferTimeSec(
         index,
         prev.destinationPlatformStopId,
         next.originPlatformStopId,
         prev.routeId,
         next.routeId,
+        BUS_XFER_OPTS,
       );
       const waitSec = next.departureSec - prev.arrivalSec;
       const marginSec = minXfer === null ? -1 : waitSec - minXfer;
@@ -1474,12 +1512,13 @@ export function replanSync(
     let meetWaitSec = 0;
     if (itinerary.kind === "nexus-board" && approachLegs.length > 0 && sharedLeg) {
       const lastApp = approachLegs[approachLegs.length - 1]!;
-      const minXfer = getSyncTransferTimeSec(
+      const minXfer = getTransferTimeSec(
         index,
         lastApp.destinationPlatformStopId,
         sharedLeg.originPlatformStopId,
         lastApp.routeId,
         sharedLeg.routeId,
+        BUS_XFER_OPTS,
       );
       const waitSec = sharedLeg.departureSec - lastApp.arrivalSec;
       const marginSec = minXfer === null ? -1 : waitSec - minXfer;

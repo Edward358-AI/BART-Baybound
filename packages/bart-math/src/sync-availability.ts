@@ -19,7 +19,6 @@ import {
 } from "./types";
 
 export type SyncAvailabilityCode =
-  | "OK"
   | "STATION_CLOSED"
   | "DESTINATION_CLOSED"
   | "NO_CORRIDOR_SERVICE"
@@ -157,6 +156,7 @@ function stationHasArrivalInWindow(
 function findNextStationStop(
   index: TransitIndex,
   overlay: RealtimeOverlay,
+  day0Trips: readonly ResolvedTrip[],
   stationId: StationId,
   serviceDate: string,
   fromSec: number,
@@ -166,9 +166,8 @@ function findNextStationStop(
   for (let dayOffset = 0; dayOffset <= 3; dayOffset++) {
     const date = dayOffset === 0 ? serviceDate : shiftGtfsDate(serviceDate, dayOffset);
     const floorSec = dayOffset === 0 ? fromSec : 0;
-    const trips = getActiveResolvedTrips(index, dayOffset === 0 ? overlay : EMPTY_OVERLAY, date, {
-      includeBus,
-    });
+    const trips =
+      dayOffset === 0 ? day0Trips : getActiveResolvedTrips(index, overlay, date, { includeBus });
     let bestSec = Infinity;
     for (const rt of trips) {
       const stops = rt.stops;
@@ -262,7 +261,22 @@ function pickEmergencyBusRedirect(
 } | null {
   for (const d of disruptions) {
     if (d.kind !== "no-service" || !d.busBridge) continue;
-    if (!d.stationIds.includes(origin)) continue;
+    const originClosed = d.stationIds.includes(origin);
+    if (!originClosed) {
+      if (!destination) continue;
+      const originLines = index.stationById.get(origin)?.lines ?? [];
+      const destLines = index.stationById.get(destination)?.lines ?? [];
+      if (!originLines.includes(d.lineId) && !destLines.includes(d.lineId)) {
+        continue;
+      }
+      const firstId = d.stationIds[0];
+      const lastId = d.stationIds[d.stationIds.length - 1];
+      const busEstimateMin =
+        firstId && lastId && firstId !== lastId
+          ? estimateBusBridgeMinutes(data, firstId, lastId)
+          : undefined;
+      return { disruption: d, busEstimateMin };
+    }
 
     // Candidate rail stations along (or immediately past the ends of) the closed stretch
     // that currently have departing trains.
@@ -328,6 +342,54 @@ function pickEmergencyBusRedirect(
   return null;
 }
 
+function buildEmergencyBusIssue(
+  data: BartStaticData,
+  index: TransitIndex,
+  overlay: RealtimeOverlay,
+  disruptions: readonly Disruption[],
+  activeTrips: readonly ResolvedTrip[],
+  origin: StationId,
+  destination: StationId | undefined,
+  serviceDate: string,
+  fromSec: number,
+  windowEndSec: number,
+  originName: string,
+  destName: string | null,
+): SyncAvailabilityIssue | null {
+  const emergency = pickEmergencyBusRedirect(
+    data,
+    index,
+    overlay,
+    disruptions,
+    activeTrips,
+    origin,
+    destination,
+    serviceDate,
+    fromSec,
+    windowEndSec,
+  );
+  if (!emergency) return null;
+  const targetLabel = emergency.suggestedStationId
+    ? stationLabel(index, emergency.suggestedStationId)
+    : null;
+  const rangeText = emergency.busEstimateMin
+    ? ` (est. ${emergency.busEstimateMin.min}–${emergency.busEstimateMin.max} min)`
+    : "";
+  return {
+    code: "BUS_BRIDGE_UNSCHEDULED",
+    severity: "block",
+    stationId: origin,
+    lineId: emergency.disruption.lineId,
+    busEstimateMin: emergency.busEstimateMin,
+    suggestedStationId: emergency.suggestedStationId,
+    message: targetLabel
+      ? `An unscheduled bus bridge is covering ${originName}${rangeText}. Sync starting from ${targetLabel} after the bus.`
+      : destName
+        ? `An unscheduled bus bridge is blocking the route to ${destName}${rangeText}.`
+        : `An unscheduled bus bridge is covering ${originName}${rangeText}.`,
+  };
+}
+
 /**
  * Pure pre-flight check for Train Sync: validates service at origin/destination/corridor,
  * scheduled GTFS bus bridges, unscheduled emergency bus gaps, `nexusHint` validity,
@@ -366,7 +428,7 @@ export function diagnoseSyncAvailability(
     !stationaryAtDestination &&
     !stationHasDepartureInWindow(activeTrips, params.origin, fromSec, windowEndSec)
   ) {
-    const emergency = pickEmergencyBusRedirect(
+    const busIssue = buildEmergencyBusIssue(
       data,
       index,
       overlay,
@@ -377,32 +439,18 @@ export function diagnoseSyncAvailability(
       params.serviceDate,
       fromSec,
       windowEndSec,
+      originName,
+      params.destination ? stationLabel(index, params.destination) : null,
     );
-    if (emergency) {
-      const targetLabel = emergency.suggestedStationId
-        ? stationLabel(index, emergency.suggestedStationId)
-        : null;
-      const rangeText = emergency.busEstimateMin
-        ? ` (est. ${emergency.busEstimateMin.min}–${emergency.busEstimateMin.max} min by bus)`
-        : "";
-      issues.push({
-        code: "BUS_BRIDGE_UNSCHEDULED",
-        severity: "block",
-        stationId: params.origin,
-        lineId: emergency.disruption.lineId,
-        directionId: emergency.disruption.directionId,
-        busEstimateMin: emergency.busEstimateMin,
-        suggestedStationId: emergency.suggestedStationId,
-        message: targetLabel
-          ? `Unscheduled bus bridge at ${originName}${rangeText}. Timing is unpredictable — start your sync from ${targetLabel} after the bus.`
-          : `Unscheduled bus bridge at ${originName}${rangeText}. Timing is unpredictable right now.`,
-      });
+    if (busIssue) {
+      issues.push(busIssue);
       return { canProceed: false, issues };
     }
 
     const next = findNextStationStop(
       index,
       overlay,
+      activeTrips,
       params.origin,
       params.serviceDate,
       fromSec,
@@ -429,6 +477,7 @@ export function diagnoseSyncAvailability(
       const nextArr = findNextStationStop(
         index,
         overlay,
+        activeTrips,
         params.destination,
         params.serviceDate,
         fromSec,
@@ -461,7 +510,7 @@ export function diagnoseSyncAvailability(
     });
 
     if (corridorTrips.length === 0) {
-      const emergency = pickEmergencyBusRedirect(
+      const busIssue = buildEmergencyBusIssue(
         data,
         index,
         overlay,
@@ -472,25 +521,11 @@ export function diagnoseSyncAvailability(
         params.serviceDate,
         fromSec,
         windowEndSec,
+        originName,
+        destName,
       );
-      if (emergency) {
-        const targetLabel = emergency.suggestedStationId
-          ? stationLabel(index, emergency.suggestedStationId)
-          : null;
-        const rangeText = emergency.busEstimateMin
-          ? ` (est. ${emergency.busEstimateMin.min}–${emergency.busEstimateMin.max} min)`
-          : "";
-        issues.push({
-          code: "BUS_BRIDGE_UNSCHEDULED",
-          severity: "block",
-          stationId: params.origin,
-          lineId: emergency.disruption.lineId,
-          busEstimateMin: emergency.busEstimateMin,
-          suggestedStationId: emergency.suggestedStationId,
-          message: targetLabel
-            ? `An unscheduled bus bridge is covering ${originName}${rangeText}. Sync starting from ${targetLabel} after the bus.`
-            : `An unscheduled bus bridge is blocking the route to ${destName}${rangeText}.`,
-        });
+      if (busIssue) {
+        issues.push(busIssue);
         return { canProceed: false, issues };
       }
 
@@ -575,6 +610,54 @@ export function diagnoseSyncAvailability(
         message: "All riders are starting at the same station — pick a destination to sync.",
       });
       return { canProceed: false, issues };
+    }
+
+    for (const r of params.existingRiders) {
+      if (params.destination === r.origin) continue;
+      const rFromSec = r.earliestDepartureSec ?? params.timeSec;
+      const rWindowEnd = rFromSec + searchWindowSec;
+      if (!stationHasDepartureInWindow(activeTrips, r.origin, rFromSec, rWindowEnd)) {
+        const rOriginName = stationLabel(index, r.origin);
+        const rBusIssue = buildEmergencyBusIssue(
+          data,
+          index,
+          overlay,
+          disruptions,
+          activeTrips,
+          r.origin,
+          params.destination,
+          params.serviceDate,
+          rFromSec,
+          rWindowEnd,
+          rOriginName,
+          params.destination ? stationLabel(index, params.destination) : null,
+        );
+        if (rBusIssue) {
+          issues.push(rBusIssue);
+          return { canProceed: false, issues };
+        }
+        const next = findNextStationStop(
+          index,
+          overlay,
+          activeTrips,
+          r.origin,
+          params.serviceDate,
+          rFromSec,
+          "departure",
+          includeBus,
+        );
+        issues.push({
+          code: "STATION_CLOSED",
+          severity: "block",
+          stationId: r.origin,
+          nextServiceSec: next?.timeSec,
+          nextServiceDate: next?.serviceDate,
+          message: next
+            ? `No trains leaving ${rOriginName} right now. Next train at ${formatClock12h(next.timeSec)}.`
+            : `No scheduled trains leaving ${rOriginName}.`,
+        });
+        return { canProceed: false, issues };
+      }
     }
 
     const withCurrentParams = planSync(data, overlay, {

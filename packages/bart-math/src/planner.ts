@@ -26,6 +26,7 @@ export interface PlanTripParams {
   searchWindowSec?: number;
   fareCategory?: FareCategoryKey;
   includeBus?: boolean;
+  minBusTransferBufferSec?: number;
 }
 
 export interface TripLeg {
@@ -165,11 +166,15 @@ export function assembleItinerary(
   destination: StationId,
   legs: TripLeg[],
   fareCategory: FareCategoryKey,
+  opts?: { minBusTransferBufferSec?: number },
 ): TripItinerary | null {
   if (legs.length === 0) {
     return null;
   }
   const transfers: TripTransfer[] = [];
+  const xferOpts = opts?.minBusTransferBufferSec
+    ? { minBusTransferBufferSec: opts.minBusTransferBufferSec }
+    : undefined;
   for (let i = 0; i < legs.length - 1; i++) {
     const prev = legs[i]!;
     const next = legs[i + 1]!;
@@ -179,6 +184,7 @@ export function assembleItinerary(
       next.originPlatformStopId,
       prev.routeId,
       next.routeId,
+      xferOpts,
     );
     if (minTransferSec === null) {
       return null;
@@ -360,6 +366,7 @@ export function findLatestDeparturePareto(
   minDepSec: number,
   maxArrSec: number,
   maxTransfers: number,
+  opts?: { minBusTransferBufferSec?: number },
 ): TripLeg[][] {
   if (origin === destination || minDepSec > maxArrSec) {
     return [];
@@ -454,6 +461,9 @@ export function findLatestDeparturePareto(
             nextSt.stopId,
             rt.route.routeId,
             nextSt.routeId,
+            opts?.minBusTransferBufferSec
+              ? { minBusTransferBufferSec: opts.minBusTransferBufferSec }
+              : undefined,
           );
           if (minXfer === null) continue;
           if (stopJ.arrivalSec + minXfer > nextSt.departureSec) continue;
@@ -544,6 +554,7 @@ export function findEarliestArrival(
   minDepSec: number,
   maxArrSec: number,
   maxTransfers: number,
+  opts?: { minBusTransferBufferSec?: number },
 ): TripLeg[] | null {
   if (origin === destination || minDepSec > maxArrSec) {
     return null;
@@ -638,6 +649,9 @@ export function findEarliestArrival(
             stopI.platformStopId,
             prevSt.routeId,
             rt.route.routeId,
+            opts?.minBusTransferBufferSec
+              ? { minBusTransferBufferSec: opts.minBusTransferBufferSec }
+              : undefined,
           );
           if (minXfer === null) continue;
           if (prevSt.arrivalSec + minXfer > stopI.departureSec) continue;
@@ -729,6 +743,7 @@ export function findEarliestArrival(
       minDepSec,
       winner.arrivalSec,
       winnerRound,
+      opts,
     );
     const bestTight = tightened[tightened.length - 1];
     if (bestTight && bestTight[0]!.departureSec >= winner.firstDepartureSec) {
@@ -768,6 +783,9 @@ export function planTrip(
   }
 
   const activeTrips = getActiveResolvedTrips(index, overlay, params.serviceDate, { includeBus });
+  const xferOpts = params.minBusTransferBufferSec
+    ? { minBusTransferBufferSec: params.minBusTransferBufferSec }
+    : undefined;
   const results: TripItinerary[] = [];
 
   if (mode === "departAt") {
@@ -782,6 +800,7 @@ export function planTrip(
         cursor,
         endBound,
         maxTransfers,
+        xferOpts,
       );
       if (!legs) break;
       const itinerary = assembleItinerary(
@@ -791,6 +810,7 @@ export function planTrip(
         params.destination,
         legs,
         fareCategory,
+        xferOpts,
       );
       if (!itinerary) break;
 
@@ -825,6 +845,7 @@ export function planTrip(
       minDep,
       upperArr,
       maxTransfers,
+      xferOpts,
     );
     const best = pareto[pareto.length - 1];
     if (!best) break;
@@ -835,6 +856,7 @@ export function planTrip(
       params.destination,
       best,
       fareCategory,
+      xferOpts,
     );
     if (!itinerary) break;
 

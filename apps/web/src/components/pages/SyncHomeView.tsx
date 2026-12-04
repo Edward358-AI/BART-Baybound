@@ -1,11 +1,7 @@
 "use client";
 
 import type { StationId } from "@tidebound/bart-data";
-import {
-  DEFAULT_SYNC_PADDING,
-  type SyncAvailabilityResult,
-  type SyncPadding,
-} from "@tidebound/bart-math";
+import { DEFAULT_SYNC_PADDING, type SyncPadding } from "@tidebound/bart-math";
 import { ChevronDown, ChevronUp } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -19,7 +15,6 @@ import { StationPicker } from "@/components/ui/StationPicker";
 import { TextInput } from "@/components/ui/TextInput";
 import {
   ApiError,
-  checkSyncAvailability,
   createSyncSession,
   getSyncSession,
   joinSyncSession,
@@ -31,6 +26,7 @@ import { useActiveSync, usePreferences } from "@/lib/preferences";
 import { unregisterSyncPush } from "@/lib/push";
 import { clearStoredRiderId, writeStoredRiderId } from "@/lib/sync-storage";
 import type { SyncSession } from "@/lib/types";
+import { useSyncAvailabilityCheck } from "@/lib/use-sync-check";
 
 import styles from "./SyncHomeView.module.css";
 
@@ -59,7 +55,6 @@ export function SyncHomeView() {
   );
   const [startError, setStartError] = useState<string | null>(null);
   const [startBusy, setStartBusy] = useState(false);
-  const [startAvailability, setStartAvailability] = useState<SyncAvailabilityResult | null>(null);
 
   // Join with a code form
   const [rawCode, setRawCode] = useState("");
@@ -71,39 +66,21 @@ export function SyncHomeView() {
     "idle",
   );
   const [previewSession, setPreviewSession] = useState<SyncSession | null>(null);
-  const [joinAvailability, setJoinAvailability] = useState<SyncAvailabilityResult | null>(null);
 
   const normalizedCode = normalizeShareCodeInput(rawCode);
   const codeValid = normalizedCode.length === 6;
 
-  useEffect(() => {
-    if (SAMPLE_DATA_ONLY || !startOrigin) {
-      setStartAvailability(null);
-      return;
-    }
-    const controller = new AbortController();
-    const timer = window.setTimeout(() => {
-      void checkSyncAvailability({
-        origin: startOrigin,
-        destination: startDest ?? undefined,
-        nexusHint: nexusHint ?? undefined,
-        signal: controller.signal,
-      })
-        .then((res) => setStartAvailability({ canProceed: res.canProceed, issues: res.issues }))
-        .catch(() => {
-          // Offline / network blips leave submit enabled for fallback handling.
-        });
-    }, 200);
-    return () => {
-      window.clearTimeout(timer);
-      controller.abort();
-    };
-  }, [nexusHint, startDest, startOrigin]);
+  const startAvailability = useSyncAvailabilityCheck({
+    origin: startOrigin,
+    destination: startDest ?? undefined,
+    nexusHint: nexusHint ?? undefined,
+    enabled: !SAMPLE_DATA_ONLY,
+  });
 
   useEffect(() => {
+    setPreviewSession(null);
     if (SAMPLE_DATA_ONLY || !codeValid) {
       setPreviewStatus("idle");
-      setPreviewSession(null);
       return;
     }
     setPreviewStatus("loading");
@@ -119,6 +96,7 @@ export function SyncHomeView() {
             setPreviewSession(null);
             setPreviewStatus("not-found");
           } else if (!controller.signal.aborted) {
+            setPreviewSession(null);
             setPreviewStatus("idle");
           }
         });
@@ -129,33 +107,16 @@ export function SyncHomeView() {
     };
   }, [codeValid, normalizedCode]);
 
-  useEffect(() => {
-    if (
-      SAMPLE_DATA_ONLY ||
-      !codeValid ||
-      !joinOrigin ||
-      previewStatus !== "loaded" ||
-      !previewSession ||
-      previewSession.riders.length >= 4
-    ) {
-      setJoinAvailability(null);
-      return;
-    }
-    const controller = new AbortController();
-    const timer = window.setTimeout(() => {
-      void checkSyncAvailability({
-        origin: joinOrigin,
-        code: normalizedCode,
-        signal: controller.signal,
-      })
-        .then((res) => setJoinAvailability({ canProceed: res.canProceed, issues: res.issues }))
-        .catch(() => {});
-    }, 200);
-    return () => {
-      window.clearTimeout(timer);
-      controller.abort();
-    };
-  }, [codeValid, joinOrigin, normalizedCode, previewSession, previewStatus]);
+  const joinAvailability = useSyncAvailabilityCheck({
+    origin: joinOrigin,
+    code: normalizedCode,
+    enabled:
+      !SAMPLE_DATA_ONLY &&
+      codeValid &&
+      previewStatus === "loaded" &&
+      previewSession !== null &&
+      previewSession.riders.length < 4,
+  });
 
   const handleStart = async (e: React.FormEvent) => {
     e.preventDefault();

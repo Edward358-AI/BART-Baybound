@@ -830,6 +830,16 @@ export class WebPushService {
       };
     }
 
+    if (evt.session.status === "NO_SERVICE") {
+      return {
+        title: "No service right now",
+        body: evt.session.unplannableReason?.message ?? "No matching trains are running right now.",
+        url,
+        tag,
+        kind: "sync",
+      };
+    }
+
     const itinerary = evt.itinerary;
     const localPlan =
       (riderId ? itinerary?.riders.find((r) => r.riderId === riderId) : undefined) ??

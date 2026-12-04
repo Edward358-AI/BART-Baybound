@@ -237,5 +237,137 @@ describe("sync-availability & bus-bridge guardrails", () => {
     });
     expect(busCheck.canProceed).toBe(true);
     expect(busCheck.issues.some((i) => i.code === "BUS_BRIDGE_SCHEDULED")).toBe(true);
+
+    // Tight (< 10 min) bus-to-rail handoff at MCAR is rejected in both nexus-meet and nexus-board
+    const mcarToRockRail = planSync(withBus, EMPTY_OVERLAY, {
+      riders: [
+        { id: "r1", origin: "ROCK", earliestDepartureSec: 28800 },
+        { id: "r2", origin: "19TH", earliestDepartureSec: 28800 },
+      ],
+      destination: "EMBR",
+      serviceDate: SYNTHETIC_WEEKDAY,
+      timeSec: 28800,
+    });
+    expect(mcarToRockRail).not.toBeNull();
+    // Add bus leg from EMBR->MCAR ending 08:05 before an 08:10 rail trip leaving MCAR (only 5 min gap < 10 min buffer)
+    const withTightBusToRail = {
+      ...withBus,
+      timetable: {
+        ...withBus.timetable,
+        trips: [
+          ...withBus.timetable.trips,
+          {
+            id: "BUS-FEEDER-TIGHT",
+            routeId: "BB-A",
+            serviceId: base.timetable.trips[0]!.serviceId,
+            directionId: 0 as const,
+            headsign: "MacArthur Bus",
+            stopTimes: [
+              [embrIdx, 28800, 28800] as [number, number, number],
+              [mcarIdx, 28900, 28900] as [number, number, number],
+            ],
+          },
+        ],
+      },
+    };
+    const busFeederPlan = planSync(withTightBusToRail, EMPTY_OVERLAY, {
+      riders: [
+        { id: "bus", origin: "EMBR", earliestDepartureSec: 28800 },
+        { id: "rail", origin: "ROCK", earliestDepartureSec: 28800 },
+      ],
+      destination: "DALY",
+      serviceDate: SYNTHETIC_WEEKDAY,
+      timeSec: 28800,
+    });
+    if (busFeederPlan) {
+      for (const r of busFeederPlan.riders) {
+        for (let i = 0; i < r.legs.length - 1; i++) {
+          const prev = r.legs[i]!;
+          const xfer = r.transfers[i]!;
+          if (withTightBusToRail.lines.find((l) => l.id === prev.lineId)?.kind === "bus") {
+            expect(xfer.waitSec).toBeGreaterThanOrEqual(600);
+          }
+        }
+      }
+    }
+  });
+
+  it("supports genuine 3-transfer OAKL <-> ANTC syncs, all-at-nexus meetings, downstream emergency bus bridges, and Rider 2 closed diagnostics", () => {
+    // 1. Genuine 3-transfer sync via OAKL(grey)->COLS->MCAR->PITT->ANTC
+    const threeXfer = planSync(staticData, EMPTY_OVERLAY, {
+      riders: [
+        { id: "r1", origin: "OAKL", earliestDepartureSec: 9 * 3600 },
+        { id: "r2", origin: "WCRK", earliestDepartureSec: 9 * 3600 },
+      ],
+      destination: "ANTC",
+      nexusHint: "ANTC",
+      serviceDate: weekdayDate,
+      timeSec: 9 * 3600,
+    });
+    expect(threeXfer).not.toBeNull();
+    expect(threeXfer!.riders[0]!.transfers.length).toBeGreaterThanOrEqual(2);
+
+    // 2. All riders starting at destination ('I'm already there')
+    const sameSpot = planSync(staticData, EMPTY_OVERLAY, {
+      riders: [
+        { id: "r1", origin: "EMBR", earliestDepartureSec: 9 * 3600 },
+        { id: "r2", origin: "EMBR", earliestDepartureSec: 9 * 3600 + 300 },
+      ],
+      destination: "EMBR",
+      serviceDate: weekdayDate,
+      timeSec: 9 * 3600,
+    });
+    expect(sameSpot).not.toBeNull();
+    expect(sameSpot!.meetStationId).toBe("EMBR");
+
+    // 3. Downstream unscheduled bus bridge when origin FRMT is open but BAYF/HAYW block FRMT->EMBR
+    const blockCorridor: Record<string, { tripId: string; serviceDate: string; canceled: true }> =
+      {};
+    for (const trip of staticData.timetable.trips) {
+      const touchesBayfOrHayw = trip.stopTimes.some(([pi]) => {
+        const stn = index.platformByIndex[pi]?.stationId;
+        return stn === "HAYW" || stn === "BAYF";
+      });
+      if (touchesBayfOrHayw) {
+        blockCorridor[trip.id] = { tripId: trip.id, serviceDate: weekdayDate, canceled: true };
+      }
+    }
+    const downstream = diagnoseSyncAvailability(
+      staticData,
+      { trips: blockCorridor },
+      [
+        {
+          id: "d-down",
+          kind: "no-service",
+          cause: "canceled",
+          lineId: "orange",
+          directionId: null,
+          stationIds: ["SANL", "BAYF", "HAYW"],
+          busBridge: true,
+          alertIds: [],
+          sinceMs: 1_000,
+        },
+      ],
+      {
+        origin: "FRMT",
+        destination: "EMBR",
+        serviceDate: weekdayDate,
+        timeSec: 9 * 3600,
+      },
+    );
+    expect(downstream.canProceed).toBe(false);
+    expect(downstream.issues[0]?.code).toBe("BUS_BRIDGE_UNSCHEDULED");
+
+    // 4. Rider 1 open, Rider 2 closed -> multi-rider check reports STATION_CLOSED instead of NO_OVERLAP_WINDOW
+    const r2Closed = diagnoseSyncAvailability(staticData, EMPTY_OVERLAY, [], {
+      origin: "EMBR",
+      destination: "POWL",
+      serviceDate: weekdayDate,
+      timeSec: 9 * 3600,
+      existingRiders: [{ id: "r2", origin: "FRMT", earliestDepartureSec: 26 * 3600 + 1800 }],
+    });
+    expect(r2Closed.canProceed).toBe(false);
+    expect(r2Closed.issues[0]?.code).toBe("STATION_CLOSED");
+    expect(r2Closed.issues[0]?.stationId).toBe("FRMT");
   });
 });

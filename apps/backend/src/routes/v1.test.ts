@@ -682,6 +682,12 @@ describe("REST /v1 routes", () => {
       expect(checkBody.canProceed).toBe(false);
       expect(checkBody.issues[0]?.code).toBe("STATION_CLOSED");
 
+      // Invalid calendar date returns 400 (never 500)
+      const badDateCheck = await fetch(
+        `${closedUrl}/v1/sync/check?origin=FRMT&serviceDate=99999999`,
+      );
+      expect(badDateCheck.status).toBe(400);
+
       const createBlocked = await fetch(`${closedUrl}/v1/sync`, {
         method: "POST",
         headers: { "content-type": "application/json" },
@@ -690,6 +696,26 @@ describe("REST /v1 routes", () => {
       expect(createBlocked.status).toBe(400);
       const errBody = (await createBlocked.json()) as { code: string; error: string };
       expect(errBody.code).toBe("STATION_CLOSED");
+
+      // Join on closed server rejects cleanly with 400
+      closedServer.sessionStore.create({
+        code: "JOINOK",
+        createdAtMs: closedMs,
+        updatedAtMs: closedMs,
+        expiresAtMs: closedMs + 3_600_000,
+        riders: [{ id: "rider-1", label: "R1", origin: "ROCK", joinedAtMs: closedMs }],
+        padding: { minMinutes: 5, maxMinutes: 8 },
+        status: "WAITING",
+        itinerary: null,
+        lastSnapshotVersion: 0,
+        lastBreakReasons: [],
+      });
+      const joinBlocked = await fetch(`${closedUrl}/v1/sync/JOINOK/join`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ origin: "FRMT" }),
+      });
+      expect(joinBlocked.status).toBe(400);
     } finally {
       await closedServer.close();
     }
@@ -708,6 +734,24 @@ describe("REST /v1 routes", () => {
       expect(okCheck.status).toBe(200);
       const okBody = (await okCheck.json()) as { canProceed: boolean };
       expect(okBody.canProceed).toBe(true);
+
+      const createdNoDest = (await (
+        await fetch(`${dayUrl}/v1/sync`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ origin: "ROCK" }),
+        })
+      ).json()) as { session: { code: string } };
+      const sameOrigCheck = await fetch(
+        `${dayUrl}/v1/sync/check?origin=ROCK&code=${createdNoDest.session.code}`,
+      );
+      expect(sameOrigCheck.status).toBe(200);
+      const sameOrigBody = (await sameOrigCheck.json()) as {
+        canProceed: boolean;
+        issues: Array<{ code: string }>;
+      };
+      expect(sameOrigBody.canProceed).toBe(false);
+      expect(sameOrigBody.issues[0]?.code).toBe("SAME_ORIGIN_NO_DEST");
 
       const created = (await (
         await fetch(`${dayUrl}/v1/sync`, {
