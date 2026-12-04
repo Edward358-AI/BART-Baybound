@@ -72,28 +72,75 @@ describe("web formatters and static lookups", () => {
     expect(
       formatFreshness({ version: 1, updatedAtMs: 0, ageMs: 4000, stale: false }, true).label,
     ).toBe("Offline");
+
+    // Alerts-only pages poll every 60s and only go stale at the 3-minute server threshold.
+    expect(
+      formatFreshness({ version: 1, updatedAtMs: 0, ageMs: 75_000, stale: false, source: "alerts" }),
+    ).toEqual({
+      tone: "fine",
+      label: "Live",
+      tooltip: "Updated 1 min ago",
+    });
+    expect(
+      formatFreshness({ version: 1, updatedAtMs: 0, ageMs: 180_000, stale: false, source: "alerts" }),
+    ).toEqual({
+      tone: "stale",
+      label: "Data 3 min old",
+      tooltip: "Live data is 3 min old",
+    });
   });
 
-  it("ignores older feed timestamps even if global snapshot.version incremented", () => {
-    const freshTrains = { version: 675, updatedAtMs: 1_796_353_345_000, ageMs: 4000, stale: false };
-    const olderAlerts = {
-      version: 676,
-      updatedAtMs: 1_796_353_300_000,
-      ageMs: 49_000,
-      stale: false,
+  it("keeps live-feed staleness separate from the 60s alerts poll", () => {
+    const t0 = 1_796_353_345_000;
+    const staleTrains = {
+      version: 675,
+      updatedAtMs: t0,
+      ageMs: 40_000,
+      stale: true,
+      source: "live" as const,
+      receivedAtMs: t0 + 40_000,
     };
-    expect(shouldAcceptSnapshot(freshTrains, olderAlerts)).toBe(false);
-    expect(shouldAcceptSnapshot(freshTrains, { ...freshTrains, version: 677, stale: true })).toBe(
-      true,
-    );
+    const healthyAlertsSoon = {
+      version: 676,
+      updatedAtMs: t0 + 50_000,
+      ageMs: 0,
+      stale: false,
+      source: "alerts" as const,
+      receivedAtMs: t0 + 50_000,
+    };
+    const healthyAlertsLater = {
+      ...healthyAlertsSoon,
+      receivedAtMs: t0 + 75_000,
+    };
+
+    // Healthy alerts within 30s of an active live poll must not mask a stale train feed.
+    expect(shouldAcceptSnapshot(staleTrains, healthyAlertsSoon)).toBe(false);
+    // After 30s without a live poll (e.g. navigated to /plan), alerts can take over.
+    expect(shouldAcceptSnapshot(staleTrains, healthyAlertsLater)).toBe(true);
+    // Returning to /map immediately switches back to live, even if live is older and stale.
+    expect(shouldAcceptSnapshot(healthyAlertsLater, staleTrains)).toBe(true);
+
+    // Same-source rules: steady/stale updates refresh receivedAtMs, late non-stale doesn't clear stale.
     expect(
-      shouldAcceptSnapshot(freshTrains, {
-        version: 1,
-        updatedAtMs: 1_796_353_355_000,
-        ageMs: 2000,
-        stale: false,
+      shouldAcceptSnapshot(staleTrains, {
+        ...staleTrains,
+        version: 677,
+        receivedAtMs: t0 + 50_000,
       }),
     ).toBe(true);
+    expect(
+      shouldAcceptSnapshot(staleTrains, {
+        ...staleTrains,
+        stale: false,
+        receivedAtMs: t0 + 50_000,
+      }),
+    ).toBe(false);
+    expect(
+      shouldAcceptSnapshot(
+        { ...staleTrains, stale: false },
+        { ...staleTrains, updatedAtMs: t0 - 5_000, stale: false },
+      ),
+    ).toBe(false);
   });
 
   it("ages a snapshot on the device's own clock, so a clock set hours off doesn't matter", () => {

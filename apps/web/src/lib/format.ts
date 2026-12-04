@@ -88,18 +88,29 @@ export function snapshotAgeMs(snapshot: SnapshotMeta, nowMs: number): number | n
   return snapshot.ageMs + Math.max(0, nowMs - snapshot.receivedAtMs);
 }
 
+const LIVE_HOLD_MS = 30_000;
+
 /**
- * Only replace the header's snapshot when the incoming response actually has newer feed data
- * (so a 60s `/v1/alerts` poll with an older `alertsUpdatedAtMs` never clobbers a fresh
- * `/v1/trains` or `/v1/departures` snapshot), or when the current feed newly turns stale.
+ * Keep the fast live-feed snapshot while active so a 60s `/v1/alerts` poll cannot mask a stale
+ * train/departure feed, and only replace on alerts-only pages after 30s without a live poll.
  */
 export function shouldAcceptSnapshot(prev: SnapshotMeta, next: SnapshotMeta): boolean {
+  const prevSource = prev.source ?? "live";
+  const nextSource = next.source ?? "live";
+  if (prevSource === "live" && nextSource === "alerts") {
+    return (
+      prev.updatedAtMs === null ||
+      prev.receivedAtMs === undefined ||
+      (next.receivedAtMs !== undefined && next.receivedAtMs - prev.receivedAtMs > LIVE_HOLD_MS)
+    );
+  }
+  if (prevSource === "alerts" && nextSource === "live") return true;
   if (next.updatedAtMs === null) {
     return prev.updatedAtMs === null && next.version > prev.version;
   }
   if (prev.updatedAtMs === null) return true;
   if (next.updatedAtMs > prev.updatedAtMs) return true;
-  return next.updatedAtMs === prev.updatedAtMs && next.stale && !prev.stale;
+  return next.updatedAtMs === prev.updatedAtMs && (next.stale || !prev.stale);
 }
 
 export function formatFreshness(snapshot: SnapshotMeta, offline = false): FreshnessDisplay {
@@ -111,7 +122,8 @@ export function formatFreshness(snapshot: SnapshotMeta, offline = false): Freshn
     };
   }
   const ageSec = snapshot.ageMs === null ? 0 : Math.max(0, Math.round(snapshot.ageMs / 1000));
-  if (snapshot.stale || ageSec >= 60) {
+  const staleAfterSec = snapshot.source === "alerts" ? 180 : 60;
+  if (snapshot.stale || ageSec >= staleAfterSec) {
     const mins = Math.max(1, Math.round(ageSec / 60));
     return {
       tone: "stale",
@@ -120,10 +132,12 @@ export function formatFreshness(snapshot: SnapshotMeta, offline = false): Freshn
     };
   }
   if (ageSec >= 15) {
+    const tooltip =
+      ageSec >= 60 ? `Updated ${Math.round(ageSec / 60)} min ago` : `Updated ${ageSec}s ago`;
     return {
       tone: "fine",
-      label: `Updated ${ageSec}s ago`,
-      tooltip: `Updated ${ageSec}s ago`,
+      label: snapshot.source === "alerts" && ageSec >= 60 ? "Live" : `Updated ${ageSec}s ago`,
+      tooltip,
     };
   }
   return {

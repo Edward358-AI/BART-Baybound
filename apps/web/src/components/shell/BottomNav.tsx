@@ -5,7 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 
 import { useLiveData } from "@/lib/live-data";
-import { usePreferences } from "@/lib/preferences";
+import { useActiveSync, usePreferences } from "@/lib/preferences";
 
 import styles from "./Shell.module.css";
 
@@ -20,8 +20,9 @@ const BOTTOM_NAV_ITEMS = [
 export function BottomNav() {
   const pathname = usePathname() ?? "/";
   const { alerts } = useLiveData();
-  const { dismissedAlerts, hydrated, activeSync } = usePreferences();
-  const syncHref = hydrated && activeSync ? `/sync/${activeSync.code}` : "/sync";
+  const { dismissedAlerts } = usePreferences();
+  const activeSync = useActiveSync();
+  const syncHref = activeSync ? `/sync/${activeSync.code}` : "/sync";
 
   const hasActiveAlerts = alerts.some(
     (alert) => alert.source === "gtfs-rt" && !dismissedAlerts.includes(alert.id),

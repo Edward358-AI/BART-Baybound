@@ -444,7 +444,7 @@ describe("disruptions on the map", () => {
     const tiers = Object.fromEntries(
       data.features.map((f) => [
         f.properties.tripId,
-        (f.properties as { delayTier?: number }).delayTier,
+        parseDelayRingImageId((f.properties as { delayRing?: string }).delayRing ?? "")?.tier,
       ]),
     );
     expect(tiers).toEqual({ t1: 1, t2: 2, t3: 3, ok: undefined });

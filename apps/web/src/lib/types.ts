@@ -13,6 +13,8 @@ export interface SnapshotMeta {
   updatedAtMs: number | null;
   ageMs: number | null;
   stale: boolean;
+  /** Set by LiveDataProvider: fast feeds ("live") vs. the 60s alerts poll ("alerts"). */
+  source?: "live" | "alerts";
   /** Set by the browser: server-clock time (server-clock.ts) when this arrived. Never sent by the server. */
   receivedAtMs?: number;
 }

@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 
-import { usePreferences } from "@/lib/preferences";
+import { useActiveSync } from "@/lib/preferences";
 
 import { BrandLockup, BrandMark } from "./BrandMark";
 import { FreshnessPill } from "./FreshnessPill";
@@ -40,9 +40,9 @@ function isRouteActive(pathname: string, href: string): boolean {
 
 export function Header() {
   const pathname = usePathname() ?? "/";
-  const { hydrated, activeSync } = usePreferences();
+  const activeSync = useActiveSync();
   const [scrolled, setScrolled] = useState(false);
-  const syncHref = hydrated && activeSync ? `/sync/${activeSync.code}` : "/sync";
+  const syncHref = activeSync ? `/sync/${activeSync.code}` : "/sync";
 
   useEffect(() => {
     const onScroll = () => {

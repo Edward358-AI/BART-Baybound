@@ -37,7 +37,7 @@ interface LiveDataContextValue {
   planned: readonly PlannedAdvisory[];
   snapshot: SnapshotMeta;
   offline: boolean;
-  reportSnapshot: (meta: SnapshotMeta) => void;
+  reportSnapshot: (meta: SnapshotMeta, source?: "live" | "alerts") => void;
   setOffline: (offline: boolean) => void;
 }
 
@@ -60,15 +60,10 @@ export function LiveDataProvider({ children }: { children: ReactNode }) {
   );
   const [offline, setOffline] = useState(false);
 
-  const reportSnapshot = useCallback((next: SnapshotMeta) => {
+  const reportSnapshot = useCallback((next: SnapshotMeta, source: "live" | "alerts" = "live") => {
     noteServerTime(next);
-    const receivedAtMs = serverNowMs();
-    setSnapshot((prev) => {
-      if (shouldAcceptSnapshot(prev, next)) {
-        return { ...next, receivedAtMs };
-      }
-      return prev;
-    });
+    const stamped: SnapshotMeta = { ...next, source, receivedAtMs: serverNowMs() };
+    setSnapshot((prev) => (shouldAcceptSnapshot(prev, stamped) ? stamped : prev));
     setOffline(false);
   }, []);
 
@@ -87,7 +82,7 @@ export function LiveDataProvider({ children }: { children: ReactNode }) {
         if (cancelled) return;
         setAlerts(res.alerts);
         setPlanned(res.planned ?? []);
-        reportSnapshot(res.snapshot);
+        reportSnapshot(res.snapshot, "alerts");
       } catch (err) {
         if (cancelled || (err instanceof Error && err.name === "AbortError")) return;
         setOffline(true);
@@ -200,7 +195,7 @@ export function useLiveDepartures(
         setStationAlerts(res.alerts);
         setLoading(false);
         setError(null);
-        reportSnapshot(res.snapshot);
+        reportSnapshot(res.snapshot, "alerts");
       } catch (err) {
         if (cancelled || (err instanceof Error && err.name === "AbortError")) return;
         if (spinnerTimer !== null) window.clearTimeout(spinnerTimer);
@@ -291,7 +286,7 @@ export function useLiveTrains(intervalMs = 10_000): {
         setTrains(res.trains);
         setDisruptions(res.disruptions);
         setLoading(false);
-        reportSnapshot(res.snapshot);
+        reportSnapshot(res.snapshot, "alerts");
       } catch (err) {
         if (cancelled || (err instanceof Error && err.name === "AbortError")) return;
         if (spinnerTimer !== null) window.clearTimeout(spinnerTimer);
@@ -360,7 +355,7 @@ export function useLiveTrainDetail(
         window.clearTimeout(spinnerTimer);
         setLoading(false);
         setTrain(res.train);
-        reportSnapshot(res.snapshot);
+        reportSnapshot(res.snapshot, "alerts");
       })
       .catch((err) => {
         if (cancelled || (err instanceof Error && err.name === "AbortError")) return;

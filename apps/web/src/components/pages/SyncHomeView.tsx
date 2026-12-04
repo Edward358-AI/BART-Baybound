@@ -15,7 +15,7 @@ import { TextInput } from "@/components/ui/TextInput";
 import { ApiError, createSyncSession, joinSyncSession, planSyncSession } from "@/lib/api";
 import { formatEpochClockTime, formatShareCode, normalizeShareCodeInput } from "@/lib/format";
 import { SAMPLE_DATA_ONLY, SYNC_PREVIEW_LINKS } from "@/lib/mock-data";
-import { usePreferences } from "@/lib/preferences";
+import { useActiveSync, usePreferences } from "@/lib/preferences";
 import { clearStoredRiderId, writeStoredRiderId } from "@/lib/sync-storage";
 
 import styles from "./SyncHomeView.module.css";
@@ -30,7 +30,8 @@ function parsePaddingLabel(raw: string): SyncPadding {
 
 export function SyncHomeView() {
   const router = useRouter();
-  const { hydrated, activeSync, setActiveSync, clearActiveSync, showToast } = usePreferences();
+  const { setActiveSync, clearActiveSync, showToast } = usePreferences();
+  const activeSync = useActiveSync();
   const [mobileTab, setMobileTab] = useState<"start" | "join">("start");
 
   // Start a sync form
@@ -136,7 +137,7 @@ export function SyncHomeView() {
         </p>
       </header>
 
-      {hydrated && activeSync && activeSync.expiresAtMs > Date.now() && (
+      {activeSync && (
         <section className={styles.resumeBanner} aria-label="Active sync">
           <div className={styles.resumeMeta}>
             <div className={styles.resumeTitleRow}>

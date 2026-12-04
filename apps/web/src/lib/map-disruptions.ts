@@ -432,6 +432,18 @@ function pickCalloutPlacement(
   return { pt: bestPt, corner: bestCorner, wideBox: bestWideBox };
 }
 
+let lastDisruptionsGeoJson: {
+  key: string;
+  result: {
+    type: "FeatureCollection";
+    features: Array<{
+      type: "Feature";
+      properties: DisruptionFeatureProperties;
+      geometry: { type: "LineString"; coordinates: Coord[] } | { type: "Point"; coordinates: Coord };
+    }>;
+  };
+} | null = null;
+
 /** Glow lines under delayed stretches, and one chip point placed into empty space beside every stretch. */
 export function buildDisruptionsGeoJson(disruptions: readonly Disruption[]) {
   type Feature = {
@@ -439,6 +451,13 @@ export function buildDisruptionsGeoJson(disruptions: readonly Disruption[]) {
     properties: DisruptionFeatureProperties;
     geometry: { type: "LineString"; coordinates: Coord[] } | { type: "Point"; coordinates: Coord };
   };
+  if (disruptions.length === 0) {
+    return { type: "FeatureCollection" as const, features: [] as Feature[] };
+  }
+  const key = JSON.stringify(disruptions);
+  if (lastDisruptionsGeoJson?.key === key) {
+    return lastDisruptionsGeoJson.result;
+  }
   const features: Feature[] = [];
   const placedBoxes: BoxM[] = [];
   const ordered = [...disruptions].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
@@ -467,7 +486,9 @@ export function buildDisruptionsGeoJson(disruptions: readonly Disruption[]) {
       geometry: { type: "Point", coordinates: [placement.pt.lng, placement.pt.lat] },
     });
   }
-  return { type: "FeatureCollection" as const, features };
+  const result = { type: "FeatureCollection" as const, features };
+  lastDisruptionsGeoJson = { key, result };
+  return result;
 }
 
 const lineOrderCache = new Map<string, string[]>();

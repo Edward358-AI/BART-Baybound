@@ -269,7 +269,6 @@ export function buildTrainsGeoJson(
         ...(delay && delayTier
           ? {
               delay,
-              delayTier,
               delayRing: delayRingImageId(t.signalAttention, delayTier),
             }
           : {}),

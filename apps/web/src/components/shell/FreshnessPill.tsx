@@ -22,12 +22,7 @@ export function FreshnessPill() {
   }
 
   const liveAgeMs = snapshotAgeMs(snapshot, nowMs);
-  const effectiveSnapshot = {
-    ...snapshot,
-    ageMs: liveAgeMs,
-    stale: snapshot.stale || (liveAgeMs !== null && liveAgeMs > 90_000),
-  };
-  const display = formatFreshness(effectiveSnapshot, offline);
+  const display = formatFreshness({ ...snapshot, ageMs: liveAgeMs }, offline);
 
   const glyphTone =
     display.tone === "critical" ? "critical" : display.tone === "stale" ? "muted" : "fine";

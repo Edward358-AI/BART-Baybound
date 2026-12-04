@@ -542,3 +542,12 @@ export function usePreferences(): PreferencesContextValue {
   }
   return ctx;
 }
+
+/** Active Train Sync if hydrated and not yet expired on the server clock. */
+export function useActiveSync(): ActiveSyncRecord | null {
+  const { hydrated, activeSync } = usePreferences();
+  const nowMs = useClockNowMs();
+  if (!hydrated || !activeSync) return null;
+  if (nowMs > 0 && activeSync.expiresAtMs <= nowMs) return null;
+  return activeSync;
+}
