@@ -37,9 +37,8 @@ in the repo, including the worktree each agent works in.
 
 ## In progress
 
-| ID   | Task                                                                                                                                                      | Owner | Notes                                                                                                                   |
-| ---- | --------------------------------------------------------------------------------------------------------------------------------------------------------- | ----- | ----------------------------------------------------------------------------------------------------------------------- |
-| T-29 | Show disruptions on the map: where BART's alerts (plain text, no structured stations) or the live trains themselves show service is cut or badly delayed. | Neon  | Spec: [`docs/DISRUPTIONS.md`](docs/DISRUPTIONS.md). Completing web layers, taps, panel card, and docs; land outside rush. |
+| ID  | Task | Owner | Notes |
+| --- | ---- | ----- | ----- |
 
 ## Blocked
 
@@ -66,6 +65,7 @@ Deferred by the maintainer and not assigned yet:
 
 | ID   | Task                                                                                                                                                                                             | Owner            | Landed                |
 | ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------- | --------------------- |
+| T-29 | Show disruptions on the map: where BART's alerts (plain text, no structured stations) or the live trains themselves show service is cut or badly delayed (+ AUDIT.md fixes).                     | Claude, Neon     | `e3a7576`, 2026-12-03 |
 | T-22 | Offline mode: cut the offline street map file (zoom 14 and below, around BART) from `bay-area.pmtiles` and upload it to R2.                                                                      | Neon, Maintainer | `b035d9b`, 2026-12-03 |
 | T-19 | Offline mode: a service worker and web app manifest, so the app's pages and code open with no signal.                                                                                            | Neon             | `71b7196`, 2026-12-03 |
 | T-18 | Offline mode: `GET /v1/overlay` on the backend, sending the raw per-train delays with snapshot meta.                                                                                             | Neon             | `81057a2`, 2026-12-03 |
@@ -75,4 +75,3 @@ Deferred by the maintainer and not assigned yet:
 | T-27 | Label trains and departures with no live data "Scheduled": OAK trains (board filled from the timetable) and the Pittsburg Center–Antioch stretch.                                                | Claude           | `c9be88c`, 2026-12-03 |
 | T-17 | Offline mode: `deriveScheduledDepartures` in `bart-math` (a station's upcoming trains from the timetable, shifted by an overlay's delays).                                                       | Claude           | `c9be88c`, 2026-12-03 |
 | T-26 | Name the bundled schedule by BART's file name (`meta.sourceFile`, now `google_transit_20260810-20270108_v04.zip`) instead of `feed_version` 72.                                                  | Claude           | `fdc87d0`, 2026-12-03 |
-| T-25 | Planned advisories: bart.gov's planned service, elevator, and escalator RSS feeds, polled every 15 min and listed on the alerts page.                                                            | Claude           | `fdc87d0`, 2026-12-03 |
