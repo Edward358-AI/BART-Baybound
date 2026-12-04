@@ -62,16 +62,23 @@
   background-color: var(--surface-1);
   border: 1px solid var(--border);
   border-radius: var(--radius-card);
+  padding: 16px;
   display: flex;
   flex-direction: column;
+  gap: 16px;
 }
 
 .planCardSection {
-  padding: 16px;
+  min-width: 0;
+}
+
+.planCardCountdown {
+  padding-left: 8px;
 }
 
 .planCardSection + .planCardSection {
   border-top: 1px solid var(--border);
+  padding-top: 16px;
 }
 
 .replacementHeading {
@@ -94,8 +101,13 @@
     gap: 24px;
   }
 
-  .planCardSection {
+  .planCard {
     padding: 20px;
+    gap: 20px;
+  }
+
+  .planCardSection + .planCardSection {
+    padding-top: 20px;
   }
 }
 

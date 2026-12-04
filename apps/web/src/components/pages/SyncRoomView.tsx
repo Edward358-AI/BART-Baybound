@@ -442,7 +442,7 @@ export function SyncRoomView({ code }: { code: string }) {
           {(showCountdown || activeItinerary) && (
             <div className={styles.planCard}>
               {showCountdown && displayRider && firstLeg && boardInMinutes !== null && (
-                <div className={styles.planCardSection}>
+                <div className={`${styles.planCardSection} ${styles.planCardCountdown}`}>
                   <SyncCountdown
                     minutes={boardInMinutes}
                     stationName={getStationName(displayRider.origin)}
