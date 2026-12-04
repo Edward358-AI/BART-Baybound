@@ -783,6 +783,9 @@ export function SettingsView() {
               readOnly
               rows={3}
               aria-label="Encoded settings backup"
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
               value={backupCode}
               onFocus={(e) => e.currentTarget.select()}
               className={styles.codeBox}
@@ -804,6 +807,9 @@ export function SettingsView() {
             id={importFieldId}
             rows={3}
             placeholder="Paste a TB1:... backup code"
+            autoCapitalize="none"
+            autoCorrect="off"
+            spellCheck={false}
             value={importText}
             onChange={(e) => {
               setImportText(e.target.value);

@@ -110,4 +110,20 @@ describe("settings Base64 export / import", () => {
     const tooBig = `${BACKUP_PREFIX}${"A".repeat(MAX_BACKUP_CODE_LENGTH + 1)}`;
     expect(decodeSettingsBackup(tooBig, VALID_STATION_IDS).ok).toBe(false);
   });
+
+  it("accepts lowercase or mixed-case tb1: prefix without altering base64 payload", () => {
+    const encoded = encodeSettingsBackup(sample, 1_700_000_000_000);
+    const lowercasePrefix = `tb1:${encoded.slice(BACKUP_PREFIX.length)}`;
+    const mixedPrefix = `Tb1:${encoded.slice(BACKUP_PREFIX.length)}`;
+
+    const fromLower = decodeSettingsBackup(lowercasePrefix, VALID_STATION_IDS);
+    const fromMixed = decodeSettingsBackup(mixedPrefix, VALID_STATION_IDS);
+
+    expect(fromLower.ok).toBe(true);
+    expect(fromMixed.ok).toBe(true);
+    if (fromLower.ok) {
+      expect(fromLower.data.theme).toBe(sample.theme);
+      expect(fromLower.data.savedStations).toEqual(sample.savedStations);
+    }
+  });
 });

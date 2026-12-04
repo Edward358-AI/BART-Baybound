@@ -170,7 +170,7 @@ export function decodeSettingsBackup(
   if (normalized.length > MAX_BACKUP_CODE_LENGTH) {
     return { ok: false, error: "Backup code is too large." };
   }
-  if (!normalized.startsWith(BACKUP_PREFIX)) {
+  if (!normalized.toUpperCase().startsWith(BACKUP_PREFIX)) {
     return { ok: false, error: "Invalid backup format. Expected a code starting with TB1:." };
   }
 
