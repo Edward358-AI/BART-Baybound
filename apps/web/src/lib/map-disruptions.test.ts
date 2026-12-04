@@ -189,6 +189,64 @@ describe("buildDisruptionsGeoJson", () => {
     );
   });
 
+  it("flows callouts into empty map space away from bends, neighboring lines, and sibling callouts", () => {
+    const yellowBend = buildDisruptionsGeoJson([
+      disruption({
+        id: "yellow-delay",
+        kind: "delayed",
+        cause: "late-trains",
+        lineId: "yellow",
+        directionId: 1,
+        stationIds: ["CONC", "WCRK", "LAFY", "ORIN"],
+        delaySec: 300,
+      }),
+    ]);
+    const yellowChip = yellowBend.features.find((f) => f.geometry.type === "Point");
+    expect(yellowChip?.properties.anchor).not.toBe("bottom-left");
+
+    const redWest = buildDisruptionsGeoJson([
+      disruption({
+        id: "red-delay",
+        kind: "delayed",
+        cause: "late-trains",
+        lineId: "red",
+        directionId: 0,
+        stationIds: ["WOAK", "12TH", "19TH", "MCAR", "ASHB", "DBRK"],
+        delaySec: 420,
+      }),
+    ]);
+    const redChip = redWest.features.find((f) => f.geometry.type === "Point");
+    expect(["bottom-right", "top-right"]).toContain(redChip?.properties.anchor);
+
+    const concurrent = buildDisruptionsGeoJson([
+      disruption({
+        id: "red-corridor",
+        kind: "delayed",
+        cause: "late-trains",
+        lineId: "red",
+        directionId: 0,
+        stationIds: ["MCAR", "ASHB", "DBRK", "NBRK", "PLZA", "DELN", "RICH"],
+        delaySec: 360,
+      }),
+      disruption({
+        id: "orange-corridor",
+        kind: "delayed",
+        cause: "late-trains",
+        lineId: "orange",
+        directionId: 0,
+        stationIds: ["MCAR", "ASHB", "DBRK", "NBRK", "PLZA", "DELN", "RICH"],
+        delaySec: 420,
+      }),
+    ]);
+    const chips = concurrent.features.filter((f) => f.geometry.type === "Point");
+    expect(chips).toHaveLength(2);
+    const sameSpot =
+      chips[0]!.geometry.coordinates[0] === chips[1]!.geometry.coordinates[0] &&
+      chips[0]!.geometry.coordinates[1] === chips[1]!.geometry.coordinates[1] &&
+      chips[0]!.properties.anchor === chips[1]!.properties.anchor;
+    expect(sameSpot).toBe(false);
+  });
+
   it("skips a disruption whose stations aren't on the map", () => {
     expect(
       buildDisruptionsGeoJson([disruption({ stationIds: ["NOPE", "ALSO"] })]).features,

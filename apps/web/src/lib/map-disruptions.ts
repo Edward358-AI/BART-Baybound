@@ -1,6 +1,6 @@
 import { DISRUPTION_THRESHOLDS, isPlausibleDelay, type Disruption } from "@tidebound/bart-math";
 
-import { MAP_LINES, MAP_STATIONS, type MapLineFeature } from "../generated/map-geo";
+import { MAP_BOUNDS, MAP_LINES, MAP_STATIONS, type MapLineFeature } from "../generated/map-geo";
 import { getStationName, lineById } from "./bart-static";
 import { getOrderedStationsForLine } from "./bart-timetable";
 import { formatClockTime } from "./format";
@@ -19,11 +19,36 @@ type Coord = [number, number];
 
 const M_PER_DEG_LAT = 111_320;
 const M_PER_DEG_LNG = M_PER_DEG_LAT * Math.cos((37.75 * Math.PI) / 180);
+const REF_LNG = -122.2;
+const REF_LAT = 37.75;
 /** Pieces shorter than this are rounding where two features meet. */
 const MIN_PIECE_M = 1;
 
 function distM(a: Coord, b: Coord): number {
   return Math.hypot((a[0] - b[0]) * M_PER_DEG_LNG, (a[1] - b[1]) * M_PER_DEG_LAT);
+}
+
+interface BoxM {
+  minX: number;
+  maxX: number;
+  minY: number;
+  maxY: number;
+}
+
+function toPlanarM(lng: number, lat: number): [number, number] {
+  return [(lng - REF_LNG) * M_PER_DEG_LNG, (lat - REF_LAT) * M_PER_DEG_LAT];
+}
+
+function distPointToBoxM(px: number, py: number, box: BoxM): number {
+  const dx = Math.max(box.minX - px, 0, px - box.maxX);
+  const dy = Math.max(box.minY - py, 0, py - box.maxY);
+  return Math.hypot(dx, dy);
+}
+
+function boxesClearanceM(a: BoxM, b: BoxM): number {
+  const dx = Math.max(a.minX - b.maxX, b.minX - a.maxX, 0);
+  const dy = Math.max(a.minY - b.maxY, b.minY - a.maxY, 0);
+  return Math.hypot(dx, dy);
 }
 
 const stationPoints = new Map(
@@ -229,30 +254,99 @@ export interface DisruptionFeatureProperties {
   anchor?: CalloutCorner;
 }
 
-const CHIP_ANCHOR_FRACTIONS = [0.5, 0.42, 0.58, 0.34, 0.66, 0.26, 0.74, 0.18, 0.82] as const;
+const CHIP_ANCHOR_FRACTIONS = [0.5, 0.4, 0.6, 0.3, 0.7, 0.2, 0.8] as const;
+const ALL_CORNERS: readonly CalloutCorner[] = [
+  "bottom-left",
+  "bottom-right",
+  "top-left",
+  "top-right",
+];
 const SOLO_TRACK_CLEARANCE_M = 120;
 
-let railTracksCache: Array<[string, StitchedTrack]> | null = null;
-function getRailTracks(): Array<[string, StitchedTrack]> {
-  if (!railTracksCache) {
-    railTracksCache = [...getStitchedTracks().entries()].filter(([id]) => id !== "grey");
+interface PlacementObstacles {
+  railTracks: Array<[string, StitchedTrack]>;
+  stationsPlanar: Array<[number, number]>;
+  trackSamplesPlanar: Array<[number, number]>;
+  boundsM: BoxM;
+}
+
+let obstaclesCache: PlacementObstacles | null = null;
+function getObstacles(): PlacementObstacles {
+  if (obstaclesCache) return obstaclesCache;
+  const railTracks = [...getStitchedTracks().entries()].filter(([id]) => id !== "grey");
+  const stationsPlanar = MAP_STATIONS.features.map((f) =>
+    toPlanarM(f.geometry.coordinates[0], f.geometry.coordinates[1]),
+  );
+  const trackSamplesPlanar: Array<[number, number]> = [];
+  for (const feature of MAP_LINES.features) {
+    const coords = feature.geometry.coordinates;
+    for (let i = 0; i < coords.length - 1; i++) {
+      const a = toPlanarM(coords[i]![0], coords[i]![1]);
+      const b = toPlanarM(coords[i + 1]![0], coords[i + 1]![1]);
+      const segM = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      const steps = Math.max(1, Math.ceil(segM / 400));
+      for (let s = 0; s < steps; s++) {
+        const t = s / steps;
+        trackSamplesPlanar.push([a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])]);
+      }
+    }
+    const last = coords.at(-1);
+    if (last) trackSamplesPlanar.push(toPlanarM(last[0], last[1]));
   }
-  return railTracksCache;
+  const sw = toPlanarM(MAP_BOUNDS[0][0], MAP_BOUNDS[0][1]);
+  const ne = toPlanarM(MAP_BOUNDS[1][0], MAP_BOUNDS[1][1]);
+  obstaclesCache = {
+    railTracks,
+    stationsPlanar,
+    trackSamplesPlanar,
+    boundsM: {
+      minX: sw[0] - 3_000,
+      maxX: ne[0] + 3_000,
+      minY: sw[1] - 3_000,
+      maxY: ne[1] + 3_000,
+    },
+  };
+  return obstaclesCache;
 }
 
-function pickCalloutCorner(bearingDeg: number): CalloutCorner {
-  const theta = ((bearingDeg % 180) + 180) % 180;
-  // SW–NE corridors look clearer with the box SE of the track (pointing top-left at it).
-  return theta >= 15 && theta < 65 ? "top-left" : "bottom-left";
+function calloutBoxM(
+  anchorLng: number,
+  anchorLat: number,
+  corner: CalloutCorner,
+  label: string,
+  mPerPx: number,
+): BoxM {
+  const widthPx = Math.min(220, Math.max(96, label.length * 6.5 + 22));
+  const heightPx = 28;
+  const gapPx = 8;
+  const w = widthPx * mPerPx;
+  const h = heightPx * mPerPx;
+  const gap = gapPx * mPerPx;
+  const [ax, ay] = toPlanarM(anchorLng, anchorLat);
+
+  switch (corner) {
+    case "bottom-left":
+      return { minX: ax + gap, maxX: ax + gap + w, minY: ay + gap, maxY: ay + gap + h };
+    case "bottom-right":
+      return { minX: ax - gap - w, maxX: ax - gap, minY: ay + gap, maxY: ay + gap + h };
+    case "top-left":
+      return { minX: ax + gap, maxX: ax + gap + w, minY: ay - gap - h, maxY: ay - gap };
+    case "top-right":
+      return { minX: ax - gap - w, maxX: ax - gap, minY: ay - gap - h, maxY: ay - gap };
+  }
 }
 
-function pickChipAnchor(
+function pickCalloutPlacement(
   lineId: string,
   range: { geo: LineGeometry; lo: number; hi: number },
-): { lat: number; lng: number; segBearingFwd: number } {
+  label: string,
+  placedBoxes: readonly BoxM[],
+): { pt: { lat: number; lng: number }; corner: CalloutCorner; wideBox: BoxM } {
   const span = range.hi - range.lo;
-  const railTracks = getRailTracks();
-  let best = sampleTrackAtDistance(range.geo.track, (range.lo + range.hi) / 2);
+  const { railTracks, stationsPlanar, trackSamplesPlanar, boundsM } = getObstacles();
+  let bestPt = sampleTrackAtDistance(range.geo.track, (range.lo + range.hi) / 2);
+  let bestCorner: CalloutCorner = "bottom-left";
+  let bestWideBox = calloutBoxM(bestPt.lng, bestPt.lat, bestCorner, label, 85);
   let bestScore = -Infinity;
 
   for (const frac of CHIP_ANCHOR_FRACTIONS) {
@@ -267,16 +361,65 @@ function pickChipAnchor(
       const d = distM([pt.lng, pt.lat], stCoord);
       if (d < nearestStationM) nearestStationM = d;
     }
-    const score = (isSolo ? 1000 : 0) + Math.min(nearestStationM, 1500) - Math.abs(frac - 0.5) * 600;
-    if (score > bestScore) {
-      bestScore = score;
-      best = pt;
+    const baseScore =
+      (isSolo ? 900 : 0) + Math.min(nearestStationM, 1200) * 0.4 - Math.abs(frac - 0.5) * 400;
+
+    for (const corner of ALL_CORNERS) {
+      const wideBox = calloutBoxM(pt.lng, pt.lat, corner, label, 85);
+      const nearBox = calloutBoxM(pt.lng, pt.lat, corner, label, 26);
+
+      let trackPenalty = 0;
+      for (const [tx, ty] of trackSamplesPlanar) {
+        const dWide = distPointToBoxM(tx, ty, wideBox);
+        if (dWide < 550) {
+          trackPenalty += (1 - dWide / 550) * 140 + (dWide === 0 ? 220 : 0);
+        }
+        const dNear = distPointToBoxM(tx, ty, nearBox);
+        if (dNear < 170) {
+          trackPenalty += (1 - dNear / 170) * 200 + (dNear === 0 ? 280 : 0);
+        }
+      }
+
+      let stationPenalty = 0;
+      for (const [sx, sy] of stationsPlanar) {
+        const dWide = distPointToBoxM(sx, sy, wideBox);
+        if (dWide < 1000) {
+          stationPenalty += (1 - dWide / 1000) * 160 + (dWide === 0 ? 280 : 0);
+        }
+        const dNear = distPointToBoxM(sx, sy, nearBox);
+        if (dNear < 320) {
+          stationPenalty += (1 - dNear / 320) * 220 + (dNear === 0 ? 320 : 0);
+        }
+      }
+
+      let siblingPenalty = 0;
+      for (const prev of placedBoxes) {
+        const dSib = boxesClearanceM(wideBox, prev);
+        if (dSib < 1400) {
+          siblingPenalty += (1 - dSib / 1400) * 3500 + (dSib === 0 ? 4000 : 0);
+        }
+      }
+
+      const overX =
+        Math.max(0, boundsM.minX - wideBox.minX) + Math.max(0, wideBox.maxX - boundsM.maxX);
+      const overY =
+        Math.max(0, boundsM.minY - wideBox.minY) + Math.max(0, wideBox.maxY - boundsM.maxY);
+      const boundsPenalty = (overX + overY) * 0.12;
+
+      const score = baseScore - trackPenalty - stationPenalty - siblingPenalty - boundsPenalty;
+      if (score > bestScore) {
+        bestScore = score;
+        bestPt = pt;
+        bestCorner = corner;
+        bestWideBox = wideBox;
+      }
     }
   }
-  return best;
+
+  return { pt: bestPt, corner: bestCorner, wideBox: bestWideBox };
 }
 
-/** Glow lines under delayed stretches, and one chip point at the middle of every stretch. */
+/** Glow lines under delayed stretches, and one chip point placed into empty space beside every stretch. */
 export function buildDisruptionsGeoJson(disruptions: readonly Disruption[]) {
   type Feature = {
     type: "Feature";
@@ -284,7 +427,10 @@ export function buildDisruptionsGeoJson(disruptions: readonly Disruption[]) {
     geometry: { type: "LineString"; coordinates: Coord[] } | { type: "Point"; coordinates: Coord };
   };
   const features: Feature[] = [];
-  for (const d of disruptions) {
+  const placedBoxes: BoxM[] = [];
+  const ordered = [...disruptions].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+
+  for (const d of ordered) {
     const first = d.stationIds[0] ?? "";
     const last = d.stationIds.at(-1) ?? "";
     const range = stretchRange(d.lineId, first, last);
@@ -300,11 +446,12 @@ export function buildDisruptionsGeoJson(disruptions: readonly Disruption[]) {
         });
       }
     }
-    const anchorPt = pickChipAnchor(d.lineId, range);
+    const placement = pickCalloutPlacement(d.lineId, range, label, placedBoxes);
+    placedBoxes.push(placement.wideBox);
     features.push({
       type: "Feature",
-      properties: { ...base, offset: 0, anchor: pickCalloutCorner(anchorPt.segBearingFwd) },
-      geometry: { type: "Point", coordinates: [anchorPt.lng, anchorPt.lat] },
+      properties: { ...base, offset: 0, anchor: placement.corner },
+      geometry: { type: "Point", coordinates: [placement.pt.lng, placement.pt.lat] },
     });
   }
   return { type: "FeatureCollection" as const, features };
