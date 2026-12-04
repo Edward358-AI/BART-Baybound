@@ -5,17 +5,21 @@ import type { RealtimeSnapshot, SnapshotMeta, SnapshotStore } from "./types";
 /** Snapshots older than 30s (3 missed 10s polls) are marked stale. */
 export const STALE_SNAPSHOT_MS = 30_000;
 
+/** Alerts poll every 60s (3 missed polls = 180s). */
+export const ALERTS_STALE_SNAPSHOT_MS = 180_000;
+
 export function buildSnapshotMeta(
   snapshot: RealtimeSnapshot,
   nowMs: number = Date.now(),
   feedUpdatedAtMs: number | null = snapshot.updatedAtMs,
+  staleAfterMs: number = STALE_SNAPSHOT_MS,
 ): SnapshotMeta {
   const ageMs = feedUpdatedAtMs === null ? null : Math.max(0, nowMs - feedUpdatedAtMs);
   return {
     version: snapshot.version,
     updatedAtMs: feedUpdatedAtMs,
     ageMs,
-    stale: ageMs === null || ageMs > STALE_SNAPSHOT_MS,
+    stale: ageMs === null || ageMs > staleAfterMs,
   };
 }
 

@@ -24,7 +24,7 @@ import { Router, type Response } from "express";
 import { z } from "zod";
 
 import { findAlertsForItinerary, findAlertsForStation } from "../alerts";
-import { buildSnapshotMeta } from "../stores/snapshot-store";
+import { ALERTS_STALE_SNAPSHOT_MS, buildSnapshotMeta } from "../stores/snapshot-store";
 import type { RealtimeSnapshot, SessionStore, SnapshotStore, SyncSession } from "../stores/types";
 import { generateShareCode } from "../stores/session-store";
 
@@ -397,7 +397,7 @@ export function createV1Router(deps: V1RouterDeps): Router {
       count: alerts.length,
       // Upcoming work from bart.gov's RSS. It carries no line or station data, so it's unfiltered.
       planned: snapshot.plannedAdvisories,
-      snapshot: buildSnapshotMeta(snapshot, now, snapshot.alertsUpdatedAtMs),
+      snapshot: buildSnapshotMeta(snapshot, now, snapshot.alertsUpdatedAtMs, ALERTS_STALE_SNAPSHOT_MS),
     });
   });
 

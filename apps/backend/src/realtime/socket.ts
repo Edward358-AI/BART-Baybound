@@ -149,7 +149,11 @@ export function attachRealtime(httpServer: HttpServer, deps: AttachRealtimeDeps)
 
     // 1. Re-evaluate every active sync session with a planned itinerary
     for (const session of sessionStore.listActive(now)) {
-      if (!session.itinerary || session.lastSnapshotVersion === snapshot.version) {
+      if (
+        !session.itinerary ||
+        session.status === "BROKEN" ||
+        session.lastSnapshotVersion === snapshot.version
+      ) {
         continue;
       }
       if (session.itinerary.serviceDate < clock.serviceDate) {

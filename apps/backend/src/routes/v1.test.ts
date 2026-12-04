@@ -327,6 +327,7 @@ describe("REST /v1 routes", () => {
       updatedAtMs: now,
       etdUpdatedAtMs: now,
       tripUpdatesUpdatedAtMs: now - 120_000,
+      alertsUpdatedAtMs: now - 45_000,
     }));
     const sessionStore = new InMemorySessionStore();
     const server = createBackendServer({
@@ -346,8 +347,24 @@ describe("REST /v1 routes", () => {
       const trainsBody = (await (await fetch(`${baseUrl}/v1/trains`)).json()) as {
         snapshot: { stale: boolean };
       };
+      const alertsFreshBody = (await (await fetch(`${baseUrl}/v1/alerts`)).json()) as {
+        snapshot: { stale: boolean; ageMs: number };
+      };
       expect(depBody.snapshot.stale).toBe(false);
       expect(trainsBody.snapshot.stale).toBe(true);
+      expect(alertsFreshBody.snapshot.ageMs).toBe(45_000);
+      expect(alertsFreshBody.snapshot.stale).toBe(false);
+
+      snapshotStore.update((cur) => ({
+        ...cur,
+        version: cur.version + 1,
+        alertsUpdatedAtMs: now - 200_000,
+      }));
+      const alertsStaleBody = (await (await fetch(`${baseUrl}/v1/alerts`)).json()) as {
+        snapshot: { stale: boolean; ageMs: number };
+      };
+      expect(alertsStaleBody.snapshot.ageMs).toBe(200_000);
+      expect(alertsStaleBody.snapshot.stale).toBe(true);
 
       const createRes = await fetch(`${baseUrl}/v1/sync`, {
         method: "POST",

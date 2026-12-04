@@ -178,6 +178,12 @@ describe("socket.io realtime sync & train tracking", () => {
       expect(brk1.itinerary?.sharedTripId).toBeTruthy();
       expect(brk1.itinerary?.sharedTripId).not.toBe(sharedTripId);
 
+      // Once BROKEN, subsequent snapshot updates must not re-broadcast BROKEN every poll
+      let extraSyncUpdates = 0;
+      c1.on("sync:update", () => {
+        extraSyncUpdates++;
+      });
+
       // 6. Subscribe c1 to follow an active train and verify live position push on snapshot update
       const activeTrains = deriveTrainPositions(staticData, EMPTY_OVERLAY, new Date(currentMs));
       const followedTripId = activeTrains[0]!.tripId;
@@ -219,6 +225,7 @@ describe("socket.io realtime sync & train tracking", () => {
       expect(nextPos.tripId).toBe(followedTripId);
       expect(nextPos.train?.delaySec).toBe(180);
       expect(nextPos.train?.upcomingStops[0]?.delaySec).toBe(180);
+      expect(extraSyncUpdates).toBe(0);
 
       // Verify REST GET /v1/sync/:code preserves brokenReplacementItinerary across page refreshes
       const brokenRes = await fetch(`${baseUrl}/v1/sync/${code}`);
