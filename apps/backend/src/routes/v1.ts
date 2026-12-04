@@ -9,6 +9,7 @@ import {
   deriveTrainPosition,
   deriveTrainPositions,
   deriveUpcomingStops,
+  diagnoseSyncAvailability,
   getTransitIndex,
   planSync,
   planTrip,
@@ -19,6 +20,8 @@ import {
   type EtdEstimate,
   type HeldTrainInfo,
   type ServiceClock,
+  type SyncAvailabilityIssue,
+  type SyncPadding,
 } from "@tidebound/bart-math";
 
 export const MAX_ACTIVE_SYNC_SESSIONS = 1_000;
@@ -101,6 +104,18 @@ const alertsQuerySchema = z.object({
   lineId: z.string().min(1).optional(),
   stationId: z.string().min(1).optional(),
   source: z.enum(["gtfs-rt", "elevator"]).optional(),
+});
+
+const syncCheckQuerySchema = z.object({
+  origin: z.string().min(1),
+  destination: z.string().min(1).optional(),
+  nexusHint: z.string().min(1).optional(),
+  serviceDate: z
+    .string()
+    .regex(/^\d{8}$/)
+    .optional(),
+  timeSec: z.coerce.number().int().nonnegative().optional(),
+  code: z.string().min(1).optional(),
 });
 
 const createSyncSchema = z.object({
@@ -462,6 +477,73 @@ export function createV1Router(deps: V1RouterDeps): Router {
     });
   });
 
+  // GET /v1/sync/check
+  router.get("/sync/check", (req, res) => {
+    const parsed = syncCheckQuerySchema.safeParse(req.query);
+    if (!parsed.success) {
+      sendValidationError(res, parsed.error);
+      return;
+    }
+
+    const q = parsed.data;
+    const origin = q.origin.trim().toUpperCase();
+    let destination = q.destination?.trim().toUpperCase();
+    let nexusHint = q.nexusHint?.trim().toUpperCase();
+    let padding: SyncPadding | undefined;
+    let existingRiders:
+      Array<{ id: string; origin: string; earliestDepartureSec?: number }> | undefined;
+
+    if (!index.stationById.has(origin)) {
+      res.status(400).json({ error: `Unknown origin station "${origin}"` });
+      return;
+    }
+    if (destination !== undefined && !index.stationById.has(destination)) {
+      res.status(400).json({ error: `Unknown destination station "${destination}"` });
+      return;
+    }
+    if (nexusHint !== undefined && !index.stationById.has(nexusHint)) {
+      res.status(400).json({ error: `Unknown nexusHint station "${nexusHint}"` });
+      return;
+    }
+
+    const now = nowMs();
+    if (q.code) {
+      const existing = sessionStore.get(q.code.trim().toUpperCase(), now);
+      if (existing) {
+        destination ??= existing.destination;
+        nexusHint ??= existing.nexusHint;
+        padding = existing.padding;
+        existingRiders = existing.riders.map((r) => ({
+          id: r.id,
+          origin: r.origin,
+          earliestDepartureSec: r.earliestDepartureSec,
+        }));
+      }
+    }
+
+    const clock = resolveClockInput(now, q.serviceDate, q.timeSec);
+    const snapshot = snapshotStore.get();
+    const availability = diagnoseSyncAvailability(
+      staticData,
+      snapshot.overlay,
+      deps.disruptions?.() ?? [],
+      {
+        origin,
+        destination,
+        nexusHint,
+        serviceDate: clock.serviceDate,
+        timeSec: clock.timeSec,
+        padding,
+        existingRiders,
+      },
+    );
+
+    res.json({
+      ...availability,
+      snapshot: buildSnapshotMeta(snapshot, now, snapshot.tripUpdatesUpdatedAtMs),
+    });
+  });
+
   // POST /v1/sync
   router.post("/sync", (req, res) => {
     const parsed = createSyncSchema.safeParse(req.body);
@@ -495,6 +577,30 @@ export function createV1Router(deps: V1RouterDeps): Router {
       return;
     }
     const snapshot = snapshotStore.get();
+    const clock = resolveClockInput(now);
+    const availability = diagnoseSyncAvailability(
+      staticData,
+      snapshot.overlay,
+      deps.disruptions?.() ?? [],
+      {
+        origin,
+        destination,
+        nexusHint,
+        serviceDate: clock.serviceDate,
+        timeSec: clock.timeSec,
+        earliestDepartureSec: body.earliestDepartureSec,
+        padding: body.padding,
+      },
+    );
+    if (!availability.canProceed) {
+      const block = availability.issues.find((i) => i.severity === "block");
+      res.status(400).json({
+        error: block?.message ?? "No service available for this sync right now.",
+        code: block?.code ?? "NO_CORRIDOR_SERVICE",
+        availability,
+      });
+      return;
+    }
     const code = generateShareCode((c) => sessionStore.get(c, now) !== null);
     const riderId = "rider-1";
     const session: SyncSession = {
@@ -556,6 +662,37 @@ export function createV1Router(deps: V1RouterDeps): Router {
       return;
     }
 
+    const snapshot = snapshotStore.get();
+    const clock = resolveClockInput(now);
+    const availability = diagnoseSyncAvailability(
+      staticData,
+      snapshot.overlay,
+      deps.disruptions?.() ?? [],
+      {
+        origin,
+        destination: session.destination,
+        nexusHint: session.nexusHint,
+        serviceDate: clock.serviceDate,
+        timeSec: clock.timeSec,
+        earliestDepartureSec: parsed.data.earliestDepartureSec,
+        padding: session.padding,
+        existingRiders: session.riders.map((r) => ({
+          id: r.id,
+          origin: r.origin,
+          earliestDepartureSec: r.earliestDepartureSec,
+        })),
+      },
+    );
+    if (!availability.canProceed) {
+      const block = availability.issues.find((i) => i.severity === "block");
+      res.status(400).json({
+        error: block?.message ?? "No service available to join this sync right now.",
+        code: block?.code ?? "NO_CORRIDOR_SERVICE",
+        availability,
+      });
+      return;
+    }
+
     const riderNum = session.riders.length + 1;
     const riderId = `rider-${riderNum}`;
     const updated: SyncSession = {
@@ -574,7 +711,6 @@ export function createV1Router(deps: V1RouterDeps): Router {
     };
 
     const saved = sessionStore.save(updated);
-    const snapshot = snapshotStore.get();
     res.json({
       session: saved,
       riderId,
@@ -650,6 +786,37 @@ export function createV1Router(deps: V1RouterDeps): Router {
         includeBus: body.includeBus,
       });
 
+      let unplannableReason: SyncAvailabilityIssue | null = null;
+      if (!itinerary) {
+        const firstRider = session.riders[0]!;
+        const avail = diagnoseSyncAvailability(
+          staticData,
+          snapshot.overlay,
+          deps.disruptions?.() ?? [],
+          {
+            origin: firstRider.origin,
+            destination,
+            nexusHint,
+            serviceDate: clock.serviceDate,
+            timeSec: clock.timeSec,
+            earliestDepartureSec: firstRider.earliestDepartureSec,
+            padding,
+            searchWindowSec: body.searchWindowSec,
+            includeBus: body.includeBus,
+            existingRiders: session.riders.slice(1).map((r) => ({
+              id: r.id,
+              origin: r.origin,
+              earliestDepartureSec: r.earliestDepartureSec,
+            })),
+          },
+        );
+        unplannableReason = avail.issues.find((i) => i.severity === "block") ?? {
+          code: "NO_OVERLAP_WINDOW",
+          severity: "block",
+          message: "No matching train connection found in the next 2 hours.",
+        };
+      }
+
       const updated: SyncSession = {
         ...session,
         updatedAtMs: now,
@@ -658,9 +825,10 @@ export function createV1Router(deps: V1RouterDeps): Router {
         padding,
         itinerary,
         brokenReplacementItinerary: null,
-        status: itinerary ? "SYNC_OK" : "BROKEN",
+        status: itinerary ? "SYNC_OK" : "NO_SERVICE",
         lastSnapshotVersion: snapshot.version,
         lastBreakReasons: [],
+        unplannableReason,
       };
       const saved = sessionStore.save(updated);
       deps.onSessionPlanned?.(saved, snapshot);

@@ -1,7 +1,7 @@
 "use client";
 
 import type { StationId } from "@tidebound/bart-data";
-import { toServiceClock } from "@tidebound/bart-math";
+import { toServiceClock, type SyncAvailabilityResult } from "@tidebound/bart-math";
 import { ERROR_COPY } from "@tidebound/bart-ui";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -11,14 +11,22 @@ import { MergeDiagram } from "@/components/transit/MergeDiagram";
 import {
   RiderList,
   ShareCard,
+  SyncAvailabilityNotice,
   SyncCountdown,
+  SyncRoomPreviewCard,
   SyncStatusBanner,
 } from "@/components/transit/SyncComponents";
 import { Button } from "@/components/ui/Button";
 import { FilterChip } from "@/components/ui/FilterChip";
 import { StationPicker } from "@/components/ui/StationPicker";
 import { TextInput } from "@/components/ui/TextInput";
-import { ApiError, getSyncSession, joinSyncSession, planSyncSession } from "@/lib/api";
+import {
+  ApiError,
+  checkSyncAvailability,
+  getSyncSession,
+  joinSyncSession,
+  planSyncSession,
+} from "@/lib/api";
 import { getStationName } from "@/lib/bart-static";
 import { formatShareCode } from "@/lib/format";
 import { useLiveData } from "@/lib/live-data";
@@ -66,6 +74,7 @@ export function SyncRoomView({ code }: { code: string }) {
   const [joinName, setJoinName] = useState("");
   const [joinError, setJoinError] = useState<string | null>(null);
   const [joinBusy, setJoinBusy] = useState(false);
+  const [joinAvailability, setJoinAvailability] = useState<SyncAvailabilityResult | null>(null);
   const [isParticipant, setIsParticipant] = useState(SAMPLE_DATA_ONLY);
   const [syncPushEnv, setSyncPushEnv] = useState<PushEnvironment>("unsupported");
   const [syncPushActive, setSyncPushActive] = useState(false);
@@ -272,6 +281,33 @@ export function SyncRoomView({ code }: { code: string }) {
 
   // Mirror state in document.title (DESIGN.md §10.8).
   useEffect(() => {
+    if (
+      SAMPLE_DATA_ONLY ||
+      isParticipant ||
+      !session ||
+      session.status !== "WAITING" ||
+      !joinOrigin
+    ) {
+      setJoinAvailability(null);
+      return;
+    }
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => {
+      void checkSyncAvailability({
+        origin: joinOrigin,
+        code: normalized,
+        signal: controller.signal,
+      })
+        .then((res) => setJoinAvailability({ canProceed: res.canProceed, issues: res.issues }))
+        .catch(() => {});
+    }, 200);
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [isParticipant, joinOrigin, normalized, session]);
+
+  useEffect(() => {
     if (!session) {
       document.title = `Sync ${formatShareCode(normalized)} | Tidebound`;
       return;
@@ -283,6 +319,8 @@ export function SyncRoomView({ code }: { code: string }) {
       document.title = `In sync, board in ${boardInMinutes} min | Tidebound`;
     } else if (session.status === "ADJUSTED" && boardInMinutes !== null) {
       document.title = `Plan updated, board in ${boardInMinutes} min | Tidebound`;
+    } else if (session.status === "NO_SERVICE") {
+      document.title = "No service right now | Tidebound";
     } else if (session.status === "BROKEN") {
       document.title = "Plan no longer works | Tidebound";
     }
@@ -423,10 +461,14 @@ export function SyncRoomView({ code }: { code: string }) {
       <div className={`container ${styles.page}`}>
         <h1 className="type-title">Join sync {formatShareCode(session.code)}</h1>
         <form onSubmit={handleJoinRoom} className={styles.joinFallbackCard}>
+          <SyncRoomPreviewCard status="loaded" code={session.code} session={session} />
           <StationPicker
             label="Your station"
             value={joinOrigin}
-            onSelect={(id) => setJoinOrigin(id)}
+            onSelect={(id) => {
+              setJoinOrigin(id);
+              setJoinError(null);
+            }}
           />
           <TextInput
             label="Your name"
@@ -434,13 +476,29 @@ export function SyncRoomView({ code }: { code: string }) {
             value={joinName}
             onChange={(e) => setJoinName(e.target.value)}
           />
+          <SyncAvailabilityNotice
+            availability={joinAvailability}
+            onUseStation={(id) => {
+              setJoinOrigin(id);
+              setJoinError(null);
+            }}
+          />
           {joinError && (
             <p className="type-small" style={{ color: "var(--signal-critical)" }} role="alert">
               {joinError}
             </p>
           )}
           <div>
-            <Button type="submit" variant="primary" mobileLarge disabled={joinBusy}>
+            <Button
+              type="submit"
+              variant="primary"
+              mobileLarge
+              disabled={
+                joinBusy ||
+                session.riders.length >= 4 ||
+                (joinAvailability !== null && !joinAvailability.canProceed)
+              }
+            >
               {joinBusy ? "Joining..." : "Join"}
             </Button>
           </div>

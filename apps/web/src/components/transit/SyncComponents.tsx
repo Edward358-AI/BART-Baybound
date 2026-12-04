@@ -1,10 +1,12 @@
 "use client";
 
+import type { StationId } from "@tidebound/bart-data";
+import type { SyncAvailabilityResult } from "@tidebound/bart-math";
 import { formatSyncBreakReason } from "@tidebound/bart-ui";
 import { Check, Copy, Share2 } from "lucide-react";
 import { useEffect, useState } from "react";
 
-import { Button, IconButton } from "@/components/ui/Button";
+import { Button, ButtonLink, IconButton } from "@/components/ui/Button";
 import { ChangedValue } from "@/components/ui/ChangedValue";
 import { SignalGlyph, type SignalTone } from "@/components/ui/SignalGlyph";
 import { getStationName, lineById } from "@/lib/bart-static";
@@ -71,6 +73,12 @@ export function SyncStatusBanner({
     } else {
       supporting = "A delay broke the connection.";
     }
+  } else if (session.status === "NO_SERVICE") {
+    tone = "critical";
+    borderColor = "var(--signal-critical)";
+    headline = "No service right now";
+    supporting =
+      session.unplannableReason?.message ?? "No matching trains are running for this sync.";
   }
 
   return (
@@ -78,7 +86,9 @@ export function SyncStatusBanner({
       className={styles.banner}
       style={{ borderColor }}
       role="status"
-      aria-live={session.status === "BROKEN" ? "assertive" : "polite"}
+      aria-live={
+        session.status === "BROKEN" || session.status === "NO_SERVICE" ? "assertive" : "polite"
+      }
     >
       <div className={styles.bannerTop}>
         <SignalGlyph tone={tone} size={11} />
@@ -87,13 +97,15 @@ export function SyncStatusBanner({
       <p className="type-small" style={{ color: "var(--text-2)" }}>
         {supporting}
       </p>
-      {session.status === "BROKEN" && !session.brokenReplacementItinerary && onFindNewPlan && (
-        <div style={{ paddingTop: "4px" }}>
-          <Button variant="primary" onClick={onFindNewPlan}>
-            Find a new plan
-          </Button>
-        </div>
-      )}
+      {(session.status === "BROKEN" || session.status === "NO_SERVICE") &&
+        !session.brokenReplacementItinerary &&
+        onFindNewPlan && (
+          <div style={{ paddingTop: "4px" }}>
+            <Button variant="primary" onClick={onFindNewPlan}>
+              {session.status === "NO_SERVICE" ? "Check again" : "Find a new plan"}
+            </Button>
+          </div>
+        )}
     </div>
   );
 }
@@ -259,6 +271,142 @@ export function RiderList({ session }: { session: SyncSession }) {
           <span className="type-small" style={{ color: "var(--text-3)" }}>
             Waiting
           </span>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function SyncAvailabilityNotice({
+  availability,
+  onUseStation,
+  onUseNexus,
+}: {
+  availability: SyncAvailabilityResult | null;
+  onUseStation?: (stationId: StationId) => void;
+  onUseNexus?: (stationId: StationId | null) => void;
+}) {
+  if (!availability || availability.issues.length === 0) return null;
+
+  return (
+    <div className={styles.noticeStack} role="status" aria-live="polite">
+      {availability.issues.map((issue, idx) => {
+        const isBlock = issue.severity === "block";
+        const isNexusIssue =
+          issue.code === "NEXUS_NO_DIRECT_TO_DEST" ||
+          issue.code === "NEXUS_IMPOSSIBLE" ||
+          issue.code === "NEXUS_BACKTRACKING";
+        return (
+          <div
+            key={`${issue.code}-${idx}`}
+            className={`${styles.noticeBox} ${isBlock ? styles.noticeBlock : styles.noticeWarn}`}
+          >
+            <p
+              className="type-small"
+              style={{ color: isBlock ? "var(--signal-critical)" : "var(--text-1)" }}
+            >
+              {issue.message}
+            </p>
+            <div className={styles.noticeActions}>
+              {issue.code === "BUS_BRIDGE_UNSCHEDULED" &&
+                issue.suggestedStationId &&
+                onUseStation && (
+                  <Button
+                    variant="secondary"
+                    onClick={() => onUseStation(issue.suggestedStationId!)}
+                  >
+                    Use {getStationName(issue.suggestedStationId)}
+                  </Button>
+                )}
+              {isNexusIssue && issue.suggestedStationId && onUseNexus && (
+                <Button variant="secondary" onClick={() => onUseNexus(issue.suggestedStationId!)}>
+                  Use {getStationName(issue.suggestedStationId)}
+                </Button>
+              )}
+              {isNexusIssue && onUseNexus && (
+                <Button variant="quiet" onClick={() => onUseNexus(null)}>
+                  Let Tidebound pick
+                </Button>
+              )}
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+export function SyncRoomPreviewCard({
+  status,
+  code,
+  session,
+  maxRiders = 4,
+}: {
+  status: "idle" | "loading" | "not-found" | "loaded";
+  code: string;
+  session?: SyncSession | null;
+  maxRiders?: number;
+}) {
+  if (status === "idle") return null;
+
+  if (status === "loading") {
+    return (
+      <div className={styles.previewCard} role="status">
+        <p className="type-small" style={{ color: "var(--text-2)" }}>
+          Checking sync {formatShareCode(code)}...
+        </p>
+      </div>
+    );
+  }
+
+  if (status === "not-found" || !session) {
+    return (
+      <div className={styles.previewCard} role="status">
+        <p className="type-small" style={{ color: "var(--signal-critical)" }}>
+          No active sync with code {formatShareCode(code)} (expired or check for typos).
+        </p>
+      </div>
+    );
+  }
+
+  const ridersSummary = session.riders
+    .map((r) => `${r.label || "Rider"} (${getStationName(r.origin)})`)
+    .join(" · ");
+  const isFull = session.riders.length >= maxRiders;
+
+  let stateLine = "Waiting to plan";
+  if (session.itinerary) {
+    stateLine = `Planned · meet at ${getStationName(session.itinerary.meetStationId)} at ${formatClockTime(session.itinerary.meetTimeSec)}`;
+  } else if (session.status === "NO_SERVICE" && session.unplannableReason) {
+    stateLine = session.unplannableReason.message;
+  }
+
+  return (
+    <div className={styles.previewCard} aria-label="Sync room preview">
+      <div className={styles.previewTopRow}>
+        <span className="type-small-strong" style={{ color: "var(--text-1)" }}>
+          {ridersSummary}
+        </span>
+        <span className={`type-small tnum ${styles.previewPill}`}>
+          {session.riders.length}/{maxRiders} riders
+        </span>
+      </div>
+      <p className="type-small" style={{ color: "var(--text-2)" }}>
+        {session.destination
+          ? `Going to ${getStationName(session.destination)}`
+          : "Meet on train or transfer station"}
+      </p>
+      <p className="type-small" style={{ color: "var(--text-3)" }}>
+        {stateLine}
+      </p>
+      {isFull && (
+        <div className={styles.noticeActions}>
+          <span className="type-small" style={{ color: "var(--signal-critical)" }}>
+            This sync is full ({session.riders.length}/{maxRiders} riders).
+          </span>
+          <ButtonLink href={`/sync/${session.code}`} variant="secondary">
+            View live plan
+          </ButtonLink>
         </div>
       )}
     </div>

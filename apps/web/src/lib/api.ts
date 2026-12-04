@@ -6,6 +6,7 @@ import {
   type FareCategoryKey,
   type RealtimeOverlay,
   type ScheduledDeparture,
+  type SyncAvailabilityResult,
   type SyncItinerary,
   type SyncPadding,
   type TrainPosition,
@@ -292,6 +293,27 @@ export async function fetchTrips(params: {
     itineraries,
     snapshot: res.snapshot,
   };
+}
+
+export async function checkSyncAvailability(params: {
+  origin: StationId;
+  destination?: StationId;
+  nexusHint?: StationId;
+  serviceDate?: string;
+  timeSec?: number;
+  code?: string;
+  signal?: AbortSignal;
+}): Promise<SyncAvailabilityResult & { snapshot: SnapshotMeta }> {
+  const qs = new URLSearchParams({ origin: params.origin });
+  if (params.destination) qs.set("destination", params.destination);
+  if (params.nexusHint) qs.set("nexusHint", params.nexusHint);
+  if (params.serviceDate) qs.set("serviceDate", params.serviceDate);
+  if (params.timeSec !== undefined) qs.set("timeSec", String(params.timeSec));
+  if (params.code) qs.set("code", params.code.trim().toUpperCase());
+  return requestJson<SyncAvailabilityResult & { snapshot: SnapshotMeta }>(
+    `/v1/sync/check?${qs.toString()}`,
+    { signal: params.signal },
+  );
 }
 
 export async function createSyncSession(params: {

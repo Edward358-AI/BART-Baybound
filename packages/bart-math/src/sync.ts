@@ -25,6 +25,22 @@ import type { BartStaticData, RealtimeOverlay, SyncPadding } from "./types";
 export const DEFAULT_HYSTERESIS_SEC = 180;
 export const DEFAULT_TIME_SHIFT_TOLERANCE_SEC = 30;
 export const DEFAULT_SYNC_SEARCH_WINDOW_SEC = 2 * 3600;
+/** Extra margin added on top of GTFS transfer rules when transferring off a scheduled bus leg. */
+export const MIN_BUS_TRANSFER_BUFFER_SEC = 600;
+
+function getSyncTransferTimeSec(
+  index: TransitIndex,
+  fromStopId: string,
+  toStopId: string,
+  fromRouteId: string,
+  toRouteId: string,
+): number | null {
+  const base = getTransferTimeSec(index, fromStopId, toStopId, fromRouteId, toRouteId);
+  if (base === null) return null;
+  return index.routeById.get(fromRouteId)?.kind === "bus"
+    ? base + MIN_BUS_TRANSFER_BUFFER_SEC
+    : base;
+}
 
 export interface SyncRiderInput {
   id: string;
@@ -421,7 +437,7 @@ function computeReachableStations(
         const prevCandidates = prevByStation.get(stop.stationId);
         if (prevCandidates) {
           for (const prev of prevCandidates) {
-            const minXfer = getTransferTimeSec(
+            const minXfer = getSyncTransferTimeSec(
               index,
               prev.stopId,
               stop.platformStopId,
@@ -487,8 +503,16 @@ function buildFeederPlanFromLegs(
 } | null {
   const itin = assembleItinerary(index, serviceDate, origin, nexusId, legs, fareCategory);
   if (!itin) return null;
+  for (const xfer of itin.transfers) {
+    if (
+      index.routeById.get(xfer.fromRouteId)?.kind === "bus" &&
+      xfer.marginSec < MIN_BUS_TRANSFER_BUFFER_SEC
+    ) {
+      return null;
+    }
+  }
   const lastLeg = itin.legs[itin.legs.length - 1]!;
-  const minXfer = getTransferTimeSec(
+  const minXfer = getSyncTransferTimeSec(
     index,
     lastLeg.destinationPlatformStopId,
     sharedStop.platformStopId,
@@ -539,8 +563,31 @@ export function planSync(
     throw new Error(`Unknown nexusHint station "${params.nexusHint}"`);
   }
 
+  const transferAttempts =
+    params.maxTransfersPerRider !== undefined ? [params.maxTransfersPerRider] : [2, 3];
+  for (const maxTransfersPerRider of transferAttempts) {
+    const result = planSyncWithTransferCap(
+      data,
+      index,
+      overlay,
+      params,
+      riders,
+      maxTransfersPerRider,
+    );
+    if (result) return result;
+  }
+  return null;
+}
+
+function planSyncWithTransferCap(
+  data: BartStaticData,
+  index: TransitIndex,
+  overlay: RealtimeOverlay,
+  params: PlanSyncParams,
+  riders: NormalizedRider[],
+  maxTransfersPerRider: number,
+): SyncItinerary | null {
   const padding = params.padding ?? DEFAULT_SYNC_PADDING;
-  const maxTransfersPerRider = params.maxTransfersPerRider ?? 2;
   const searchWindowSec = params.searchWindowSec ?? DEFAULT_SYNC_SEARCH_WINDOW_SEC;
   const fareCategory = params.fareCategory ?? "clipper";
   const allowRelaxedPadding = params.allowRelaxedPadding ?? true;
@@ -1041,7 +1088,11 @@ export function planSync(
   }
 
   // ---- Candidate Family C: nexus-meet (meet at a nexus station) ----------
-  const runNexusMeet = params.destination === undefined || bestSync === null;
+  const allowNexusMeet =
+    params.destination === undefined ||
+    params.nexusHint === undefined ||
+    params.nexusHint === params.destination;
+  const runNexusMeet = allowNexusMeet && (params.destination === undefined || bestSync === null);
   if (runNexusMeet) {
     const meetNexuses: StationId[] = [];
     if (params.destination !== undefined && !params.nexusHint) {
@@ -1386,7 +1437,7 @@ export function replanSync(
     for (let i = 0; i < approachLegs.length - 1; i++) {
       const prev = approachLegs[i]!;
       const next = approachLegs[i + 1]!;
-      const minXfer = getTransferTimeSec(
+      const minXfer = getSyncTransferTimeSec(
         index,
         prev.destinationPlatformStopId,
         next.originPlatformStopId,
@@ -1423,7 +1474,7 @@ export function replanSync(
     let meetWaitSec = 0;
     if (itinerary.kind === "nexus-board" && approachLegs.length > 0 && sharedLeg) {
       const lastApp = approachLegs[approachLegs.length - 1]!;
-      const minXfer = getTransferTimeSec(
+      const minXfer = getSyncTransferTimeSec(
         index,
         lastApp.destinationPlatformStopId,
         sharedLeg.originPlatformStopId,

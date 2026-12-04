@@ -1,6 +1,7 @@
 import type { StationId } from "@tidebound/bart-data";
 import type {
   RealtimeOverlay,
+  SyncAvailabilityIssue,
   SyncBreakReason,
   SyncItinerary,
   SyncPadding,
@@ -87,7 +88,7 @@ export interface SyncSessionRider {
   joinedAtMs: number;
 }
 
-export type SyncSessionStatus = "WAITING" | "SYNC_OK" | "ADJUSTED" | "BROKEN";
+export type SyncSessionStatus = "WAITING" | "SYNC_OK" | "ADJUSTED" | "BROKEN" | "NO_SERVICE";
 
 export interface SyncSession {
   code: string;
@@ -103,6 +104,7 @@ export interface SyncSession {
   brokenReplacementItinerary?: SyncItinerary | null;
   lastSnapshotVersion: number;
   lastBreakReasons: SyncBreakReason[];
+  unplannableReason?: SyncAvailabilityIssue | null;
 }
 
 export interface SessionStore {

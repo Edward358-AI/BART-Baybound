@@ -80,6 +80,8 @@ export function MergeDiagram({
 
   const platformA = riderA.legs[0]?.originPlatformCode;
   const platformB = riderB.legs[0]?.originPlatformCode;
+  const hasBusA = riderA.legs.some((l) => lineById.get(l.lineId)?.kind === "bus");
+  const hasBusB = riderB.legs.some((l) => lineById.get(l.lineId)?.kind === "bus");
   const meetName = getStationName(itinerary.meetStationId);
   const destName = itinerary.destination ? getStationName(itinerary.destination) : null;
   const waitMinA = Math.round(riderA.meetWaitSec / 60);
@@ -197,10 +199,16 @@ export function MergeDiagram({
               {formatClockTime(riderA.departureSec)}
             </ChangedValue>
             <span className="type-body-strong">{getStationName(riderA.origin)}</span>
-            {platformA && (
-              <span className="type-small tnum" style={{ color: "var(--text-2)" }}>
-                Platform {platformA}
+            {hasBusA ? (
+              <span className="type-small" style={{ color: "var(--signal-attention)" }}>
+                Bus bridge
               </span>
+            ) : (
+              platformA && (
+                <span className="type-small tnum" style={{ color: "var(--text-2)" }}>
+                  Platform {platformA}
+                </span>
+              )
             )}
           </div>
         </foreignObject>
@@ -215,10 +223,16 @@ export function MergeDiagram({
               {formatClockTime(riderB.departureSec)}
             </ChangedValue>
             <span className="type-body-strong">{getStationName(riderB.origin)}</span>
-            {platformB && (
-              <span className="type-small tnum" style={{ color: "var(--text-2)" }}>
-                Platform {platformB}
+            {hasBusB ? (
+              <span className="type-small" style={{ color: "var(--signal-attention)" }}>
+                Bus bridge
               </span>
+            ) : (
+              platformB && (
+                <span className="type-small tnum" style={{ color: "var(--text-2)" }}>
+                  Platform {platformB}
+                </span>
+              )
             )}
           </div>
         </foreignObject>

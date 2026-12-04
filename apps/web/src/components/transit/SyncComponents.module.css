@@ -90,3 +90,64 @@
   gap: 10px;
   flex-wrap: wrap;
 }
+
+.noticeStack {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.noticeBox {
+  border-radius: var(--radius-card);
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  background-color: var(--surface-2);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.noticeBlock {
+  border-color: var(--signal-critical);
+}
+
+.noticeWarn {
+  border-color: var(--signal-attention);
+}
+
+.noticeActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.noticeActions:empty {
+  display: none;
+}
+
+.previewCard {
+  border: 1px solid var(--border-strong);
+  background-color: var(--surface-2);
+  border-radius: var(--radius-card);
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.previewTopRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.previewPill {
+  color: var(--text-2);
+  background-color: var(--surface-1);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 2px 8px;
+}

@@ -1,23 +1,36 @@
 "use client";
 
 import type { StationId } from "@tidebound/bart-data";
-import { DEFAULT_SYNC_PADDING, type SyncPadding } from "@tidebound/bart-math";
+import {
+  DEFAULT_SYNC_PADDING,
+  type SyncAvailabilityResult,
+  type SyncPadding,
+} from "@tidebound/bart-math";
 import { ChevronDown, ChevronUp } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
+import { SyncAvailabilityNotice, SyncRoomPreviewCard } from "@/components/transit/SyncComponents";
 import { Button, ButtonLink } from "@/components/ui/Button";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { SignalGlyph } from "@/components/ui/SignalGlyph";
 import { StationPicker } from "@/components/ui/StationPicker";
 import { TextInput } from "@/components/ui/TextInput";
-import { ApiError, createSyncSession, joinSyncSession, planSyncSession } from "@/lib/api";
+import {
+  ApiError,
+  checkSyncAvailability,
+  createSyncSession,
+  getSyncSession,
+  joinSyncSession,
+  planSyncSession,
+} from "@/lib/api";
 import { formatEpochClockTime, formatShareCode, normalizeShareCodeInput } from "@/lib/format";
 import { SAMPLE_DATA_ONLY, SYNC_PREVIEW_LINKS } from "@/lib/mock-data";
 import { useActiveSync, usePreferences } from "@/lib/preferences";
 import { unregisterSyncPush } from "@/lib/push";
 import { clearStoredRiderId, writeStoredRiderId } from "@/lib/sync-storage";
+import type { SyncSession } from "@/lib/types";
 
 import styles from "./SyncHomeView.module.css";
 
@@ -46,6 +59,7 @@ export function SyncHomeView() {
   );
   const [startError, setStartError] = useState<string | null>(null);
   const [startBusy, setStartBusy] = useState(false);
+  const [startAvailability, setStartAvailability] = useState<SyncAvailabilityResult | null>(null);
 
   // Join with a code form
   const [rawCode, setRawCode] = useState("");
@@ -53,9 +67,95 @@ export function SyncHomeView() {
   const [joinName, setJoinName] = useState("");
   const [joinError, setJoinError] = useState<string | null>(null);
   const [joinBusy, setJoinBusy] = useState(false);
+  const [previewStatus, setPreviewStatus] = useState<"idle" | "loading" | "not-found" | "loaded">(
+    "idle",
+  );
+  const [previewSession, setPreviewSession] = useState<SyncSession | null>(null);
+  const [joinAvailability, setJoinAvailability] = useState<SyncAvailabilityResult | null>(null);
 
   const normalizedCode = normalizeShareCodeInput(rawCode);
   const codeValid = normalizedCode.length === 6;
+
+  useEffect(() => {
+    if (SAMPLE_DATA_ONLY || !startOrigin) {
+      setStartAvailability(null);
+      return;
+    }
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => {
+      void checkSyncAvailability({
+        origin: startOrigin,
+        destination: startDest ?? undefined,
+        nexusHint: nexusHint ?? undefined,
+        signal: controller.signal,
+      })
+        .then((res) => setStartAvailability({ canProceed: res.canProceed, issues: res.issues }))
+        .catch(() => {
+          // Offline / network blips leave submit enabled for fallback handling.
+        });
+    }, 200);
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [nexusHint, startDest, startOrigin]);
+
+  useEffect(() => {
+    if (SAMPLE_DATA_ONLY || !codeValid) {
+      setPreviewStatus("idle");
+      setPreviewSession(null);
+      return;
+    }
+    setPreviewStatus("loading");
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => {
+      void getSyncSession(normalizedCode, { signal: controller.signal })
+        .then((res) => {
+          setPreviewSession(res.session);
+          setPreviewStatus("loaded");
+        })
+        .catch((err: unknown) => {
+          if (err instanceof ApiError && err.status === 404) {
+            setPreviewSession(null);
+            setPreviewStatus("not-found");
+          } else if (!controller.signal.aborted) {
+            setPreviewStatus("idle");
+          }
+        });
+    }, 200);
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [codeValid, normalizedCode]);
+
+  useEffect(() => {
+    if (
+      SAMPLE_DATA_ONLY ||
+      !codeValid ||
+      !joinOrigin ||
+      previewStatus !== "loaded" ||
+      !previewSession ||
+      previewSession.riders.length >= 4
+    ) {
+      setJoinAvailability(null);
+      return;
+    }
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => {
+      void checkSyncAvailability({
+        origin: joinOrigin,
+        code: normalizedCode,
+        signal: controller.signal,
+      })
+        .then((res) => setJoinAvailability({ canProceed: res.canProceed, issues: res.issues }))
+        .catch(() => {});
+    }, 200);
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [codeValid, joinOrigin, normalizedCode, previewSession, previewStatus]);
 
   const handleStart = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -253,6 +353,18 @@ export function SyncHomeView() {
             )}
           </div>
 
+          <SyncAvailabilityNotice
+            availability={startAvailability}
+            onUseStation={(id) => {
+              setStartOrigin(id);
+              setStartError(null);
+            }}
+            onUseNexus={(id) => {
+              setNexusHint(id);
+              if (id !== null) setMoreOpen(true);
+            }}
+          />
+
           {startError && (
             <p className="type-small" style={{ color: "var(--signal-critical)" }} role="alert">
               {startError}
@@ -260,7 +372,12 @@ export function SyncHomeView() {
           )}
 
           <div className={styles.panelAction}>
-            <Button type="submit" variant="primary" mobileLarge disabled={startBusy}>
+            <Button
+              type="submit"
+              variant="primary"
+              mobileLarge
+              disabled={startBusy || (startAvailability !== null && !startAvailability.canProceed)}
+            >
               {startBusy ? "Starting..." : "Start a sync"}
             </Button>
           </div>
@@ -286,6 +403,12 @@ export function SyncHomeView() {
 
           {codeValid && (
             <>
+              <SyncRoomPreviewCard
+                status={previewStatus}
+                code={normalizedCode}
+                session={previewSession}
+              />
+
               <StationPicker
                 label="Your station"
                 value={joinOrigin}
@@ -301,6 +424,14 @@ export function SyncHomeView() {
                 value={joinName}
                 onChange={(e) => setJoinName(e.target.value)}
               />
+
+              <SyncAvailabilityNotice
+                availability={joinAvailability}
+                onUseStation={(id) => {
+                  setJoinOrigin(id);
+                  setJoinError(null);
+                }}
+              />
             </>
           )}
 
@@ -315,7 +446,12 @@ export function SyncHomeView() {
               type="submit"
               variant={codeValid ? "primary" : "secondary"}
               mobileLarge
-              disabled={joinBusy}
+              disabled={
+                joinBusy ||
+                previewStatus === "not-found" ||
+                (previewSession !== null && previewSession.riders.length >= 4) ||
+                (joinAvailability !== null && !joinAvailability.canProceed)
+              }
             >
               {joinBusy ? "Joining..." : "Join"}
             </Button>

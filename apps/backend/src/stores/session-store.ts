@@ -19,6 +19,7 @@ const VALID_SYNC_STATUSES = new Set<SyncSessionStatus>([
   "SYNC_OK",
   "ADJUSTED",
   "BROKEN",
+  "NO_SERVICE",
 ]);
 
 function isValidPersistedSession(raw: unknown, nowMs: number): raw is SyncSession {

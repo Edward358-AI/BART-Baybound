@@ -660,4 +660,83 @@ describe("REST /v1 routes", () => {
       await server.close();
     }
   });
+
+  it("validates sync availability via GET /v1/sync/check, blocks closed stations, and returns NO_SERVICE on unplannable /plan", async () => {
+    // 2:30 AM post-midnight (no active BART service)
+    const closedMs = serviceClockToEpochSec({ serviceDate, timeSec: 26 * 3600 + 1800 }) * 1000;
+    const closedServer = createBackendServer({
+      config: loadConfig({ PORT: "0", RAW_LOG_DIR: "off", SESSION_TTL_MS: "14400000" }),
+      staticData,
+      nowMs: () => closedMs,
+      enablePoller: false,
+    });
+    const closedPort = await closedServer.start(0);
+    const closedUrl = `http://127.0.0.1:${closedPort}`;
+    try {
+      const checkRes = await fetch(`${closedUrl}/v1/sync/check?origin=FRMT&destination=EMBR`);
+      expect(checkRes.status).toBe(200);
+      const checkBody = (await checkRes.json()) as {
+        canProceed: boolean;
+        issues: Array<{ code: string; message: string }>;
+      };
+      expect(checkBody.canProceed).toBe(false);
+      expect(checkBody.issues[0]?.code).toBe("STATION_CLOSED");
+
+      const createBlocked = await fetch(`${closedUrl}/v1/sync`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ origin: "FRMT", destination: "EMBR" }),
+      });
+      expect(createBlocked.status).toBe(400);
+      const errBody = (await createBlocked.json()) as { code: string; error: string };
+      expect(errBody.code).toBe("STATION_CLOSED");
+    } finally {
+      await closedServer.close();
+    }
+
+    // Daytime check with impossible corridor on /plan produces NO_SERVICE (not generic BROKEN)
+    const dayServer = createBackendServer({
+      config: loadConfig({ PORT: "0", RAW_LOG_DIR: "off", SESSION_TTL_MS: "14400000" }),
+      staticData,
+      nowMs: () => baseEpochMs,
+      enablePoller: false,
+    });
+    const dayPort = await dayServer.start(0);
+    const dayUrl = `http://127.0.0.1:${dayPort}`;
+    try {
+      const okCheck = await fetch(`${dayUrl}/v1/sync/check?origin=ROCK&destination=EMBR`);
+      expect(okCheck.status).toBe(200);
+      const okBody = (await okCheck.json()) as { canProceed: boolean };
+      expect(okBody.canProceed).toBe(true);
+
+      const created = (await (
+        await fetch(`${dayUrl}/v1/sync`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ origin: "ROCK", destination: "EMBR" }),
+        })
+      ).json()) as { session: { code: string } };
+      await fetch(`${dayUrl}/v1/sync/${created.session.code}/join`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ origin: "19TH" }),
+      });
+      // Request a 1:30 AM/2:30 AM plan service window cleanly on /plan
+      const noSvcRes = await fetch(`${dayUrl}/v1/sync/${created.session.code}/plan`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ timeSec: 26 * 3600 + 1800 }),
+      });
+      expect(noSvcRes.status).toBe(200);
+      const noSvcBody = (await noSvcRes.json()) as {
+        session: { status: string; unplannableReason?: { code: string } | null };
+        itinerary: unknown;
+      };
+      expect(noSvcBody.itinerary).toBeNull();
+      expect(noSvcBody.session.status).toBe("NO_SERVICE");
+      expect(noSvcBody.session.unplannableReason?.code).toBe("STATION_CLOSED");
+    } finally {
+      await dayServer.close();
+    }
+  });
 });

@@ -175,6 +175,13 @@ describe("home dashboard helpers", () => {
 
     expect(
       formatActiveSyncSummary(
+        { ...baseSession, status: "NO_SERVICE", itinerary: null },
+        { myRiderId: "rider-you", nowSec: depYou, getStationName },
+      ),
+    ).toEqual({ tone: "critical", line: "No service right now" });
+
+    expect(
+      formatActiveSyncSummary(
         { ...baseSession, status: "BROKEN" },
         { myRiderId: "rider-you", nowSec: depYou, getStationName },
       ),
