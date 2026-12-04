@@ -2,9 +2,9 @@
 
 import type { FareCategoryKey } from "@tidebound/bart-math";
 import type { ThemeMode } from "@tidebound/bart-ui";
-import Link from "next/link";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 
+import { SavedStationsSheet } from "@/components/transit/SavedStationsSheet";
 import { Button } from "@/components/ui/Button";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { allStations } from "@/lib/bart-static";
@@ -177,6 +177,7 @@ export function SettingsView() {
     summary: string;
   } | null>(null);
   const [confirmResetOpen, setConfirmResetOpen] = useState(false);
+  const [savedStationsSheetOpen, setSavedStationsSheetOpen] = useState(false);
 
   useEffect(() => {
     setPushEnv(detectPushEnvironment());
@@ -702,9 +703,13 @@ export function SettingsView() {
               {savedStations.length} pinned on this device
             </span>
           </div>
-          <Link href="/departures" className="type-small-strong hairline-link">
+          <button
+            type="button"
+            onClick={() => setSavedStationsSheetOpen(true)}
+            className="type-small-strong hairline-link"
+          >
             Manage
-          </Link>
+          </button>
         </div>
 
         <div className={styles.actionsRow}>
@@ -848,6 +853,12 @@ export function SettingsView() {
           )}
         </div>
       </section>
+
+      <SavedStationsSheet
+        open={savedStationsSheetOpen}
+        onClose={() => setSavedStationsSheetOpen(false)}
+        defaultEditMode
+      />
     </div>
   );
 }

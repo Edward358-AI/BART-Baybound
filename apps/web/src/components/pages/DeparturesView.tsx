@@ -3,20 +3,18 @@
 import type { StationId } from "@tidebound/bart-data";
 import { toServiceClock } from "@tidebound/bart-math";
 import { EMPTY_COPY } from "@tidebound/bart-ui";
-import { ChevronDown, Clock, GripVertical, X } from "lucide-react";
-import { AnimatePresence, LayoutGroup, motion } from "motion/react";
+import { ChevronDown, Clock } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
 import { DepartureBoard } from "@/components/transit/DepartureBoard";
-import { BottomSheet } from "@/components/ui/BottomSheet";
-import { Button, IconButton } from "@/components/ui/Button";
+import { SavedStationsList, SavedStationsSheet } from "@/components/transit/SavedStationsSheet";
+import { Button } from "@/components/ui/Button";
 import { LineTag } from "@/components/ui/LineTag";
 import { StationPicker } from "@/components/ui/StationPicker";
 import { getStationName, lineById, stationById } from "@/lib/bart-static";
 import { useLiveDepartures } from "@/lib/live-data";
 import { MOCK_NOW_SEC, SAMPLE_DATA_ONLY } from "@/lib/mock-data";
-import { useHydratedReducedMotion } from "@/lib/motion";
 import { useClockNowMs, useElapsedTickSec, usePreferences } from "@/lib/preferences";
 
 import styles from "./DeparturesView.module.css";
@@ -56,15 +54,11 @@ function SavedStationSummary({ stationId }: { stationId: StationId }) {
 }
 
 export function DeparturesView() {
-  const { hydrated, savedStations, addSavedStation, removeSavedStation, reorderSavedStations } =
-    usePreferences();
-  const reduced = useHydratedReducedMotion();
+  const { hydrated, savedStations, addSavedStation } = usePreferences();
 
   const [selectedStation, setSelectedStation] = useState<StationId | null>(null);
   const [editMode, setEditMode] = useState(false);
   const [mobileSheetOpen, setMobileSheetOpen] = useState(false);
-  const [announcement, setAnnouncement] = useState("");
-  const [dragIndex, setDragIndex] = useState<number | null>(null);
 
   useEffect(() => {
     if (!hydrated) return;
@@ -76,99 +70,6 @@ export function DeparturesView() {
       setSelectedStation(savedStations[0]!);
     }
   }, [hydrated, savedStations, selectedStation]);
-
-  const moveStation = (fromIdx: number, toIdx: number) => {
-    if (toIdx < 0 || toIdx >= savedStations.length || fromIdx === toIdx) return;
-    const movedId = savedStations[fromIdx];
-    reorderSavedStations(fromIdx, toIdx);
-    if (movedId) {
-      setAnnouncement(
-        `${getStationName(movedId)} moved to position ${toIdx + 1} of ${savedStations.length}`,
-      );
-    }
-  };
-
-  const renderEditableList = () => (
-    <LayoutGroup>
-      <div className={styles.savedList}>
-        <AnimatePresence initial={false}>
-          {savedStations.map((stationId, idx) => {
-            const isSelected = selectedStation === stationId;
-
-            return (
-              <motion.div
-                key={stationId}
-                layout={!reduced}
-                initial={reduced ? false : { opacity: 0, height: 0 }}
-                animate={{ opacity: 1, height: "auto" }}
-                exit={reduced ? { opacity: 0 } : { opacity: 0, height: 0 }}
-                transition={{ duration: reduced ? 0.1 : 0.24, ease: [0.16, 1, 0.3, 1] }}
-                className={`${styles.savedRowWrap} ${isSelected && !editMode ? styles.savedRowSelected : ""}`}
-                draggable={editMode}
-                onDragStart={() => setDragIndex(idx)}
-                onDragOver={(e) => {
-                  if (!editMode) return;
-                  e.preventDefault();
-                }}
-                onDrop={() => {
-                  if (dragIndex !== null && dragIndex !== idx) {
-                    moveStation(dragIndex, idx);
-                  }
-                  setDragIndex(null);
-                }}
-              >
-                {editMode ? (
-                  <div className={styles.editRow}>
-                    <button
-                      type="button"
-                      className={styles.dragHandle}
-                      aria-label={`Reorder ${getStationName(stationId)}, position ${idx + 1} of ${savedStations.length}. Use up or down arrow keys.`}
-                      onKeyDown={(e) => {
-                        if (e.key === "ArrowUp") {
-                          e.preventDefault();
-                          moveStation(idx, idx - 1);
-                        } else if (e.key === "ArrowDown") {
-                          e.preventDefault();
-                          moveStation(idx, idx + 1);
-                        }
-                      }}
-                    >
-                      <GripVertical size={18} strokeWidth={1.5} aria-hidden="true" />
-                    </button>
-
-                    <div className={styles.savedRowInfo}>
-                      <span className="type-body-strong">{getStationName(stationId)}</span>
-                    </div>
-
-                    <IconButton
-                      aria-label={`Remove ${getStationName(stationId)}`}
-                      onClick={() => removeSavedStation(stationId, true)}
-                    >
-                      <X size={18} strokeWidth={1.5} />
-                    </IconButton>
-                  </div>
-                ) : (
-                  <button
-                    type="button"
-                    className={styles.selectRowBtn}
-                    onClick={() => {
-                      setSelectedStation(stationId);
-                      setMobileSheetOpen(false);
-                    }}
-                  >
-                    <span className="type-body-strong">{getStationName(stationId)}</span>
-                    <span className="type-small tnum" style={{ color: "var(--text-2)" }}>
-                      <SavedStationSummary stationId={stationId} />
-                    </span>
-                  </button>
-                )}
-              </motion.div>
-            );
-          })}
-        </AnimatePresence>
-      </div>
-    </LayoutGroup>
-  );
 
   // Avoid flashing the empty state before client preferences hydrate from localStorage.
   if (!hydrated) {
@@ -214,10 +115,6 @@ export function DeparturesView() {
 
   return (
     <div className={`container ${styles.page}`}>
-      <div className={styles.srLive} aria-live="polite">
-        {announcement}
-      </div>
-
       <header className={styles.pageHeader}>
         <h1 className="type-title">Departures</h1>
         {selectedStation && (
@@ -286,7 +183,12 @@ export function DeparturesView() {
             </Button>
           </div>
 
-          {renderEditableList()}
+          <SavedStationsList
+            editMode={editMode}
+            selectedStation={selectedStation}
+            onSelectStation={(id) => setSelectedStation(id)}
+            renderStationSummary={(stationId) => <SavedStationSummary stationId={stationId} />}
+          />
 
           <div className={styles.addPickerWrap}>
             <StationPicker
@@ -321,42 +223,16 @@ export function DeparturesView() {
       </div>
 
       {/* Mobile Stations Sheet: switch, add, reorder, or remove */}
-      <BottomSheet
+      <SavedStationsSheet
         open={mobileSheetOpen}
         onClose={() => {
           setMobileSheetOpen(false);
           setEditMode(false);
         }}
-        title="Saved stations"
-        headerAction={
-          <Button variant="quiet" onClick={() => setEditMode((v) => !v)}>
-            {editMode ? "Done" : "Edit"}
-          </Button>
-        }
-      >
-        {renderEditableList()}
-        <div className={styles.addPickerWrap}>
-          <StationPicker
-            label="Add station"
-            placeholder="Search stations"
-            excludeStationIds={savedStations}
-            onSelect={(id) => {
-              addSavedStation(id);
-              setSelectedStation(id);
-              setMobileSheetOpen(false);
-            }}
-          />
-        </div>
-        <div>
-          <Link
-            href="/stations"
-            className="type-small-strong hairline-link"
-            onClick={() => setMobileSheetOpen(false)}
-          >
-            Browse all stations
-          </Link>
-        </div>
-      </BottomSheet>
+        selectedStation={selectedStation}
+        onSelectStation={(id) => setSelectedStation(id)}
+        renderStationSummary={(stationId) => <SavedStationSummary stationId={stationId} />}
+      />
     </div>
   );
 }

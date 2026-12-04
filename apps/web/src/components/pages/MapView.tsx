@@ -125,6 +125,9 @@ export function MapView() {
   const sheetRef = useRef<HTMLElement>(null);
   const mobileScrollRef = useRef<HTMLDivElement>(null);
   const mobileDetailRef = useRef<HTMLDivElement>(null);
+  const mobileAlarmRef = useRef<HTMLDivElement>(null);
+  const desktopScrollRef = useRef<HTMLDivElement>(null);
+  const desktopAlarmRef = useRef<HTMLDivElement>(null);
   const [scrollToDetailNonce, setScrollToDetailNonce] = useState(0);
 
   const [desktopCollapsed, setDesktopCollapsed] = useState(false);
@@ -569,6 +572,37 @@ export function MapView() {
     return () => cancelAnimationFrame(rafId);
   }, [scrollToDetailNonce]);
 
+  // Auto-scroll the active sheet/panel down to the StopAlarmCard when opened (especially in half snap).
+  useEffect(() => {
+    if (!showAlarm) return;
+    const rafId = requestAnimationFrame(() => {
+      const reduceMotion =
+        typeof window !== "undefined" &&
+        window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      const targets: Array<[HTMLDivElement | null, HTMLDivElement | null]> = [
+        [mobileScrollRef.current, mobileAlarmRef.current],
+        [desktopScrollRef.current, desktopAlarmRef.current],
+      ];
+      for (const [scrollEl, alarmEl] of targets) {
+        if (!scrollEl || !alarmEl || scrollEl.clientHeight === 0) continue;
+        const targetTop = Math.max(
+          0,
+          Math.round(
+            alarmEl.getBoundingClientRect().top -
+              scrollEl.getBoundingClientRect().top +
+              scrollEl.scrollTop -
+              8,
+          ),
+        );
+        scrollEl.scrollTo({
+          top: targetTop,
+          behavior: reduceMotion ? "auto" : "smooth",
+        });
+      }
+    });
+    return () => cancelAnimationFrame(rafId);
+  }, [showAlarm]);
+
   const renderSelectedStationCard = () => {
     if (!selectedStationId) return null;
     const station = stationById.get(selectedStationId);
@@ -687,7 +721,7 @@ export function MapView() {
     );
   };
 
-  const renderSelectedTrainCard = () => {
+  const renderSelectedTrainCard = (alarmRef?: RefObject<HTMLDivElement | null>) => {
     if (!selectedTrain) {
       return (
         <p className="type-small" style={{ margin: 0, color: "var(--text-2)" }}>
@@ -700,9 +734,7 @@ export function MapView() {
     const delayLabel = formatDelay(selectedTrain.delaySec);
     const etaMin = Math.max(1, Math.round(selectedTrain.etaNextSec / 60));
     const syncTrainEntry = syncHighlight?.trains.find((t) => t.tripId === selectedTrain.tripId);
-    const riderById = syncSession
-      ? new Map(syncSession.riders.map((r) => [r.id, r]))
-      : null;
+    const riderById = syncSession ? new Map(syncSession.riders.map((r) => [r.id, r])) : null;
     const syncRidersAboard =
       syncTrainEntry && riderById
         ? syncTrainEntry.occupiedRiderIds
@@ -816,12 +848,20 @@ export function MapView() {
           </Button>
         </div>
 
-        {showAlarm && <StopAlarmCard train={selectedTrain} />}
+        {showAlarm && (
+          <div ref={alarmRef}>
+            <StopAlarmCard train={selectedTrain} />
+          </div>
+        )}
       </div>
     );
   };
 
-  const renderPanelBody = (compactPeek = false, detailRef?: RefObject<HTMLDivElement | null>) => {
+  const renderPanelBody = (
+    compactPeek = false,
+    detailRef?: RefObject<HTMLDivElement | null>,
+    alarmRef?: RefObject<HTMLDivElement | null>,
+  ) => {
     if (compactPeek) {
       return (
         <div
@@ -1072,7 +1112,7 @@ export function MapView() {
               ? renderSelectedDisruptionCard()
               : selectedStationId
                 ? renderSelectedStationCard()
-                : renderSelectedTrainCard()}
+                : renderSelectedTrainCard(alarmRef)}
           </div>
         )}
 
@@ -1252,7 +1292,9 @@ export function MapView() {
           style={{ width: desktopWidth }}
           aria-label="Train map panel"
         >
-          <div className={styles.desktopPanelScroll}>{renderPanelBody()}</div>
+          <div ref={desktopScrollRef} className={styles.desktopPanelScroll}>
+            {renderPanelBody(false, undefined, desktopAlarmRef)}
+          </div>
           <div
             role="separator"
             aria-orientation="vertical"
@@ -1330,7 +1372,7 @@ export function MapView() {
                   : undefined
               }
             >
-              {renderPanelBody(false, mobileDetailRef)}
+              {renderPanelBody(false, mobileDetailRef, mobileAlarmRef)}
             </div>
           )}
         </div>
