@@ -3,6 +3,7 @@ import cors from "cors";
 import express, { type Express } from "express";
 
 import type { BackendConfig } from "./config";
+import { DisruptionWatcher } from "./disruptions/watcher";
 import { buildHealthPayload } from "./health";
 import { createV1Router } from "./routes/v1";
 import { getStaticData } from "./static-data";
@@ -18,6 +19,8 @@ export interface CreateAppOptions {
   corsOrigin?: BackendConfig["corsOrigin"];
   nowMs?: () => number;
   onSessionPlanned?: (session: SyncSession, snapshot: RealtimeSnapshot) => void;
+  /** Started by the caller. Without one, the app starts its own. */
+  disruptionWatcher?: DisruptionWatcher;
 }
 
 export function createApp(options: CreateAppOptions = {}): Express {
@@ -33,6 +36,11 @@ export function createApp(options: CreateAppOptions = {}): Express {
   const snapshotStore = options.snapshotStore ?? new InMemorySnapshotStore();
   const sessionStore = options.sessionStore ?? new InMemorySessionStore();
   const sessionTtlMs = options.sessionTtlMs ?? 4 * 3600 * 1000;
+  let disruptionWatcher = options.disruptionWatcher;
+  if (!disruptionWatcher) {
+    disruptionWatcher = new DisruptionWatcher({ staticData, snapshotStore, nowMs: options.nowMs });
+    disruptionWatcher.start();
+  }
 
   app.use(
     "/v1",
@@ -43,6 +51,7 @@ export function createApp(options: CreateAppOptions = {}): Express {
       sessionTtlMs,
       nowMs: options.nowMs,
       onSessionPlanned: options.onSessionPlanned,
+      disruptions: () => disruptionWatcher.current(),
     }),
   );
 

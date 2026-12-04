@@ -1,9 +1,15 @@
-import { serviceClockToEpochSec } from "@tidebound/bart-math";
+import {
+  serviceClockToEpochSec,
+  type Disruption,
+  type deriveDisruptions,
+} from "@tidebound/bart-math";
 import { describe, expect, it } from "vitest";
 
 import { loadConfig } from "../config";
+import { DisruptionWatcher } from "../disruptions/watcher";
 import { createBackendServer } from "../server";
 import { getStaticData } from "../static-data";
+import { InMemorySnapshotStore } from "../stores/snapshot-store";
 import { findActiveTripOnCorridor, findActiveWeekday } from "../test-helpers";
 
 describe("REST /v1 routes", () => {
@@ -301,6 +307,60 @@ describe("REST /v1 routes", () => {
     } finally {
       await server.close();
     }
+  });
+
+  describe("disruptions on GET /v1/trains", () => {
+    const config = loadConfig({ PORT: "0", RAW_LOG_DIR: "off", SESSION_TTL_MS: "14400000" });
+    const mark = (lineId: string): Disruption => ({
+      id: `closed:${lineId}:both:A-B`,
+      kind: "no-service",
+      cause: "schedule",
+      lineId,
+      directionId: null,
+      stationIds: ["WOAK", "EMBR"],
+      alertIds: [],
+      sinceMs: 0,
+    });
+
+    async function trainsWith(derive: typeof deriveDisruptions, query = "") {
+      const snapshotStore = new InMemorySnapshotStore();
+      const disruptionWatcher = new DisruptionWatcher({
+        staticData,
+        snapshotStore,
+        nowMs: () => baseEpochMs,
+        derive,
+        logError: () => {},
+      });
+      const server = createBackendServer({
+        config,
+        staticData,
+        snapshotStore,
+        disruptionWatcher,
+        nowMs: () => baseEpochMs,
+        enablePoller: false,
+      });
+      const boundPort = await server.start(0);
+      try {
+        const res = await fetch(`http://127.0.0.1:${boundPort}/v1/trains${query}`);
+        expect(res.status).toBe(200);
+        return (await res.json()) as { count: number; disruptions: Disruption[] };
+      } finally {
+        await server.close();
+      }
+    }
+
+    it("sends the watcher's disruptions, filtered by lineId", async () => {
+      const body = await trainsWith(() => [mark("yellow"), mark("red")], "?lineId=yellow");
+      expect(body.disruptions.map((d) => d.lineId)).toEqual(["yellow"]);
+    });
+
+    it("still sends trains when the disruption math fails", async () => {
+      const body = await trainsWith(() => {
+        throw new Error("boom");
+      });
+      expect(body.disruptions).toEqual([]);
+      expect(body.count).toBeGreaterThan(10);
+    });
   });
 
   it("falls back to full timetable on GET /v1/trains when live overlay is empty", async () => {

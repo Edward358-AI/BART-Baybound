@@ -7,6 +7,7 @@ import type { Server as SocketIOServer } from "socket.io";
 
 import { createApp } from "./app";
 import { loadConfig, type BackendConfig } from "./config";
+import { DisruptionWatcher } from "./disruptions/watcher";
 import { BartPoller } from "./poller/bart-poller";
 import { FileRawFeedLogger, NoopRawFeedLogger, type RawFeedLogger } from "./poller/raw-logger";
 import { attachRealtime } from "./realtime/socket";
@@ -24,6 +25,7 @@ export interface BackendServerOptions {
   fetchFn?: typeof fetch;
   nowMs?: () => number;
   enablePoller?: boolean;
+  disruptionWatcher?: DisruptionWatcher;
 }
 
 export interface BackendServer {
@@ -52,6 +54,10 @@ export function createBackendServer(options: BackendServerOptions = {}): Backend
     fn?: (session: SyncSession, snapshot: RealtimeSnapshot) => void;
   } = {};
 
+  const disruptionWatcher =
+    options.disruptionWatcher ?? new DisruptionWatcher({ staticData, snapshotStore, nowMs });
+  disruptionWatcher.start();
+
   const app = createApp({
     staticData,
     snapshotStore,
@@ -59,6 +65,7 @@ export function createBackendServer(options: BackendServerOptions = {}): Backend
     sessionTtlMs: config.sessionTtlMs,
     corsOrigin: config.corsOrigin,
     nowMs,
+    disruptionWatcher,
     onSessionPlanned: (session, snapshot) => {
       broadcastRef.fn?.(session, snapshot);
     },
@@ -118,6 +125,7 @@ export function createBackendServer(options: BackendServerOptions = {}): Backend
 
   const close = async (): Promise<void> => {
     poller.stop();
+    disruptionWatcher.stop();
     clearInterval(pruneInterval);
     await realtime.dispose();
     if (httpServer.listening) {

@@ -13,6 +13,7 @@ import {
   resolveDepartures,
   toServiceClock,
   type BartStaticData,
+  type Disruption,
   type EtdEstimate,
   type ServiceClock,
 } from "@tidebound/bart-math";
@@ -31,6 +32,8 @@ export interface V1RouterDeps {
   sessionTtlMs: number;
   nowMs?: () => number;
   onSessionPlanned?: (session: SyncSession, snapshot: RealtimeSnapshot) => void;
+  /** The disruption watcher's current list (docs/DISRUPTIONS.md). */
+  disruptions?: () => Disruption[];
 }
 
 const paddingSchema = z
@@ -324,10 +327,13 @@ export function createV1Router(deps: V1RouterDeps): Router {
       includeBus: parsed.data.includeBus === "true",
       hideUnconfirmedRealtime: true,
     });
+    const lineId = parsed.data.lineId;
+    const disruptions = (deps.disruptions?.() ?? []).filter((d) => !lineId || d.lineId === lineId);
 
     res.json({
       trains,
       count: trains.length,
+      disruptions,
       snapshot: buildSnapshotMeta(snapshot, now),
     });
   });
