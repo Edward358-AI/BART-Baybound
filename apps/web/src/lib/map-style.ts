@@ -119,7 +119,7 @@ export interface MapOverlayState {
 // test reads them back, so what a rider sees is exactly what a tap hits.
 
 /** Zoom threshold at which train delay rings switch to numeric "+N" badges. */
-export const DELAY_BADGE_MIN_ZOOM = 12;
+export const DELAY_BADGE_MIN_ZOOM = 10.5;
 
 /** Arrow scale by zoom: smaller across the whole network, full size from street level. */
 const TRAIN_SIZE_ZOOMS = [9, 13] as const;
