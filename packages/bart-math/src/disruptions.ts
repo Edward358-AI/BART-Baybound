@@ -74,8 +74,6 @@ export const DISRUPTION_THRESHOLDS = {
   minLateTrains: 2,
   /** Held: ETA at `nextStationId` slipped this many seconds without advancing. */
   heldSlipSec: 240,
-  /** Compatibility alias for `heldSlipSec`. */
-  heldGrowthSec: 240,
   /** Held: minimum elapsed time at the same `nextStationId` to reject 1-poll feed spikes. */
   heldMinElapsedMs: 180_000,
   /** Held: sliding window over which ETA creep is evaluated (15 min). */
@@ -132,7 +130,10 @@ export function toTrainDelaySample(train: TrainPosition, atMs: number): TrainDel
     previousStationId: train.previousStationId,
     nextStationId: train.nextStationId,
     ...(train.status === "IN_TRANSIT"
-      ? { predictedArrivalMs: Math.round(atMs + train.etaNextSec * 1000) }
+      ? {
+          predictedArrivalMs:
+            Math.floor(atMs / 1000) * 1000 + Math.round(train.etaNextSec) * 1000,
+        }
       : {}),
   };
 }
@@ -151,7 +152,9 @@ export function deriveHeldTrains(
   if (!delayHistory || delayHistory.size === 0) return out;
 
   for (const train of trains) {
-    if (!train.realtime || !isPlausibleDelay(train.delaySec)) continue;
+    if (!train.realtime || !isPlausibleDelay(train.delaySec) || train.delaySec < T.keepDelaySec) {
+      continue;
+    }
     const raw = delayHistory.get(train.tripId);
     if (!raw || raw.length === 0) continue;
 

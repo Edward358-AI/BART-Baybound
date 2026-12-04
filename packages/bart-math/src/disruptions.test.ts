@@ -307,6 +307,48 @@ describe("deriveDisruptions: held trains", () => {
         stationIds: ["WOAK", "EMBR"],
       },
     ]);
+
+    // Sub-second poll jitter (.050 vs .900) must not prevent base from advancing past normal polls
+    const sec0 = Math.floor(nowMs / 1000) * 1000;
+    const jitterHistory = new Map<string, TrainDelaySample[]>([
+      [
+        "JITTER",
+        [
+          toTrainDelaySample(mkTransit(sec0 - 200_000 + 50, 200, 0), sec0 - 200_000 + 50),
+          toTrainDelaySample(mkTransit(sec0 - 10_000 + 900, 10, 0), sec0 - 10_000 + 900),
+        ],
+      ],
+    ]);
+    expect(deriveHeldTrains([mkTransit(sec0 + 100, 300, 300)], jitterHistory, sec0 + 100).size).toBe(
+      0,
+    );
+
+    // An early train (-240s) waiting at a station to return to schedule (0s) is not held
+    const earlyHistory = new Map<string, TrainDelaySample[]>([
+      [
+        "EARLY",
+        [
+          toTrainDelaySample(
+            train("EARLY", {
+              previousStationId: "WOAK",
+              nextStationId: "WOAK",
+              status: "AT_STATION",
+              etaNextSec: 0,
+              delaySec: -240,
+            }),
+            nowMs - 240_000,
+          ),
+        ],
+      ],
+    ]);
+    const backOnTime = train("EARLY", {
+      previousStationId: "WOAK",
+      nextStationId: "WOAK",
+      status: "AT_STATION",
+      etaNextSec: 0,
+      delaySec: 0,
+    });
+    expect(deriveHeldTrains([backOnTime], earlyHistory, nowMs).size).toBe(0);
   });
 
   it("ignores normal AT_STATION scheduled layovers while catching real platform holds", () => {
