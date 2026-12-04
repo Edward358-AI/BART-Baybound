@@ -13,6 +13,7 @@ const PRECACHE_URLS = [
   "/alerts",
   "/stations",
   "/sync",
+  "/settings",
   "/privacy",
   "/terms",
   "/map/maplibre-gl-worker.mjs",

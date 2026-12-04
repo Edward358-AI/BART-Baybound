@@ -193,7 +193,84 @@
 
 /* Primary dashboard grid */
 .dashboardSection {
-  padding-top: 16px;
+  padding-top: 12px;
+}
+
+.upcomingStrip {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+@media (min-width: 1024px) {
+  .upcomingStrip {
+    margin-bottom: 16px;
+  }
+
+  .upcomingStripMulti {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.upcomingCard {
+  background-color: var(--surface-1);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-card);
+  padding: 10px 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 0;
+}
+
+.upcomingCardAttention {
+  border-color: var(--signal-attention);
+}
+
+.upcomingCardCritical {
+  border-color: var(--signal-critical);
+}
+
+.upcomingMain {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+
+.upcomingTitleRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.upcomingMetaRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.upcomingSummary {
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.upcomingActions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
 }
 
 .dashboardGrid {
@@ -355,36 +432,6 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-}
-
-.alarmStatusCard {
-  background-color: var(--surface-1);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-card);
-  padding: 14px 16px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.alarmStatusMain {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-width: 0;
-}
-
-.alarmIcon {
-  color: var(--signal-attention);
-  flex-shrink: 0;
-}
-
-.alarmStatusCopy {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
 }
 
 /* Collapsible feature showcase */

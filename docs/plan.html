@@ -1038,6 +1038,39 @@
   <div class="log-date">Dec 4, 2026</div>
   <ul>
     <li>
+      Added centralized <code>/settings</code>, 3-category background notification controls, Base64
+      data transfer, top-of-dashboard Upcoming strip, and compact mobile status/advisory banners
+      (<code>docs/SETTINGS.md</code>):
+      <ul>
+        <li>
+          Removed scattered &ldquo;Enable background alerts&rdquo; / &ldquo;Background
+          notifications&rdquo; prompts from <code>SyncRoomView</code> and
+          <code>AlertsView</code>; centralized background push opt-in/test/unsubscribe and 3
+          category toggles (<code>Stop alarms</code>,
+          <code>Train Sync &mdash; Critical &amp; boarding</code>,
+          <code>Train Sync &mdash; Room updates</code> backed by <code>syncCategories</code> on
+          <code>POST /v1/push/sync/:code</code>) on <code>/settings</code>. Added
+          <code>Header</code> gear icon (<code>&lt; 1024px</code>) and &ldquo;Settings&rdquo;
+          nav link (<code>&gt;= 1024px</code>), plus &ldquo;Alerts disabled &middot;
+          Settings&rdquo; status caption on <code>StopAlarmCard</code> and the dashboard Upcoming
+          strip.
+        </li>
+        <li>
+          Added portable <code>TB1:</code> UTF-8 Base64 export/import
+          (<code>settings-transfer.ts</code>) strictly limited to durable preferences
+          (<code>theme</code>, saved/recent stations, dismissed alerts, fare, alarm lead time, Home
+          guide toggle, notification categories) and excluding ephemeral tokens, live alarms, and
+          offline caches.
+        </li>
+        <li>
+          Surfaced armed stop alarms and active Train Sync sessions in a top-of-dashboard Upcoming
+          strip (<code>HomeView</code>), and compressed mobile <code>&lt; 768px</code>
+          <code>LineStatusStrip</code> and <code>AdvisoryBar</code> into single-line ~34&ndash;36
+          px bars.
+        </li>
+      </ul>
+    </li>
+    <li>
       Implemented <strong>Train Sync v2 rework</strong> (Slices A–D,
       <code>docs/sync-rework.md</code>, ready for maintainer review on branch <code>neon</code>):
       <ul>

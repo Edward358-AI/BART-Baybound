@@ -57,7 +57,8 @@ function sendStopNotification(title: string, body: string, tag: string): void {
 }
 
 export function StopAlarmMonitor() {
-  const { stopAlarms, updateStopAlarm, cancelStopAlarm, showToast } = usePreferences();
+  const { stopAlarms, notificationPrefs, updateStopAlarm, cancelStopAlarm, showToast } =
+    usePreferences();
   const { reportSnapshot, offline, storedOverlay } = useLiveData();
   const nowMs = useClockNowMs();
   const storedOverlayRef = useRef(storedOverlay);
@@ -208,13 +209,22 @@ export function StopAlarmMonitor() {
         cur.state === "ARMED" ? { ...cur, state: "FIRED" } : cur,
       );
       playAlarmChime();
-      sendStopNotification(
-        `Get ready for ${stationName}`,
-        `${alarm.leadMinutes} min before ${stationName} (toward ${alarm.headsign})`,
-        `tidebound-alarm-${alarm.tripId}`,
-      );
+      if (notificationPrefs.enabled && notificationPrefs.stopAlarms) {
+        sendStopNotification(
+          `Get ready for ${stationName}`,
+          `${alarm.leadMinutes} min before ${stationName} (toward ${alarm.headsign})`,
+          `tidebound-alarm-${alarm.tripId}`,
+        );
+      }
     }
-  }, [armedAlarms, cancelStopAlarm, nowMs, updateStopAlarm]);
+  }, [
+    armedAlarms,
+    cancelStopAlarm,
+    notificationPrefs.enabled,
+    notificationPrefs.stopAlarms,
+    nowMs,
+    updateStopAlarm,
+  ]);
 
   if (bannerAlarms.length === 0) return null;
 

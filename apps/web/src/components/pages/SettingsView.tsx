@@ -1,0 +1,847 @@
+"use client";
+
+import type { FareCategoryKey } from "@tidebound/bart-math";
+import type { ThemeMode } from "@tidebound/bart-ui";
+import Link from "next/link";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
+
+import { Button } from "@/components/ui/Button";
+import { SegmentedControl } from "@/components/ui/SegmentedControl";
+import { allStations } from "@/lib/bart-static";
+import { SAMPLE_DATA_ONLY } from "@/lib/mock-data";
+import {
+  DEFAULT_OFFLINE_MAP_BYTES,
+  fetchOfflineMapSize,
+  formatMb,
+  getOfflineMapStatus,
+  isIosSafariNotStandalone,
+  onOfflineMapChange,
+  removeOfflineMap,
+  saveOfflineMap,
+  type OfflineMapStatus,
+} from "@/lib/offline-map";
+import { applyResolvedTheme, usePreferences } from "@/lib/preferences";
+import {
+  detectPushEnvironment,
+  ensurePushSubscription,
+  registerAlarmPush,
+  registerSyncPush,
+  sendTestPushNotification,
+  unregisterAlarmPush,
+  unregisterSyncPush,
+  unsubscribePushSubscription,
+  type PushEnvironment,
+} from "@/lib/push";
+import {
+  decodeSettingsBackup,
+  encodeSettingsBackup,
+  type AlarmLeadMinutes,
+  type ExportedSettingsData,
+} from "@/lib/settings-transfer";
+import { readStoredRiderId } from "@/lib/sync-storage";
+
+import styles from "./SettingsView.module.css";
+
+const VALID_STATION_IDS = new Set<string>(allStations.map((s) => s.id));
+
+const THEME_OPTIONS = [
+  { value: "dark", label: "Dark" },
+  { value: "light", label: "Light" },
+  { value: "system", label: "System" },
+] as const;
+
+const FARE_OPTIONS = [
+  { value: "clipper", label: "Clipper" },
+  { value: "youth", label: "Youth" },
+  { value: "senior", label: "Senior" },
+  { value: "start", label: "START" },
+] as const;
+
+const LEAD_OPTIONS = [
+  { value: "1", label: "1 min" },
+  { value: "2", label: "2 min" },
+  { value: "5", label: "5 min" },
+] as const;
+
+interface SwitchRowProps {
+  id: string;
+  label: string;
+  description: string;
+  checked: boolean;
+  disabled?: boolean;
+  onToggle: () => void;
+}
+
+function SwitchRow({ id, label, description, checked, disabled = false, onToggle }: SwitchRowProps) {
+  return (
+    <div className={styles.row}>
+      <div className={styles.rowCopy}>
+        <label htmlFor={id} className="type-small-strong" style={{ color: "var(--text-1)" }}>
+          {label}
+        </label>
+        <p className="type-small" style={{ color: "var(--text-2)" }}>
+          {description}
+        </p>
+      </div>
+      <button
+        id={id}
+        type="button"
+        role="switch"
+        aria-checked={checked}
+        disabled={disabled}
+        onClick={onToggle}
+        className={styles.switchBtn}
+      >
+        <span className={styles.switchThumb} aria-hidden="true" />
+      </button>
+    </div>
+  );
+}
+
+export function SettingsView() {
+  const {
+    hydrated,
+    themeMode,
+    setThemeMode,
+    savedStations,
+    recentStations,
+    clearRecentStations,
+    dismissedAlerts,
+    clearDismissedAlerts,
+    fareCategory,
+    setFareCategory,
+    defaultAlarmLeadMin,
+    setDefaultAlarmLeadMin,
+    showHomeFeatures,
+    setShowHomeFeatures,
+    notificationPrefs,
+    setNotificationPrefs,
+    stopAlarms,
+    updateStopAlarm,
+    activeSync,
+    applyImportedSettings,
+    resetAllLocalData,
+    showToast,
+  } = usePreferences();
+
+  const masterId = useId();
+  const stopAlarmCatId = useId();
+  const syncCritCatId = useId();
+  const syncUpdCatId = useId();
+  const homeGuideId = useId();
+  const exportFieldId = useId();
+  const importFieldId = useId();
+
+  // Notifications state
+  const [pushEnv, setPushEnv] = useState<PushEnvironment>("unsupported");
+  const [pushBusy, setPushBusy] = useState(false);
+  const [pushFeedback, setPushFeedback] = useState<{ tone: "ok" | "err"; text: string } | null>(
+    null,
+  );
+
+  // Offline street map state
+  const [offlineStatus, setOfflineStatus] = useState<OfflineMapStatus>({
+    saved: false,
+    bytes: null,
+    backend: null,
+  });
+  const [offlineSizeBytes, setOfflineSizeBytes] = useState(DEFAULT_OFFLINE_MAP_BYTES);
+  const [savingOfflineMap, setSavingOfflineMap] = useState(false);
+  const [saveProgressPct, setSaveProgressPct] = useState(0);
+  const [offlineMapError, setOfflineMapError] = useState<string | null>(null);
+  const [iosSafariHint, setIosSafariHint] = useState(false);
+  const saveMapAbortRef = useRef<AbortController | null>(null);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
+  // Export / import / reset state
+  const [showExportCode, setShowExportCode] = useState(false);
+  const [importText, setImportText] = useState("");
+  const [importError, setImportError] = useState<string | null>(null);
+  const [importPreview, setImportPreview] = useState<{
+    data: ExportedSettingsData;
+    summary: string;
+  } | null>(null);
+  const [confirmResetOpen, setConfirmResetOpen] = useState(false);
+
+  useEffect(() => {
+    setPushEnv(detectPushEnvironment());
+    setIosSafariHint(isIosSafariNotStandalone());
+    let active = true;
+    const refreshMapStatus = () => {
+      void getOfflineMapStatus().then((st) => {
+        if (active) setOfflineStatus(st);
+      });
+    };
+    refreshMapStatus();
+    const ac = new AbortController();
+    void fetchOfflineMapSize(ac.signal).then((bytes) => {
+      if (active) setOfflineSizeBytes(bytes);
+    });
+    const unsub = onOfflineMapChange(refreshMapStatus);
+    return () => {
+      active = false;
+      ac.abort();
+      unsub();
+    };
+  }, []);
+
+  const backupCode = useMemo(() => {
+    if (!hydrated) return "";
+    return encodeSettingsBackup({
+      theme: themeMode,
+      savedStations,
+      recentStations,
+      dismissedAlerts,
+      fareCategory,
+      showHomeFeatures,
+      defaultAlarmLeadMin,
+      notificationPrefs,
+    });
+  }, [
+    defaultAlarmLeadMin,
+    dismissedAlerts,
+    fareCategory,
+    hydrated,
+    notificationPrefs,
+    recentStations,
+    savedStations,
+    showHomeFeatures,
+    themeMode,
+  ]);
+
+  const syncArmedAlarmsPush = async (enableStopAlarmPush: boolean) => {
+    if (SAMPLE_DATA_ONLY) return;
+    const armed = stopAlarms.filter((a) => a.state === "ARMED");
+    if (!enableStopAlarmPush) {
+      await Promise.all(
+        armed.map(async (alarm) => {
+          await unregisterAlarmPush({ id: alarm.pushRegistrationId, tripId: alarm.tripId });
+          updateStopAlarm(alarm.tripId, (cur) => ({ ...cur, pushRegistrationId: undefined }));
+        }),
+      );
+      return;
+    }
+
+    await Promise.all(
+      armed.map(async (alarm) => {
+        if (alarm.pushRegistrationId) return;
+        const reg = await registerAlarmPush(
+          {
+            tripId: alarm.tripId,
+            stationId: alarm.stationId,
+            leadMinutes: alarm.leadMinutes,
+            lineId: alarm.lineId,
+            headsign: alarm.headsign,
+            serviceDate: alarm.serviceDate,
+            arrivalSec: alarm.arrivalSec,
+          },
+          { requestPermission: false },
+        );
+        if (reg) {
+          updateStopAlarm(alarm.tripId, (cur) => ({ ...cur, pushRegistrationId: reg.id }));
+        }
+      }),
+    );
+  };
+
+  const syncActiveRoomPush = async (prefs: {
+    enabled: boolean;
+    syncCritical: boolean;
+    syncUpdates: boolean;
+  }) => {
+    if (SAMPLE_DATA_ONLY || !activeSync) return;
+    if (!prefs.enabled || (!prefs.syncCritical && !prefs.syncUpdates)) {
+      await unregisterSyncPush(activeSync.code);
+      return;
+    }
+    const myRiderId = readStoredRiderId(activeSync.code);
+    await registerSyncPush(activeSync.code, myRiderId, {
+      requestPermission: false,
+      syncCategories: {
+        critical: prefs.syncCritical,
+        updates: prefs.syncUpdates,
+      },
+    });
+  };
+
+  const handleToggleMasterNotifications = async () => {
+    if (SAMPLE_DATA_ONLY || pushBusy) return;
+    setPushFeedback(null);
+
+    if (notificationPrefs.enabled) {
+      setPushBusy(true);
+      setNotificationPrefs((cur) => ({ ...cur, enabled: false }));
+      await syncArmedAlarmsPush(false);
+      await syncActiveRoomPush({
+        enabled: false,
+        syncCritical: notificationPrefs.syncCritical,
+        syncUpdates: notificationPrefs.syncUpdates,
+      });
+      await unsubscribePushSubscription();
+      setPushBusy(false);
+      setPushEnv(detectPushEnvironment());
+      showToast("Background alerts turned off");
+      return;
+    }
+
+    setPushBusy(true);
+    const sub = await ensurePushSubscription({ requestPermission: true });
+    const nextEnv = detectPushEnvironment();
+    setPushEnv(nextEnv);
+    if (!sub) {
+      setPushBusy(false);
+      setPushFeedback({
+        tone: "err",
+        text:
+          nextEnv === "denied"
+            ? "Notifications were blocked. Allow notifications for Tidebound in your browser settings."
+            : "Could not turn on background notifications right now.",
+      });
+      return;
+    }
+
+    const nextPrefs = { ...notificationPrefs, enabled: true };
+    setNotificationPrefs(nextPrefs);
+    await Promise.all([
+      syncArmedAlarmsPush(nextPrefs.stopAlarms),
+      syncActiveRoomPush(nextPrefs),
+    ]);
+    setPushBusy(false);
+    setPushFeedback({ tone: "ok", text: "Background alerts active on this device." });
+  };
+
+  const handleToggleCategory = async (key: "stopAlarms" | "syncCritical" | "syncUpdates") => {
+    const nextPrefs = { ...notificationPrefs, [key]: !notificationPrefs[key] };
+    setNotificationPrefs(nextPrefs);
+    if (!nextPrefs.enabled) return;
+    if (key === "stopAlarms") {
+      await syncArmedAlarmsPush(nextPrefs.stopAlarms);
+    } else {
+      await syncActiveRoomPush(nextPrefs);
+    }
+  };
+
+  const handleSendTestPush = async () => {
+    setPushBusy(true);
+    setPushFeedback(null);
+    const res = await sendTestPushNotification();
+    setPushBusy(false);
+    setPushEnv(detectPushEnvironment());
+    if (res.ok) {
+      setPushFeedback({
+        tone: "ok",
+        text: "Test alert sent. Lock your screen or switch apps to verify.",
+      });
+    } else {
+      setPushFeedback({ tone: "err", text: res.reason });
+    }
+  };
+
+  const handleThemeChange = (val: string) => {
+    const next = val as ThemeMode;
+    const prefersLight = window.matchMedia("(prefers-color-scheme: light)").matches;
+    const resolved = next === "system" ? (prefersLight ? "light" : "dark") : next;
+    applyResolvedTheme(resolved);
+    setThemeMode(next);
+  };
+
+  const handleSaveOfflineMap = async () => {
+    saveMapAbortRef.current?.abort();
+    const ac = new AbortController();
+    saveMapAbortRef.current = ac;
+    setSavingOfflineMap(true);
+    setSaveProgressPct(0);
+    setOfflineMapError(null);
+    try {
+      const { bytes, backend } = await saveOfflineMap({
+        signal: ac.signal,
+        onProgress: (loaded, total) => {
+          if (saveMapAbortRef.current === ac) {
+            setSaveProgressPct(Math.min(100, Math.round((loaded / Math.max(1, total)) * 100)));
+          }
+        },
+      });
+      if (saveMapAbortRef.current === ac && mountedRef.current) {
+        setOfflineStatus({ saved: true, bytes, backend });
+        showToast("Offline map saved");
+      }
+    } catch (err) {
+      if (
+        saveMapAbortRef.current === ac &&
+        mountedRef.current &&
+        !(err instanceof Error && err.name === "AbortError")
+      ) {
+        setOfflineMapError(err instanceof Error ? err.message : "Could not save offline map.");
+      }
+    } finally {
+      if (saveMapAbortRef.current === ac) {
+        if (mountedRef.current) {
+          setSavingOfflineMap(false);
+        }
+        saveMapAbortRef.current = null;
+      }
+    }
+  };
+
+  const handleCancelOfflineSave = () => {
+    saveMapAbortRef.current?.abort();
+    saveMapAbortRef.current = null;
+    setSavingOfflineMap(false);
+  };
+
+  const handleRemoveOfflineMap = async () => {
+    setOfflineMapError(null);
+    await removeOfflineMap();
+    setOfflineStatus({ saved: false, bytes: null, backend: null });
+    showToast("Offline map removed");
+  };
+
+  const handleCopyBackup = async () => {
+    if (!backupCode) return;
+    try {
+      await navigator.clipboard.writeText(backupCode);
+      showToast("Backup code copied");
+    } catch {
+      setShowExportCode(true);
+      showToast("Select and copy the code below");
+    }
+  };
+
+  const handlePreviewImport = () => {
+    setImportError(null);
+    const res = decodeSettingsBackup(importText, VALID_STATION_IDS);
+    if (!res.ok) {
+      setImportPreview(null);
+      setImportError(res.error);
+      return;
+    }
+    setImportPreview({ data: res.data, summary: res.summary });
+  };
+
+  const handleApplyImport = async () => {
+    if (!importPreview) return;
+    const { data } = importPreview;
+    const { needsPushPermission } = applyImportedSettings(data);
+    setImportPreview(null);
+    setImportText("");
+    setImportError(null);
+
+    if (!SAMPLE_DATA_ONLY && !needsPushPermission && data.notificationPrefs.enabled) {
+      await ensurePushSubscription({ requestPermission: false });
+      await Promise.all([
+        syncArmedAlarmsPush(data.notificationPrefs.stopAlarms),
+        syncActiveRoomPush(data.notificationPrefs),
+      ]);
+    } else if (!data.notificationPrefs.enabled) {
+      await syncArmedAlarmsPush(false);
+      await syncActiveRoomPush({ enabled: false, syncCritical: false, syncUpdates: false });
+    }
+
+    if (needsPushPermission) {
+      setPushFeedback({
+        tone: "ok",
+        text: "Imported alert categories. Turn on Background alerts above to authorize this device.",
+      });
+    }
+    showToast("Settings imported");
+  };
+
+  const handleConfirmReset = async () => {
+    setConfirmResetOpen(false);
+    if (!SAMPLE_DATA_ONLY) {
+      await syncArmedAlarmsPush(false);
+      await syncActiveRoomPush({ enabled: false, syncCritical: false, syncUpdates: false });
+      await unsubscribePushSubscription();
+    }
+    resetAllLocalData();
+    setImportText("");
+    setImportError(null);
+    setImportPreview(null);
+    setPushFeedback(null);
+    showToast("Local data cleared");
+  };
+
+  const masterChecked = !SAMPLE_DATA_ONLY && pushEnv === "supported" && notificationPrefs.enabled;
+  const masterDescription = SAMPLE_DATA_ONLY
+    ? "Unavailable while running on sample data."
+    : pushEnv === "ios-install-required"
+      ? "On iPhone or iPad, add Tidebound to your Home Screen (Share -> Add to Home Screen) first."
+      : pushEnv === "denied"
+        ? "Blocked in browser settings. Allow notifications for Tidebound to turn this on."
+        : pushEnv === "unsupported"
+          ? "Background web push is not supported in this browser."
+          : masterChecked
+            ? "Active on this device. Works with the screen locked."
+            : "Off. Alerts only appear while Tidebound is open.";
+
+  const masterDisabled = SAMPLE_DATA_ONLY || pushBusy || pushEnv !== "supported";
+  const categoriesDisabled = !masterChecked;
+
+  return (
+    <div className={`container ${styles.page}`}>
+      <header className={styles.header}>
+        <h1 className="type-title">Settings</h1>
+        <p className="type-small" style={{ color: "var(--text-2)" }}>
+          Stored on this device only. No account or server profile.
+        </p>
+      </header>
+
+      {/* 1. Notifications */}
+      <section id="notifications" className={styles.section} aria-labelledby="settings-notif-heading">
+        <h2 id="settings-notif-heading" className={`type-subheading ${styles.sectionTitle}`}>
+          Notifications
+        </h2>
+
+        <SwitchRow
+          id={masterId}
+          label="Background alerts"
+          description={masterDescription}
+          checked={masterChecked}
+          disabled={masterDisabled}
+          onToggle={() => void handleToggleMasterNotifications()}
+        />
+
+        <div
+          className={`${styles.categoryList} ${categoriesDisabled ? styles.categoryDisabled : ""}`}
+        >
+          <SwitchRow
+            id={stopAlarmCatId}
+            label="Stop alarms"
+            description="Arrival alerts (1/2/5 min before your stop), 3+ min delay shifts, skipped stops, and canceled trains."
+            checked={notificationPrefs.stopAlarms}
+            disabled={categoriesDisabled}
+            onToggle={() => void handleToggleCategory("stopAlarms")}
+          />
+          <SwitchRow
+            id={syncCritCatId}
+            label="Train Sync — Critical & boarding"
+            description="Broken plans, missed or canceled trains, no remaining service, 10-min boarding reminders, and host nudges."
+            checked={notificationPrefs.syncCritical}
+            disabled={categoriesDisabled}
+            onToggle={() => void handleToggleCategory("syncCritical")}
+          />
+          <SwitchRow
+            id={syncUpdCatId}
+            label="Train Sync — Room updates"
+            description="Riders joining or leaving, destination suggestions, room settings changes, and routine replans."
+            checked={notificationPrefs.syncUpdates}
+            disabled={categoriesDisabled}
+            onToggle={() => void handleToggleCategory("syncUpdates")}
+          />
+        </div>
+
+        {!SAMPLE_DATA_ONLY && masterChecked && (
+          <div className={styles.actionsRow}>
+            <Button variant="secondary" onClick={() => void handleSendTestPush()} disabled={pushBusy}>
+              {pushBusy ? "Sending..." : "Send test alert"}
+            </Button>
+          </div>
+        )}
+
+        {pushFeedback && (
+          <p
+            className="type-small"
+            role={pushFeedback.tone === "err" ? "alert" : "status"}
+            style={{
+              color: pushFeedback.tone === "err" ? "var(--signal-critical)" : "var(--text-1)",
+            }}
+          >
+            {pushFeedback.text}
+          </p>
+        )}
+      </section>
+
+      {/* 2. Appearance & defaults */}
+      <section className={styles.section} aria-labelledby="settings-defaults-heading">
+        <h2 id="settings-defaults-heading" className={`type-subheading ${styles.sectionTitle}`}>
+          Appearance &amp; defaults
+        </h2>
+
+        <div className={styles.rowStack}>
+          <span className="type-small-strong" style={{ color: "var(--text-1)" }}>
+            Theme
+          </span>
+          <div className={styles.controlWrap}>
+            <SegmentedControl
+              ariaLabel="Theme mode"
+              options={THEME_OPTIONS}
+              value={themeMode}
+              onChange={handleThemeChange}
+            />
+          </div>
+        </div>
+
+        <div className={styles.divider} aria-hidden="true" />
+
+        <div className={styles.rowStack}>
+          <span className="type-small-strong" style={{ color: "var(--text-1)" }}>
+            Default fare
+          </span>
+          <div className={styles.controlWrap}>
+            <SegmentedControl
+              ariaLabel="Default fare category"
+              options={FARE_OPTIONS}
+              value={fareCategory}
+              onChange={(val) => setFareCategory(val as FareCategoryKey)}
+            />
+          </div>
+        </div>
+
+        <div className={styles.divider} aria-hidden="true" />
+
+        <div className={styles.rowStack}>
+          <span className="type-small-strong" style={{ color: "var(--text-1)" }}>
+            Default stop alarm lead time
+          </span>
+          <div className={styles.controlWrap}>
+            <SegmentedControl
+              ariaLabel="Default stop alarm lead time"
+              options={LEAD_OPTIONS}
+              value={String(defaultAlarmLeadMin) as "1" | "2" | "5"}
+              onChange={(val) => setDefaultAlarmLeadMin(Number(val) as AlarmLeadMinutes)}
+            />
+          </div>
+        </div>
+
+        <div className={styles.divider} aria-hidden="true" />
+
+        <SwitchRow
+          id={homeGuideId}
+          label='Show "What Tidebound does" on Home'
+          description="Display the interactive feature overview card on the main dashboard."
+          checked={showHomeFeatures}
+          onToggle={() => setShowHomeFeatures(!showHomeFeatures)}
+        />
+      </section>
+
+      {/* 3. Offline & saved data */}
+      <section className={styles.section} aria-labelledby="settings-offline-heading">
+        <h2 id="settings-offline-heading" className={`type-subheading ${styles.sectionTitle}`}>
+          Offline &amp; saved data
+        </h2>
+
+        <div className={styles.rowStack}>
+          <div className={styles.row}>
+            <div className={styles.rowCopy}>
+              <span className="type-small-strong" style={{ color: "var(--text-1)" }}>
+                Offline street map
+              </span>
+              <span className="type-small tnum" style={{ color: "var(--text-2)" }}>
+                {savingOfflineMap
+                  ? `Saving map tiles... ${saveProgressPct}%`
+                  : offlineStatus.saved
+                    ? `Saved (${formatMb(offlineStatus.bytes ?? offlineSizeBytes)})`
+                    : `Not saved (${formatMb(offlineSizeBytes)} download)`}
+              </span>
+            </div>
+            {savingOfflineMap ? (
+              <Button variant="quiet" onClick={handleCancelOfflineSave}>
+                Cancel
+              </Button>
+            ) : offlineStatus.saved ? (
+              <Button variant="quiet" onClick={() => void handleRemoveOfflineMap()}>
+                Remove
+              </Button>
+            ) : (
+              <Button variant="secondary" onClick={() => void handleSaveOfflineMap()}>
+                Save map
+              </Button>
+            )}
+          </div>
+
+          {savingOfflineMap && (
+            <div
+              className={styles.progressTrack}
+              role="progressbar"
+              aria-valuenow={saveProgressPct}
+              aria-valuemin={0}
+              aria-valuemax={100}
+            >
+              <div className={styles.progressFill} style={{ width: `${saveProgressPct}%` }} />
+            </div>
+          )}
+
+          {iosSafariHint && (
+            <p className="type-small" style={{ color: "var(--text-3)" }}>
+              Safari may clear cached map files after 7 days without a visit. Add Tidebound to your
+              Home Screen to keep them.
+            </p>
+          )}
+          {offlineMapError && (
+            <p className="type-small" role="alert" style={{ color: "var(--signal-critical)" }}>
+              {offlineMapError}
+            </p>
+          )}
+        </div>
+
+        <div className={styles.divider} aria-hidden="true" />
+
+        <div className={styles.row}>
+          <div className={styles.rowCopy}>
+            <span className="type-small-strong" style={{ color: "var(--text-1)" }}>
+              Saved stations
+            </span>
+            <span className="type-small tnum" style={{ color: "var(--text-2)" }}>
+              {savedStations.length} pinned on this device
+            </span>
+          </div>
+          <Link href="/departures" className="type-small-strong hairline-link">
+            Manage
+          </Link>
+        </div>
+
+        <div className={styles.actionsRow}>
+          <Button
+            variant="secondary"
+            disabled={recentStations.length === 0}
+            onClick={() => {
+              clearRecentStations();
+              showToast("Recent stations cleared");
+            }}
+          >
+            Clear recent stations ({recentStations.length})
+          </Button>
+          <Button
+            variant="secondary"
+            disabled={dismissedAlerts.length === 0}
+            onClick={() => {
+              clearDismissedAlerts();
+              showToast("Dismissed advisories restored");
+            }}
+          >
+            Restore advisories ({dismissedAlerts.length})
+          </Button>
+        </div>
+      </section>
+
+      {/* 4. Export / import (Base64) & reset */}
+      <section className={styles.section} aria-labelledby="settings-transfer-heading">
+        <h2 id="settings-transfer-heading" className={`type-subheading ${styles.sectionTitle}`}>
+          Transfer &amp; reset
+        </h2>
+
+        <div className={styles.rowStack}>
+          <div className={styles.rowCopy}>
+            <span className="type-small-strong" style={{ color: "var(--text-1)" }}>
+              Export backup code
+            </span>
+            <p className="type-small" style={{ color: "var(--text-2)" }}>
+              Copies your saved stations, theme, fare, and alert preferences as a Base64 code.
+              Active sync tokens and live alarms are excluded.
+            </p>
+          </div>
+          <div className={styles.actionsRow}>
+            <Button
+              variant="secondary"
+              disabled={!hydrated}
+              onClick={() => void handleCopyBackup()}
+            >
+              Copy backup code
+            </Button>
+            <Button variant="quiet" onClick={() => setShowExportCode((v) => !v)}>
+              {showExportCode ? "Hide code" : "Show code"}
+            </Button>
+          </div>
+          {showExportCode && (
+            <textarea
+              id={exportFieldId}
+              readOnly
+              rows={3}
+              aria-label="Encoded settings backup"
+              value={backupCode}
+              onFocus={(e) => e.currentTarget.select()}
+              className={styles.codeBox}
+            />
+          )}
+        </div>
+
+        <div className={styles.divider} aria-hidden="true" />
+
+        <div className={styles.rowStack}>
+          <label
+            htmlFor={importFieldId}
+            className="type-small-strong"
+            style={{ color: "var(--text-1)" }}
+          >
+            Import backup code
+          </label>
+          <textarea
+            id={importFieldId}
+            rows={3}
+            placeholder="Paste a TB1:... backup code"
+            value={importText}
+            onChange={(e) => {
+              setImportText(e.target.value);
+              setImportError(null);
+              setImportPreview(null);
+            }}
+            className={styles.importInput}
+          />
+          <div className={styles.actionsRow}>
+            <Button
+              variant="secondary"
+              disabled={!importText.trim()}
+              onClick={handlePreviewImport}
+            >
+              Preview import
+            </Button>
+          </div>
+          {importError && (
+            <p className="type-small" role="alert" style={{ color: "var(--signal-critical)" }}>
+              {importError}
+            </p>
+          )}
+          {importPreview && (
+            <div className={styles.importPreview}>
+              <span className="type-small" style={{ color: "var(--text-1)" }}>
+                Ready: {importPreview.summary}
+              </span>
+              <div className={styles.actionsRow}>
+                <Button variant="primary" onClick={() => void handleApplyImport()}>
+                  Apply import
+                </Button>
+                <Button variant="quiet" onClick={() => setImportPreview(null)}>
+                  Cancel
+                </Button>
+              </div>
+            </div>
+          )}
+        </div>
+
+        <div className={styles.divider} aria-hidden="true" />
+
+        <div className={styles.row}>
+          <div className={styles.rowCopy}>
+            <span className="type-small-strong" style={{ color: "var(--text-1)" }}>
+              Reset local data
+            </span>
+            <p className="type-small" style={{ color: "var(--text-2)" }}>
+              Clear saved stations, alarms, active sync links, and alert settings on this device.
+            </p>
+          </div>
+          {confirmResetOpen ? (
+            <div className={styles.actionsRow}>
+              <Button variant="primary" onClick={() => void handleConfirmReset()}>
+                Confirm reset
+              </Button>
+              <Button variant="quiet" onClick={() => setConfirmResetOpen(false)}>
+                Cancel
+              </Button>
+            </div>
+          ) : (
+            <Button variant="quiet" onClick={() => setConfirmResetOpen(true)}>
+              Reset
+            </Button>
+          )}
+        </div>
+      </section>
+    </div>
+  );
+}

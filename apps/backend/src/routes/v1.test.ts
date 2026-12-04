@@ -626,6 +626,34 @@ describe("REST /v1 routes", () => {
       expect(delSyncPushRes.status).toBe(200);
       expect(pushService.syncWatcherCount(created.session.code)).toBe(0);
 
+      // Re-subscribe with critical-only syncCategories -> PLANNED update should be filtered out
+      const critOnlyPushRes = await fetch(`${baseUrl}/v1/push/sync/${created.session.code}`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          subscription,
+          riderId: created.riderId,
+          syncCategories: { critical: true, updates: false },
+        }),
+      });
+      expect(critOnlyPushRes.status).toBe(201);
+      delivered.length = 0;
+      await fetch(`${baseUrl}/v1/sync/${created.session.code}/plan`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "x-rider-token": created.riderToken,
+        },
+        body: JSON.stringify({ serviceDate, timeSec: nowSec }),
+      });
+      await new Promise((r) => setTimeout(r, 20));
+      expect(delivered.some((p) => p.kind === "sync")).toBe(false);
+      await fetch(`${baseUrl}/v1/push/sync/${created.session.code}`, {
+        method: "DELETE",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ endpoint: subscription.endpoint }),
+      });
+
       const testRes = await fetch(`${baseUrl}/v1/push/test`, {
         method: "POST",
         headers: { "content-type": "application/json" },

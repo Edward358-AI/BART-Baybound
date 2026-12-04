@@ -37,6 +37,9 @@ export function Footer() {
             <Link href="/stations" className={styles.footerLink}>
               All stations
             </Link>
+            <Link href="/settings" className={styles.footerLink}>
+              Settings
+            </Link>
             <Link href="/privacy" className={styles.footerLink}>
               Privacy
             </Link>

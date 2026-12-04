@@ -15,7 +15,7 @@
 .advisoryBar {
   display: flex;
   width: 100%;
-  min-height: 40px;
+  min-height: 36px;
   background-color: var(--surface-1);
   border-bottom: 1px solid var(--border);
   align-items: center;
@@ -25,58 +25,113 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px 10px;
-  padding-block: 6px;
+  gap: 8px;
+  padding-block: 4px;
 }
 
 .advisoryContent {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
-  gap: 6px 10px;
+  gap: 8px;
+  min-width: 0;
+  flex: 1;
+}
+
+.advisoryLinesMobile {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.advisoryLinesDesktop {
+  display: none;
+}
+
+.advisoryHeadlineLink {
+  display: block;
   min-width: 0;
   flex: 1;
 }
 
 .advisoryText {
-  font-size: 13px;
-  line-height: 18px;
+  font-size: 12px;
+  line-height: 16px;
   color: var(--text-2);
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
+  display: block;
   overflow: hidden;
-  white-space: normal;
+  white-space: nowrap;
+  text-overflow: ellipsis;
   min-width: 0;
 }
 
 .advisoryActions {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   flex-shrink: 0;
 }
 
+.advisoryExtraMobile {
+  display: inline;
+}
+
+.advisoryExtraDesktop,
+.advisoryDetailsDesktop {
+  display: none;
+}
+
+.advisoryDismissBtn {
+  min-width: 32px;
+  min-height: 32px;
+  padding: 0;
+}
+
 @media (min-width: 768px) {
+  .advisoryBar {
+    min-height: 40px;
+  }
+
   .advisoryInner {
     gap: 12px;
+    padding-block: 6px;
   }
 
   .advisoryContent {
-    flex-wrap: nowrap;
     gap: 10px;
   }
 
+  .advisoryLinesMobile,
+  .advisoryExtraMobile {
+    display: none;
+  }
+
+  .advisoryLinesDesktop {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+  }
+
+  .advisoryExtraDesktop,
+  .advisoryDetailsDesktop {
+    display: inline;
+  }
+
   .advisoryText {
-    display: block;
     font-size: 14px;
     line-height: 20px;
-    white-space: nowrap;
-    text-overflow: ellipsis;
   }
 
   .advisoryActions {
     gap: 10px;
+  }
+
+  .advisoryDismissBtn {
+    min-width: 44px;
+    min-height: 44px;
+    padding: 4px;
   }
 }
 
@@ -146,7 +201,11 @@
   }
 
   .headerInner {
-    gap: 24px;
+    gap: 20px;
+  }
+
+  .headerLeft {
+    gap: 20px;
   }
 }
 
@@ -158,6 +217,20 @@
   .desktopNav {
     display: flex;
     align-items: center;
+    gap: 16px;
+  }
+}
+
+@media (min-width: 1024px) {
+  .headerInner {
+    gap: 24px;
+  }
+
+  .headerLeft {
+    gap: 32px;
+  }
+
+  .desktopNav {
     gap: 20px;
   }
 }
@@ -179,10 +252,69 @@
   color: var(--text-1);
 }
 
+.navLinkDesktopOnly {
+  display: none;
+}
+
+@media (min-width: 1024px) {
+  .navLinkDesktopOnly {
+    display: inline;
+  }
+}
+
 .headerRight {
   display: flex;
   align-items: center;
   gap: 8px;
+}
+
+.settingsGearLink {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 4px;
+  border-radius: var(--radius-control);
+  color: var(--text-2);
+  transition:
+    color var(--dur-1) var(--ease-out),
+    transform var(--dur-1) var(--ease-out);
+}
+
+.settingsGearBox {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--radius-control);
+  border: 1px solid transparent;
+  transition:
+    background-color var(--dur-1) var(--ease-out),
+    border-color var(--dur-1) var(--ease-out);
+}
+
+.settingsGearLink:hover {
+  color: var(--text-1);
+}
+
+.settingsGearLink:hover .settingsGearBox {
+  background-color: var(--surface-3);
+}
+
+.settingsGearActive {
+  color: var(--text-1);
+}
+
+.settingsGearActive .settingsGearBox {
+  background-color: var(--surface-3);
+}
+
+@media (min-width: 1024px) {
+  .settingsGearLink {
+    display: none;
+  }
 }
 
 .freshnessPill {

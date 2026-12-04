@@ -175,6 +175,8 @@ export const STORAGE_KEYS = {
   offlineOverlay: "tidebound.offlineOverlay",
   offlineAlerts: "tidebound.offlineAlerts",
   serverClockOffset: "tidebound.serverClockOffset",
+  notificationPrefs: "tidebound.notificationPrefs",
+  defaultAlarmLeadMin: "tidebound.defaultAlarmLeadMin",
 } as const;
 
 export const TAGLINE = "Ride smarter with Tidebound.";

@@ -2,6 +2,11 @@ import type { StationId } from "@tidebound/bart-data";
 
 import { getApiBaseUrl } from "./api";
 
+export interface SyncPushCategories {
+  critical: boolean;
+  updates: boolean;
+}
+
 export interface SerializedPushSubscription {
   endpoint: string;
   keys: {
@@ -110,6 +115,19 @@ export async function getExistingPushEndpoint(): Promise<string | null> {
   }
 }
 
+export async function unsubscribePushSubscription(): Promise<void> {
+  if (typeof navigator === "undefined" || !("serviceWorker" in navigator)) return;
+  try {
+    const registration = await navigator.serviceWorker.getRegistration("/");
+    const sub = await registration?.pushManager.getSubscription();
+    if (sub) {
+      await sub.unsubscribe().catch(() => false);
+    }
+  } catch {
+    // Best-effort cleanup when push subscription is unavailable.
+  }
+}
+
 export async function ensurePushSubscription(opts?: {
   requestPermission?: boolean;
 }): Promise<SerializedPushSubscription | null> {
@@ -148,17 +166,22 @@ export async function ensurePushSubscription(opts?: {
   return serializePushSubscription(sub);
 }
 
-export async function registerAlarmPush(alarm: {
-  tripId: string;
-  stationId: StationId;
-  leadMinutes: 1 | 2 | 5;
-  lineId: string;
-  headsign: string;
-  serviceDate?: string;
-  arrivalSec?: number;
-}): Promise<{ id: string; expiresAtMs: number } | null> {
+export async function registerAlarmPush(
+  alarm: {
+    tripId: string;
+    stationId: StationId;
+    leadMinutes: 1 | 2 | 5;
+    lineId: string;
+    headsign: string;
+    serviceDate?: string;
+    arrivalSec?: number;
+  },
+  opts?: { requestPermission?: boolean },
+): Promise<{ id: string; expiresAtMs: number } | null> {
   try {
-    const subscription = await ensurePushSubscription({ requestPermission: true });
+    const subscription = await ensurePushSubscription({
+      requestPermission: opts?.requestPermission ?? false,
+    });
     if (!subscription) return null;
 
     const res = await fetch(`${getApiBaseUrl()}/v1/push/alarms`, {
@@ -196,9 +219,18 @@ export async function unregisterAlarmPush(opts: { id?: string; tripId: string })
 export async function registerSyncPush(
   code: string,
   riderId?: string | null,
-  opts?: { requestPermission?: boolean },
+  opts?: { requestPermission?: boolean; syncCategories?: SyncPushCategories },
 ): Promise<boolean> {
   try {
+    if (
+      opts?.syncCategories &&
+      !opts.syncCategories.critical &&
+      !opts.syncCategories.updates
+    ) {
+      await unregisterSyncPush(code);
+      return false;
+    }
+
     const subscription = await ensurePushSubscription({
       requestPermission: opts?.requestPermission ?? false,
     });
@@ -211,6 +243,7 @@ export async function registerSyncPush(
       body: JSON.stringify({
         subscription,
         ...(riderId ? { riderId } : {}),
+        ...(opts?.syncCategories ? { syncCategories: opts.syncCategories } : {}),
       }),
     });
     return res.ok;

@@ -3,7 +3,7 @@
 import type { StationId } from "@tidebound/bart-data";
 import { toServiceClock } from "@tidebound/bart-math";
 import { ERROR_COPY, HOME_COPY, type HomePromiseTab } from "@tidebound/bart-ui";
-import { ArrowLeftRight, Bell, ChevronLeft, ChevronRight } from "lucide-react";
+import { ArrowLeftRight, ChevronLeft, ChevronRight, X } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -22,15 +22,13 @@ import { SignalGlyph } from "@/components/ui/SignalGlyph";
 import { StationPicker } from "@/components/ui/StationPicker";
 import { ApiError, getSyncSession } from "@/lib/api";
 import { allStations, getStationName, mostConnectedStation } from "@/lib/bart-static";
-import { formatShareCode } from "@/lib/format";
+import { formatClockTime, formatShareCode } from "@/lib/format";
 import {
   clampCarouselIndex,
   formatActiveSyncSummary,
   pickRandomStationId,
-  readShowHomeFeatures,
   resolveSwipeDelta,
   stepCarouselIndex,
-  writeShowHomeFeatures,
 } from "@/lib/home-dashboard";
 import { EXAMPLE_STOP_ALARM_TRAIN, EXAMPLE_SYNC_ITINERARY } from "@/lib/home-examples";
 import { useLiveData, useLiveTrains } from "@/lib/live-data";
@@ -38,6 +36,7 @@ import { MOCK_NOW_SEC, MOCK_SYNC_SESSIONS, SAMPLE_DATA_ONLY } from "@/lib/mock-d
 import { useHydratedReducedMotion } from "@/lib/motion";
 import { readStoredSyncSession, writeStoredSyncSession } from "@/lib/offline-store";
 import { useClockNowMs, useElapsedTickSec, usePreferences } from "@/lib/preferences";
+import { unregisterAlarmPush } from "@/lib/push";
 import { subscribeSyncSession } from "@/lib/realtime";
 import { clearStoredRiderCredentials, readStoredRiderId } from "@/lib/sync-storage";
 import type { SyncSession } from "@/lib/types";
@@ -60,6 +59,10 @@ export function HomeView() {
     setActiveSync,
     clearActiveSync,
     stopAlarms,
+    cancelStopAlarm,
+    notificationPrefs,
+    showHomeFeatures,
+    setShowHomeFeatures,
     hydrated,
   } = usePreferences();
   const { reportSnapshot } = useLiveData();
@@ -78,19 +81,16 @@ export function HomeView() {
   const [changePreviewOpen, setChangePreviewOpen] = useState(false);
   const touchStartRef = useRef<{ x: number; y: number } | null>(null);
 
-  const [showFeatures, setShowFeatures] = useState(true);
   const [activeTabId, setActiveTabId] = useState<HomePromiseTab["id"]>("arrivals");
-
-  useEffect(() => {
-    setShowFeatures(readShowHomeFeatures());
-  }, []);
 
   useEffect(() => {
     if (!hydrated || savedStations.length > 0) return;
     setPreviewStationId((prev) => prev ?? pickRandomStationId(ALL_STATION_IDS));
   }, [hydrated, savedStations.length]);
 
-  const activeSyncCode = hydrated && activeSync ? activeSync.code.trim().toUpperCase() : null;
+  const validActiveSync =
+    hydrated && activeSync && (nowMs <= 0 || activeSync.expiresAtMs > nowMs) ? activeSync : null;
+  const activeSyncCode = validActiveSync ? validActiveSync.code.trim().toUpperCase() : null;
 
   useEffect(() => {
     if (!activeSyncCode) {
@@ -192,7 +192,12 @@ export function HomeView() {
   );
 
   const activeAlarms = useMemo(
-    () => (hydrated ? stopAlarms.filter((alarm) => alarm.state === "ARMED") : []),
+    () =>
+      hydrated
+        ? [...stopAlarms.filter((alarm) => alarm.state === "ARMED")].sort(
+            (a, b) => a.alarmSec - b.alarmSec,
+          )
+        : [],
     [hydrated, stopAlarms],
   );
 
@@ -247,14 +252,11 @@ export function HomeView() {
   };
 
   const handleToggleFeatures = () => {
-    setShowFeatures((prev) => {
-      const next = !prev;
-      writeShowHomeFeatures(next);
-      return next;
-    });
+    setShowHomeFeatures(!showHomeFeatures);
   };
 
-  const primaryAlarm = activeAlarms[0];
+  const hasUpcomingEvents = activeAlarms.length > 0 || Boolean(validActiveSync);
+  const upcomingCount = activeAlarms.length + (validActiveSync ? 1 : 0);
 
   return (
     <div className={styles.page}>
@@ -268,6 +270,123 @@ export function HomeView() {
         className={`container ${styles.dashboardSection}`}
         aria-label="Live transit overview"
       >
+        {hasUpcomingEvents && (
+          <div
+            className={`${styles.upcomingStrip} ${upcomingCount > 1 ? styles.upcomingStripMulti : ""}`}
+            role="region"
+            aria-label="Upcoming alerts and rides"
+          >
+            {activeAlarms.map((alarm) => {
+              const stationName = getStationName(alarm.stationId);
+              const deltaMin = nowSec !== null ? Math.round((alarm.alarmSec - nowSec) / 60) : null;
+              const timingLabel =
+                deltaMin === null
+                  ? formatClockTime(alarm.arrivalSec)
+                  : deltaMin <= 0
+                    ? `Now · ${formatClockTime(alarm.arrivalSec)}`
+                    : `In ${deltaMin} min · ${formatClockTime(alarm.arrivalSec)}`;
+              const alertsOff = !notificationPrefs.enabled || !notificationPrefs.stopAlarms;
+
+              return (
+                <div key={alarm.id} className={styles.upcomingCard}>
+                  <div className={styles.upcomingMain}>
+                    <div className={styles.upcomingTitleRow}>
+                      <LineTag lineId={alarm.lineId} variant="bar" />
+                      <span className="type-small-strong" style={{ color: "var(--text-1)" }}>
+                        Stop alarm · {stationName}
+                      </span>
+                    </div>
+                    <div className={styles.upcomingMetaRow}>
+                      <span className="type-small tnum" style={{ color: "var(--text-2)" }}>
+                        {timingLabel}
+                      </span>
+                      <span className="type-small" style={{ color: "var(--text-3)" }}>
+                        ·
+                      </span>
+                      {alarm.pushRegistrationId ? (
+                        <span className="type-small" style={{ color: "var(--text-2)" }}>
+                          Background
+                        </span>
+                      ) : alertsOff ? (
+                        <Link
+                          href="/settings#notifications"
+                          className="type-small hairline-link"
+                          style={{ color: "var(--text-2)" }}
+                        >
+                          Alerts disabled · Settings
+                        </Link>
+                      ) : (
+                        <span className="type-small" style={{ color: "var(--text-3)" }}>
+                          Tab open
+                        </span>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className={styles.upcomingActions}>
+                    <Link
+                      href={`/map?train=${encodeURIComponent(alarm.tripId)}`}
+                      className="type-small-strong hairline-link"
+                      style={{ whiteSpace: "nowrap" }}
+                    >
+                      Track
+                    </Link>
+                    <IconButton
+                      aria-label={`Cancel stop alarm for ${stationName}`}
+                      onClick={() => {
+                        cancelStopAlarm(alarm.tripId);
+                        if (!SAMPLE_DATA_ONLY && alarm.pushRegistrationId) {
+                          void unregisterAlarmPush({
+                            id: alarm.pushRegistrationId,
+                            tripId: alarm.tripId,
+                          });
+                        }
+                      }}
+                    >
+                      <X size={16} strokeWidth={1.5} />
+                    </IconButton>
+                  </div>
+                </div>
+              );
+            })}
+
+            {validActiveSync && (
+              <div
+                className={`${styles.upcomingCard} ${
+                  activeSyncSummary?.tone === "attention"
+                    ? styles.upcomingCardAttention
+                    : activeSyncSummary?.tone === "critical"
+                      ? styles.upcomingCardCritical
+                      : ""
+                }`}
+              >
+                <div className={styles.upcomingMain}>
+                  <div className={styles.upcomingTitleRow}>
+                    <SignalGlyph tone={activeSyncSummary?.tone ?? "fine"} size={8} />
+                    <span className="type-small-strong" style={{ color: "var(--text-1)" }}>
+                      Train Sync ·{" "}
+                      <span className="tnum">{formatShareCode(validActiveSync.code)}</span>
+                    </span>
+                  </div>
+                  <span className={styles.upcomingSummary}>
+                    {activeSyncSummary?.line ?? "Loading sync plan..."}
+                  </span>
+                </div>
+
+                <div className={styles.upcomingActions}>
+                  <Link
+                    href={`/sync/${validActiveSync.code}`}
+                    className="type-small-strong hairline-link"
+                    style={{ whiteSpace: "nowrap" }}
+                  >
+                    Open
+                  </Link>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
         <div className={styles.dashboardGrid}>
           {/* Quick trip & sync bar */}
           <div className={styles.quickArea}>
@@ -333,9 +452,9 @@ export function HomeView() {
               <div className={styles.quickSyncDivider} aria-hidden="true" />
 
               <div className={styles.quickSyncSlot}>
-                {hydrated && activeSync ? (
+                {validActiveSync ? (
                   <Link
-                    href={`/sync/${activeSync.code}`}
+                    href={`/sync/${validActiveSync.code}`}
                     className={`${styles.activeSyncPill} ${
                       activeSyncSummary?.tone === "attention"
                         ? styles.activeSyncAttention
@@ -350,7 +469,7 @@ export function HomeView() {
                         <span className="type-small-strong">Continue sync</span>
                       </span>
                       <span className={`tnum type-small-strong ${styles.activeSyncCode}`}>
-                        {formatShareCode(activeSync.code)}
+                        {formatShareCode(validActiveSync.code)}
                       </span>
                     </span>
                     {activeSyncSummary && (
@@ -542,36 +661,6 @@ export function HomeView() {
                 </ButtonLink>
               </div>
             </div>
-
-            {primaryAlarm && (
-              <div className={styles.alarmStatusCard} role="region" aria-label="Active stop alarm">
-                <div className={styles.alarmStatusMain}>
-                  <Bell
-                    size={16}
-                    strokeWidth={1.5}
-                    className={styles.alarmIcon}
-                    aria-hidden="true"
-                  />
-                  <div className={styles.alarmStatusCopy}>
-                    <span className="type-small-strong" style={{ color: "var(--text-1)" }}>
-                      Stop alarm for {getStationName(primaryAlarm.stationId)}
-                    </span>
-                    <span className="type-small" style={{ color: "var(--text-2)" }}>
-                      <span className="tnum">{primaryAlarm.leadMinutes} min</span> before arrival
-                      {activeAlarms.length > 1 ? ` and ${activeAlarms.length - 1} more` : ""}
-                    </span>
-                  </div>
-                </div>
-
-                <Link
-                  href={`/map?train=${encodeURIComponent(primaryAlarm.tripId)}`}
-                  className="type-small-strong hairline-link"
-                  style={{ whiteSpace: "nowrap" }}
-                >
-                  Open live map
-                </Link>
-              </div>
-            )}
           </div>
         </div>
       </section>
@@ -583,14 +672,14 @@ export function HomeView() {
           <Button
             variant="quiet"
             onClick={handleToggleFeatures}
-            aria-expanded={showFeatures}
+            aria-expanded={showHomeFeatures}
             aria-controls="home-features-panel"
           >
-            {showFeatures ? "Hide" : "Show"}
+            {showHomeFeatures ? "Hide" : "Show"}
           </Button>
         </div>
 
-        {showFeatures && (
+        {showHomeFeatures && (
           <ScrollReveal>
             <div id="home-features-panel" className={styles.featuresBody}>
               <div className={styles.tabsRow}>

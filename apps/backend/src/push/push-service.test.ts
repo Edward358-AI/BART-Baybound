@@ -850,4 +850,152 @@ describe("WebPushService", () => {
     expect(sent.at(-1)?.title).toBe("Transfer coming up");
     expect(sent.at(-1)?.body).toContain("Coliseum");
   });
+
+  it("filters sync pushes by syncCategories, persists categories, and avoids burning room throttle", async () => {
+    const nowMs = serviceClockToEpochSec({ serviceDate, timeSec: startSec }) * 1000;
+    const stateFilePath = path.join(makePushTempDir(), "push-categories.json");
+    const sent: Array<{ endpoint: string; payload: PushNotificationPayload }> = [];
+
+    const service = new WebPushService({
+      staticData,
+      snapshotStore: new InMemorySnapshotStore(),
+      nowMs: () => nowMs,
+      stateFilePath,
+      persistDebounceMs: 10,
+      sendFn: async (sub, raw) => {
+        sent.push({ endpoint: sub.endpoint, payload: JSON.parse(raw) as PushNotificationPayload });
+      },
+    });
+
+    // 4 watchers covering all combinations + default omitted
+    service.registerSyncWatcher({
+      code: "CAT001",
+      riderId: "rider-1",
+      subscription: makeSubscription("default"),
+      expiresAtMs: nowMs + 600_000,
+    });
+    service.registerSyncWatcher({
+      code: "CAT001",
+      riderId: "rider-1",
+      subscription: makeSubscription("crit-only"),
+      syncCategories: { critical: true, updates: false },
+      expiresAtMs: nowMs + 600_000,
+    });
+    service.registerSyncWatcher({
+      code: "CAT001",
+      riderId: "rider-1",
+      subscription: makeSubscription("upd-only"),
+      syncCategories: { critical: false, updates: true },
+      expiresAtMs: nowMs + 600_000,
+    });
+    service.registerSyncWatcher({
+      code: "CAT001",
+      riderId: "rider-1",
+      subscription: makeSubscription("none"),
+      syncCategories: { critical: false, updates: false },
+      expiresAtMs: nowMs + 600_000,
+    });
+
+    const session: SyncSession = {
+      code: "CAT001",
+      createdAtMs: nowMs,
+      updatedAtMs: nowMs,
+      expiresAtMs: nowMs + 600_000,
+      hostRiderId: "rider-1",
+      isLocked: false,
+      revision: 1,
+      riders: [
+        { id: "rider-1", label: "Alex", origin: "ROCK", joinedAtMs: nowMs },
+        { id: "rider-2", label: "Sam", origin: "19TH", joinedAtMs: nowMs },
+      ],
+      padding: { minMinutes: 5, maxMinutes: 8 },
+      status: "SYNC_OK",
+      itinerary: null,
+      lastSnapshotVersion: 1,
+      lastBreakReasons: [],
+    };
+
+    // Room update -> default & upd-only receive it
+    await service.notifySyncEvent({
+      event: "SETTINGS_UPDATED",
+      code: "CAT001",
+      session,
+      itinerary: null,
+      changeSummary: "Changed buffer",
+    });
+    expect(sent.map((s) => s.endpoint.split("/").pop())).toEqual(["default", "upd-only"]);
+
+    // Critical alert -> default & crit-only receive it
+    sent.length = 0;
+    await service.notifySyncEvent({
+      event: "BROKEN",
+      code: "CAT001",
+      session: { ...session, status: "BROKEN" },
+      itinerary: null,
+      brokenItinerary: {} as SyncItinerary,
+      reasons: [{ riderId: "rider-2", kind: "TRIP_CANCELED", message: "Canceled" }],
+    });
+    expect(sent.map((s) => s.endpoint.split("/").pop())).toEqual(["default", "crit-only"]);
+
+    // Filtered update when only crit-only watcher is present must NOT burn room throttle
+    service.removeSyncWatcher("CAT001", makeSubscription("default").endpoint);
+    service.removeSyncWatcher("CAT001", makeSubscription("upd-only").endpoint);
+    for (let i = 0; i < SYNC_ROOM_PUSH_MAX_PER_WINDOW + 2; i++) {
+      await service.notifySyncEvent({
+        event: "SETTINGS_UPDATED",
+        code: "CAT001",
+        session,
+        itinerary: null,
+        changeSummary: `Filtered ${i}`,
+      });
+    }
+    sent.length = 0;
+    service.registerSyncWatcher({
+      code: "CAT001",
+      riderId: "rider-1",
+      subscription: makeSubscription("upd-only"),
+      syncCategories: { critical: false, updates: true },
+      expiresAtMs: nowMs + 600_000,
+    });
+    await service.notifySyncEvent({
+      event: "SETTINGS_UPDATED",
+      code: "CAT001",
+      session,
+      itinerary: null,
+      changeSummary: "Still has full budget",
+    });
+    expect(sent.map((s) => s.endpoint.split("/").pop())).toEqual(["upd-only"]);
+
+    // Persisting and reloading from disk retains syncCategories accurately
+    service.stop();
+    const reloaded = new WebPushService({
+      staticData,
+      snapshotStore: new InMemorySnapshotStore(),
+      nowMs: () => nowMs,
+      stateFilePath,
+      sendFn: async (sub, raw) => {
+        sent.push({ endpoint: sub.endpoint, payload: JSON.parse(raw) as PushNotificationPayload });
+      },
+    });
+    sent.length = 0;
+    await reloaded.notifySyncEvent({
+      event: "SETTINGS_UPDATED",
+      code: "CAT001",
+      session,
+      itinerary: null,
+      changeSummary: "Reload check",
+    });
+    expect(sent.map((s) => s.endpoint.split("/").pop())).toEqual(["upd-only"]);
+
+    sent.length = 0;
+    await reloaded.notifySyncEvent({
+      event: "BROKEN",
+      code: "CAT001",
+      session: { ...session, status: "BROKEN" },
+      itinerary: null,
+      brokenItinerary: {} as SyncItinerary,
+      reasons: [{ riderId: "rider-2", kind: "TRIP_CANCELED", message: "Canceled" }],
+    });
+    expect(sent.map((s) => s.endpoint.split("/").pop())).toEqual(["crit-only"]);
+  });
 });

@@ -20,7 +20,17 @@ import {
 } from "react";
 
 import { getStationName } from "./bart-static";
+import { readShowHomeFeatures, writeShowHomeFeatures } from "./home-dashboard";
+import { detectPushEnvironment, getExistingPushEndpoint } from "./push";
 import { serverNowMs } from "./server-clock";
+import {
+  DEFAULT_NOTIFICATION_PREFS,
+  parseAlarmLeadMinutes,
+  parseNotificationPrefs,
+  type AlarmLeadMinutes,
+  type ExportedSettingsData,
+  type NotificationPrefs,
+} from "./settings-transfer";
 import {
   clearActiveSyncStorage,
   readActiveSync,
@@ -55,10 +65,22 @@ interface PreferencesContextValue {
   reorderSavedStations: (fromIdx: number, toIdx: number) => void;
   recentStations: StationId[];
   recordRecentStation: (id: StationId) => void;
+  clearRecentStations: () => void;
   dismissedAlerts: string[];
   dismissAlert: (alertId: string) => void;
+  clearDismissedAlerts: () => void;
   fareCategory: FareCategoryKey;
   setFareCategory: (cat: FareCategoryKey) => void;
+  defaultAlarmLeadMin: AlarmLeadMinutes;
+  setDefaultAlarmLeadMin: (lead: AlarmLeadMinutes) => void;
+  showHomeFeatures: boolean;
+  setShowHomeFeatures: (show: boolean) => void;
+  notificationPrefs: NotificationPrefs;
+  setNotificationPrefs: (
+    next: NotificationPrefs | ((prev: NotificationPrefs) => NotificationPrefs),
+  ) => void;
+  applyImportedSettings: (data: ExportedSettingsData) => { needsPushPermission: boolean };
+  resetAllLocalData: () => void;
   stopAlarms: StopAlarm[];
   armStopAlarm: (alarm: Omit<StopAlarm, "id" | "createdAtMs" | "state">) => void;
   updateStopAlarm: (tripId: string, updater: (alarm: StopAlarm) => StopAlarm) => void;
@@ -161,6 +183,11 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
   const [recentStations, setRecentStations] = useState<StationId[]>([]);
   const [dismissedAlerts, setDismissedAlerts] = useState<string[]>([]);
   const [fareCategory, setFareCategoryState] = useState<FareCategoryKey>("clipper");
+  const [defaultAlarmLeadMin, setDefaultAlarmLeadMinState] = useState<AlarmLeadMinutes>(2);
+  const [showHomeFeatures, setShowHomeFeaturesState] = useState(true);
+  const [notificationPrefs, setNotificationPrefsState] =
+    useState<NotificationPrefs>(DEFAULT_NOTIFICATION_PREFS);
+  const notifPrefsDirtyRef = useRef(false);
   const [stopAlarms, setStopAlarms] = useState<StopAlarm[]>([]);
   const [activeSync, setActiveSyncState] = useState<ActiveSyncRecord | null>(null);
 
@@ -200,6 +227,27 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
       storedFare === "start"
     ) {
       setFareCategoryState(storedFare);
+    }
+
+    setDefaultAlarmLeadMinState(parseAlarmLeadMinutes(readStorage(STORAGE_KEYS.defaultAlarmLeadMin)));
+    setShowHomeFeaturesState(readShowHomeFeatures());
+
+    const storedNotifRaw = readStorage(STORAGE_KEYS.notificationPrefs);
+    if (storedNotifRaw !== null) {
+      setNotificationPrefsState(parseNotificationPrefs(readJson<unknown>(STORAGE_KEYS.notificationPrefs, null)));
+    } else if (
+      detectPushEnvironment() === "supported" &&
+      typeof Notification !== "undefined" &&
+      Notification.permission === "granted"
+    ) {
+      void getExistingPushEndpoint().then((ep) => {
+        if (!ep || notifPrefsDirtyRef.current) return;
+        setNotificationPrefsState((cur) => {
+          const next = { ...cur, enabled: true };
+          writeJson(STORAGE_KEYS.notificationPrefs, next);
+          return next;
+        });
+      });
     }
 
     setStopAlarms(readJson<StopAlarm[]>(STORAGE_KEYS.stopAlarms, []));
@@ -371,6 +419,15 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
     });
   }, []);
 
+  const clearRecentStations = useCallback(() => {
+    setRecentStations([]);
+    try {
+      window.localStorage.removeItem(STORAGE_KEYS.recentStations);
+    } catch {
+      // Ignore
+    }
+  }, []);
+
   const dismissAlert = useCallback((alertId: string) => {
     setDismissedAlerts((prev) => {
       if (prev.includes(alertId)) return prev;
@@ -380,6 +437,15 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
     });
   }, []);
 
+  const clearDismissedAlerts = useCallback(() => {
+    setDismissedAlerts([]);
+    try {
+      window.localStorage.removeItem(STORAGE_KEYS.dismissedAlerts);
+    } catch {
+      // Ignore
+    }
+  }, []);
+
   const setFareCategory = useCallback((cat: FareCategoryKey) => {
     setFareCategoryState(cat);
     try {
@@ -387,6 +453,111 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
     } catch {
       // Ignore
     }
+  }, []);
+
+  const setDefaultAlarmLeadMin = useCallback((lead: AlarmLeadMinutes) => {
+    setDefaultAlarmLeadMinState(lead);
+    try {
+      window.localStorage.setItem(STORAGE_KEYS.defaultAlarmLeadMin, String(lead));
+    } catch {
+      // Ignore
+    }
+  }, []);
+
+  const setShowHomeFeatures = useCallback((show: boolean) => {
+    setShowHomeFeaturesState(show);
+    writeShowHomeFeatures(show);
+  }, []);
+
+  const setNotificationPrefs = useCallback(
+    (next: NotificationPrefs | ((prev: NotificationPrefs) => NotificationPrefs)) => {
+      notifPrefsDirtyRef.current = true;
+      setNotificationPrefsState((prev) => {
+        const resolved = parseNotificationPrefs(typeof next === "function" ? next(prev) : next);
+        writeJson(STORAGE_KEYS.notificationPrefs, resolved);
+        return resolved;
+      });
+    },
+    [],
+  );
+
+  const applyImportedSettings = useCallback(
+    (data: ExportedSettingsData): { needsPushPermission: boolean } => {
+      notifPrefsDirtyRef.current = true;
+      const canEnablePush =
+        detectPushEnvironment() === "supported" &&
+        typeof Notification !== "undefined" &&
+        Notification.permission === "granted";
+      const needsPushPermission = data.notificationPrefs.enabled && !canEnablePush;
+      const effectiveNotifPrefs: NotificationPrefs = {
+        ...data.notificationPrefs,
+        enabled: needsPushPermission ? false : data.notificationPrefs.enabled,
+      };
+
+      setThemeModeState(data.theme);
+      setSavedStations(data.savedStations);
+      setRecentStations(data.recentStations);
+      setDismissedAlerts(data.dismissedAlerts);
+      setFareCategoryState(data.fareCategory);
+      setDefaultAlarmLeadMinState(data.defaultAlarmLeadMin);
+      setShowHomeFeaturesState(data.showHomeFeatures);
+      setNotificationPrefsState(effectiveNotifPrefs);
+
+      try {
+        window.localStorage.setItem(STORAGE_KEYS.theme, data.theme);
+        window.localStorage.setItem(STORAGE_KEYS.fareCategory, data.fareCategory);
+        window.localStorage.setItem(
+          STORAGE_KEYS.defaultAlarmLeadMin,
+          String(data.defaultAlarmLeadMin),
+        );
+      } catch {
+        // Ignore
+      }
+      writeShowHomeFeatures(data.showHomeFeatures);
+      writeJson(STORAGE_KEYS.savedStations, data.savedStations);
+      writeJson(STORAGE_KEYS.recentStations, data.recentStations);
+      writeJson(STORAGE_KEYS.dismissedAlerts, data.dismissedAlerts);
+      writeJson(STORAGE_KEYS.notificationPrefs, effectiveNotifPrefs);
+
+      const prefersLight = window.matchMedia("(prefers-color-scheme: light)").matches;
+      const nextResolved: ResolvedTheme =
+        data.theme === "system" ? (prefersLight ? "light" : "dark") : data.theme;
+      setResolvedTheme(nextResolved);
+      applyResolvedTheme(nextResolved);
+
+      return { needsPushPermission };
+    },
+    [],
+  );
+
+  const resetAllLocalData = useCallback(() => {
+    notifPrefsDirtyRef.current = true;
+    try {
+      for (const key of Object.values(STORAGE_KEYS)) {
+        window.localStorage.removeItem(key);
+      }
+      for (let i = window.localStorage.length - 1; i >= 0; i--) {
+        const k = window.localStorage.key(i);
+        if (k && k.startsWith("tidebound.")) {
+          window.localStorage.removeItem(k);
+        }
+      }
+    } catch {
+      // Ignore
+    }
+
+    setThemeModeState("dark");
+    setResolvedTheme("dark");
+    applyResolvedTheme("dark");
+    setSavedStations(DEFAULT_SAVED_STATIONS);
+    setRecentStations([]);
+    setDismissedAlerts([]);
+    setFareCategoryState("clipper");
+    setDefaultAlarmLeadMinState(2);
+    setShowHomeFeaturesState(true);
+    setNotificationPrefsState({ ...DEFAULT_NOTIFICATION_PREFS });
+    setStopAlarms([]);
+    setActiveSyncState(null);
   }, []);
 
   const armStopAlarm = useCallback(
@@ -478,10 +649,20 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
       reorderSavedStations,
       recentStations,
       recordRecentStation,
+      clearRecentStations,
       dismissedAlerts,
       dismissAlert,
+      clearDismissedAlerts,
       fareCategory,
       setFareCategory,
+      defaultAlarmLeadMin,
+      setDefaultAlarmLeadMin,
+      showHomeFeatures,
+      setShowHomeFeatures,
+      notificationPrefs,
+      setNotificationPrefs,
+      applyImportedSettings,
+      resetAllLocalData,
       stopAlarms,
       armStopAlarm,
       updateStopAlarm,
@@ -497,10 +678,14 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
       acceptDisclaimer,
       activeSync,
       addSavedStation,
+      applyImportedSettings,
       armStopAlarm,
       cancelStopAlarm,
       clearActiveSync,
+      clearDismissedAlerts,
+      clearRecentStations,
       closeDisclaimerModal,
+      defaultAlarmLeadMin,
       disclaimerAccepted,
       disclaimerFirstVisit,
       disclaimerModalOpen,
@@ -510,16 +695,22 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
       fareCategory,
       hydrated,
       isStationSaved,
+      notificationPrefs,
       openDisclaimerModal,
       recentStations,
       recordRecentStation,
       removeSavedStation,
       reorderSavedStations,
+      resetAllLocalData,
       resolvedTheme,
       savedStations,
       setActiveSync,
+      setDefaultAlarmLeadMin,
       setFareCategory,
+      setNotificationPrefs,
+      setShowHomeFeatures,
       setThemeMode,
+      showHomeFeatures,
       showToast,
       stopAlarms,
       themeMode,

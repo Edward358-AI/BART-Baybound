@@ -32,28 +32,54 @@ export function AdvisoryBar() {
     <div className={styles.advisoryBar} role="region" aria-label="Service advisory">
       <div className={`container ${styles.advisoryInner}`}>
         <div className={styles.advisoryContent}>
-          <div style={{ display: "inline-flex", alignItems: "center", gap: "6px", flexShrink: 0 }}>
-            {topAlert.affectedLineIds.map((lineId) => (
-              <LineTag key={lineId} lineId={lineId} variant="full" />
-            ))}
-          </div>
-          <p className={styles.advisoryText}>{formatAlertHeadline(topAlert)}</p>
+          {topAlert.affectedLineIds.length > 0 && (
+            <>
+              <div className={styles.advisoryLinesMobile}>
+                {topAlert.affectedLineIds.map((lineId) => (
+                  <LineTag key={lineId} lineId={lineId} variant="bar" />
+                ))}
+              </div>
+              <div className={styles.advisoryLinesDesktop}>
+                {topAlert.affectedLineIds.map((lineId) => (
+                  <LineTag key={lineId} lineId={lineId} variant="full" />
+                ))}
+              </div>
+            </>
+          )}
+          <Link href={`/alerts#${topAlert.id}`} className={styles.advisoryHeadlineLink}>
+            <p className={styles.advisoryText}>{formatAlertHeadline(topAlert)}</p>
+          </Link>
         </div>
 
         <div className={styles.advisoryActions}>
           {extraCount > 0 && (
-            <span className="type-small" style={{ color: "var(--text-3)", whiteSpace: "nowrap" }}>
-              and {extraCount} more
-            </span>
+            <>
+              <span
+                className={`type-small tnum ${styles.advisoryExtraMobile}`}
+                style={{ color: "var(--text-3)", whiteSpace: "nowrap" }}
+              >
+                +{extraCount}
+              </span>
+              <span
+                className={`type-small ${styles.advisoryExtraDesktop}`}
+                style={{ color: "var(--text-3)", whiteSpace: "nowrap" }}
+              >
+                and {extraCount} more
+              </span>
+            </>
           )}
           <Link
             href={`/alerts#${topAlert.id}`}
-            className="type-small-strong hairline-link"
+            className={`type-small-strong hairline-link ${styles.advisoryDetailsDesktop}`}
             style={{ whiteSpace: "nowrap" }}
           >
             Details
           </Link>
-          <IconButton aria-label="Dismiss advisory" onClick={() => dismissAlert(topAlert.id)}>
+          <IconButton
+            aria-label="Dismiss advisory"
+            className={styles.advisoryDismissBtn}
+            onClick={() => dismissAlert(topAlert.id)}
+          >
             <X size={16} strokeWidth={1.5} />
           </IconButton>
         </div>

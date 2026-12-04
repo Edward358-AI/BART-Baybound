@@ -3,7 +3,7 @@
 import type { StationId } from "@tidebound/bart-data";
 import { STOP_ALARM_LIMIT_COPY } from "@tidebound/bart-ui";
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/Button";
 import { ChangedValue } from "@/components/ui/ChangedValue";
@@ -45,8 +45,15 @@ export function StopAlarmCard({
   previewDelayShiftSec,
   previewState,
 }: StopAlarmCardProps) {
-  const { stopAlarms, armStopAlarm, updateStopAlarm, cancelStopAlarm, showToast } =
-    usePreferences();
+  const {
+    stopAlarms,
+    armStopAlarm,
+    updateStopAlarm,
+    cancelStopAlarm,
+    showToast,
+    defaultAlarmLeadMin,
+    notificationPrefs,
+  } = usePreferences();
   const { offline } = useLiveData();
   const timePrefix = offline ? "~" : "";
   const [pushEnv, setPushEnv] = useState<PushEnvironment>("unsupported");
@@ -69,8 +76,17 @@ export function StopAlarmCard({
     train.nextStationId;
 
   const [selectedStopId, setSelectedStopId] = useState<StationId>(defaultStopId);
-  const [leadMinutes, setLeadMinutes] = useState<1 | 2 | 5>(existingAlarm?.leadMinutes ?? 2);
+  const [leadMinutes, setLeadMinutes] = useState<1 | 2 | 5>(
+    existingAlarm?.leadMinutes ?? defaultAlarmLeadMin,
+  );
+  const leadTouchedRef = useRef(false);
   const [simulatedShiftSec, setSimulatedShiftSec] = useState(previewDelayShiftSec ?? 0);
+
+  useEffect(() => {
+    if (!existingAlarm && !leadTouchedRef.current) {
+      setLeadMinutes(defaultAlarmLeadMin);
+    }
+  }, [defaultAlarmLeadMin, existingAlarm]);
 
   const selectedStop = useMemo(
     () => selectableStops.find((s) => s.stationId === selectedStopId) ?? selectableStops[0],
@@ -96,15 +112,23 @@ export function StopAlarmCard({
       delaySec: train.delaySec + simulatedShiftSec,
       alarmSec,
     });
-    if (!SAMPLE_DATA_ONLY && selectableStops.length > 0) {
-      void registerAlarmPush({
-        tripId: train.tripId,
-        stationId: resolvedStopId,
-        leadMinutes,
-        lineId: train.lineId,
-        headsign: train.headsign,
-        arrivalSec,
-      }).then((reg) => {
+    if (
+      !SAMPLE_DATA_ONLY &&
+      selectableStops.length > 0 &&
+      notificationPrefs.enabled &&
+      notificationPrefs.stopAlarms
+    ) {
+      void registerAlarmPush(
+        {
+          tripId: train.tripId,
+          stationId: resolvedStopId,
+          leadMinutes,
+          lineId: train.lineId,
+          headsign: train.headsign,
+          arrivalSec,
+        },
+        { requestPermission: false },
+      ).then((reg) => {
         setPushEnv(detectPushEnvironment());
         if (reg) {
           updateStopAlarm(train.tripId, (cur) => ({ ...cur, pushRegistrationId: reg.id }));
@@ -181,7 +205,10 @@ export function StopAlarmCard({
           ariaLabel="Alert lead time"
           options={LEAD_OPTIONS}
           value={String(leadMinutes) as "1" | "2" | "5"}
-          onChange={(val) => setLeadMinutes(Number(val) as 1 | 2 | 5)}
+          onChange={(val) => {
+            leadTouchedRef.current = true;
+            setLeadMinutes(Number(val) as 1 | 2 | 5);
+          }}
         />
       </div>
 
@@ -240,11 +267,19 @@ export function StopAlarmCard({
       </div>
 
       <p className="type-small" style={{ color: "var(--text-3)" }}>
-        {existingAlarm?.pushRegistrationId
-          ? "Background alert active. Works even with screen locked."
-          : pushEnv === "ios-install-required"
-            ? "Add Tidebound to your Home Screen for locked-screen alerts. Otherwise keep this tab open."
-            : STOP_ALARM_LIMIT_COPY}
+        {existingAlarm?.pushRegistrationId ? (
+          "Background alert active. Works even with screen locked."
+        ) : !notificationPrefs.enabled || !notificationPrefs.stopAlarms ? (
+          <>
+            Alerts disabled ·{" "}
+            <Link href="/settings#notifications" className="hairline-link">
+              Settings
+            </Link>
+            {pushEnv === "ios-install-required" ? " (add to Home Screen on iOS)" : ""}
+          </>
+        ) : (
+          STOP_ALARM_LIMIT_COPY
+        )}
       </p>
     </section>
   );

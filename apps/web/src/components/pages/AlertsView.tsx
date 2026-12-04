@@ -16,14 +16,7 @@ import { StationPicker } from "@/components/ui/StationPicker";
 import { getStationName, railLines, stationById } from "@/lib/bart-static";
 import { formatEpochClockTime, splitAdvisoryTitle } from "@/lib/format";
 import { useLiveData } from "@/lib/live-data";
-import { SAMPLE_DATA_ONLY } from "@/lib/mock-data";
 import { usePreferences } from "@/lib/preferences";
-import {
-  detectPushEnvironment,
-  getExistingPushEndpoint,
-  sendTestPushNotification,
-  type PushEnvironment,
-} from "@/lib/push";
 import type { PlannedAdvisory } from "@/lib/types";
 
 import styles from "./AlertsView.module.css";
@@ -64,36 +57,6 @@ export function AlertsView() {
     paramStation && stationById.has(paramStation) ? paramStation : null,
   );
   const [filterSheetOpen, setFilterSheetOpen] = useState(false);
-  const [pushEnv, setPushEnv] = useState<PushEnvironment>("unsupported");
-  const [pushSubscribed, setPushSubscribed] = useState(false);
-  const [pushBusy, setPushBusy] = useState(false);
-  const [pushFeedback, setPushFeedback] = useState<{ tone: "ok" | "err"; text: string } | null>(
-    null,
-  );
-
-  useEffect(() => {
-    setPushEnv(detectPushEnvironment());
-    void getExistingPushEndpoint().then((ep) => {
-      setPushSubscribed(Boolean(ep));
-    });
-  }, []);
-
-  const handleSendTestPush = async () => {
-    setPushBusy(true);
-    setPushFeedback(null);
-    const res = await sendTestPushNotification();
-    setPushBusy(false);
-    setPushEnv(detectPushEnvironment());
-    if (res.ok) {
-      setPushSubscribed(true);
-      setPushFeedback({
-        tone: "ok",
-        text: "Test notification sent. Lock your screen or switch apps to verify.",
-      });
-    } else {
-      setPushFeedback({ tone: "err", text: res.reason });
-    }
-  };
 
   const activeFilterCount = (lineFilter ? 1 : 0) + (stationFilter ? 1 : 0);
 
@@ -340,47 +303,6 @@ export function AlertsView() {
               );
             })}
           </ul>
-        </section>
-      )}
-
-      {!SAMPLE_DATA_ONLY && (
-        <section className={styles.pushCard} aria-labelledby="push-settings-heading">
-          <div className={styles.pushHeader}>
-            <div className={styles.pushCopy}>
-              <h2 id="push-settings-heading" className="type-subheading">
-                Background notifications
-              </h2>
-              <p className="type-small" style={{ color: "var(--text-2)" }}>
-                {pushSubscribed
-                  ? "Active on this device for stop alarms and Train Sync updates."
-                  : pushEnv === "ios-install-required"
-                    ? "Add Tidebound to your Home Screen in Safari (Share -> Add to Home Screen) to enable locked-screen alerts on iOS."
-                    : pushEnv === "denied"
-                      ? "Notifications are blocked in your browser settings."
-                      : pushEnv === "unsupported"
-                        ? "Background web push is not supported in this browser."
-                        : "Enable locked-screen stop alarms and Train Sync updates on this device."}
-              </p>
-            </div>
-
-            {pushEnv === "supported" && (
-              <Button variant="secondary" onClick={handleSendTestPush} disabled={pushBusy}>
-                {pushBusy ? "Sending..." : pushSubscribed ? "Send test alert" : "Enable & test"}
-              </Button>
-            )}
-          </div>
-
-          {pushFeedback && (
-            <p
-              className="type-small"
-              role={pushFeedback.tone === "err" ? "alert" : "status"}
-              style={{
-                color: pushFeedback.tone === "err" ? "var(--signal-critical)" : "var(--text-1)",
-              }}
-            >
-              {pushFeedback.text}
-            </p>
-          )}
         </section>
       )}
     </div>

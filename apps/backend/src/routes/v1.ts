@@ -267,6 +267,12 @@ const pushAlarmDeleteBodySchema = z.object({
 const pushSyncBodySchema = z.object({
   subscription: pushSubscriptionSchema,
   riderId: z.string().trim().min(1).max(64).optional(),
+  syncCategories: z
+    .object({
+      critical: z.boolean(),
+      updates: z.boolean(),
+    })
+    .optional(),
 });
 
 const pushSyncDeleteBodySchema = z.object({
@@ -2902,6 +2908,7 @@ export function createV1Router(deps: V1RouterDeps): Router {
         code,
         riderId: parsed.data.riderId,
         subscription: parsed.data.subscription,
+        syncCategories: parsed.data.syncCategories,
         expiresAtMs: session.expiresAtMs,
       });
       res.status(201).json({ code, expiresAtMs: session.expiresAtMs });

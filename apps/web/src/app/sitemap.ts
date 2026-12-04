@@ -15,6 +15,7 @@ const STATIC_ROUTES: ReadonlyArray<{
   { path: "/stations", changeFrequency: "weekly", priority: 0.8 },
   { path: "/alerts", changeFrequency: "hourly", priority: 0.8 },
   { path: "/sync", changeFrequency: "weekly", priority: 0.8 },
+  { path: "/settings", changeFrequency: "monthly", priority: 0.4 },
   { path: "/privacy", changeFrequency: "monthly", priority: 0.3 },
   { path: "/terms", changeFrequency: "monthly", priority: 0.3 },
 ];

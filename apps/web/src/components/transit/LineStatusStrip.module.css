@@ -4,15 +4,119 @@
   background-color: var(--bg);
 }
 
-.grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 0;
+.mobileWrap {
+  display: block;
 }
 
-@media (min-width: 1024px) {
+.mobileAllClear {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 34px;
+  padding-block: 6px;
+}
+
+.mobileAllClearLeft {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.miniBars {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex-shrink: 0;
+}
+
+.miniBar {
+  width: 10px;
+  height: 3px;
+  border-radius: 2px;
+}
+
+.mobileClearLabel {
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 500;
+  color: var(--text-2);
+  white-space: nowrap;
+}
+
+.mobileAffectedRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 36px;
+  padding-block: 4px;
+}
+
+.mobileAffectedChips {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  min-width: 0;
+  flex: 1;
+}
+
+.mobileAffectedChips::-webkit-scrollbar {
+  display: none;
+}
+
+.mobileAffectedChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 7px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border);
+  background-color: var(--surface-1);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.mobileChipName {
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 500;
+  color: var(--text-1);
+}
+
+.mobileChipCount {
+  font-size: 11px;
+  line-height: 14px;
+  color: var(--text-2);
+}
+
+.mobileAlertsHint {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--text-3);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.grid {
+  display: none;
+}
+
+@media (min-width: 768px) {
+  .mobileWrap {
+    display: none;
+  }
+
   .grid {
+    display: grid;
     grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 0;
   }
 }
 
@@ -20,7 +124,7 @@
   display: flex;
   flex-direction: column;
   gap: 4px;
-  padding: 8px 6px;
+  padding: 8px 4px;
   border-radius: var(--radius-control);
   transition: background-color var(--dur-1) var(--ease-out);
 }
@@ -60,8 +164,14 @@
 }
 
 .statusText {
-  font-size: 12px;
+  font-size: 11px;
   line-height: 16px;
   font-weight: 500;
   white-space: nowrap;
+}
+
+@media (min-width: 1024px) {
+  .statusText {
+    font-size: 12px;
+  }
 }

@@ -1,5 +1,6 @@
 "use client";
 
+import { Settings } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -11,13 +12,14 @@ import { FreshnessPill } from "./FreshnessPill";
 import styles from "./Shell.module.css";
 import { ThemeToggle } from "./ThemeToggle";
 
-const NAV_ITEMS = [
+const NAV_ITEMS: ReadonlyArray<{ href: string; label: string; desktopOnly?: boolean }> = [
   { href: "/sync", label: "Sync" },
   { href: "/plan", label: "Plan" },
   { href: "/departures", label: "Departures" },
   { href: "/map", label: "Map" },
   { href: "/alerts", label: "Alerts" },
-] as const;
+  { href: "/settings", label: "Settings", desktopOnly: true },
+];
 
 function mobileRouteTitle(pathname: string): string {
   if (pathname === "/sync" || pathname.startsWith("/sync/")) return "Train Sync";
@@ -26,6 +28,7 @@ function mobileRouteTitle(pathname: string): string {
   if (pathname === "/stations" || pathname.startsWith("/stations/")) return "Stations";
   if (pathname === "/map") return "Map";
   if (pathname === "/alerts") return "Alerts";
+  if (pathname === "/settings") return "Settings";
   if (pathname === "/privacy") return "Privacy";
   if (pathname === "/terms") return "Terms";
   return "tidebound";
@@ -74,7 +77,9 @@ export function Header() {
                   key={item.href}
                   href={item.href === "/sync" ? syncHref : item.href}
                   aria-current={active ? "page" : undefined}
-                  className={`${styles.navLink} ${active ? styles.navLinkActive : ""}`}
+                  className={`${styles.navLink} ${active ? styles.navLinkActive : ""} ${
+                    item.desktopOnly ? styles.navLinkDesktopOnly : ""
+                  }`}
                 >
                   {item.label}
                 </Link>
@@ -85,6 +90,18 @@ export function Header() {
 
         <div className={styles.headerRight}>
           <FreshnessPill />
+          <Link
+            href="/settings"
+            aria-label="Settings"
+            aria-current={pathname === "/settings" ? "page" : undefined}
+            className={`${styles.settingsGearLink} ${
+              pathname === "/settings" ? styles.settingsGearActive : ""
+            }`}
+          >
+            <span className={styles.settingsGearBox}>
+              <Settings size={20} strokeWidth={1.5} aria-hidden="true" />
+            </span>
+          </Link>
           <ThemeToggle />
         </div>
       </div>

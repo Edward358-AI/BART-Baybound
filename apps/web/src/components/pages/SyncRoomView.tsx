@@ -62,7 +62,6 @@ import {
   detectPushEnvironment,
   registerSyncPush,
   unregisterSyncPush,
-  type PushEnvironment,
 } from "@/lib/push";
 import { canShowMissedStop, diffItineraryFields, pickLocalRiderPlan } from "@/lib/sync-perspective";
 import { enqueueSyncProgress, flushSyncProgressQueue } from "@/lib/sync-progress-queue";
@@ -112,7 +111,8 @@ function mergeByRevision(cur: SyncSession | null, next: SyncSession): SyncSessio
 export function SyncRoomView({ code }: { code: string }) {
   const router = useRouter();
   const carSelectId = useId();
-  const { showToast, setActiveSync, clearActiveSync } = usePreferences();
+  const { hydrated, notificationPrefs, showToast, setActiveSync, clearActiveSync } =
+    usePreferences();
   const { reportSnapshot, offline, setOffline } = useLiveData();
   const elapsedTickSec = useElapsedTickSec();
   const nowMs = useClockNowMs();
@@ -147,8 +147,6 @@ export function SyncRoomView({ code }: { code: string }) {
   const [joinBusy, setJoinBusy] = useState(false);
   const [isParticipant, setIsParticipant] = useState(SAMPLE_DATA_ONLY);
   const [watchOnly, setWatchOnly] = useState(false);
-  const [syncPushEnv, setSyncPushEnv] = useState<PushEnvironment>("unsupported");
-  const [syncPushActive, setSyncPushActive] = useState(false);
 
   // Inline self-edit & host/rider controls (Slice B)
   const [editingSelf, setEditingSelf] = useState(false);
@@ -170,28 +168,42 @@ export function SyncRoomView({ code }: { code: string }) {
   const [suggestBusy, setSuggestBusy] = useState(false);
   const [leaveBusy, setLeaveBusy] = useState(false);
 
-  useEffect(() => {
-    setSyncPushEnv(detectPushEnvironment());
-  }, []);
-
   const isRecognizedRider = Boolean(
     session && myRiderId && session.riders.some((r) => r.id === myRiderId),
   );
 
   useEffect(() => {
-    if (SAMPLE_DATA_ONLY || !isRecognizedRider || !session?.code) return;
+    if (SAMPLE_DATA_ONLY || !hydrated || !isRecognizedRider || !session?.code) return;
+    if (
+      !notificationPrefs.enabled ||
+      (!notificationPrefs.syncCritical && !notificationPrefs.syncUpdates)
+    ) {
+      return;
+    }
     const env = detectPushEnvironment();
-    setSyncPushEnv(env);
     if (
       env === "supported" &&
       typeof Notification !== "undefined" &&
       Notification.permission === "granted"
     ) {
-      void registerSyncPush(normalized, myRiderId, { requestPermission: false }).then((ok) => {
-        if (ok) setSyncPushActive(true);
+      void registerSyncPush(normalized, myRiderId, {
+        requestPermission: false,
+        syncCategories: {
+          critical: notificationPrefs.syncCritical,
+          updates: notificationPrefs.syncUpdates,
+        },
       });
     }
-  }, [isRecognizedRider, myRiderId, normalized, session?.code]);
+  }, [
+    hydrated,
+    isRecognizedRider,
+    myRiderId,
+    normalized,
+    notificationPrefs.enabled,
+    notificationPrefs.syncCritical,
+    notificationPrefs.syncUpdates,
+    session?.code,
+  ]);
 
   useEffect(() => {
     if (SAMPLE_DATA_ONLY) {
@@ -907,18 +919,6 @@ export function SyncRoomView({ code }: { code: string }) {
     } finally {
       setSuggestBusy(false);
     }
-  };
-
-  const handleEnableSyncPush = () => {
-    void registerSyncPush(normalized, myRiderId, { requestPermission: true }).then((ok) => {
-      setSyncPushEnv(detectPushEnvironment());
-      if (ok) {
-        setSyncPushActive(true);
-        showToast("Background alerts enabled");
-      } else {
-        showToast("Could not enable background alerts");
-      }
-    });
   };
 
   const handleJoinRoom = async (e: React.FormEvent) => {
@@ -1886,20 +1886,6 @@ export function SyncRoomView({ code }: { code: string }) {
                 Preview friend join screen
               </Button>
             )}
-            {!SAMPLE_DATA_ONLY &&
-              (syncPushActive ? (
-                <span className="type-small" style={{ color: "var(--text-2)" }}>
-                  Background alerts on
-                </span>
-              ) : syncPushEnv === "supported" ? (
-                <Button variant="secondary" onClick={handleEnableSyncPush}>
-                  Enable background alerts
-                </Button>
-              ) : syncPushEnv === "ios-install-required" ? (
-                <span className="type-small" style={{ color: "var(--text-3)" }}>
-                  Add to Home Screen for iOS background alerts.
-                </span>
-              ) : null)}
             {isRecognizedRider && (
               <Button
                 variant="secondary"

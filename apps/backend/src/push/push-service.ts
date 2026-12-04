@@ -179,10 +179,32 @@ interface AlarmRegistration {
   expiresAtMs: number;
 }
 
+export interface SyncPushCategories {
+  critical: boolean;
+  updates: boolean;
+}
+
+export const DEFAULT_SYNC_PUSH_CATEGORIES: SyncPushCategories = {
+  critical: true,
+  updates: true,
+};
+
+function normalizeSyncPushCategories(raw: unknown): SyncPushCategories {
+  if (!raw || typeof raw !== "object") {
+    return { ...DEFAULT_SYNC_PUSH_CATEGORIES };
+  }
+  const obj = raw as Record<string, unknown>;
+  return {
+    critical: typeof obj.critical === "boolean" ? obj.critical : true,
+    updates: typeof obj.updates === "boolean" ? obj.updates : true,
+  };
+}
+
 interface SyncWatcherRegistration {
   code: string;
   riderId?: string;
   subscription: PushSubscriptionData;
+  syncCategories: SyncPushCategories;
   createdAtMs: number;
   expiresAtMs: number;
 }
@@ -446,6 +468,7 @@ export class WebPushService {
           code,
           riderId: typeof w.riderId === "string" && w.riderId ? w.riderId : undefined,
           subscription: subResult.data,
+          syncCategories: normalizeSyncPushCategories(w.syncCategories),
           createdAtMs:
             typeof w.createdAtMs === "number" && Number.isFinite(w.createdAtMs)
               ? w.createdAtMs
@@ -556,6 +579,7 @@ export class WebPushService {
     code: string;
     riderId?: string;
     subscription: PushSubscriptionData;
+    syncCategories?: SyncPushCategories;
     expiresAtMs: number;
   }): void {
     const now = this.nowMs();
@@ -579,6 +603,7 @@ export class WebPushService {
       code,
       riderId: input.riderId,
       subscription: input.subscription,
+      syncCategories: normalizeSyncPushCategories(input.syncCategories),
       createdAtMs: now,
       expiresAtMs: input.expiresAtMs,
     });
@@ -803,6 +828,7 @@ export class WebPushService {
     if (!byEndpoint || byEndpoint.size === 0) return;
 
     const now = this.nowMs();
+    const critical = isCriticalSyncPush(evt);
     const stationNameFn = (id: string) => this.index.stationById.get(id)?.name ?? id;
     const deliveries: Array<{
       subscription: PushSubscriptionData;
@@ -814,6 +840,10 @@ export class WebPushService {
       if (watcher.expiresAtMs <= now) {
         byEndpoint.delete(watcher.subscription.endpoint);
         pruned = true;
+        continue;
+      }
+
+      if (critical ? !watcher.syncCategories.critical : !watcher.syncCategories.updates) {
         continue;
       }
 
@@ -831,7 +861,7 @@ export class WebPushService {
     }
 
     if (deliveries.length === 0) return;
-    if (!isCriticalSyncPush(evt) && !this.syncRoomPushLimiter.consume(code, now).allowed) {
+    if (!critical && !this.syncRoomPushLimiter.consume(code, now).allowed) {
       return;
     }
 
