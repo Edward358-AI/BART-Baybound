@@ -101,6 +101,7 @@ export interface SyncSessionRider {
   assumedMissedAtMs?: number | null;
   assumedMissedTripId?: string | null;
   undoDeadlineMs?: number | null;
+  quietArrivalSuppressedUntilMs?: number | null;
   missedStopRecovery?: MissedStopRecovery | null;
   liveTrainStatus?: RiderLiveTrainStatus | null;
   lastNudgedAtMs?: number | null;

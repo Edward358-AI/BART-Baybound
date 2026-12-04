@@ -18,12 +18,11 @@ import {
   createSyncSession,
   getSyncSession,
   joinSyncSession,
-  planSyncSession,
   removeSyncRider,
 } from "@/lib/api";
 import { formatEpochClockTime, formatShareCode, normalizeShareCodeInput } from "@/lib/format";
 import { SAMPLE_DATA_ONLY, SYNC_PREVIEW_LINKS } from "@/lib/mock-data";
-import { writeStoredSyncSession } from "@/lib/offline-store";
+import { clearStoredSyncSession, writeStoredSyncSession } from "@/lib/offline-store";
 import { useActiveSync, usePreferences } from "@/lib/preferences";
 import { unregisterSyncPush } from "@/lib/push";
 import {
@@ -153,7 +152,12 @@ export function SyncHomeView() {
         nexusHint: nexusHint ?? undefined,
         padding,
       });
-      writeStoredRiderCredentials(res.session.code, res.riderId, res.riderToken);
+      writeStoredRiderCredentials(
+        res.session.code,
+        res.riderId,
+        res.riderToken,
+        res.session.expiresAtMs,
+      );
       writeStoredSyncSession(res.session);
       setActiveSync(res.session.code, res.session.expiresAtMs);
       router.push(`/sync/${res.session.code}`);
@@ -185,18 +189,30 @@ export function SyncHomeView() {
 
     setJoinBusy(true);
     try {
+      const existingRiderId = readStoredRiderId(normalizedCode);
+      if (existingRiderId) {
+        const currentSession =
+          previewSession ??
+          (await getSyncSession(normalizedCode).then((res) => res.session).catch(() => null));
+        if (currentSession && currentSession.riders.some((r) => r.id === existingRiderId)) {
+          writeStoredSyncSession(currentSession);
+          setActiveSync(currentSession.code, currentSession.expiresAtMs);
+          router.push(`/sync/${normalizedCode}`);
+          return;
+        }
+      }
       const joined = await joinSyncSession(normalizedCode, {
         origin: joinOrigin,
         label: joinName.trim() || undefined,
       });
-      writeStoredRiderCredentials(normalizedCode, joined.riderId, joined.riderToken);
-      let finalSession = joined.session;
-      if (finalSession.status === "WAITING" && finalSession.riders.length >= 2) {
-        const planned = await planSyncSession(normalizedCode, undefined, joined.riderToken);
-        finalSession = planned.session;
-      }
-      writeStoredSyncSession(finalSession);
-      setActiveSync(finalSession.code, finalSession.expiresAtMs);
+      writeStoredRiderCredentials(
+        normalizedCode,
+        joined.riderId,
+        joined.riderToken,
+        joined.session.expiresAtMs,
+      );
+      writeStoredSyncSession(joined.session);
+      setActiveSync(joined.session.code, joined.session.expiresAtMs);
       router.push(`/sync/${normalizedCode}`);
     } catch (err) {
       setJoinBusy(false);
@@ -243,6 +259,7 @@ export function SyncHomeView() {
                   }
                 }
                 clearStoredRiderCredentials(activeSync.code);
+                clearStoredSyncSession(activeSync.code);
                 clearActiveSync(activeSync.code);
                 showToast("Left sync");
               }}

@@ -44,6 +44,7 @@ export interface TransitIndex {
   routeFallbackShapeId: Map<string, string>;
   transferRulesByPair: Map<string, TransferRule[]>;
   shapeProjectionCache: Map<string, ShapeProjection | null>;
+  resolvedTripsCache: WeakMap<RealtimeOverlay, Map<string, ResolvedTrip[]>>;
 }
 
 export interface ResolvedStop {
@@ -185,6 +186,7 @@ export function createTransitIndex(data: BartStaticData): TransitIndex {
     routeFallbackShapeId,
     transferRulesByPair,
     shapeProjectionCache: new Map(),
+    resolvedTripsCache: new WeakMap(),
   };
 }
 
@@ -451,6 +453,13 @@ export function getActiveResolvedTrips(
   options?: { includeBus?: boolean },
 ): ResolvedTrip[] {
   const includeBus = options?.includeBus ?? true;
+  const cacheKey = `${serviceDate}:${includeBus ? 1 : 0}`;
+  let byDate = index.resolvedTripsCache.get(overlay);
+  const cached = byDate?.get(cacheKey);
+  if (cached) {
+    return cached;
+  }
+
   const activeServices = new Set<string>();
   for (const [serviceId, calendar] of Object.entries(index.data.timetable.services)) {
     if (isServiceActiveOnDate(calendar, serviceDate)) {
@@ -470,6 +479,12 @@ export function getActiveResolvedTrips(
       resolved.push(r);
     }
   }
+
+  if (!byDate) {
+    byDate = new Map();
+    index.resolvedTripsCache.set(overlay, byDate);
+  }
+  byDate.set(cacheKey, resolved);
   return resolved;
 }
 

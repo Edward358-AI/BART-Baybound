@@ -295,7 +295,32 @@ describe("sync-progress state machine & recovery helpers", () => {
       expect(earlyCheck.next.progress).toBe("BOARDED");
     }
 
-    // At T-9m before leg1 -> advances to activeLegIndex 1 with BOARDING_PROMPT + TRANSFER_10M push
+    // At T-9m before leg1 while still mid-Leg 0 -> stays BOARDED on activeLegIndex 0
+    if (leg1.departureSec - 9 * 60 < leg0.arrivalSec - 30) {
+      const stillOnLeg0 = evaluateRiderProgressTick(
+        staticData,
+        EMPTY_OVERLAY,
+        itin!,
+        {
+          id: multiRider!.riderId,
+          origin: multiRider!.origin,
+          activeLegIndex: 0,
+          progress: "BOARDED",
+          boardedTripId: leg0.tripId,
+          progressUpdatedAtMs: 1_000,
+        },
+        {
+          nowMs: 15_000,
+          clock: { serviceDate, timeSec: leg1.departureSec - 9 * 60 },
+          feedsFresh: false,
+        },
+      );
+      expect(stillOnLeg0.next.activeLegIndex).toBe(0);
+      expect(stillOnLeg0.next.progress).toBe("BOARDED");
+      expect(stillOnLeg0.next.boardedTripId).toBe(leg0.tripId);
+    }
+
+    // Once Leg 0 reaches transfer station inside T-10m -> advances to activeLegIndex 1 with BOARDING_PROMPT + TRANSFER_10M push
     const promptRes = evaluateRiderProgressTick(
       staticData,
       EMPTY_OVERLAY,
@@ -310,7 +335,7 @@ describe("sync-progress state machine & recovery helpers", () => {
       },
       {
         nowMs: 20_000,
-        clock: { serviceDate, timeSec: leg1.departureSec - 9 * 60 },
+        clock: { serviceDate, timeSec: Math.max(leg0.arrivalSec + 35, leg1.departureSec - 9 * 60) },
         feedsFresh: false,
       },
     );

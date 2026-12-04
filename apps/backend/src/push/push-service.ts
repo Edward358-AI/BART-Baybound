@@ -22,6 +22,7 @@ const webpush = require("web-push") as typeof WebPushNs;
 
 export const MAX_PUSH_ALARMS = 2_000;
 export const MAX_PUSH_SYNC_WATCHERS = 2_000;
+export const MAX_PUSH_SYNC_WATCHERS_PER_ROOM = 15;
 export const PUSH_ALARM_TTL_MS = 4 * 3600_000;
 export const TEST_PUSH_WINDOW_MS = 5 * 60_000;
 export const TEST_PUSH_MAX_PER_WINDOW = 5;
@@ -594,6 +595,11 @@ export class WebPushService {
       this.syncWatchers.set(code, byEndpoint);
     } else if (
       !byEndpoint.has(input.subscription.endpoint) &&
+      byEndpoint.size >= MAX_PUSH_SYNC_WATCHERS_PER_ROOM
+    ) {
+      throw new PushCapacityError("Push watcher limit reached for this sync room.");
+    } else if (
+      !byEndpoint.has(input.subscription.endpoint) &&
       this.countSyncWatchers() >= MAX_PUSH_SYNC_WATCHERS
     ) {
       throw new PushCapacityError();
@@ -1136,9 +1142,27 @@ export class WebPushService {
       };
     }
 
+    const schedTime = formatClockTime12h(firstLeg.scheduledDepartureSec);
+    const riderState = riderId ? evt.session.riders.find((r) => r.id === riderId) : undefined;
+    if (
+      riderState?.progress === "BOARDED" ||
+      riderState?.progress === "ARRIVAL_PROMPT" ||
+      depTime === schedTime
+    ) {
+      return {
+        title: "Train Sync updated",
+        body:
+          evt.session.lastChangeSummary ??
+          `Your group's meet time shifted — still boarding at ${depTime} from ${originName}.`,
+        url,
+        tag,
+        kind: "sync",
+      };
+    }
+
     return {
       title: "Train Sync updated",
-      body: `Board at ${depTime} from ${originName} instead of ${formatClockTime12h(firstLeg.scheduledDepartureSec)}.`,
+      body: `Board at ${depTime} from ${originName} instead of ${schedTime}.`,
       url,
       tag,
       kind: "sync",

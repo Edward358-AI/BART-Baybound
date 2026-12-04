@@ -35,6 +35,7 @@ import {
   createSyncSession,
   endSyncSession,
   getSyncSession,
+  isOfflineError,
   joinSyncSession,
   nudgeSyncRider,
   planSyncSession,
@@ -55,8 +56,12 @@ import {
   SAMPLE_DATA_ONLY,
   SYNC_PREVIEW_LINKS,
 } from "@/lib/mock-data";
-import { readStoredSyncSession, writeStoredSyncSession } from "@/lib/offline-store";
-import { useClockNowMs, useElapsedTickSec, usePreferences } from "@/lib/preferences";
+import {
+  clearStoredSyncSession,
+  readStoredSyncSession,
+  writeStoredSyncSession,
+} from "@/lib/offline-store";
+import { useClockNowMs, usePreferences } from "@/lib/preferences";
 import { getRealtimeSocket, subscribeSyncSession } from "@/lib/realtime";
 import {
   detectPushEnvironment,
@@ -64,7 +69,11 @@ import {
   unregisterSyncPush,
 } from "@/lib/push";
 import { canShowMissedStop, diffItineraryFields, pickLocalRiderPlan } from "@/lib/sync-perspective";
-import { enqueueSyncProgress, flushSyncProgressQueue } from "@/lib/sync-progress-queue";
+import {
+  enqueueSyncProgress,
+  flushSyncProgressQueue,
+  removeSyncProgressEntry,
+} from "@/lib/sync-progress-queue";
 import {
   clearStoredRiderCredentials,
   readStoredRiderId,
@@ -114,14 +123,17 @@ export function SyncRoomView({ code }: { code: string }) {
   const { hydrated, notificationPrefs, showToast, setActiveSync, clearActiveSync } =
     usePreferences();
   const { reportSnapshot, offline, setOffline } = useLiveData();
-  const elapsedTickSec = useElapsedTickSec();
-  const nowMs = useClockNowMs();
+  const [coarseNowMs, setCoarseNowMs] = useState(() =>
+    typeof window !== "undefined" ? Date.now() : 0,
+  );
   const [socketDisconnected, setSocketDisconnected] = useState(false);
 
   const normalized = code.trim().toUpperCase();
   const initialSession = SAMPLE_DATA_ONLY ? (MOCK_SYNC_SESSIONS[normalized] ?? null) : null;
 
   const [session, setSession] = useState<SyncSession | null>(initialSession);
+  const sessionRef = useRef<SyncSession | null>(initialSession);
+  sessionRef.current = session;
   const [loading, setLoading] = useState(!SAMPLE_DATA_ONLY);
   const [myRiderId, setMyRiderId] = useState<string | null>(null);
   const [myRiderToken, setMyRiderToken] = useState<string | null>(null);
@@ -171,6 +183,40 @@ export function SyncRoomView({ code }: { code: string }) {
   const isRecognizedRider = Boolean(
     session && myRiderId && session.riders.some((r) => r.id === myRiderId),
   );
+
+  const commitSessionResponse = (
+    res: { session: SyncSession; snapshot: Parameters<typeof reportSnapshot>[0] },
+    opts?: { diffFields?: boolean; trigger?: boolean },
+  ) => {
+    reportSnapshot(res.snapshot);
+    setSession((cur) => {
+      const base = mergeByRevision(cur, res.session);
+      const next =
+        opts?.diffFields && base === res.session
+          ? {
+              ...res.session,
+              changedFields: diffItineraryFields(
+                cur?.itinerary,
+                res.session.itinerary,
+                myRiderIdRef.current,
+              ),
+            }
+          : base;
+      sessionRef.current = next;
+      writeStoredSyncSession(next);
+      return next;
+    });
+    if (opts?.trigger) {
+      setTriggerKey((k) => k + 1);
+    }
+  };
+
+  useEffect(() => {
+    if (SAMPLE_DATA_ONLY) return;
+    setCoarseNowMs(Date.now());
+    const timer = window.setInterval(() => setCoarseNowMs(Date.now()), 15_000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   useEffect(() => {
     if (SAMPLE_DATA_ONLY || !hydrated || !isRecognizedRider || !session?.code) return;
@@ -230,14 +276,12 @@ export function SyncRoomView({ code }: { code: string }) {
     myRiderIdRef.current = storedRider;
     myRiderTokenRef.current = storedToken;
     if (hasFreshCache && cached) {
+      sessionRef.current = cached;
       setSession(cached);
-      setIsParticipant(
-        Boolean(storedRider && cached.riders.some((r) => r.id === storedRider)) ||
-          cached.isLocked ||
-          cached.riders.length >= 5,
-      );
+      setIsParticipant(Boolean(storedRider && cached.riders.some((r) => r.id === storedRider)));
       setLoading(false);
     } else {
+      sessionRef.current = null;
       setSession(null);
       setLoading(true);
     }
@@ -257,8 +301,12 @@ export function SyncRoomView({ code }: { code: string }) {
             tripId: entry.tripId,
           });
           reportSnapshot(res.snapshot);
-          writeStoredSyncSession(res.session);
-          setSession((cur) => mergeByRevision(cur, res.session));
+          setSession((cur) => {
+            const next = mergeByRevision(cur, res.session);
+            sessionRef.current = next;
+            writeStoredSyncSession(next);
+            return next;
+          });
           return "sent";
         } catch (err) {
           if (err instanceof ApiError && err.status >= 400 && err.status < 500) {
@@ -283,16 +331,30 @@ export function SyncRoomView({ code }: { code: string }) {
     void getSyncSession(normalized, { signal: controller.signal })
       .then((res) => {
         if (cancelled) return;
+        const curSession = sessionRef.current;
+        if (
+          curSession &&
+          curSession.code === res.session.code &&
+          res.session.revision < curSession.revision
+        ) {
+          setLoading(false);
+          return;
+        }
         reportSnapshot(res.snapshot);
-        writeStoredSyncSession(res.session);
-        setSession((cur) => mergeByRevision(cur, res.session));
+        setSession((cur) => {
+          const next = mergeByRevision(cur, res.session);
+          sessionRef.current = next;
+          writeStoredSyncSession(next);
+          return next;
+        });
+        const activeRiderId = myRiderIdRef.current;
         const recognized = Boolean(
-          storedRider && res.session.riders.some((r) => r.id === storedRider),
+          activeRiderId && res.session.riders.some((r) => r.id === activeRiderId),
         );
         if (recognized) {
           setActiveSync(res.session.code, res.session.expiresAtMs);
           replayOfflineQueue();
-        } else if (storedRider) {
+        } else if (activeRiderId) {
           clearActiveSync(normalized);
           clearStoredRiderCredentials(normalized);
           setMyRiderId(null);
@@ -300,15 +362,19 @@ export function SyncRoomView({ code }: { code: string }) {
           myRiderIdRef.current = null;
           myRiderTokenRef.current = null;
         }
-        setIsParticipant(recognized || res.session.isLocked || res.session.riders.length >= 5);
+        setIsParticipant(recognized);
         setLoading(false);
       })
       .catch((err: unknown) => {
         if (cancelled) return;
         if (err instanceof ApiError && err.status === 404) {
-          const hadLocalRoom = Boolean(storedRider || readStoredSyncSession(normalized));
+          const hadLocalRoom = Boolean(
+            myRiderIdRef.current || readStoredSyncSession(normalized),
+          );
           clearActiveSync(normalized);
           clearStoredRiderCredentials(normalized);
+          clearStoredSyncSession(normalized);
+          sessionRef.current = null;
           setExpiredRoom(hadLocalRoom);
           setSession(null);
           setLoading(false);
@@ -317,12 +383,15 @@ export function SyncRoomView({ code }: { code: string }) {
         setOffline(true);
         const cached = readStoredSyncSession(normalized);
         if (cached) {
+          sessionRef.current = cached;
           setSession(cached);
+          const activeRiderId = myRiderIdRef.current;
           const recognized = Boolean(
-            storedRider && cached.riders.some((r) => r.id === storedRider),
+            activeRiderId && cached.riders.some((r) => r.id === activeRiderId),
           );
-          setIsParticipant(recognized || cached.isLocked || cached.riders.length >= 5);
+          setIsParticipant(recognized);
         } else {
+          sessionRef.current = null;
           setSession(null);
         }
         setLoading(false);
@@ -346,8 +415,22 @@ export function SyncRoomView({ code }: { code: string }) {
         if (cancelled) return;
         setSocketDisconnected(false);
         reportSnapshot(payload.snapshot);
-        writeStoredSyncSession(payload.session);
-        setSession((cur) => mergeByRevision(cur, payload.session));
+        setSession((cur) => {
+          const next = mergeByRevision(cur, payload.session);
+          sessionRef.current = next;
+          writeStoredSyncSession(next);
+          return next;
+        });
+        const activeRiderId = myRiderIdRef.current;
+        if (activeRiderId && !payload.session.riders.some((r) => r.id === activeRiderId)) {
+          clearActiveSync(normalized);
+          clearStoredRiderCredentials(normalized);
+          setMyRiderId(null);
+          setMyRiderToken(null);
+          myRiderIdRef.current = null;
+          myRiderTokenRef.current = null;
+          setIsParticipant(false);
+        }
         setLoading(false);
       },
       onUpdate: (payload) => {
@@ -358,6 +441,8 @@ export function SyncRoomView({ code }: { code: string }) {
         if (payload.event === "ROOM_ENDED") {
           clearActiveSync(normalized);
           clearStoredRiderCredentials(normalized);
+          clearStoredSyncSession(normalized);
+          sessionRef.current = null;
           setSession(null);
           setTerminatedMessage(payload.changeSummary ?? "This sync was ended by the host.");
           return;
@@ -370,6 +455,9 @@ export function SyncRoomView({ code }: { code: string }) {
         ) {
           clearActiveSync(normalized);
           clearStoredRiderCredentials(normalized);
+          clearStoredSyncSession(normalized);
+          myRiderIdRef.current = null;
+          myRiderTokenRef.current = null;
           setMyRiderId(null);
           setMyRiderToken(null);
           setIsParticipant(false);
@@ -392,9 +480,12 @@ export function SyncRoomView({ code }: { code: string }) {
             if (payload.session.revision < cur.revision) return cur;
             const next = {
               ...payload.session,
+              status: cur.status,
+              planChanged: cur.planChanged,
               itinerary: payload.itinerary ?? payload.session.itinerary,
               changedFields: cur.changedFields,
             };
+            sessionRef.current = next;
             writeStoredSyncSession(next);
             return next;
           });
@@ -416,6 +507,7 @@ export function SyncRoomView({ code }: { code: string }) {
               brokenReplacementItinerary: payload.itinerary ?? null,
               lastBreakReasons: payload.reasons ?? payload.session.lastBreakReasons,
             };
+            sessionRef.current = next;
             writeStoredSyncSession(next);
             return next;
           });
@@ -434,10 +526,13 @@ export function SyncRoomView({ code }: { code: string }) {
           );
           const next = {
             ...payload.session,
-            planChanged: payload.planChanged,
+            planChanged:
+              payload.planChanged ??
+              (payload.session.status === "ADJUSTED" ? cur?.planChanged : undefined),
             maxTimeShiftSec: payload.maxTimeShiftSec,
             changedFields,
           };
+          sessionRef.current = next;
           writeStoredSyncSession(next);
           return next;
         });
@@ -448,9 +543,13 @@ export function SyncRoomView({ code }: { code: string }) {
       },
       onError: () => {
         if (cancelled) return;
-        const hadLocalRoom = Boolean(storedRider || readStoredSyncSession(normalized));
+        const hadLocalRoom = Boolean(
+          myRiderIdRef.current || readStoredSyncSession(normalized),
+        );
         clearActiveSync(normalized);
         clearStoredRiderCredentials(normalized);
+        clearStoredSyncSession(normalized);
+        sessionRef.current = null;
         setExpiredRoom(hadLocalRoom);
         setSession(null);
         setLoading(false);
@@ -491,11 +590,11 @@ export function SyncRoomView({ code }: { code: string }) {
   const nowSec = useMemo(
     () =>
       SAMPLE_DATA_ONLY
-        ? MOCK_NOW_SEC + elapsedTickSec
-        : nowMs > 0
-          ? toServiceClock(new Date(nowMs)).timeSec
+        ? MOCK_NOW_SEC
+        : coarseNowMs > 0
+          ? toServiceClock(new Date(coarseNowMs)).timeSec
           : null,
-    [elapsedTickSec, nowMs],
+    [coarseNowMs],
   );
 
   const displayRider = useMemo(
@@ -528,6 +627,7 @@ export function SyncRoomView({ code }: { code: string }) {
 
   const countdownState = useMemo(() => {
     if (!session || session.status === "WAITING") return null;
+    if (session.status === "COMPLETED" && !myRider) return null;
     if (!displayRider || !activeLeg) {
       if (myRider?.progress === "ARRIVED" || myRider?.progress === "LIKELY_ARRIVED") {
         return {
@@ -559,6 +659,7 @@ export function SyncRoomView({ code }: { code: string }) {
         return {
           label: "Transfer in",
           minutes: etaMin,
+          targetTimeSec: activeLeg.arrivalSec,
           subtitle,
           titleText: etaMin !== null ? `Transfer in ${etaMin} min` : "On board",
         };
@@ -576,6 +677,7 @@ export function SyncRoomView({ code }: { code: string }) {
       return {
         label: "Arrive in",
         minutes: etaMin,
+        targetTimeSec: activeLeg.arrivalSec,
         subtitle,
         titleText: etaMin !== null ? `Arrive in ${etaMin} min` : "On board",
       };
@@ -633,6 +735,7 @@ export function SyncRoomView({ code }: { code: string }) {
     return {
       label,
       minutes: boardInMinutes,
+      targetTimeSec: activeLeg.departureSec,
       subtitle,
       titleText: `${label.toLowerCase()} ${boardInMinutes} min`,
     };
@@ -665,6 +768,16 @@ export function SyncRoomView({ code }: { code: string }) {
     nexusHint: session?.nexusHint,
     enabled: !SAMPLE_DATA_ONLY && editingSelf && editOrigin !== null,
   });
+
+  useEffect(() => {
+    if (
+      incomingNudgeFrom &&
+      myRider?.progress !== "BOARDING_PROMPT" &&
+      myRider?.progress !== "ASSUMED_MISSED"
+    ) {
+      setIncomingNudgeFrom(null);
+    }
+  }, [incomingNudgeFrom, myRider?.progress]);
 
   useEffect(() => {
     if (myRider?.progress === "BOARDING_PROMPT" && displayLegIdx > 0 && activeLeg) {
@@ -729,6 +842,7 @@ export function SyncRoomView({ code }: { code: string }) {
       void unregisterSyncPush(normalized);
     }
     clearStoredRiderCredentials(normalized);
+    clearStoredSyncSession(normalized);
     clearActiveSync(normalized);
     showToast("Left sync");
     router.push("/sync");
@@ -744,11 +858,8 @@ export function SyncRoomView({ code }: { code: string }) {
         origin: editOrigin,
         label: editLabel.trim() || undefined,
       });
-      reportSnapshot(res.snapshot);
-      writeStoredSyncSession(res.session);
-      setSession((cur) => mergeByRevision(cur, res.session));
+      commitSessionResponse(res, { trigger: true });
       setEditingSelf(false);
-      setTriggerKey((k) => k + 1);
       showToast("Updated your station");
     } catch (err) {
       setEditError(err instanceof ApiError ? err.message : "Could not update your details.");
@@ -763,8 +874,12 @@ export function SyncRoomView({ code }: { code: string }) {
     try {
       const res = await removeSyncRider(normalized, targetRiderId, myRiderToken);
       if (res.session) {
-        writeStoredSyncSession(res.session);
-        setSession((cur) => mergeByRevision(cur, res.session!));
+        setSession((cur) => {
+          const next = mergeByRevision(cur, res.session!);
+          sessionRef.current = next;
+          writeStoredSyncSession(next);
+          return next;
+        });
       }
       setTriggerKey((k) => k + 1);
       showToast("Rider removed");
@@ -780,9 +895,7 @@ export function SyncRoomView({ code }: { code: string }) {
     setActionBusyRiderId(nextHostRiderId);
     try {
       const res = await transferSyncHost(normalized, myRiderToken, nextHostRiderId);
-      reportSnapshot(res.snapshot);
-      writeStoredSyncSession(res.session);
-      setSession((cur) => mergeByRevision(cur, res.session));
+      commitSessionResponse(res);
       showToast("Host transferred");
     } catch (err) {
       showToast(err instanceof ApiError ? err.message : "Could not transfer host.");
@@ -793,6 +906,7 @@ export function SyncRoomView({ code }: { code: string }) {
 
   const handleHostSettings = async (patch: {
     destination?: StationId | null;
+    nexusHint?: StationId | null;
     padding?: SyncPadding;
     isLocked?: boolean;
   }) => {
@@ -800,16 +914,15 @@ export function SyncRoomView({ code }: { code: string }) {
     setHostBusy(true);
     try {
       const res = await updateSyncSession(normalized, myRiderToken, patch);
-      reportSnapshot(res.snapshot);
-      writeStoredSyncSession(res.session);
-      setSession((cur) => mergeByRevision(cur, res.session));
-      setTriggerKey((k) => k + 1);
+      commitSessionResponse(res, { trigger: true });
       if (patch.padding !== undefined) {
         setBufferModalOpen(false);
         setBufferError(null);
         showToast("Buffer updated");
       } else if (patch.isLocked !== undefined) {
         showToast(patch.isLocked ? "Room locked" : "Room unlocked");
+      } else if (patch.nexusHint !== undefined) {
+        showToast("Meeting station cleared");
       } else {
         setHostControlsOpen(false);
         showToast("Destination updated");
@@ -861,6 +974,7 @@ export function SyncRoomView({ code }: { code: string }) {
     try {
       await endSyncSession(normalized, myRiderToken);
       clearStoredRiderCredentials(normalized);
+      clearStoredSyncSession(normalized);
       clearActiveSync(normalized);
       showToast("Sync ended");
       router.push("/sync");
@@ -876,9 +990,7 @@ export function SyncRoomView({ code }: { code: string }) {
     setSuggestBusy(true);
     try {
       const res = await createSyncChangeRequest(normalized, myRiderToken, suggestDest);
-      reportSnapshot(res.snapshot);
-      writeStoredSyncSession(res.session);
-      setSession((cur) => mergeByRevision(cur, res.session));
+      commitSessionResponse(res);
       setSuggestOpen(false);
       showToast("Suggestion sent to host");
     } catch (err) {
@@ -893,10 +1005,7 @@ export function SyncRoomView({ code }: { code: string }) {
     setHostBusy(true);
     try {
       const res = await resolveSyncChangeRequest(normalized, requestId, myRiderToken, decision);
-      reportSnapshot(res.snapshot);
-      writeStoredSyncSession(res.session);
-      setSession((cur) => mergeByRevision(cur, res.session));
-      setTriggerKey((k) => k + 1);
+      commitSessionResponse(res, { trigger: true });
       showToast(decision === "APPROVE" ? "Destination updated" : "Request declined");
     } catch (err) {
       showToast(err instanceof ApiError ? err.message : "Could not resolve request.");
@@ -910,9 +1019,7 @@ export function SyncRoomView({ code }: { code: string }) {
     setSuggestBusy(true);
     try {
       const res = await cancelSyncChangeRequest(normalized, requestId, myRiderToken);
-      reportSnapshot(res.snapshot);
-      writeStoredSyncSession(res.session);
-      setSession((cur) => mergeByRevision(cur, res.session));
+      commitSessionResponse(res);
       showToast("Suggestion canceled");
     } catch (err) {
       showToast(err instanceof ApiError ? err.message : "Could not cancel request.");
@@ -953,23 +1060,20 @@ export function SyncRoomView({ code }: { code: string }) {
         origin: joinOrigin,
         label: joinName.trim() || undefined,
       });
-      writeStoredRiderCredentials(normalized, joined.riderId, joined.riderToken);
+      writeStoredRiderCredentials(
+        normalized,
+        joined.riderId,
+        joined.riderToken,
+        joined.session.expiresAtMs,
+      );
       setActiveSync(joined.session.code, joined.session.expiresAtMs);
+      myRiderIdRef.current = joined.riderId;
+      myRiderTokenRef.current = joined.riderToken;
       setMyRiderId(joined.riderId);
       setMyRiderToken(joined.riderToken);
       setIsParticipant(true);
       setWatchOnly(false);
-      if (joined.session.status === "WAITING" && joined.session.riders.length >= 2) {
-        const planned = await planSyncSession(normalized, undefined, joined.riderToken);
-        reportSnapshot(planned.snapshot);
-        writeStoredSyncSession(planned.session);
-        setSession((cur) => mergeByRevision(cur, planned.session));
-      } else {
-        reportSnapshot(joined.snapshot);
-        writeStoredSyncSession(joined.session);
-        setSession((cur) => mergeByRevision(cur, joined.session));
-      }
-      setTriggerKey((k) => k + 1);
+      commitSessionResponse(joined, { trigger: true });
       showToast("Joined");
     } catch (err) {
       setJoinError(err instanceof ApiError ? err.message : "Could not join sync session.");
@@ -986,17 +1090,15 @@ export function SyncRoomView({ code }: { code: string }) {
         action,
         tripId,
       });
-      reportSnapshot(res.snapshot);
-      writeStoredSyncSession(res.session);
-      setSession((cur) => mergeByRevision(cur, res.session));
+      removeSyncProgressEntry(normalized, myRider.id);
+      commitSessionResponse(res, { trigger: true });
       setIncomingNudgeFrom(null);
-      setTriggerKey((k) => k + 1);
     } catch (err) {
-      if (!(err instanceof ApiError) || offline) {
+      if (isOfflineError(err)) {
         enqueueSyncProgress({ code: normalized, riderId: myRider.id, action, tripId });
         showToast("Saved offline — will sync when signal returns");
       } else {
-        showToast(err.message);
+        showToast(err instanceof Error ? err.message : "Could not update check-in.");
       }
     } finally {
       setProgressBusy(false);
@@ -1008,9 +1110,7 @@ export function SyncRoomView({ code }: { code: string }) {
     setNudgeBusyRiderId(targetRiderId);
     try {
       const res = await nudgeSyncRider(normalized, targetRiderId, myRiderToken);
-      reportSnapshot(res.snapshot);
-      writeStoredSyncSession(res.session);
-      setSession((cur) => mergeByRevision(cur, res.session));
+      commitSessionResponse(res);
       showToast("Nudge sent");
     } catch (err) {
       showToast(err instanceof ApiError ? err.message : "Could not nudge rider.");
@@ -1026,10 +1126,7 @@ export function SyncRoomView({ code }: { code: string }) {
       const res = await updateSyncRider(normalized, myRider.id, myRiderToken, {
         readyMode: nextMode,
       });
-      reportSnapshot(res.snapshot);
-      writeStoredSyncSession(res.session);
-      setSession((cur) => mergeByRevision(cur, res.session));
-      setTriggerKey((k) => k + 1);
+      commitSessionResponse(res, { trigger: true });
       showToast(nextMode === "CATCH_NEXT" ? "Switched to next train" : "Switched back to on time");
     } catch (err) {
       showToast(err instanceof ApiError ? err.message : "Could not update train readiness.");
@@ -1045,9 +1142,7 @@ export function SyncRoomView({ code }: { code: string }) {
       const res = await updateSyncRider(normalized, myRider.id, myRiderToken, {
         carPosition: nextCar,
       });
-      reportSnapshot(res.snapshot);
-      writeStoredSyncSession(res.session);
-      setSession((cur) => mergeByRevision(cur, res.session));
+      commitSessionResponse(res);
     } catch (err) {
       showToast(err instanceof ApiError ? err.message : "Could not update car.");
     } finally {
@@ -1066,7 +1161,12 @@ export function SyncRoomView({ code }: { code: string }) {
         destination: returnDest,
         label: myRider.label,
       });
-      writeStoredRiderCredentials(created.session.code, created.riderId, created.riderToken);
+      writeStoredRiderCredentials(
+        created.session.code,
+        created.riderId,
+        created.riderToken,
+        created.session.expiresAtMs,
+      );
       writeStoredSyncSession(created.session);
       setActiveSync(created.session.code, created.session.expiresAtMs);
       reportSnapshot(created.snapshot);
@@ -1095,12 +1195,7 @@ export function SyncRoomView({ code }: { code: string }) {
 
     try {
       const res = await planSyncSession(normalized, undefined, myRiderToken);
-      reportSnapshot(res.snapshot);
-      setSession((cur) => ({
-        ...res.session,
-        changedFields: diffItineraryFields(cur?.itinerary, res.session.itinerary, myRiderId),
-      }));
-      setTriggerKey((k) => k + 1);
+      commitSessionResponse(res, { diffFields: true, trigger: true });
       showToast(res.itinerary ? "New plan ready" : "No replacement trip found yet");
     } catch (err) {
       showToast(err instanceof ApiError ? err.message : "Could not find a new plan.");
@@ -1229,7 +1324,7 @@ export function SyncRoomView({ code }: { code: string }) {
             session={session}
             myRiderId={myRiderId}
             boardInMinutes={boardInMinutes}
-            onFindNewPlan={handleFindNewPlan}
+            onFindNewPlan={isRecognizedRider || SAMPLE_DATA_ONLY ? handleFindNewPlan : undefined}
             onChangeOrigin={
               isRecognizedRider && myRider && myRiderToken
                 ? () => {
@@ -1255,7 +1350,9 @@ export function SyncRoomView({ code }: { code: string }) {
             </p>
           )}
 
-          {incomingNudgeFrom && myRider && (
+          {incomingNudgeFrom &&
+            myRider &&
+            (myRider.progress === "BOARDING_PROMPT" || myRider.progress === "ASSUMED_MISSED") && (
             <div className={`${styles.controlCard} ${styles.attentionCard}`} role="status">
               <p className="type-small-strong">
                 {incomingNudgeFrom} nudged you — did you make your train?
@@ -1315,8 +1412,8 @@ export function SyncRoomView({ code }: { code: string }) {
             myRider.progress !== "ASSUMED_MISSED" &&
             myRider.assumedMissedTripId &&
             myRider.undoDeadlineMs != null &&
-            nowMs > 0 &&
-            nowMs <= myRider.undoDeadlineMs && (
+            coarseNowMs > 0 &&
+            coarseNowMs <= myRider.undoDeadlineMs && (
               <div className={styles.controlCard} role="status">
                 <div className={styles.rightActions}>
                   <span className="type-small" style={{ color: "var(--text-2)" }}>
@@ -1354,7 +1451,7 @@ export function SyncRoomView({ code }: { code: string }) {
           )}
 
           {myRider?.progress === "LIKELY_ARRIVED" &&
-            (!myRider.undoDeadlineMs || nowMs === 0 || nowMs <= myRider.undoDeadlineMs) && (
+            (!myRider.undoDeadlineMs || coarseNowMs === 0 || coarseNowMs <= myRider.undoDeadlineMs) && (
               <div className={styles.controlCard} role="status">
                 <div className={styles.rightActions}>
                   <span className="type-small" style={{ color: "var(--text-2)" }}>
@@ -1455,6 +1552,7 @@ export function SyncRoomView({ code }: { code: string }) {
                   <SyncCountdown
                     label={countdownState.label}
                     minutes={countdownState.minutes}
+                    targetTimeSec={countdownState.targetTimeSec}
                     headlineOverride={countdownState.headlineOverride}
                     subtitle={countdownState.subtitle}
                     changed={Boolean(session.changedFields?.departureTime)}
@@ -1505,15 +1603,6 @@ export function SyncRoomView({ code }: { code: string }) {
                   const readyValue: "ON_TIME" | "CATCH_NEXT" = myRider.skippedTripId
                     ? "CATCH_NEXT"
                     : "ON_TIME";
-                  const readyCooldownSec =
-                    myRider.lastReadyToggleAtMs != null && nowMs > 0
-                      ? Math.max(
-                          0,
-                          Math.ceil(
-                            (myRider.lastReadyToggleAtMs + READY_TOGGLE_COOLDOWN_MS - nowMs) / 1000,
-                          ),
-                        )
-                      : 0;
 
                   return (
                     <div className={`${styles.planCardSection} ${styles.checkinSection}`}>
@@ -1650,31 +1739,12 @@ export function SyncRoomView({ code }: { code: string }) {
                       )}
 
                       {showReadyToggle && (
-                        <div className={styles.checkinStack}>
-                          <div className={styles.checkinBar}>
-                            <SegmentedControl
-                              ariaLabel="Train readiness"
-                              disabled={readyBusy || readyCooldownSec > 0}
-                              value={readyValue}
-                              onChange={(nextMode) => void handleReadyMode(nextMode)}
-                              options={[
-                                { value: "ON_TIME", label: "On time" },
-                                { value: "CATCH_NEXT", label: "Catch next train" },
-                              ]}
-                            />
-                          </div>
-                          {readyCooldownSec > 0 ? (
-                            <p className="type-small tnum" style={{ color: "var(--text-2)" }}>
-                              Switch available in {readyCooldownSec}s
-                            </p>
-                          ) : (
-                            readyValue === "CATCH_NEXT" && (
-                              <p className="type-small" style={{ color: "var(--text-2)" }}>
-                                Switched to next train — switch back before the earlier train leaves
-                              </p>
-                            )
-                          )}
-                        </div>
+                        <ReadyModeControl
+                          readyValue={readyValue}
+                          readyBusy={readyBusy}
+                          lastReadyToggleAtMs={myRider.lastReadyToggleAtMs}
+                          onChange={(nextMode) => void handleReadyMode(nextMode)}
+                        />
                       )}
                     </div>
                   );
@@ -1712,7 +1782,7 @@ export function SyncRoomView({ code }: { code: string }) {
                 isHost && myRiderToken && !SAMPLE_DATA_ONLY ? handleNudgeRider : undefined
               }
               nudgeBusyRiderId={nudgeBusyRiderId}
-              nowMs={nowMs}
+              nowMs={coarseNowMs}
             />
 
             {editingSelf && myRider && (
@@ -1781,6 +1851,16 @@ export function SyncRoomView({ code }: { code: string }) {
                   {session.padding.minMinutes}–{session.padding.maxMinutes} min
                 </dd>
               </div>
+              {session.nexusHint && (
+                <div className={styles.detailRow}>
+                  <dt className="type-small" style={{ color: "var(--text-2)" }}>
+                    Meeting station
+                  </dt>
+                  <dd className="type-small-strong" style={{ margin: 0 }}>
+                    {getStationName(session.nexusHint)}
+                  </dd>
+                </div>
+              )}
             </dl>
           </div>
 
@@ -1796,6 +1876,15 @@ export function SyncRoomView({ code }: { code: string }) {
                 >
                   Change destination
                 </Button>
+                {session.nexusHint && (
+                  <Button
+                    variant="secondary"
+                    disabled={hostBusy}
+                    onClick={() => void handleHostSettings({ nexusHint: null })}
+                  >
+                    Clear meeting station
+                  </Button>
+                )}
                 <Button
                   variant="secondary"
                   onClick={() => {
@@ -2028,6 +2117,52 @@ export function SyncRoomView({ code }: { code: string }) {
             setTriggerKey((k) => k + 1);
           }}
         />
+      )}
+    </div>
+  );
+}
+
+function ReadyModeControl({
+  readyValue,
+  readyBusy,
+  lastReadyToggleAtMs,
+  onChange,
+}: {
+  readyValue: "ON_TIME" | "CATCH_NEXT";
+  readyBusy: boolean;
+  lastReadyToggleAtMs?: number | null;
+  onChange: (nextMode: "ON_TIME" | "CATCH_NEXT") => void;
+}) {
+  const nowMs = useClockNowMs();
+  const readyCooldownSec =
+    lastReadyToggleAtMs != null && nowMs > 0
+      ? Math.max(0, Math.ceil((lastReadyToggleAtMs + READY_TOGGLE_COOLDOWN_MS - nowMs) / 1000))
+      : 0;
+
+  return (
+    <div className={styles.checkinStack}>
+      <div className={styles.checkinBar}>
+        <SegmentedControl
+          ariaLabel="Train readiness"
+          disabled={readyBusy || readyCooldownSec > 0}
+          value={readyValue}
+          onChange={onChange}
+          options={[
+            { value: "ON_TIME", label: "On time" },
+            { value: "CATCH_NEXT", label: "Catch next train" },
+          ]}
+        />
+      </div>
+      {readyCooldownSec > 0 ? (
+        <p className="type-small tnum" style={{ color: "var(--text-2)" }}>
+          Switch available in {readyCooldownSec}s
+        </p>
+      ) : (
+        readyValue === "CATCH_NEXT" && (
+          <p className="type-small" style={{ color: "var(--text-2)" }}>
+            Switched to next train — switch back before the earlier train leaves
+          </p>
+        )
       )}
     </div>
   );

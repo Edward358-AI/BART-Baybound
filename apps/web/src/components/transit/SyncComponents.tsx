@@ -1,7 +1,11 @@
 "use client";
 
 import type { StationId } from "@tidebound/bart-data";
-import { formatCarPosition, type SyncAvailabilityResult } from "@tidebound/bart-math";
+import {
+  formatCarPosition,
+  toServiceClock,
+  type SyncAvailabilityResult,
+} from "@tidebound/bart-math";
 import { formatSyncBreakReason } from "@tidebound/bart-ui";
 import { Check, Copy, Share2 } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -11,7 +15,8 @@ import { ChangedValue } from "@/components/ui/ChangedValue";
 import { SignalGlyph, type SignalTone } from "@/components/ui/SignalGlyph";
 import { getStationName, lineById } from "@/lib/bart-static";
 import { formatClockTime, formatEpochClockTime, formatShareCode } from "@/lib/format";
-import { usePreferences } from "@/lib/preferences";
+import { MOCK_NOW_SEC, SAMPLE_DATA_ONLY } from "@/lib/mock-data";
+import { useClockNowMs, useElapsedTickSec, usePreferences } from "@/lib/preferences";
 import {
   pickLocalRiderPlan,
   resolveBreakBannerActor,
@@ -28,13 +33,36 @@ function useCopySyncLink(code: string) {
   const handleCopy = async () => {
     const shareUrl =
       typeof window !== "undefined" ? `${window.location.origin}/sync/${code}` : `/sync/${code}`;
+    let ok = false;
     try {
-      await navigator.clipboard.writeText(shareUrl);
+      if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(shareUrl);
+        ok = true;
+      }
+    } catch {
+      ok = false;
+    }
+    if (!ok && typeof document !== "undefined") {
+      try {
+        const el = document.createElement("textarea");
+        el.value = shareUrl;
+        el.setAttribute("readonly", "");
+        el.style.position = "fixed";
+        el.style.opacity = "0";
+        document.body.appendChild(el);
+        el.select();
+        ok = document.execCommand("copy");
+        document.body.removeChild(el);
+      } catch {
+        ok = false;
+      }
+    }
+    if (ok) {
       setCopied(true);
       showToast("Link copied");
       window.setTimeout(() => setCopied(false), 1800);
-    } catch {
-      showToast("Link copied");
+    } else {
+      showToast("Could not copy link");
     }
   };
 
@@ -65,56 +93,83 @@ export function SyncStatusBanner({
   const showInlineCode = session.status !== "WAITING";
   const myRider = myRiderId ? (session.riders.find((r) => r.id === myRiderId) ?? null) : null;
   const localPlan = pickLocalRiderPlan(session.itinerary, myRiderId);
-  const firstLeg = localPlan?.legs[0];
   const legIdx = localPlan
     ? Math.min(Math.max(0, myRider?.activeLegIndex ?? 0), Math.max(0, localPlan.legs.length - 1))
     : 0;
-  const activeLeg = localPlan?.legs[legIdx] ?? firstLeg;
-  const lineName = firstLeg ? (lineById.get(firstLeg.lineId)?.name ?? firstLeg.lineId) : "";
+  const activeLeg = localPlan?.legs[legIdx] ?? localPlan?.legs[0];
+  const activeLineName = activeLeg ? (lineById.get(activeLeg.lineId)?.name ?? activeLeg.lineId) : "";
 
   let tone: SignalTone = "muted";
   let headline = session.riders.length > 1 ? "Waiting to plan" : "Waiting for riders";
   let supporting = "Share the code below so friends can join.";
   let borderColor = "var(--border-strong)";
 
-  if (session.status === "SYNC_OK" && session.itinerary) {
-    tone = "fine";
-    headline = "In sync";
-    if (myRider?.progress === "BOARDED" && activeLeg) {
+  if ((session.status === "SYNC_OK" || session.status === "ADJUSTED") && session.itinerary) {
+    const isAdjusted = session.status === "ADJUSTED";
+    if (myRider?.progress === "MISSED_STOP") {
+      tone = "attention";
+      borderColor = "var(--signal-attention)";
+      headline = "Missed your stop";
+      supporting = myRider.missedStopRecovery
+        ? `Get off at ${getStationName(myRider.missedStopRecovery.overshootStationId)} and head back to ${getStationName(myRider.missedStopRecovery.targetStationId)}.`
+        : "Exit at the next stop and head back toward your stop.";
+    } else if (myRider?.progress === "ASSUMED_MISSED") {
+      tone = "attention";
+      borderColor = "var(--signal-attention)";
+      headline = "Missed train?";
+      supporting = "Confirm whether you made your train or switch to the next departure.";
+    } else if (myRider?.progress === "BOARDED" && activeLeg) {
+      tone = isAdjusted ? "attention" : "fine";
+      borderColor = isAdjusted ? "var(--signal-attention)" : "var(--border-strong)";
+      headline = isAdjusted ? "Plan updated" : "In sync";
       if (localPlan && legIdx < localPlan.legs.length - 1) {
         supporting = `On board to ${getStationName(activeLeg.destinationStationId)} · transfer around ${formatClockTime(activeLeg.arrivalSec)}.`;
       } else {
         supporting = `On board to ${getStationName(activeLeg.destinationStationId)} · arrives ${formatClockTime(activeLeg.arrivalSec)}.`;
       }
     } else if (myRider?.progress === "ARRIVAL_PROMPT" && activeLeg) {
+      tone = isAdjusted ? "attention" : "fine";
+      borderColor = isAdjusted ? "var(--signal-attention)" : "var(--border-strong)";
+      headline = isAdjusted ? "Plan updated" : "In sync";
       supporting = `Approaching ${getStationName(activeLeg.destinationStationId)} — get ready to exit.`;
     } else if (myRider?.progress === "ARRIVED" || myRider?.progress === "LIKELY_ARRIVED") {
+      tone = isAdjusted ? "attention" : "fine";
+      borderColor = isAdjusted ? "var(--signal-attention)" : "var(--border-strong)";
+      headline = isAdjusted ? "Plan updated" : "In sync";
       supporting = `Arrived at ${getStationName(session.destination ?? session.itinerary.destination ?? session.itinerary.meetStationId)}.`;
-    } else if (localPlan && activeLeg) {
-      const mins =
-        boardInMinutes ??
-        Math.max(1, Math.round((activeLeg.departureSec - session.itinerary.request.timeSec) / 60));
-      supporting = `Board at ${getStationName(activeLeg.originStationId)} in ${mins} min, Platform ${activeLeg.originPlatformCode}.`;
-    } else {
-      supporting = `Meet at ${getStationName(session.itinerary.meetStationId)} at ${formatClockTime(session.itinerary.meetTimeSec)}.`;
-    }
-    borderColor = "var(--border-strong)";
-  } else if (session.status === "ADJUSTED" && session.itinerary) {
-    tone = "attention";
-    borderColor = "var(--signal-attention)";
-    if (localPlan && firstLeg) {
-      if (session.planChanged) {
-        headline = "New train";
-        supporting = `Board the ${formatClockTime(localPlan.departureSec)} ${lineName} line train at Platform ${firstLeg.originPlatformCode}.`;
+    } else if (!isAdjusted) {
+      tone = "fine";
+      borderColor = "var(--border-strong)";
+      headline = "In sync";
+      if (localPlan && activeLeg) {
+        const mins =
+          boardInMinutes ??
+          Math.max(1, Math.round((activeLeg.departureSec - session.itinerary.request.timeSec) / 60));
+        supporting = `Board at ${getStationName(activeLeg.originStationId)} in ${mins} min, Platform ${activeLeg.originPlatformCode}.`;
       } else {
-        headline = "Plan updated";
-        const scheduled = formatClockTime(firstLeg.scheduledDepartureSec);
-        const actual = formatClockTime(localPlan.departureSec);
-        supporting = `Board at ${actual} instead of ${scheduled}. Same train as the group.`;
+        supporting = `Meet at ${getStationName(session.itinerary.meetStationId)} at ${formatClockTime(session.itinerary.meetTimeSec)}.`;
       }
     } else {
-      headline = "Plan updated";
-      supporting = `Meet at ${getStationName(session.itinerary.meetStationId)} at ${formatClockTime(session.itinerary.meetTimeSec)}.`;
+      tone = "attention";
+      borderColor = "var(--signal-attention)";
+      if (localPlan && activeLeg) {
+        if (session.planChanged) {
+          headline = "New train";
+          supporting = `Board the ${formatClockTime(activeLeg.departureSec)} ${activeLineName} line train at Platform ${activeLeg.originPlatformCode}.`;
+        } else {
+          headline = "Plan updated";
+          const scheduled = formatClockTime(activeLeg.scheduledDepartureSec);
+          const actual = formatClockTime(activeLeg.departureSec);
+          supporting =
+            actual !== scheduled
+              ? `Board at ${actual} instead of ${scheduled}. Same train as the group.`
+              : (session.lastChangeSummary ??
+                `Board at ${getStationName(activeLeg.originStationId)} at ${actual}, Platform ${activeLeg.originPlatformCode}.`);
+        }
+      } else {
+        headline = "Plan updated";
+        supporting = `Meet at ${getStationName(session.itinerary.meetStationId)} at ${formatClockTime(session.itinerary.meetTimeSec)}.`;
+      }
     }
   } else if (session.status === "BROKEN") {
     tone = "critical";
@@ -229,28 +284,43 @@ export function SyncStatusBanner({
   );
 }
 
+function LiveCountdownMinutes({
+  targetTimeSec,
+  fallbackMinutes,
+}: {
+  targetTimeSec: number;
+  fallbackMinutes?: number | null;
+}) {
+  const nowMs = useClockNowMs();
+  const elapsedTickSec = useElapsedTickSec();
+  const nowSec = SAMPLE_DATA_ONLY
+    ? MOCK_NOW_SEC + elapsedTickSec
+    : nowMs > 0
+      ? toServiceClock(new Date(nowMs)).timeSec
+      : null;
+  const minutes =
+    nowSec !== null ? Math.max(1, Math.round((targetTimeSec - nowSec) / 60)) : fallbackMinutes;
+  return <span className="type-numeric-xl tnum">{minutes ?? "—"}</span>;
+}
+
 export function SyncCountdown({
   label = "Board in",
   minutes,
+  targetTimeSec,
   headlineOverride,
   subtitle,
-  stationName,
-  platformCode,
   changed = false,
   changeTriggerKey,
 }: {
   label?: string;
   minutes?: number | null;
+  targetTimeSec?: number;
   headlineOverride?: string;
   subtitle?: string;
-  stationName?: string;
-  platformCode?: string;
   changed?: boolean;
   changeTriggerKey?: string | number;
 }) {
-  const detailText =
-    subtitle ??
-    (stationName ? `${stationName}${platformCode ? `, Platform ${platformCode}` : ""}` : "");
+  const detailText = subtitle ?? "";
 
   return (
     <div className={styles.countdownBlock}>
@@ -263,7 +333,11 @@ export function SyncCountdown({
           <>
             <span className="type-heading">{label} </span>
             <ChangedValue changed={changed} triggerKey={changeTriggerKey}>
-              <span className="type-numeric-xl tnum">{minutes ?? "—"}</span>
+              {targetTimeSec !== undefined ? (
+                <LiveCountdownMinutes targetTimeSec={targetTimeSec} fallbackMinutes={minutes} />
+              ) : (
+                <span className="type-numeric-xl tnum">{minutes ?? "—"}</span>
+              )}
             </ChangedValue>
             <span className="type-small" style={{ color: "var(--text-2)" }}>
               {" "}
@@ -354,6 +428,9 @@ function formatRiderProgressText(
       text: destinationStationId ? `Arrived at ${getStationName(destinationStationId)}` : "Arrived",
       tone: "fine",
     };
+  }
+  if (status === "ARRIVAL_PROMPT" && !rider.boardedTripId) {
+    return { text: "At station · meeting soon", tone: "fine" };
   }
   const live = rider.liveTrainStatus;
   const carSuffix = rider.carPosition ? ` · ${formatCarPosition(rider.carPosition)}` : "";

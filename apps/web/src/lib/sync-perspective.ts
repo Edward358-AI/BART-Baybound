@@ -35,9 +35,6 @@ export function diffItineraryFields(
   const nLocal = pickLocalRiderPlan(next, myRiderId);
   if (pLocal && nLocal) {
     if (pLocal.departureSec !== nLocal.departureSec) changed.departureTime = true;
-    if (pLocal.legs[0]?.originPlatformCode !== nLocal.legs[0]?.originPlatformCode) {
-      changed.platform = true;
-    }
   }
   if (prev.meetTimeSec !== next.meetTimeSec) changed.meetTime = true;
   if (pLocal && nLocal && pLocal.finalArrivalSec !== nLocal.finalArrivalSec) {
@@ -118,9 +115,10 @@ export function resolveRiderActiveLocation(
   const waitStationId = riderPlan?.legs[rider.activeLegIndex ?? 0]?.originStationId ?? rider.origin;
 
   const isOnTrain =
-    rider.progress === "BOARDED" ||
-    rider.progress === "ARRIVAL_PROMPT" ||
-    rider.progress === "MISSED_STOP";
+    Boolean(rider.boardedTripId) &&
+    (rider.progress === "BOARDED" ||
+      rider.progress === "ARRIVAL_PROMPT" ||
+      rider.progress === "MISSED_STOP");
   const arrived = rider.progress === "ARRIVED" || rider.progress === "LIKELY_ARRIVED";
   const boardedTripId = isOnTrain && rider.boardedTripId ? rider.boardedTripId : null;
   const destinationId =

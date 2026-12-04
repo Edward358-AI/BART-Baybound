@@ -136,7 +136,6 @@ export type SyncSessionStatus =
 
 export interface SyncChangedFields {
   departureTime?: boolean;
-  platform?: boolean;
   meetTime?: boolean;
   arrivalTime?: boolean;
 }

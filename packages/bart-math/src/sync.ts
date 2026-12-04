@@ -137,6 +137,8 @@ export interface ReplanSyncOptions {
   timeShiftToleranceSec?: number;
   /** Optional current clock floor (seconds since midnight) applied when finding replacements or rivals. */
   nowSec?: number;
+  /** Override whether to search for a better rival plan (defaults to `maxTimeShiftSec > 0`). */
+  checkRival?: boolean;
 }
 
 export type ReplanSyncResult =
@@ -2154,7 +2156,8 @@ export function replanSync(
   }
 
   const maxTimeShiftSec = computeMaxTimeShift(itinerary, updatedItinerary);
-  const rival = planSync(data, newOverlay, replanRequest);
+  const shouldCheckRival = options?.checkRival ?? maxTimeShiftSec > 0;
+  const rival = shouldCheckRival ? planSync(data, newOverlay, replanRequest) : null;
   const planChanged = rival !== null && !isSameSyncPlan(updatedItinerary, rival);
   const scoreImprovementSec = rival ? updatedItinerary.scoreSec - rival.scoreSec : 0;
 

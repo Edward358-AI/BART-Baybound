@@ -165,3 +165,12 @@ export function writeStoredSyncSession(session: SyncSession): void {
     // Ignore sessionStorage errors.
   }
 }
+
+export function clearStoredSyncSession(code: string): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.sessionStorage.removeItem(syncCacheKey(code));
+  } catch {
+    // Ignore sessionStorage errors.
+  }
+}

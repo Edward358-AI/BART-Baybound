@@ -1,6 +1,7 @@
 import type { StationId } from "@tidebound/bart-data";
 
 import { getApiBaseUrl } from "./api";
+import { readStoredRiderToken } from "./sync-storage";
 
 export interface SyncPushCategories {
   critical: boolean;
@@ -219,7 +220,11 @@ export async function unregisterAlarmPush(opts: { id?: string; tripId: string })
 export async function registerSyncPush(
   code: string,
   riderId?: string | null,
-  opts?: { requestPermission?: boolean; syncCategories?: SyncPushCategories },
+  opts?: {
+    requestPermission?: boolean;
+    syncCategories?: SyncPushCategories;
+    riderToken?: string | null;
+  },
 ): Promise<boolean> {
   try {
     if (
@@ -237,9 +242,13 @@ export async function registerSyncPush(
     if (!subscription) return false;
 
     const normalized = code.trim().toUpperCase();
+    const token = opts?.riderToken ?? readStoredRiderToken(normalized);
     const res = await fetch(`${getApiBaseUrl()}/v1/push/sync/${encodeURIComponent(normalized)}`, {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: {
+        "content-type": "application/json",
+        ...(token ? { "x-rider-token": token } : {}),
+      },
       body: JSON.stringify({
         subscription,
         ...(riderId ? { riderId } : {}),

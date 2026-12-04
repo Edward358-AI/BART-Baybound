@@ -76,6 +76,7 @@ export interface SyncRiderProgressState {
   assumedMissedAtMs?: number | null;
   assumedMissedTripId?: string | null;
   undoDeadlineMs?: number | null;
+  quietArrivalSuppressedUntilMs?: number | null;
   missedStopRecovery?: MissedStopRecovery | null;
   liveTrainStatus?: RiderLiveTrainStatus | null;
 }
@@ -239,14 +240,18 @@ export function buildLockedTripsForRiders(
   const index = getTransitIndex(data);
   const clock = toServiceClock(now);
   return riders.map((r) => {
+    // Discard post-midnight (>= 24:00) earliestDepartureSec once the service day rolls past 03:00 AM.
+    const effectiveEarliest =
+      r.earliestDepartureSec !== undefined &&
+      !(r.earliestDepartureSec >= 86400 && clock.timeSec < 43200)
+        ? r.earliestDepartureSec
+        : undefined;
     const isOnTrain = r.progress === "BOARDED" || r.progress === "ARRIVAL_PROMPT";
     if (!isOnTrain || !r.boardedTripId) {
       return {
         id: r.id,
-        origin: r.origin,
-        ...(r.earliestDepartureSec !== undefined
-          ? { earliestDepartureSec: r.earliestDepartureSec }
-          : {}),
+        origin: r.boardingStationId ?? r.origin,
+        ...(effectiveEarliest !== undefined ? { earliestDepartureSec: effectiveEarliest } : {}),
       };
     }
     const upcoming = deriveUpcomingStops(data, overlay, r.boardedTripId, clock);
@@ -267,9 +272,7 @@ export function buildLockedTripsForRiders(
     return {
       id: r.id,
       origin: r.origin,
-      ...(r.earliestDepartureSec !== undefined
-        ? { earliestDepartureSec: r.earliestDepartureSec }
-        : {}),
+      ...(effectiveEarliest !== undefined ? { earliestDepartureSec: effectiveEarliest } : {}),
       ...(stopIndex !== undefined
         ? { lockedTrip: { tripId: r.boardedTripId, currentStopIndex: stopIndex } }
         : {}),
@@ -439,6 +442,10 @@ export function evaluateRiderProgressTick(
       }
     } else if (
       state.progress === "ARRIVAL_PROMPT" &&
+      !(
+        state.quietArrivalSuppressedUntilMs != null &&
+        ctx.nowMs < state.quietArrivalSuppressedUntilMs
+      ) &&
       ctx.clock.timeSec >= itinerary.meetTimeSec + QUIET_ARRIVAL_AFTER_SEC
     ) {
       return {
@@ -557,7 +564,7 @@ export function evaluateRiderProgressTick(
           ctx.clock.timeSec >= leg.arrivalSec - 30) ||
         ctx.clock.timeSec >= leg.arrivalSec + 30;
 
-      if (reachedTransfer || withinTransferPromptWindow) {
+      if (reachedTransfer) {
         const nextProgress: RiderLegStatus = withinTransferPromptWindow
           ? "BOARDING_PROMPT"
           : "WAITING";
@@ -589,6 +596,10 @@ export function evaluateRiderProgressTick(
       }
       if (
         state.progress === "ARRIVAL_PROMPT" &&
+        !(
+          state.quietArrivalSuppressedUntilMs != null &&
+          ctx.nowMs < state.quietArrivalSuppressedUntilMs
+        ) &&
         ctx.clock.timeSec >= leg.arrivalSec + QUIET_ARRIVAL_AFTER_SEC
       ) {
         return {

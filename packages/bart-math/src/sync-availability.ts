@@ -9,7 +9,12 @@ import {
 } from "./index-data";
 import { getLineStationOrder } from "./line-order";
 import { planTrip } from "./planner";
-import { DEFAULT_SYNC_SEARCH_WINDOW_SEC, planSync, type SyncRiderInput } from "./sync";
+import {
+  DEFAULT_SYNC_SEARCH_WINDOW_SEC,
+  planSync,
+  type SyncLockedTrip,
+  type SyncRiderInput,
+} from "./sync";
 import { DEFAULT_SYNC_PADDING, shiftGtfsDate } from "./time";
 import {
   EMPTY_OVERLAY,
@@ -59,6 +64,7 @@ export interface DiagnoseSyncAvailabilityParams {
   padding?: SyncPadding;
   searchWindowSec?: number;
   includeBus?: boolean;
+  lockedTrip?: SyncLockedTrip;
   existingRiders?: SyncRiderInput[];
 }
 
@@ -423,8 +429,9 @@ export function diagnoseSyncAvailability(
   const originName = stationLabel(index, params.origin);
   const stationaryAtDestination = params.destination === params.origin;
 
-  // 1. Origin departure check (unless rider is already waiting at destination)
+  // 1. Origin departure check (unless rider is already at destination or aboard a locked train)
   if (
+    !params.lockedTrip &&
     !stationaryAtDestination &&
     !stationHasDepartureInWindow(activeTrips, params.origin, fromSec, windowEndSec)
   ) {
@@ -599,7 +606,12 @@ export function diagnoseSyncAvailability(
   if (params.existingRiders && params.existingRiders.length > 0) {
     const allRiders: SyncRiderInput[] = [
       ...params.existingRiders,
-      { id: "__candidate__", origin: params.origin, earliestDepartureSec: fromSec },
+      {
+        id: "__candidate__",
+        origin: params.origin,
+        earliestDepartureSec: fromSec,
+        ...(params.lockedTrip ? { lockedTrip: params.lockedTrip } : {}),
+      },
     ];
     const uniqueOrigins = new Set(allRiders.map((r) => r.origin));
     if (uniqueOrigins.size === 1 && !params.destination && !params.nexusHint) {

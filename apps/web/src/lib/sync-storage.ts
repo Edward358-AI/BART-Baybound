@@ -78,6 +78,10 @@ export function clearActiveSyncStorage(
   }
 }
 
+const SYNC_EXPIRY_KEY = "tidebound.syncExpiry";
+export const SYNC_CREDENTIALS_TTL_MS = 6 * 3600_000;
+const MAX_SYNC_CREDENTIAL_ENTRIES = 20;
+
 function readMap(key: string): Record<string, string> {
   try {
     return JSON.parse(window.localStorage.getItem(key) ?? "{}") as Record<string, string>;
@@ -86,15 +90,100 @@ function readMap(key: string): Record<string, string> {
   }
 }
 
-export function readStoredRiderId(code: string): string | null {
+function readExpiryMap(): Record<string, number> {
+  try {
+    const parsed = JSON.parse(window.localStorage.getItem(SYNC_EXPIRY_KEY) ?? "{}") as Record<
+      string,
+      unknown
+    >;
+    const out: Record<string, number> = {};
+    for (const [k, v] of Object.entries(parsed)) {
+      if (typeof v === "number" && Number.isFinite(v)) out[k] = v;
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+export function pruneExpiredSyncCredentials(nowMs: number = Date.now()): void {
+  try {
+    if (typeof window === "undefined") return;
+    const riders = readMap(STORAGE_KEYS.syncRiders);
+    const tokens = readMap(STORAGE_KEYS.syncTokens);
+    const expiry = readExpiryMap();
+    let changedRiders = false;
+    let changedTokens = false;
+    let changedExpiry = false;
+
+    for (const [code, exp] of Object.entries(expiry)) {
+      if (exp <= nowMs) {
+        if (code in riders) {
+          delete riders[code];
+          changedRiders = true;
+        }
+        if (code in tokens) {
+          delete tokens[code];
+          changedTokens = true;
+        }
+        delete expiry[code];
+        changedExpiry = true;
+      }
+    }
+
+    const allCodes = Array.from(new Set([...Object.keys(riders), ...Object.keys(tokens)]));
+    if (allCodes.length > MAX_SYNC_CREDENTIAL_ENTRIES) {
+      allCodes.sort((a, b) => (expiry[a] ?? 0) - (expiry[b] ?? 0));
+      for (const code of allCodes.slice(0, allCodes.length - MAX_SYNC_CREDENTIAL_ENTRIES)) {
+        if (code in riders) {
+          delete riders[code];
+          changedRiders = true;
+        }
+        if (code in tokens) {
+          delete tokens[code];
+          changedTokens = true;
+        }
+        if (code in expiry) {
+          delete expiry[code];
+          changedExpiry = true;
+        }
+      }
+    }
+
+    if (changedRiders) {
+      window.localStorage.setItem(STORAGE_KEYS.syncRiders, JSON.stringify(riders));
+    }
+    if (changedTokens) {
+      window.localStorage.setItem(STORAGE_KEYS.syncTokens, JSON.stringify(tokens));
+    }
+    if (changedExpiry) {
+      window.localStorage.setItem(SYNC_EXPIRY_KEY, JSON.stringify(expiry));
+    }
+  } catch {
+    // Ignore storage failures
+  }
+}
+
+export function readStoredRiderId(code: string, nowMs: number = Date.now()): string | null {
+  pruneExpiredSyncCredentials(nowMs);
   return readMap(STORAGE_KEYS.syncRiders)[code.trim().toUpperCase()] ?? null;
 }
 
-export function writeStoredRiderId(code: string, riderId: string): void {
+export function writeStoredRiderId(
+  code: string,
+  riderId: string,
+  expiresAtMs?: number,
+  nowMs: number = Date.now(),
+): void {
   try {
+    pruneExpiredSyncCredentials(nowMs);
+    const key = code.trim().toUpperCase();
     const stored = readMap(STORAGE_KEYS.syncRiders);
-    stored[code.trim().toUpperCase()] = riderId;
+    stored[key] = riderId;
     window.localStorage.setItem(STORAGE_KEYS.syncRiders, JSON.stringify(stored));
+    const expiry = readExpiryMap();
+    expiry[key] = expiresAtMs ?? nowMs + SYNC_CREDENTIALS_TTL_MS;
+    window.localStorage.setItem(SYNC_EXPIRY_KEY, JSON.stringify(expiry));
   } catch {
     // Ignore storage failures
   }
@@ -102,15 +191,17 @@ export function writeStoredRiderId(code: string, riderId: string): void {
 
 export function clearStoredRiderId(code: string): void {
   try {
+    const key = code.trim().toUpperCase();
     const stored = readMap(STORAGE_KEYS.syncRiders);
-    delete stored[code.trim().toUpperCase()];
+    delete stored[key];
     window.localStorage.setItem(STORAGE_KEYS.syncRiders, JSON.stringify(stored));
   } catch {
     // Ignore storage failures
   }
 }
 
-export function readStoredRiderToken(code: string): string | null {
+export function readStoredRiderToken(code: string, nowMs: number = Date.now()): string | null {
+  pruneExpiredSyncCredentials(nowMs);
   return readMap(STORAGE_KEYS.syncTokens)[code.trim().toUpperCase()] ?? null;
 }
 
@@ -118,9 +209,11 @@ export function writeStoredRiderCredentials(
   code: string,
   riderId: string,
   riderToken?: string | null,
+  expiresAtMs?: number,
+  nowMs: number = Date.now(),
 ): void {
   const key = code.trim().toUpperCase();
-  writeStoredRiderId(key, riderId);
+  writeStoredRiderId(key, riderId, expiresAtMs, nowMs);
   if (!riderToken) return;
   try {
     const stored = readMap(STORAGE_KEYS.syncTokens);
@@ -138,6 +231,11 @@ export function clearStoredRiderCredentials(code: string): void {
     const stored = readMap(STORAGE_KEYS.syncTokens);
     delete stored[key];
     window.localStorage.setItem(STORAGE_KEYS.syncTokens, JSON.stringify(stored));
+    const expiry = readExpiryMap();
+    if (key in expiry) {
+      delete expiry[key];
+      window.localStorage.setItem(SYNC_EXPIRY_KEY, JSON.stringify(expiry));
+    }
   } catch {
     // Ignore storage failures
   }

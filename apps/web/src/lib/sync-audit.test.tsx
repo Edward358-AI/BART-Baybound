@@ -1,0 +1,286 @@
+import { STORAGE_KEYS } from "@tidebound/bart-ui";
+import type { SyncItinerary } from "@tidebound/bart-math";
+import type { ReactNode } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it, vi } from "vitest";
+
+vi.mock("next/link", () => ({
+  default: ({ href, children }: { href: string; children?: ReactNode }) => (
+    <a href={href}>{children}</a>
+  ),
+}));
+
+vi.mock("@/lib/preferences", () => ({
+  usePreferences: () => ({ showToast: vi.fn() }),
+}));
+
+import { RiderList, SyncStatusBanner } from "@/components/transit/SyncComponents";
+import {
+  clearStoredSyncSession,
+  readStoredSyncSession,
+  writeStoredSyncSession,
+} from "@/lib/offline-store";
+import { flushSyncProgressQueue, readSyncProgressQueue } from "@/lib/sync-progress-queue";
+import {
+  readStoredRiderId,
+  readStoredRiderToken,
+  writeStoredRiderCredentials,
+} from "@/lib/sync-storage";
+import type { SyncSession } from "@/lib/types";
+
+function makeMemoryStorage(): Storage {
+  const map = new Map<string, string>();
+  return {
+    get length() {
+      return map.size;
+    },
+    clear: () => map.clear(),
+    getItem: (k) => map.get(k) ?? null,
+    key: (i) => Array.from(map.keys())[i] ?? null,
+    removeItem: (k) => {
+      map.delete(k);
+    },
+    setItem: (k, v) => {
+      map.set(k, v);
+    },
+  };
+}
+
+function makeSampleItinerary(departureSec: number, scheduledDepartureSec: number): SyncItinerary {
+  return {
+    kind: "same-train",
+    serviceDate: "20261204",
+    meetStationId: "EMBR",
+    sharedTripId: "T1",
+    sharedLineId: "yellow",
+    meetTimeSec: departureSec + 900,
+    destination: "EMBR",
+    arrivalSpreadSec: 0,
+    totalWaitSec: 0,
+    withinPadding: true,
+    scoreSec: 900,
+    request: {
+      serviceDate: "20261204",
+      timeSec: departureSec - 300,
+      destination: "EMBR",
+      padding: { minMinutes: 5, maxMinutes: 8 },
+      maxTransfersPerRider: 2,
+      searchWindowSec: 7200,
+      fareCategory: "clipper",
+      allowRelaxedPadding: false,
+      includeBus: false,
+      riders: [
+        { id: "r1", origin: "ROCK", earliestDepartureSec: departureSec - 300 },
+        { id: "r2", origin: "19TH", earliestDepartureSec: departureSec - 300 },
+      ],
+    },
+    riders: [
+      {
+        riderId: "r1",
+        origin: "ROCK",
+        approachLegs: [],
+        approachTransfers: [],
+        sharedLeg: null,
+        departureSec,
+        arrivalAtMeetSec: departureSec + 900,
+        finalArrivalSec: departureSec + 900,
+        meetWaitSec: 0,
+        instructions: [],
+        legs: [
+          {
+            tripId: "T1",
+            routeId: "R1",
+            lineId: "yellow",
+            directionId: 1,
+            headsign: "SFO",
+            originStationId: "ROCK",
+            originPlatformCode: "2",
+            originPlatformStopId: "ROCK_2",
+            originStopIndex: 5,
+            destinationStationId: "EMBR",
+            destinationPlatformCode: "2",
+            destinationPlatformStopId: "EMBR_2",
+            destinationStopIndex: 10,
+            departureSec,
+            scheduledDepartureSec,
+            departureDelaySec: departureSec - scheduledDepartureSec,
+            arrivalSec: departureSec + 900,
+            scheduledArrivalSec: departureSec + 900,
+            arrivalDelaySec: 0,
+            stopCount: 5,
+            realtime: true,
+          },
+        ],
+        transfers: [],
+      },
+      {
+        riderId: "r2",
+        origin: "19TH",
+        approachLegs: [],
+        approachTransfers: [],
+        sharedLeg: null,
+        departureSec: departureSec + 180,
+        arrivalAtMeetSec: departureSec + 900,
+        finalArrivalSec: departureSec + 900,
+        meetWaitSec: 0,
+        instructions: [],
+        legs: [],
+        transfers: [],
+      },
+    ],
+  };
+}
+
+function makeSession(
+  status: SyncSession["status"],
+  progress: "BOARDED" | "MISSED_STOP",
+  itinerary: SyncItinerary,
+): SyncSession {
+  return {
+    code: "ABC123",
+    createdAtMs: 1_000,
+    updatedAtMs: 2_000,
+    expiresAtMs: 10_000_000,
+    revision: 1,
+    hostRiderId: "r1",
+    isLocked: false,
+    destination: "EMBR",
+    padding: { minMinutes: 5, maxMinutes: 8 },
+    status,
+    riders: [
+      {
+        id: "r1",
+        label: "Alice",
+        origin: "ROCK",
+        joinedAtMs: 1_000,
+        activeLegIndex: 0,
+        progress,
+        boardedTripId: "T1",
+      },
+      {
+        id: "r2",
+        label: "Bob",
+        origin: "19TH",
+        joinedAtMs: 1_100,
+        activeLegIndex: 0,
+        progress: "WAITING",
+        boardedTripId: null,
+      },
+    ],
+    itinerary,
+    lastSnapshotVersion: 1,
+    lastBreakReasons: [],
+    lastChangeSummary: "Bob's train shifted 2 min",
+  };
+}
+
+describe("SYNC_AUDIT regressions (web)", () => {
+  // SYNC_AUDIT #7a
+  it("#7a SyncStatusBanner does not show 'In sync' / 'Board at' when a rider missed their stop", () => {
+    const itin = makeSampleItinerary(30_600, 30_600);
+    const html = renderToStaticMarkup(
+      <SyncStatusBanner
+        session={makeSession("SYNC_OK", "MISSED_STOP", itin)}
+        myRiderId="r1"
+        boardInMinutes={1}
+      />,
+    );
+    expect(html).not.toContain("In sync");
+    expect(html).not.toContain("Board at ");
+  });
+
+  // SYNC_AUDIT #7b
+  it("#7b SyncStatusBanner on ADJUSTED does not print identical 'instead of' times or tell a BOARDED rider to board", () => {
+    const itin = makeSampleItinerary(30_600, 30_600);
+    const html = renderToStaticMarkup(
+      <SyncStatusBanner
+        session={makeSession("ADJUSTED", "BOARDED", itin)}
+        myRiderId="r1"
+        boardInMinutes={1}
+      />,
+    );
+    expect(html).not.toContain("instead of");
+    expect(html).not.toContain("Board at ");
+  });
+
+  // SYNC_AUDIT #11
+  it("#11 flushSyncProgressQueue does not delete a newer check-in enqueued while a flush is in flight", async () => {
+    const storage = makeMemoryStorage();
+    const { enqueueSyncProgress } = await import("@/lib/sync-progress-queue");
+    enqueueSyncProgress(
+      { code: "ABC123", riderId: "r1", action: "BOARDED", tripId: "T1", queuedAtMs: 1_000 },
+      storage,
+    );
+
+    await flushSyncProgressQueue(
+      "ABC123",
+      async () => {
+        enqueueSyncProgress(
+          { code: "ABC123", riderId: "r1", action: "MISSED", tripId: "T1", queuedAtMs: 2_000 },
+          storage,
+        );
+        return "sent";
+      },
+      { nowMs: 2_100, storage },
+    );
+
+    const remaining = readSyncProgressQueue(2_200, storage);
+    expect(remaining).toHaveLength(1);
+    expect(remaining[0]!.action).toBe("MISSED");
+  });
+
+  // SYNC_AUDIT #16b
+  it("#16b clearStoredSyncSession removes cached session from sessionStorage", () => {
+    const sessStore = makeMemoryStorage();
+    vi.stubGlobal("window", { sessionStorage: sessStore });
+    try {
+      const itin = makeSampleItinerary(30_600, 30_600);
+      const sess = makeSession("SYNC_OK", "BOARDED", itin);
+      writeStoredSyncSession(sess);
+      expect(readStoredSyncSession("ABC123")?.code).toBe("ABC123");
+      clearStoredSyncSession("ABC123");
+      expect(readStoredSyncSession("ABC123")).toBeNull();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  // SYNC_AUDIT #18
+  it("#18 prunes expired syncRiders/syncTokens credentials past TTL", () => {
+    const localStore = makeMemoryStorage();
+    vi.stubGlobal("window", { localStorage: localStore });
+    try {
+      writeStoredRiderCredentials("ABC123", "rider-1", "tok-1", 5_000, 1_000);
+      expect(readStoredRiderId("ABC123", 4_000)).toBe("rider-1");
+      expect(readStoredRiderToken("ABC123", 4_000)).toBe("tok-1");
+      expect(readStoredRiderId("ABC123", 6_000)).toBeNull();
+      expect(readStoredRiderToken("ABC123", 6_000)).toBeNull();
+      expect(JSON.parse(localStore.getItem(STORAGE_KEYS.syncRiders) ?? "{}")).toEqual({});
+      expect(JSON.parse(localStore.getItem(STORAGE_KEYS.syncTokens) ?? "{}")).toEqual({});
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  // SYNC_AUDIT Appendix #7
+  it("Appendix #7 stationary rider in ARRIVAL_PROMPT renders 'At station · meeting soon' in RiderList", () => {
+    const itin = makeSampleItinerary(30_600, 30_600);
+    const sess: SyncSession = {
+      ...makeSession("SYNC_OK", "BOARDED", itin),
+      riders: [
+        {
+          id: "r2",
+          label: "Bob",
+          origin: "EMBR",
+          joinedAtMs: 1_000,
+          activeLegIndex: 0,
+          progress: "ARRIVAL_PROMPT",
+          boardedTripId: null,
+        },
+      ],
+    };
+    const html = renderToStaticMarkup(<RiderList session={sess} myRiderId="r2" />);
+    expect(html).toContain("At station");
+    expect(html).not.toContain("On board");
+  });
+});

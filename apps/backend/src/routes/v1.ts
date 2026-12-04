@@ -21,10 +21,10 @@ import {
   getTransitIndex,
   planSync,
   planTrip,
+  QUIET_ARRIVAL_AFTER_SEC,
   READY_TOGGLE_COOLDOWN_MS,
   resolveDepartures,
   toServiceClock,
-  TRANSFER_LEAD_SEC,
   UNDO_WINDOW_MS,
   type BartStaticData,
   type Disruption,
@@ -55,9 +55,9 @@ import type {
   SnapshotStore,
   SyncDestinationRequest,
   SyncSession,
-  SyncSessionRider,
 } from "../stores/types";
 import { generateShareCode } from "../stores/session-store";
+import { reconcileRidersWithPlan, withLockOrigins } from "../sync-reconcile";
 
 export const MAX_ACTIVE_SYNC_SESSIONS = 1_000;
 export const MAX_RIDERS_PER_SYNC_SESSION = 5;
@@ -324,6 +324,7 @@ export function createV1Router(deps: V1RouterDeps): Router {
   const syncJoinIpLimiter = new SlidingWindowLimiter({ maxRequests: 20, windowMs: 60_000 });
   const syncRequestRiderLimiter = new SlidingWindowLimiter({ maxRequests: 3, windowMs: 60_000 });
   const syncMutationRiderLimiter = new SlidingWindowLimiter({ maxRequests: 20, windowMs: 60_000 });
+  const pushIpLimiter = new SlidingWindowLimiter({ maxRequests: 30, windowMs: 60_000 });
 
   const enforceRateLimit = (
     res: Response,
@@ -433,18 +434,17 @@ export function createV1Router(deps: V1RouterDeps): Router {
     return trainLength !== undefined ? { ...status, trainLength } : status;
   };
 
-  const resetUnboardedRider = (rider: SyncSessionRider, keepUndo: boolean): SyncSessionRider => ({
-    ...rider,
-    activeLegIndex: 0,
-    progress: "WAITING",
-    boardedTripId: null,
-    carPosition: null,
-    assumedMissedAtMs: null,
-    assumedMissedTripId: keepUndo ? (rider.assumedMissedTripId ?? null) : null,
-    undoDeadlineMs: keepUndo ? (rider.undoDeadlineMs ?? null) : null,
-    missedStopRecovery: null,
-    liveTrainStatus: null,
-  });
+  const buildAvailabilityRiders = (
+    session: SyncSession,
+    snapshot: RealtimeSnapshot,
+    evalDate: Date,
+  ) =>
+    buildLockedTripsForRiders(
+      staticData,
+      snapshot.overlay,
+      withLockOrigins(session.riders, session.itinerary, session.destination),
+      evalDate,
+    );
 
   const recomputeSyncFields = (
     session: SyncSession,
@@ -469,11 +469,25 @@ export function createV1Router(deps: V1RouterDeps): Router {
     | "lastBreakReasons"
     | "unplannableReason"
   > => {
-    const evalDate = new Date(opts?.clockMs ?? nowMs());
+    const evalMs = opts?.clockMs ?? nowMs();
+    const evalDate = new Date(evalMs);
+    const keepUndoIds = opts?.keepUndoRiderId ? new Set([opts.keepUndoRiderId]) : undefined;
 
     if (session.riders.length < 2) {
       return {
-        riders: session.riders.map((r) => resetUnboardedRider(r, r.id === opts?.keepUndoRiderId)),
+        riders: session.riders.map((r) => ({
+          ...r,
+          activeLegIndex: 0,
+          progress: "WAITING",
+          boardedTripId: null,
+          carPosition: null,
+          assumedMissedAtMs: null,
+          assumedMissedTripId: keepUndoIds?.has(r.id) ? (r.assumedMissedTripId ?? null) : null,
+          undoDeadlineMs: keepUndoIds?.has(r.id) ? (r.undoDeadlineMs ?? null) : null,
+          quietArrivalSuppressedUntilMs: null,
+          missedStopRecovery: null,
+          liveTrainStatus: null,
+        })),
         itinerary: null,
         brokenReplacementItinerary: null,
         standbyItinerary: null,
@@ -484,22 +498,7 @@ export function createV1Router(deps: V1RouterDeps): Router {
       };
     }
 
-    const lockedInputs = buildLockedTripsForRiders(
-      staticData,
-      snapshot.overlay,
-      session.riders.map((r) => {
-        const rp = session.itinerary?.riders.find((item) => item.riderId === r.id);
-        const legOrigin = rp?.legs[r.activeLegIndex ?? 0]?.originStationId;
-        return {
-          ...r,
-          boardingStationId: legOrigin ?? r.origin,
-        };
-      }),
-      evalDate,
-    );
-    const lockedById = new Set(
-      lockedInputs.filter((input) => Boolean(input.lockedTrip)).map((input) => input.id),
-    );
+    const lockedInputs = buildAvailabilityRiders(session, snapshot, evalDate);
 
     const itinerary = planSync(staticData, snapshot.overlay, {
       riders: lockedInputs,
@@ -514,61 +513,17 @@ export function createV1Router(deps: V1RouterDeps): Router {
       includeBus: opts?.includeBus,
     });
 
-    const nextRiders = session.riders.map((r) => {
-      if (
-        (r.progress === "BOARDED" || r.progress === "ARRIVAL_PROMPT") &&
-        lockedById.has(r.id) &&
-        r.boardedTripId
-      ) {
-        const nextRiderPlan = itinerary?.riders.find((item) => item.riderId === r.id);
-        const matchIdx =
-          nextRiderPlan?.legs.findIndex((l) => l.tripId === r.boardedTripId) ?? -1;
-        if (itinerary && matchIdx === -1) {
-          const firstLeg = nextRiderPlan?.legs[0];
-          const nextProgress =
-            firstLeg && clock.timeSec >= firstLeg.departureSec - TRANSFER_LEAD_SEC
-              ? ("BOARDING_PROMPT" as const)
-              : ("WAITING" as const);
-          return {
-            ...r,
-            activeLegIndex: 0,
-            progress: nextProgress,
-            boardedTripId: null,
-            carPosition: null,
-            liveTrainStatus: null,
-            assumedMissedAtMs: null,
-            assumedMissedTripId:
-              r.id === opts?.keepUndoRiderId ? (r.assumedMissedTripId ?? null) : null,
-            undoDeadlineMs: r.id === opts?.keepUndoRiderId ? (r.undoDeadlineMs ?? null) : null,
-            missedStopRecovery: null,
-          };
-        }
-        const activeIdx = matchIdx >= 0 ? matchIdx : 0;
-        const prevLegOrigin =
-          session.itinerary?.riders.find((item) => item.riderId === r.id)?.legs[
-            r.activeLegIndex ?? 0
-          ]?.originStationId ?? r.origin;
-        return {
-          ...r,
-          activeLegIndex: activeIdx,
-          liveTrainStatus: resolveLiveTrainStatusWithLength(
-            snapshot,
-            prevLegOrigin,
-            r.boardedTripId,
-            evalDate,
-            r.liveTrainStatus?.trainLength,
-          ),
-          assumedMissedAtMs: null,
-          assumedMissedTripId:
-            r.id === opts?.keepUndoRiderId ? (r.assumedMissedTripId ?? null) : null,
-          undoDeadlineMs: r.id === opts?.keepUndoRiderId ? (r.undoDeadlineMs ?? null) : null,
-          missedStopRecovery: null,
-        };
-      }
-      if (!itinerary && (r.progress === "BOARDED" || r.progress === "ARRIVAL_PROMPT")) {
-        return r;
-      }
-      return resetUnboardedRider(r, r.id === opts?.keepUndoRiderId);
+    const nextRiders = reconcileRidersWithPlan(session.riders, itinerary, clock, evalMs, {
+      keepUndoRiderIds: keepUndoIds,
+      prevItinerary: session.itinerary,
+      refreshLiveStatus: (r, prevLegOrigin) =>
+        resolveLiveTrainStatusWithLength(
+          snapshot,
+          prevLegOrigin,
+          r.boardedTripId!,
+          evalDate,
+          r.liveTrainStatus?.trainLength,
+        ),
     });
 
     let unplannableReason: SyncAvailabilityIssue | null = null;
@@ -972,9 +927,9 @@ export function createV1Router(deps: V1RouterDeps): Router {
       return;
     }
 
+    const snapshot = snapshotStore.get();
     let padding: SyncPadding | undefined;
-    let existingRiders:
-      Array<{ id: string; origin: string; earliestDepartureSec?: number }> | undefined;
+    let existingRiders: ReturnType<typeof buildAvailabilityRiders> | undefined;
 
     if (q.code) {
       const existing = sessionStore.get(q.code.trim().toUpperCase(), now);
@@ -982,15 +937,9 @@ export function createV1Router(deps: V1RouterDeps): Router {
         destination ??= existing.destination;
         nexusHint ??= existing.nexusHint;
         padding = existing.padding;
-        existingRiders = existing.riders.map((r) => ({
-          id: r.id,
-          origin: r.origin,
-          earliestDepartureSec: r.earliestDepartureSec,
-        }));
+        existingRiders = buildAvailabilityRiders(existing, snapshot, new Date(now));
       }
     }
-
-    const snapshot = snapshotStore.get();
     try {
       const clock = resolveClockInput(now, q.serviceDate, q.timeSec);
       const disruptions = deps.disruptions?.() ?? [];
@@ -1181,6 +1130,7 @@ export function createV1Router(deps: V1RouterDeps): Router {
 
     const snapshot = snapshotStore.get();
     const clock = resolveClockInput(now);
+    const lockedExisting = buildAvailabilityRiders(session, snapshot, new Date(now));
     if (
       !guardSyncAvailability(
         res,
@@ -1192,11 +1142,7 @@ export function createV1Router(deps: V1RouterDeps): Router {
           timeSec: clock.timeSec,
           earliestDepartureSec: parsed.data.earliestDepartureSec,
           padding: session.padding,
-          existingRiders: session.riders.map((r) => ({
-            id: r.id,
-            origin: r.origin,
-            earliestDepartureSec: r.earliestDepartureSec,
-          })),
+          existingRiders: lockedExisting,
         },
         "No service available to join this sync right now.",
       )
@@ -1229,9 +1175,19 @@ export function createV1Router(deps: V1RouterDeps): Router {
       ],
     };
 
+    const recomputed = recomputeSyncFields(withNewRider, snapshot, clock);
+    if (
+      (session.status === "SYNC_OK" || session.status === "ADJUSTED") &&
+      !recomputed.itinerary
+    ) {
+      res.status(409).json({
+        error: "Joining from that station cannot connect with riders already on board.",
+      });
+      return;
+    }
     const updated: SyncSession = {
       ...withNewRider,
-      ...recomputeSyncFields(withNewRider, snapshot, clock),
+      ...recomputed,
     };
 
     const saved = sessionStore.save(updated);
@@ -1333,23 +1289,21 @@ export function createV1Router(deps: V1RouterDeps): Router {
       body.padding !== undefined;
 
     if (transitChanged) {
-      const lead = session.riders[0]!;
+      const lockedRiders = buildAvailabilityRiders(session, snapshot, new Date(now));
+      const leadLocked = lockedRiders[0]!;
       if (
         !guardSyncAvailability(
           res,
           {
-            origin: lead.origin,
+            origin: leadLocked.origin,
             destination: nextDest,
             nexusHint: nextNexus,
             serviceDate: clock.serviceDate,
             timeSec: clock.timeSec,
-            earliestDepartureSec: lead.earliestDepartureSec,
+            earliestDepartureSec: leadLocked.earliestDepartureSec,
+            lockedTrip: leadLocked.lockedTrip,
             padding: nextPadding,
-            existingRiders: session.riders.slice(1).map((r) => ({
-              id: r.id,
-              origin: r.origin,
-              earliestDepartureSec: r.earliestDepartureSec,
-            })),
+            existingRiders: lockedRiders.slice(1),
           },
           "Cannot apply that destination/meeting setting right now.",
         )
@@ -1390,9 +1344,18 @@ export function createV1Router(deps: V1RouterDeps): Router {
       lastChangeSummary: changeSummary,
     };
 
-    const updated: SyncSession = transitChanged
-      ? { ...baseUpdated, ...recomputeSyncFields(baseUpdated, snapshot, clock) }
-      : baseUpdated;
+    const recomputed = transitChanged ? recomputeSyncFields(baseUpdated, snapshot, clock) : null;
+    if (
+      recomputed &&
+      (session.status === "SYNC_OK" || session.status === "ADJUSTED") &&
+      !recomputed.itinerary
+    ) {
+      res.status(409).json({
+        error: "Cannot apply that setting while keeping boarded riders in sync.",
+      });
+      return;
+    }
+    const updated: SyncSession = recomputed ? { ...baseUpdated, ...recomputed } : baseUpdated;
 
     const saved = sessionStore.save(updated);
     const eventKind =
@@ -1654,7 +1617,11 @@ export function createV1Router(deps: V1RouterDeps): Router {
       const otherLocked = buildLockedTripsForRiders(
         staticData,
         snapshot.overlay,
-        session.riders.filter((r) => r.id !== targetRiderId),
+        withLockOrigins(
+          session.riders.filter((r) => r.id !== targetRiderId),
+          session.itinerary,
+          session.destination,
+        ),
         new Date(now),
       );
       if (
@@ -1677,11 +1644,12 @@ export function createV1Router(deps: V1RouterDeps): Router {
       }
     }
 
-    const originChanged = nextOrigin !== existingRider.origin;
+    const explicitOriginChange =
+      Boolean(parsed.data.origin) && nextOrigin !== existingRider.origin;
     const carChanged = parsed.data.carPosition !== undefined;
     if (carChanged && parsed.data.carPosition !== null) {
       const canSetCar =
-        !originChanged &&
+        !explicitOriginChange &&
         Boolean(existingRider.boardedTripId) &&
         (existingRider.progress === "BOARDED" || existingRider.progress === "ARRIVAL_PROMPT");
       if (!canSetCar) {
@@ -1689,28 +1657,27 @@ export function createV1Router(deps: V1RouterDeps): Router {
         return;
       }
     }
-    const nextCar = originChanged
+    const nextCar = explicitOriginChange
       ? null
       : parsed.data.carPosition !== undefined
         ? parsed.data.carPosition
         : existingRider.carPosition;
 
-    const summary =
-      nextOrigin !== existingRider.origin
-        ? `${nextLabel} changed starting station to ${stationLabel(nextOrigin)}`
-        : requestedReadyMode === "CATCH_NEXT"
-          ? `${nextLabel} is catching the next train`
-          : requestedReadyMode === "ON_TIME"
-            ? `${nextLabel} is back on time`
-            : nextDepSec !== existingRider.earliestDepartureSec
-              ? `${nextLabel} updated departure readiness`
-              : !transitChanged && nextLabel === existingRider.label && carChanged
-                ? nextCar
-                  ? `${nextLabel} is in ${formatCarPosition(nextCar)}`
-                  : `${nextLabel} cleared train car`
-                : nextLabel !== existingRider.label
-                  ? `${nextLabel} updated their name`
-                  : `${nextLabel} is ready now`;
+    const summary = explicitOriginChange
+      ? `${nextLabel} changed starting station to ${stationLabel(nextOrigin)}`
+      : requestedReadyMode === "CATCH_NEXT"
+        ? `${nextLabel} is catching the next train`
+        : requestedReadyMode === "ON_TIME"
+          ? `${nextLabel} is back on time`
+          : nextDepSec !== existingRider.earliestDepartureSec
+            ? `${nextLabel} updated departure readiness`
+            : !transitChanged && nextLabel === existingRider.label && carChanged
+              ? nextCar
+                ? `${nextLabel} is in ${formatCarPosition(nextCar)}`
+                : `${nextLabel} cleared train car`
+              : nextLabel !== existingRider.label
+                ? `${nextLabel} updated their name`
+                : `${nextLabel} is ready now`;
 
     const updatedRiders = session.riders.map((r) =>
       r.id === targetRiderId
@@ -1719,12 +1686,12 @@ export function createV1Router(deps: V1RouterDeps): Router {
             origin: nextOrigin,
             label: nextLabel,
             earliestDepartureSec: nextDepSec,
-            skippedTripId: originChanged ? null : nextSkippedTripId,
-            skippedOriginStationId: originChanged ? null : nextSkippedOriginStationId,
-            skippedDepartureSec: originChanged ? null : nextSkippedDepartureSec,
+            skippedTripId: explicitOriginChange ? null : nextSkippedTripId,
+            skippedOriginStationId: explicitOriginChange ? null : nextSkippedOriginStationId,
+            skippedDepartureSec: explicitOriginChange ? null : nextSkippedDepartureSec,
             lastReadyToggleAtMs: nextLastReadyToggleAtMs,
-            ...(carChanged || originChanged ? { carPosition: nextCar } : {}),
-            ...(originChanged
+            ...(carChanged || explicitOriginChange ? { carPosition: nextCar } : {}),
+            ...(explicitOriginChange
               ? {
                   activeLegIndex: 0,
                   progress: "WAITING" as const,
@@ -1734,6 +1701,7 @@ export function createV1Router(deps: V1RouterDeps): Router {
                   assumedMissedAtMs: null,
                   assumedMissedTripId: null,
                   undoDeadlineMs: null,
+                  quietArrivalSuppressedUntilMs: null,
                   missedStopRecovery: null,
                   liveTrainStatus: null,
                   lastNudgedAtMs: null,
@@ -1925,23 +1893,21 @@ export function createV1Router(deps: V1RouterDeps): Router {
 
     const snapshot = snapshotStore.get();
     const clock = resolveClockInput(now);
-    const lead = session.riders[0]!;
+    const lockedRiders = buildAvailabilityRiders(session, snapshot, new Date(now));
+    const leadLocked = lockedRiders[0]!;
     if (
       !guardSyncAvailability(
         res,
         {
-          origin: lead.origin,
+          origin: leadLocked.origin,
           destination: nextDest,
           nexusHint: session.nexusHint,
           serviceDate: clock.serviceDate,
           timeSec: clock.timeSec,
-          earliestDepartureSec: lead.earliestDepartureSec,
+          earliestDepartureSec: leadLocked.earliestDepartureSec,
+          lockedTrip: leadLocked.lockedTrip,
           padding: session.padding,
-          existingRiders: session.riders.slice(1).map((r) => ({
-            id: r.id,
-            origin: r.origin,
-            earliestDepartureSec: r.earliestDepartureSec,
-          })),
+          existingRiders: lockedRiders.slice(1),
         },
         "Suggested destination has no active route right now.",
       )
@@ -1952,11 +1918,7 @@ export function createV1Router(deps: V1RouterDeps): Router {
     const dryRun =
       session.riders.length >= 2
         ? planSync(staticData, snapshot.overlay, {
-            riders: session.riders.map((r) => ({
-              id: r.id,
-              origin: r.origin,
-              earliestDepartureSec: r.earliestDepartureSec,
-            })),
+            riders: lockedRiders,
             destination: nextDest,
             nexusHint: session.nexusHint,
             serviceDate: clock.serviceDate,
@@ -2059,9 +2021,19 @@ export function createV1Router(deps: V1RouterDeps): Router {
         pendingRequests: [],
         lastChangeSummary: summary,
       };
+      const recomputed = recomputeSyncFields(baseUpdated, snapshot, clock);
+      if (
+        (session.status === "SYNC_OK" || session.status === "ADJUSTED") &&
+        !recomputed.itinerary
+      ) {
+        res.status(409).json({
+          error: "That destination change no longer connects with riders already on board.",
+        });
+        return;
+      }
       updated = {
         ...baseUpdated,
-        ...recomputeSyncFields(baseUpdated, snapshot, clock),
+        ...recomputed,
       };
     } else {
       summary = `${hostLabel} declined ${target.riderLabel}'s destination request`;
@@ -2291,6 +2263,14 @@ export function createV1Router(deps: V1RouterDeps): Router {
           res.status(400).json({ error: "No active train leg to board." });
           return;
         }
+        if (!index.tripById.has(tripId)) {
+          res.status(400).json({ error: `Unknown trip "${tripId}".` });
+          return;
+        }
+        if (riderLeg && parsed.data.tripId && parsed.data.tripId !== riderLeg.tripId) {
+          res.status(409).json({ error: "That train is no longer your active planned leg." });
+          return;
+        }
         if (
           (rider.progress === "BOARDED" || rider.progress === "ARRIVAL_PROMPT") &&
           rider.boardedTripId === tripId
@@ -2325,6 +2305,7 @@ export function createV1Router(deps: V1RouterDeps): Router {
                   assumedMissedAtMs: null,
                   assumedMissedTripId: null,
                   undoDeadlineMs: null,
+                  quietArrivalSuppressedUntilMs: null,
                   missedStopRecovery: null,
                   liveTrainStatus: resolveLiveTrainStatusWithLength(
                     snapshot,
@@ -2572,6 +2553,7 @@ export function createV1Router(deps: V1RouterDeps): Router {
                   ...r,
                   progress: restoredProgress,
                   progressUpdatedAtMs: now,
+                  quietArrivalSuppressedUntilMs: now + QUIET_ARRIVAL_AFTER_SEC * 1000,
                   missedStopRecovery: null,
                 }
               : r,
@@ -2603,6 +2585,7 @@ export function createV1Router(deps: V1RouterDeps): Router {
               boardedTripId: null,
               carPosition: null,
               progressUpdatedAtMs: now,
+              quietArrivalSuppressedUntilMs: null,
               missedStopRecovery: null,
               liveTrainStatus: null,
             };
@@ -2611,6 +2594,7 @@ export function createV1Router(deps: V1RouterDeps): Router {
             ...r,
             progress: "ARRIVED" as const,
             progressUpdatedAtMs: now,
+            quietArrivalSuppressedUntilMs: null,
             missedStopRecovery: null,
             liveTrainStatus: null,
           };
@@ -2766,9 +2750,16 @@ export function createV1Router(deps: V1RouterDeps): Router {
 
     const body = parsed.data ?? {};
     const overridesRoomSettings =
-      body.destination !== undefined || body.nexusHint !== undefined || body.padding !== undefined;
+      body.destination !== undefined ||
+      body.nexusHint !== undefined ||
+      body.padding !== undefined ||
+      body.serviceDate !== undefined ||
+      body.timeSec !== undefined ||
+      body.maxTransfersPerRider !== undefined ||
+      body.searchWindowSec !== undefined ||
+      body.includeBus !== undefined;
     if (overridesRoomSettings && actorId !== session.hostRiderId) {
-      res.status(403).json({ error: "Only the host can change room destination or buffer" });
+      res.status(403).json({ error: "Only the host can change room plan settings" });
       return;
     }
     const destination =
@@ -2830,6 +2821,17 @@ export function createV1Router(deps: V1RouterDeps): Router {
       res.status(503).json({ error: "Background push notifications are unavailable." });
       return;
     }
+    if (
+      !enforceRateLimit(
+        res,
+        pushIpLimiter,
+        getClientIp(req),
+        nowMs(),
+        "Too many push requests. Wait a moment and try again.",
+      )
+    ) {
+      return;
+    }
     const parsed = pushAlarmBodySchema.safeParse(req.body);
     if (!parsed.success) {
       sendValidationError(res, parsed.error);
@@ -2888,12 +2890,23 @@ export function createV1Router(deps: V1RouterDeps): Router {
       res.status(503).json({ error: "Background push notifications are unavailable." });
       return;
     }
+    const now = nowMs();
+    if (
+      !enforceRateLimit(
+        res,
+        pushIpLimiter,
+        getClientIp(req),
+        now,
+        "Too many push requests. Wait a moment and try again.",
+      )
+    ) {
+      return;
+    }
     const parsed = pushSyncBodySchema.safeParse(req.body);
     if (!parsed.success) {
       sendValidationError(res, parsed.error);
       return;
     }
-    const now = nowMs();
     const code = String(req.params.code ?? "")
       .trim()
       .toUpperCase();
@@ -2903,10 +2916,21 @@ export function createV1Router(deps: V1RouterDeps): Router {
       return;
     }
 
+    const token = readRiderToken(req);
+    let verifiedRiderId: string | undefined;
+    if (token) {
+      const authedRiderId = sessionStore.getRiderIdByToken(code, token);
+      if (!authedRiderId) {
+        res.status(403).json({ error: "Invalid rider token for this sync room" });
+        return;
+      }
+      verifiedRiderId = authedRiderId;
+    }
+
     try {
       pushService.registerSyncWatcher({
         code,
-        riderId: parsed.data.riderId,
+        riderId: verifiedRiderId,
         subscription: parsed.data.subscription,
         syncCategories: parsed.data.syncCategories,
         expiresAtMs: session.expiresAtMs,
@@ -2940,6 +2964,17 @@ export function createV1Router(deps: V1RouterDeps): Router {
     const pushService = deps.pushService;
     if (!pushService || !pushService.isEnabled()) {
       res.status(503).json({ error: "Background push notifications are unavailable." });
+      return;
+    }
+    if (
+      !enforceRateLimit(
+        res,
+        pushIpLimiter,
+        getClientIp(req),
+        nowMs(),
+        "Too many push requests. Wait a moment and try again.",
+      )
+    ) {
       return;
     }
     const parsed = pushTestBodySchema.safeParse(req.body);
