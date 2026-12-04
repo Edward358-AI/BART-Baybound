@@ -39,6 +39,7 @@ function isIgnoredRequest(request, url) {
   if (url.pathname.endsWith(".pmtiles")) return true;
   if (
     url.pathname === "/sw.js" ||
+    url.pathname.startsWith("/_vercel/") ||
     url.pathname.startsWith("/v1/") ||
     url.pathname.startsWith("/socket.io") ||
     url.pathname === "/health"

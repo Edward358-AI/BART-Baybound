@@ -271,6 +271,9 @@ describe("service worker (public/sw.js)", () => {
       ).handled,
     ).toBe(false);
     expect((await sw.dispatchFetch({ url: "https://tidebound.org/sw.js" })).handled).toBe(false);
+    expect(
+      (await sw.dispatchFetch({ url: "https://tidebound.org/_vercel/insights/script.js" })).handled,
+    ).toBe(false);
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 

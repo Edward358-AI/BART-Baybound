@@ -1035,6 +1035,18 @@
   <div class="log-date">Dec 3, 2026</div>
   <ul>
     <li>
+      Added cookie-free Vercel Web Analytics (<code>@vercel/analytics/next</code>) and updated
+      <code>/privacy</code> and <code>/terms</code>
+      (<code>apps/web/src/components/shell/WebAnalytics.tsx</code>,
+      <code>src/lib/analytics.ts</code>, <code>public/sw.js</code>): mounted
+      <code>&lt;WebAnalytics /&gt;</code> in the root layout with
+      <code>sanitizeAnalyticsEvent</code> redacting <code>/sync/&lt;code&gt;</code> share codes to
+      <code>/sync/[code]</code> before events leave the browser, bypassed <code>/_vercel/*</code> in
+      <code>sw.js</code>, documented cookie-free aggregate page-view analytics on
+      <code>/privacy</code>, and added a Privacy section plus JetBrains Mono license credit on
+      <code>/terms</code>.
+    </li>
+    <li>
       Implemented Web Push background PWA notifications (<code>T-49</code> across
       <code>apps/backend</code> and <code>apps/web</code>): added ephemeral in-memory
       <code>WebPushService</code> (using <code>web-push</code> with optional or generated in-memory
@@ -1232,9 +1244,8 @@
       before pushing to <code>origin/main</code> (exception: standalone <code>TASKS.md</code>-only
       claim commits when a branch has nothing else waiting to land). Also configured a single-origin
       Tailscale HTTPS dev switcher (allowing <code>**.ts.net</code> in Next.js
-      <code>allowedDevOrigins</code>) so all three
-      checkouts (<code>3000</code>/<code>3100</code>/<code>3200</code>) can be previewed before
-      push.
+      <code>allowedDevOrigins</code>) so all three checkouts
+      (<code>3000</code>/<code>3100</code>/<code>3200</code>) can be previewed before push.
     </li>
     <li>
       Minimalist mobile UI refactor (<code>T-30</code>, <code>&lt; 768px</code> shared mobile web

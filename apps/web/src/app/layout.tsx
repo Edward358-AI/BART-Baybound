@@ -4,6 +4,7 @@ import { JetBrains_Mono, Manrope } from "next/font/google";
 import type { ReactNode } from "react";
 
 import { ServiceWorkerRegistrar } from "@/components/shell/ServiceWorkerRegistrar";
+import { WebAnalytics } from "@/components/shell/WebAnalytics";
 import { LiveDataProvider } from "@/lib/live-data";
 import { PreferencesProvider } from "@/lib/preferences";
 import { getSiteUrl } from "@/lib/seo";
@@ -85,6 +86,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
           <LiveDataProvider>{children}</LiveDataProvider>
         </PreferencesProvider>
         <ServiceWorkerRegistrar />
+        <WebAnalytics />
       </body>
     </html>
   );

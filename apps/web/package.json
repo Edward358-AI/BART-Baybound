@@ -18,10 +18,11 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@protomaps/basemaps": "^5.7.2",
     "@tidebound/bart-data": "workspace:*",
     "@tidebound/bart-math": "workspace:*",
     "@tidebound/bart-ui": "workspace:*",
-    "@protomaps/basemaps": "^5.7.2",
+    "@vercel/analytics": "^2.0.1",
     "lucide-react": "^0.511.0",
     "maplibre-gl": "^6.20.0",
     "motion": "^12.12.1",

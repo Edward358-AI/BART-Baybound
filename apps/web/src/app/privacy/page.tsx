@@ -6,7 +6,8 @@ import { buildPageMetadata } from "@/lib/seo";
 
 export const metadata: Metadata = buildPageMetadata({
   title: "Privacy",
-  description: "Tidebound has no accounts or tracking, and your settings stay on your device.",
+  description:
+    "Tidebound has no accounts, ads, or tracking cookies. Your settings stay on your device, and page-view counts are cookie-free.",
   path: "/privacy",
 });
 
@@ -73,12 +74,19 @@ const SECTIONS: readonly LegalSection[] = [
     ),
   },
   {
-    heading: "No tracking",
+    heading: "Analytics and no tracking cookies",
     body: (
       <>
         <p>
-          Tidebound has no accounts, ads, analytics, tracking cookies, or tracking pixels. We never
+          Tidebound has no accounts, ads, tracking cookies, or cross-site tracking pixels. We never
           sell or share anything the app handles.
+        </p>
+        <p>
+          Tidebound uses Vercel Web Analytics to count aggregate page views and basic technical
+          details (page path, referrer, browser, operating system, device type, and country or
+          region) without setting cookies or storing personal identifiers. Train Sync share codes
+          are stripped from analytics URLs before events leave your browser, so active sync rooms
+          aren&apos;t exposed.
         </p>
         <p>
           The app&apos;s fonts and map are served from Tidebound&apos;s own hosting, so opening
@@ -152,9 +160,11 @@ export default function PrivacyPage() {
         updated="December 3, 2026"
         intro={
           <p>
-            Tidebound has no accounts and no tracking. Your settings stay on your device. The only
-            thing our server holds about you is a Train Sync you start or join, and it&apos;s
-            deleted within 4 hours. This page explains the details.
+            Tidebound has no accounts, no ads, and no tracking cookies. Your settings stay on your
+            device, and page-view counts are aggregate and cookie-free. The only thing our server
+            holds about you is a Train Sync you start or join (or a temporary push registration if
+            you enable notifications), and it&apos;s deleted within 4 hours. This page explains the
+            details.
           </p>
         }
         sections={SECTIONS}

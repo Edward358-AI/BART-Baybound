@@ -402,6 +402,12 @@ Newest first. Record new decisions here when they're made.
 
 **2026-12-03**
 
+- Added cookie-free Vercel Web Analytics (`@vercel/analytics/next`) and updated `/privacy` and
+  `/terms` (`apps/web/src/components/shell/WebAnalytics.tsx`, `src/lib/analytics.ts`,
+  `public/sw.js`): mounted `<WebAnalytics />` in the root layout with `sanitizeAnalyticsEvent`
+  redacting `/sync/<code>` share codes to `/sync/[code]` before events leave the browser, bypassed
+  `/_vercel/*` in `sw.js`, documented cookie-free aggregate page-view analytics on `/privacy`, and
+  added a Privacy section + JetBrains Mono license credit on `/terms`.
 - Implemented Web Push background PWA notifications (`T-49` across `apps/backend` and `apps/web`):
   - Added ephemeral in-memory `WebPushService` (`apps/backend/src/push/push-service.ts`, using
     `web-push` via `createRequire` for Node 24 ESM) supporting optional `VAPID_PUBLIC_KEY` /

@@ -1,5 +1,6 @@
 import { DISCLAIMER_TEXT, UNOFFICIAL_NOTICE } from "@tidebound/bart-ui";
 import type { Metadata } from "next";
+import Link from "next/link";
 
 import {
   ISSUES_URL,
@@ -92,6 +93,16 @@ const SECTIONS: readonly LegalSection[] = [
     ),
   },
   {
+    heading: "Privacy",
+    body: (
+      <p>
+        Our <Link href="/privacy">Privacy page</Link> explains what stays on your device, how
+        temporary Train Sync and notification data are handled, and our cookie-free aggregate page
+        analytics.
+      </p>
+    ),
+  },
+  {
     heading: "Open source and data credits",
     body: (
       <>
@@ -102,8 +113,8 @@ const SECTIONS: readonly LegalSection[] = [
         </p>
         <p>
           Schedules and live data come from BART&apos;s public feeds. Map data is © OpenStreetMap
-          contributors, available under the Open Database License. The Manrope typeface is used
-          under the SIL Open Font License.
+          contributors, available under the Open Database License. The Manrope and JetBrains Mono
+          typefaces are used under the SIL Open Font License.
         </p>
       </>
     ),
