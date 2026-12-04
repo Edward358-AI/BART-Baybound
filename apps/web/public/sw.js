@@ -183,16 +183,26 @@ self.addEventListener("push", (event) => {
   const tag = typeof payload.tag === "string" && payload.tag ? payload.tag : "tidebound-push";
   const kind = payload.kind;
 
+  const badgePromise =
+    (kind === "stop-alarm" || kind === "sync") &&
+    self.navigator &&
+    typeof self.navigator.setAppBadge === "function"
+      ? Promise.resolve(self.navigator.setAppBadge(1)).catch(() => {})
+      : Promise.resolve();
+
   event.waitUntil(
-    self.registration.showNotification(title, {
-      body,
-      icon: "/manifest-icon/192",
-      badge: "/manifest-icon/192",
-      tag,
-      renotify: true,
-      requireInteraction: kind === "stop-alarm",
-      data: { url },
-    }),
+    Promise.all([
+      self.registration.showNotification(title, {
+        body,
+        icon: "/manifest-icon/192",
+        badge: "/manifest-icon/192",
+        tag,
+        renotify: true,
+        requireInteraction: kind === "stop-alarm",
+        data: { url },
+      }),
+      badgePromise,
+    ]),
   );
 });
 
@@ -213,24 +223,32 @@ self.addEventListener("notificationclick", (event) => {
     // Keep safe root URL fallback.
   }
 
+  const clearBadgePromise =
+    self.navigator && typeof self.navigator.clearAppBadge === "function"
+      ? Promise.resolve(self.navigator.clearAppBadge()).catch(() => {})
+      : Promise.resolve();
+
   event.waitUntil(
-    self.clients
-      .matchAll({ type: "window", includeUncontrolled: true })
-      .then(async (clientList) => {
-        for (const client of clientList) {
-          if (typeof client.url === "string" && client.url.startsWith(self.location.origin)) {
-            if (client.url !== targetUrl && typeof client.navigate === "function") {
-              await client.navigate(targetUrl).catch(() => {});
-            }
-            if (typeof client.focus === "function") {
-              return client.focus();
+    Promise.all([
+      clearBadgePromise,
+      self.clients
+        .matchAll({ type: "window", includeUncontrolled: true })
+        .then(async (clientList) => {
+          for (const client of clientList) {
+            if (typeof client.url === "string" && client.url.startsWith(self.location.origin)) {
+              if (client.url !== targetUrl && typeof client.navigate === "function") {
+                await client.navigate(targetUrl).catch(() => {});
+              }
+              if (typeof client.focus === "function") {
+                return client.focus();
+              }
             }
           }
-        }
-        if (typeof self.clients.openWindow === "function") {
-          return self.clients.openWindow(targetUrl);
-        }
-        return undefined;
-      }),
+          if (typeof self.clients.openWindow === "function") {
+            return self.clients.openWindow(targetUrl);
+          }
+          return undefined;
+        }),
+    ]),
   );
 });

@@ -3,6 +3,7 @@
 import type { ReactNode } from "react";
 
 import { AdvisoryBar } from "./AdvisoryBar";
+import { AppBadgeSync } from "./AppBadgeSync";
 import { PreviewBar } from "./PreviewBar";
 import { StopAlarmMonitor } from "./StopAlarmMonitor";
 import { BottomNav } from "./BottomNav";
@@ -31,6 +32,7 @@ export function AppShell({ children, hideFooter = false }: AppShellProps) {
     >
       <PreviewBar />
       <AdvisoryBar />
+      <AppBadgeSync />
       <StopAlarmMonitor />
       <Header />
       <main className={hideFooter ? styles.mainMap : styles.main}>{children}</main>

@@ -64,6 +64,8 @@ function loadServiceWorker({
   const showNotification = vi.fn().mockResolvedValue(undefined);
   const matchAll = vi.fn().mockResolvedValue(clientsList);
   const openWindow = vi.fn().mockResolvedValue(undefined);
+  const setAppBadge = vi.fn().mockResolvedValue(undefined);
+  const clearAppBadge = vi.fn().mockResolvedValue(undefined);
 
   const selfObj = {
     location: {
@@ -71,6 +73,7 @@ function loadServiceWorker({
       origin: "https://tidebound.org",
     },
     skipWaiting,
+    navigator: { setAppBadge, clearAppBadge },
     registration: { showNotification },
     clients: { claim, matchAll, openWindow },
     addEventListener(type: string, cb: (event: unknown) => void) {
@@ -166,6 +169,8 @@ function loadServiceWorker({
     showNotification,
     matchAll,
     openWindow,
+    setAppBadge,
+    clearAppBadge,
     dispatchLifecycle,
     dispatchFetch,
     dispatchPush,
@@ -189,6 +194,12 @@ describe("manifest", () => {
         expect.objectContaining({ src: "/manifest-icon/512", sizes: "512x512", type: "image/png" }),
       ]),
     );
+    expect(m.shortcuts).toEqual([
+      expect.objectContaining({ name: "Live map", url: "/map" }),
+      expect.objectContaining({ name: "Train Sync", url: "/sync" }),
+      expect.objectContaining({ name: "Departures", url: "/departures" }),
+      expect.objectContaining({ name: "Plan trip", url: "/plan" }),
+    ]);
   });
 });
 
@@ -379,12 +390,24 @@ describe("service worker (public/sw.js)", () => {
         data: { url: "/map?train=123" },
       }),
     );
+    expect(sw.setAppBadge).toHaveBeenCalledWith(1);
 
     const { close } = await sw.dispatchNotificationClick({ url: "/map?train=123" });
     expect(close).toHaveBeenCalledTimes(1);
+    expect(sw.clearAppBadge).toHaveBeenCalledTimes(1);
     expect(navigateExisting).toHaveBeenCalledWith("https://tidebound.org/map?train=123");
     expect(focusExisting).toHaveBeenCalledTimes(1);
     expect(sw.openWindow).not.toHaveBeenCalled();
+
+    await sw.dispatchPush({
+      json: () => ({
+        title: "Train Sync updated",
+        body: "Catch the next Antioch train",
+        url: "/sync/K7P4M2",
+        kind: "sync",
+      }),
+    });
+    expect(sw.setAppBadge).toHaveBeenCalledTimes(2);
 
     // When no existing window client is open, opens a new window
     const coldSw = loadServiceWorker({
