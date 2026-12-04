@@ -123,6 +123,14 @@ Implemented in [`src/realtime/socket.ts`](src/realtime/socket.ts). Rooms are key
 - `POST /v1/sync/:code/riders/:riderId/progress` (Self `x-rider-token`) — live rider check-ins (`BOARDED`, `MISSED`, `UNDO_BOARDED`, `MADE_IT`, `SWITCH_TO_STANDBY`, `ARRIVED`, `MISSED_STOP`, `UNDO_TRANSFER`; broadcasts `RIDER_PROGRESS` / `NO_SERVICE_REMAINING` / `COMPLETED`)
 - `POST /v1/sync/:code/riders/:targetRiderId/nudge` (Host `x-rider-token`) — rate-limited (1 / 2 min) nudge during `BOARDING_PROMPT` or `ASSUMED_MISSED`
 
+### Train Sync rate limits & push throttling
+
+In-memory sliding-window limiters (zero PII persisted; return `429 { error, retryAfterSec }` with `Retry-After`) protect Train Sync endpoints (`trust proxy` = `1`):
+
+- Unauthenticated per-IP: `POST /v1/sync` (10 / 10 min), `POST /v1/sync/:code/join` (20 / min), `GET /v1/sync/check` (60 / min).
+- Authenticated per-rider (checked after `x-rider-token` auth so invalid tokens can't spend a rider's quota): `POST /v1/sync/:code/requests` (3 / min) and a shared 20 / min mutation budget across room/rider edits, request resolve/cancel, progress check-ins, and manual replans. Room leave/kick (`DELETE .../riders/:riderId`) and room end (`DELETE /v1/sync/:code`) are exempt.
+- Background sync Web Pushes are throttled at 6 non-critical notifications per room per minute; critical events (`BROKEN`, `NO_SERVICE_REMAINING`, `ROOM_ENDED`, `RIDER_KICKED`, `COMPLETED`, `NUDGE`, `BOARDING_5M`) are never throttled.
+
 ## Live feed behavior & parser notes
 
 - [`parseLegacyEtdJson`](src/poller/parsers.ts) normalizes BART's legacy `"BEIGE"` OAK connector color to `"grey"` to match GTFS route IDs.

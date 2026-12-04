@@ -35,6 +35,8 @@ import {
 import { Router, type Request, type Response } from "express";
 import { z } from "zod";
 
+import { getClientIp, SlidingWindowLimiter } from "../rate-limit";
+
 import { findAlertsForItinerary, findAlertsForStation } from "../alerts";
 import {
   PushCapacityError,
@@ -305,6 +307,28 @@ export function createV1Router(deps: V1RouterDeps): Router {
   const { staticData, snapshotStore, sessionStore, sessionTtlMs } = deps;
   const nowMs = deps.nowMs ?? Date.now;
   const index = getTransitIndex(staticData);
+
+  const syncCheckIpLimiter = new SlidingWindowLimiter({ maxRequests: 60, windowMs: 60_000 });
+  const syncCreateIpLimiter = new SlidingWindowLimiter({ maxRequests: 10, windowMs: 10 * 60_000 });
+  const syncJoinIpLimiter = new SlidingWindowLimiter({ maxRequests: 20, windowMs: 60_000 });
+  const syncRequestRiderLimiter = new SlidingWindowLimiter({ maxRequests: 3, windowMs: 60_000 });
+  const syncMutationRiderLimiter = new SlidingWindowLimiter({ maxRequests: 20, windowMs: 60_000 });
+
+  const enforceRateLimit = (
+    res: Response,
+    limiter: SlidingWindowLimiter,
+    key: string,
+    now: number,
+    message: string,
+  ): boolean => {
+    const result = limiter.consume(key, now);
+    if (!result.allowed) {
+      res.set("Retry-After", String(result.retryAfterSec));
+      res.status(429).json({ error: message, retryAfterSec: result.retryAfterSec });
+      return false;
+    }
+    return true;
+  };
 
   const stationLabel = (id: string): string => index.stationById.get(id)?.name ?? id;
 
@@ -875,6 +899,19 @@ export function createV1Router(deps: V1RouterDeps): Router {
 
   // GET /v1/sync/check
   router.get("/sync/check", (req, res) => {
+    const now = nowMs();
+    if (
+      !enforceRateLimit(
+        res,
+        syncCheckIpLimiter,
+        getClientIp(req),
+        now,
+        "Too many sync checks. Wait a moment and try again.",
+      )
+    ) {
+      return;
+    }
+
     const parsed = syncCheckQuerySchema.safeParse(req.query);
     if (!parsed.success) {
       sendValidationError(res, parsed.error);
@@ -893,7 +930,6 @@ export function createV1Router(deps: V1RouterDeps): Router {
     let existingRiders:
       Array<{ id: string; origin: string; earliestDepartureSec?: number }> | undefined;
 
-    const now = nowMs();
     if (q.code) {
       const existing = sessionStore.get(q.code.trim().toUpperCase(), now);
       if (existing) {
@@ -959,6 +995,19 @@ export function createV1Router(deps: V1RouterDeps): Router {
 
   // POST /v1/sync
   router.post("/sync", (req, res) => {
+    const now = nowMs();
+    if (
+      !enforceRateLimit(
+        res,
+        syncCreateIpLimiter,
+        getClientIp(req),
+        now,
+        "Too many sync rooms created. Wait a few minutes and try again.",
+      )
+    ) {
+      return;
+    }
+
     const parsed = createSyncSchema.safeParse(req.body);
     if (!parsed.success) {
       sendValidationError(res, parsed.error);
@@ -973,7 +1022,6 @@ export function createV1Router(deps: V1RouterDeps): Router {
       return;
     }
 
-    const now = nowMs();
     sessionStore.pruneExpired(now);
     if (sessionStore.listActive(now).length >= MAX_ACTIVE_SYNC_SESSIONS) {
       res.status(503).json({ error: "Too many active sync sessions. Try again shortly." });
@@ -1042,13 +1090,25 @@ export function createV1Router(deps: V1RouterDeps): Router {
 
   // POST /v1/sync/:code/join
   router.post("/sync/:code/join", (req, res) => {
+    const now = nowMs();
+    if (
+      !enforceRateLimit(
+        res,
+        syncJoinIpLimiter,
+        getClientIp(req),
+        now,
+        "Too many join attempts. Wait a moment and try again.",
+      )
+    ) {
+      return;
+    }
+
     const parsed = joinSyncSchema.safeParse(req.body);
     if (!parsed.success) {
       sendValidationError(res, parsed.error);
       return;
     }
 
-    const now = nowMs();
     const code = String(req.params.code ?? "")
       .trim()
       .toUpperCase();
@@ -1175,6 +1235,17 @@ export function createV1Router(deps: V1RouterDeps): Router {
     }
     const actorId = requireHost(res, session, req);
     if (!actorId) return;
+    if (
+      !enforceRateLimit(
+        res,
+        syncMutationRiderLimiter,
+        `${code}:${actorId}`,
+        now,
+        "Too many room updates. Wait a moment and try again.",
+      )
+    ) {
+      return;
+    }
 
     const parsed = patchSyncSchema.safeParse(req.body);
     if (!parsed.success) {
@@ -1340,6 +1411,17 @@ export function createV1Router(deps: V1RouterDeps): Router {
     }
     const actorId = requireHost(res, session, req);
     if (!actorId) return;
+    if (
+      !enforceRateLimit(
+        res,
+        syncMutationRiderLimiter,
+        `${code}:${actorId}`,
+        now,
+        "Too many room updates. Wait a moment and try again.",
+      )
+    ) {
+      return;
+    }
 
     const parsed = transferHostSchema.safeParse(req.body);
     if (!parsed.success) {
@@ -1387,6 +1469,17 @@ export function createV1Router(deps: V1RouterDeps): Router {
       return;
     }
     if (!requireSelf(res, session, targetRiderId, req)) return;
+    if (
+      !enforceRateLimit(
+        res,
+        syncMutationRiderLimiter,
+        `${code}:${targetRiderId}`,
+        now,
+        "Too many room updates. Wait a moment and try again.",
+      )
+    ) {
+      return;
+    }
 
     const existingRider = session.riders.find((r) => r.id === targetRiderId);
     if (!existingRider) {
@@ -1647,6 +1740,28 @@ export function createV1Router(deps: V1RouterDeps): Router {
       res.status(400).json({ error: "Host can update the destination directly" });
       return;
     }
+    if (
+      !enforceRateLimit(
+        res,
+        syncRequestRiderLimiter,
+        `${code}:${actorId}`,
+        now,
+        "Too many destination suggestions. Wait a moment before suggesting again.",
+      )
+    ) {
+      return;
+    }
+    if (
+      !enforceRateLimit(
+        res,
+        syncMutationRiderLimiter,
+        `${code}:${actorId}`,
+        now,
+        "Too many room updates. Wait a moment and try again.",
+      )
+    ) {
+      return;
+    }
 
     const parsed = createRequestSchema.safeParse(req.body);
     if (!parsed.success) {
@@ -1758,6 +1873,17 @@ export function createV1Router(deps: V1RouterDeps): Router {
     }
     const actorId = requireHost(res, session, req);
     if (!actorId) return;
+    if (
+      !enforceRateLimit(
+        res,
+        syncMutationRiderLimiter,
+        `${code}:${actorId}`,
+        now,
+        "Too many room updates. Wait a moment and try again.",
+      )
+    ) {
+      return;
+    }
 
     const parsed = resolveRequestSchema.safeParse(req.body);
     if (!parsed.success) {
@@ -1843,6 +1969,17 @@ export function createV1Router(deps: V1RouterDeps): Router {
       res.status(403).json({ error: "You can only cancel your own destination suggestion" });
       return;
     }
+    if (
+      !enforceRateLimit(
+        res,
+        syncMutationRiderLimiter,
+        `${code}:${actorId}`,
+        now,
+        "Too many room updates. Wait a moment and try again.",
+      )
+    ) {
+      return;
+    }
 
     const summary = `${target.riderLabel} canceled their destination suggestion`;
     const saved = sessionStore.save({
@@ -1894,6 +2031,17 @@ export function createV1Router(deps: V1RouterDeps): Router {
     }
     const actorId = requireSelf(res, session, targetRiderId, req);
     if (!actorId) return;
+    if (
+      !enforceRateLimit(
+        res,
+        syncMutationRiderLimiter,
+        `${code}:${actorId}`,
+        now,
+        "Too many room updates. Wait a moment and try again.",
+      )
+    ) {
+      return;
+    }
 
     const parsed = progressBodySchema.safeParse(req.body);
     if (!parsed.success) {
@@ -2437,6 +2585,17 @@ export function createV1Router(deps: V1RouterDeps): Router {
     }
     const actorId = authenticateRider(res, code, req);
     if (!actorId) return;
+    if (
+      !enforceRateLimit(
+        res,
+        syncMutationRiderLimiter,
+        `${code}:${actorId}`,
+        now,
+        "Too many room updates. Wait a moment and try again.",
+      )
+    ) {
+      return;
+    }
 
     const parsed = planSyncBodySchema.safeParse(req.body);
     if (!parsed.success) {

@@ -13,6 +13,7 @@ import {
 import type * as WebPushNs from "web-push";
 import { z } from "zod";
 
+import { SlidingWindowLimiter } from "../rate-limit";
 import { DebouncedJsonPersister, readJsonFile } from "../stores/file-state";
 import type { SnapshotStore, SyncSession } from "../stores/types";
 
@@ -24,6 +25,27 @@ export const MAX_PUSH_SYNC_WATCHERS = 2_000;
 export const PUSH_ALARM_TTL_MS = 4 * 3600_000;
 export const TEST_PUSH_WINDOW_MS = 5 * 60_000;
 export const TEST_PUSH_MAX_PER_WINDOW = 5;
+export const SYNC_ROOM_PUSH_WINDOW_MS = 60_000;
+export const SYNC_ROOM_PUSH_MAX_PER_WINDOW = 6;
+
+function isCriticalSyncPush(evt: PushSyncEvent): boolean {
+  if (
+    evt.event === "BROKEN" ||
+    evt.event === "NO_SERVICE_REMAINING" ||
+    evt.event === "ROOM_ENDED" ||
+    evt.event === "RIDER_KICKED" ||
+    evt.event === "COMPLETED"
+  ) {
+    return true;
+  }
+  if (
+    evt.event === "RIDER_PROGRESS" &&
+    (evt.pushSubKind === "NUDGE" || evt.pushSubKind === "BOARDING_5M")
+  ) {
+    return true;
+  }
+  return false;
+}
 
 export const pushSubscriptionSchema = z.object({
   endpoint: z
@@ -241,6 +263,10 @@ export class WebPushService {
   private readonly alarms = new Map<string, AlarmRegistration>();
   private readonly syncWatchers = new Map<string, Map<string, SyncWatcherRegistration>>();
   private readonly testWindows = new Map<string, number[]>();
+  private readonly syncRoomPushLimiter = new SlidingWindowLimiter({
+    maxRequests: SYNC_ROOM_PUSH_MAX_PER_WINDOW,
+    windowMs: SYNC_ROOM_PUSH_WINDOW_MS,
+  });
   private readonly persister: DebouncedJsonPersister | null;
 
   private unsubscribeSnapshot: (() => void) | null = null;
@@ -573,6 +599,7 @@ export class WebPushService {
 
   removeSyncWatchersForCode(code: string): boolean {
     const normalized = code.trim().toUpperCase();
+    this.syncRoomPushLimiter.delete(normalized);
     const deleted = this.syncWatchers.delete(normalized);
     if (deleted) {
       this.persister?.schedule();
@@ -775,7 +802,10 @@ export class WebPushService {
 
     const now = this.nowMs();
     const stationNameFn = (id: string) => this.index.stationById.get(id)?.name ?? id;
-    const sends: Promise<void>[] = [];
+    const deliveries: Array<{
+      subscription: PushSubscriptionData;
+      payload: PushNotificationPayload;
+    }> = [];
     let pruned = false;
 
     for (const watcher of [...byEndpoint.values()]) {
@@ -787,9 +817,7 @@ export class WebPushService {
 
       const payload = this.buildSyncPayload(evt, watcher.riderId, stationNameFn);
       if (payload) {
-        sends.push(
-          this.deliverSafely(watcher.subscription, payload, { TTL: 180, urgency: "high" }),
-        );
+        deliveries.push({ subscription: watcher.subscription, payload });
       }
     }
 
@@ -800,7 +828,14 @@ export class WebPushService {
       this.persister?.schedule();
     }
 
-    await Promise.all(sends);
+    if (deliveries.length === 0) return;
+    if (!isCriticalSyncPush(evt) && !this.syncRoomPushLimiter.consume(code, now).allowed) {
+      return;
+    }
+
+    await Promise.all(
+      deliveries.map((d) => this.deliverSafely(d.subscription, d.payload, { TTL: 180, urgency: "high" })),
+    );
   }
 
   pruneExpired(now: number = this.nowMs()): void {
@@ -833,6 +868,7 @@ export class WebPushService {
         this.testWindows.set(endpoint, active);
       }
     }
+    this.syncRoomPushLimiter.prune(now);
   }
 
   alarmCount(): number {

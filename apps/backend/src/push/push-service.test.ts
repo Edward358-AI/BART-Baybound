@@ -17,6 +17,8 @@ import type { SyncSession } from "../stores/types";
 import { findActiveTripOnCorridor, findActiveWeekday } from "../test-helpers";
 import {
   PushRateLimitError,
+  SYNC_ROOM_PUSH_MAX_PER_WINDOW,
+  SYNC_ROOM_PUSH_WINDOW_MS,
   TEST_PUSH_MAX_PER_WINDOW,
   WebPushService,
   type PushNotificationPayload,
@@ -743,5 +745,84 @@ describe("WebPushService", () => {
     } finally {
       warn.mockRestore();
     }
+  });
+
+  it("throttles rapid non-critical room pushes while always delivering critical alerts", async () => {
+    let nowMs = serviceClockToEpochSec({ serviceDate, timeSec: startSec }) * 1000;
+    const sent: PushNotificationPayload[] = [];
+    const service = new WebPushService({
+      staticData,
+      snapshotStore: new InMemorySnapshotStore(),
+      nowMs: () => nowMs,
+      sendFn: async (_sub, raw) => {
+        sent.push(JSON.parse(raw) as PushNotificationPayload);
+      },
+    });
+
+    service.registerSyncWatcher({
+      code: "THROT1",
+      riderId: "rider-1",
+      subscription: makeSubscription("t1"),
+      expiresAtMs: nowMs + 600_000,
+    });
+    const session: SyncSession = {
+      code: "THROT1",
+      createdAtMs: nowMs,
+      updatedAtMs: nowMs,
+      expiresAtMs: nowMs + 600_000,
+      hostRiderId: "rider-1",
+      isLocked: false,
+      revision: 1,
+      riders: [
+        { id: "rider-1", label: "Alex", origin: "ROCK", joinedAtMs: nowMs },
+        { id: "rider-2", label: "Sam", origin: "19TH", joinedAtMs: nowMs },
+      ],
+      padding: { minMinutes: 5, maxMinutes: 8 },
+      status: "SYNC_OK",
+      itinerary: null,
+      lastSnapshotVersion: 1,
+      lastBreakReasons: [],
+    };
+
+    // Rapid SETTINGS_UPDATED / CHANGE_REQUESTED pushes stop after SYNC_ROOM_PUSH_MAX_PER_WINDOW
+    for (let i = 0; i < SYNC_ROOM_PUSH_MAX_PER_WINDOW + 3; i++) {
+      await service.notifySyncEvent({
+        event: i % 2 === 0 ? "SETTINGS_UPDATED" : "CHANGE_REQUESTED",
+        code: "THROT1",
+        session,
+        itinerary: null,
+        changeSummary: `Update ${i}`,
+      });
+    }
+    expect(sent).toHaveLength(SYNC_ROOM_PUSH_MAX_PER_WINDOW);
+
+    // Critical events still deliver immediately while throttled
+    await service.notifySyncEvent({
+      event: "BROKEN",
+      code: "THROT1",
+      session: { ...session, status: "BROKEN" },
+      itinerary: null,
+      brokenItinerary: {} as SyncItinerary,
+      reasons: [{ riderId: "rider-2", kind: "TRIP_CANCELED", message: "Canceled" }],
+    });
+    await service.notifySyncEvent({
+      event: "ROOM_ENDED",
+      code: "THROT1",
+      session,
+      itinerary: null,
+      changeSummary: "Alex ended this sync",
+    });
+    expect(sent).toHaveLength(SYNC_ROOM_PUSH_MAX_PER_WINDOW + 2);
+
+    // Advancing past the window lets non-critical pushes through again
+    nowMs += SYNC_ROOM_PUSH_WINDOW_MS + 1;
+    await service.notifySyncEvent({
+      event: "SETTINGS_UPDATED",
+      code: "THROT1",
+      session,
+      itinerary: null,
+      changeSummary: "After window",
+    });
+    expect(sent).toHaveLength(SYNC_ROOM_PUSH_MAX_PER_WINDOW + 3);
   });
 });

@@ -1469,4 +1469,157 @@ describe("REST /v1 routes", () => {
       await server.close();
     }
   });
+
+  it("enforces in-memory rate limits on sync endpoints without blocking leave/end", async () => {
+    let currentMs = baseEpochMs;
+    const server = createBackendServer({
+      config: loadConfig({ PORT: "0", RAW_LOG_DIR: "off", SESSION_TTL_MS: "14400000" }),
+      staticData,
+      nowMs: () => currentMs,
+      enablePoller: false,
+    });
+    const boundPort = await server.start(0);
+    const baseUrl = `http://127.0.0.1:${boundPort}`;
+    try {
+      server.snapshotStore.update((cur) => ({
+        ...cur,
+        version: 1,
+        updatedAtMs: currentMs,
+        tripUpdatesUpdatedAtMs: currentMs,
+        etdUpdatedAtMs: currentMs,
+        alertsUpdatedAtMs: currentMs,
+      }));
+
+      // 1) POST /v1/sync allows 10 creates / 10 min per IP, isolates other IPs, resets after window
+      let roomCode = "";
+      let hostToken = "";
+      for (let i = 0; i < 10; i++) {
+        const res = await fetch(`${baseUrl}/v1/sync`, {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            "x-forwarded-for": "203.0.113.10",
+          },
+          body: JSON.stringify({ origin: "ROCK", label: `Host${i}` }),
+        });
+        expect(res.status).toBe(201);
+        if (i === 0) {
+          const data = (await res.json()) as { session: { code: string }; riderToken: string };
+          roomCode = data.session.code;
+          hostToken = data.riderToken;
+        }
+      }
+      const blockedCreate = await fetch(`${baseUrl}/v1/sync`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "x-forwarded-for": "203.0.113.10",
+        },
+        body: JSON.stringify({ origin: "ROCK" }),
+      });
+      expect(blockedCreate.status).toBe(429);
+      expect(Number(blockedCreate.headers.get("retry-after"))).toBeGreaterThan(0);
+      const blockedBody = (await blockedCreate.json()) as { error: string; retryAfterSec: number };
+      expect(blockedBody.retryAfterSec).toBeGreaterThan(0);
+
+      // Different IP is unaffected
+      const otherIpCreate = await fetch(`${baseUrl}/v1/sync`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "x-forwarded-for": "203.0.113.99",
+        },
+        body: JSON.stringify({ origin: "ROCK" }),
+      });
+      expect(otherIpCreate.status).toBe(201);
+
+      // Advancing past 10 minutes restores create quota for the first IP
+      currentMs += 10 * 60_000 + 1;
+      const recoveredCreate = await fetch(`${baseUrl}/v1/sync`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "x-forwarded-for": "203.0.113.10",
+        },
+        body: JSON.stringify({ origin: "ROCK" }),
+      });
+      expect(recoveredCreate.status).toBe(201);
+
+      // 2) Destination suggestion flood: bad tokens return 403 without burning rider quota; 4th valid request in 60s returns 429
+      const joinRes = await fetch(`${baseUrl}/v1/sync/${roomCode}/join`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "x-forwarded-for": "203.0.113.20",
+        },
+        body: JSON.stringify({ origin: "19TH", label: "Sam" }),
+      });
+      expect(joinRes.status).toBe(200);
+      const joined = (await joinRes.json()) as { riderToken: string };
+
+      for (let i = 0; i < 4; i++) {
+        const badReq = await fetch(`${baseUrl}/v1/sync/${roomCode}/requests`, {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            "x-rider-token": "wrong-token",
+          },
+          body: JSON.stringify({ destination: "POWL" }),
+        });
+        expect(badReq.status).toBe(403);
+      }
+
+      const suggestStations = ["POWL", "CIVC", "DALY"];
+      for (const dest of suggestStations) {
+        const okReq = await fetch(`${baseUrl}/v1/sync/${roomCode}/requests`, {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            "x-rider-token": joined.riderToken,
+          },
+          body: JSON.stringify({ destination: dest }),
+        });
+        expect(okReq.status).toBe(201);
+      }
+      const blockedSuggest = await fetch(`${baseUrl}/v1/sync/${roomCode}/requests`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "x-rider-token": joined.riderToken,
+        },
+        body: JSON.stringify({ destination: "MONT" }),
+      });
+      expect(blockedSuggest.status).toBe(429);
+
+      // 3) Per-rider mutation cap (20 / 60s) blocks the 21st PATCH, while DELETE room still succeeds
+      for (let i = 0; i < 20; i++) {
+        const patchRes = await fetch(`${baseUrl}/v1/sync/${roomCode}`, {
+          method: "PATCH",
+          headers: {
+            "content-type": "application/json",
+            "x-rider-token": hostToken,
+          },
+          body: JSON.stringify({ isLocked: i % 2 === 0 }),
+        });
+        expect(patchRes.status).toBe(200);
+      }
+      const blockedPatch = await fetch(`${baseUrl}/v1/sync/${roomCode}`, {
+        method: "PATCH",
+        headers: {
+          "content-type": "application/json",
+          "x-rider-token": hostToken,
+        },
+        body: JSON.stringify({ isLocked: true }),
+      });
+      expect(blockedPatch.status).toBe(429);
+
+      const endRoomRes = await fetch(`${baseUrl}/v1/sync/${roomCode}`, {
+        method: "DELETE",
+        headers: { "x-rider-token": hostToken },
+      });
+      expect(endRoomRes.status).toBe(200);
+    } finally {
+      await server.close();
+    }
+  });
 });
