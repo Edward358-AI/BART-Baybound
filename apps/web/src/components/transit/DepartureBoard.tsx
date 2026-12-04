@@ -139,9 +139,15 @@ export function DepartureBoard({
       )}
 
       {platforms.length === 0 ? (
-        <p className="type-small" style={{ color: "var(--text-3)" }}>
-          {EMPTY_COPY.noDeparturesAtPlatform}
-        </p>
+        departures === undefined && live.error ? (
+          <p className="type-small" style={{ color: "var(--signal-critical)" }} role="alert">
+            {live.error}
+          </p>
+        ) : (
+          <p className="type-small" style={{ color: "var(--text-3)" }}>
+            {EMPTY_COPY.noDeparturesAtPlatform}
+          </p>
+        )
       ) : (
         <LayoutGroup>
           <div className={styles.platformsStack}>

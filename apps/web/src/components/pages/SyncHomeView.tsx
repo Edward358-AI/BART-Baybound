@@ -2,7 +2,6 @@
 
 import type { StationId } from "@tidebound/bart-data";
 import { DEFAULT_SYNC_PADDING, type SyncPadding } from "@tidebound/bart-math";
-import { STORAGE_KEYS } from "@tidebound/bart-ui";
 import { ChevronDown, ChevronUp } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -14,7 +13,8 @@ import { StationPicker } from "@/components/ui/StationPicker";
 import { TextInput } from "@/components/ui/TextInput";
 import { ApiError, createSyncSession, joinSyncSession, planSyncSession } from "@/lib/api";
 import { normalizeShareCodeInput } from "@/lib/format";
-import { MOCK_SYNC_SESSIONS, SAMPLE_DATA_ONLY, SYNC_PREVIEW_LINKS } from "@/lib/mock-data";
+import { SAMPLE_DATA_ONLY, SYNC_PREVIEW_LINKS } from "@/lib/mock-data";
+import { writeStoredRiderId } from "@/lib/sync-storage";
 
 import styles from "./SyncHomeView.module.css";
 
@@ -22,20 +22,8 @@ function parsePaddingLabel(raw: string): SyncPadding {
   const m = /(\d+)\D+(\d+)/.exec(raw);
   if (!m) return { ...DEFAULT_SYNC_PADDING };
   const minMinutes = Math.max(0, Math.min(30, Number(m[1])));
-  const maxMinutes = Math.max(minMinutes, Math.min(60, Number(m[2])));
+  const maxMinutes = Math.max(1, minMinutes, Math.min(60, Number(m[2])));
   return { minMinutes, maxMinutes };
-}
-
-function persistRiderId(code: string, riderId: string): void {
-  try {
-    const stored = JSON.parse(
-      window.localStorage.getItem(STORAGE_KEYS.syncRiders) ?? "{}",
-    ) as Record<string, string>;
-    stored[code.toUpperCase()] = riderId;
-    window.localStorage.setItem(STORAGE_KEYS.syncRiders, JSON.stringify(stored));
-  } catch {
-    // Ignore
-  }
 }
 
 export function SyncHomeView() {
@@ -74,7 +62,7 @@ export function SyncHomeView() {
 
     if (SAMPLE_DATA_ONLY) {
       const targetCode = "W8T2N9";
-      persistRiderId(targetCode, "rider-you");
+      writeStoredRiderId(targetCode, "rider-you");
       router.push(`/sync/${targetCode}`);
       return;
     }
@@ -88,7 +76,7 @@ export function SyncHomeView() {
         nexusHint: nexusHint ?? undefined,
         padding: parsePaddingLabel(paddingLabel),
       });
-      persistRiderId(res.session.code, res.riderId);
+      writeStoredRiderId(res.session.code, res.riderId);
       router.push(`/sync/${res.session.code}`);
     } catch (err) {
       setStartBusy(false);
@@ -109,9 +97,8 @@ export function SyncHomeView() {
     setJoinError(null);
 
     if (SAMPLE_DATA_ONLY) {
-      const targetCode = MOCK_SYNC_SESSIONS[normalizedCode] ? normalizedCode : normalizedCode;
-      persistRiderId(targetCode, "rider-maya");
-      const resolvedDest = targetCode === "W8T2N9" ? "K7P4M2" : targetCode;
+      writeStoredRiderId(normalizedCode, "rider-maya");
+      const resolvedDest = normalizedCode === "W8T2N9" ? "K7P4M2" : normalizedCode;
       router.push(`/sync/${resolvedDest}`);
       return;
     }
@@ -122,7 +109,7 @@ export function SyncHomeView() {
         origin: joinOrigin,
         label: joinName.trim() || undefined,
       });
-      persistRiderId(normalizedCode, joined.riderId);
+      writeStoredRiderId(normalizedCode, joined.riderId);
       // DESIGN.md §11.2 #4: joiner's client plans right away and lands directly in the planned state.
       await planSyncSession(normalizedCode);
       router.push(`/sync/${normalizedCode}`);

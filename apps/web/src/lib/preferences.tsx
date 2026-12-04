@@ -1,7 +1,7 @@
 "use client";
 
 import type { StationId } from "@tidebound/bart-data";
-import type { FareCategoryKey } from "@tidebound/bart-math";
+import { toServiceClock, type FareCategoryKey } from "@tidebound/bart-math";
 import {
   DISCLAIMER_VERSION,
   STORAGE_KEYS,
@@ -20,9 +20,8 @@ import {
 } from "react";
 
 import { getStationName } from "./bart-static";
-import { MOCK_SNAPSHOT } from "./mock-data";
 import { serverNowMs } from "./server-clock";
-import type { SnapshotMeta, StopAlarm } from "./types";
+import type { StopAlarm } from "./types";
 
 export interface ToastMessage {
   id: number;
@@ -64,7 +63,6 @@ interface PreferencesContextValue {
     opts?: { durationMs?: number; actionLabel?: string; onAction?: () => void },
   ) => void;
   dismissToast: () => void;
-  snapshot: SnapshotMeta;
 }
 
 const DEFAULT_SAVED_STATIONS: StationId[] = [];
@@ -108,9 +106,17 @@ export function useClockNowMs(): number {
   return nowMs > 0 ? serverNowMs(nowMs) : 0;
 }
 
+function readStorage(key: string): string | null {
+  try {
+    return window.localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
 function readJson<T>(key: string, fallback: T): T {
   try {
-    const raw = window.localStorage.getItem(key);
+    const raw = readStorage(key);
     if (!raw) return fallback;
     return JSON.parse(raw) as T;
   } catch {
@@ -153,12 +159,12 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
 
   // Hydrate persisted client preferences once on mount.
   useEffect(() => {
-    const storedTheme = window.localStorage.getItem(STORAGE_KEYS.theme) as ThemeMode | null;
+    const storedTheme = readStorage(STORAGE_KEYS.theme) as ThemeMode | null;
     if (storedTheme === "dark" || storedTheme === "light" || storedTheme === "system") {
       setThemeModeState(storedTheme);
     }
 
-    const acceptedVer = window.localStorage.getItem(STORAGE_KEYS.disclaimer);
+    const acceptedVer = readStorage(STORAGE_KEYS.disclaimer);
     if (acceptedVer !== DISCLAIMER_VERSION) {
       setDisclaimerAccepted(false);
       setDisclaimerFirstVisit(true);
@@ -168,7 +174,7 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
       setDisclaimerFirstVisit(false);
     }
 
-    const storedSavedRaw = window.localStorage.getItem(STORAGE_KEYS.savedStations);
+    const storedSavedRaw = readStorage(STORAGE_KEYS.savedStations);
     if (storedSavedRaw !== null) {
       setSavedStations(readJson<StationId[]>(STORAGE_KEYS.savedStations, []));
     }
@@ -176,9 +182,7 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
     setRecentStations(readJson<StationId[]>(STORAGE_KEYS.recentStations, []));
     setDismissedAlerts(readJson<string[]>(STORAGE_KEYS.dismissedAlerts, []));
 
-    const storedFare = window.localStorage.getItem(
-      STORAGE_KEYS.fareCategory,
-    ) as FareCategoryKey | null;
+    const storedFare = readStorage(STORAGE_KEYS.fareCategory) as FareCategoryKey | null;
     if (
       storedFare === "clipper" ||
       storedFare === "youth" ||
@@ -378,10 +382,12 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
     (alarmInput: Omit<StopAlarm, "id" | "createdAtMs" | "state">) => {
       setStopAlarms((prev) => {
         const filtered = prev.filter((a) => a.tripId !== alarmInput.tripId);
+        const now = serverNowMs();
         const created: StopAlarm = {
           ...alarmInput,
+          serviceDate: alarmInput.serviceDate ?? toServiceClock(new Date(now)).serviceDate,
           id: `alarm-${alarmInput.tripId}-${Date.now()}`,
-          createdAtMs: Date.now(),
+          createdAtMs: now,
           state: "ARMED",
         };
         const next = [created, ...filtered];
@@ -456,7 +462,6 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
       toast,
       showToast,
       dismissToast,
-      snapshot: MOCK_SNAPSHOT,
     }),
     [
       acceptDisclaimer,

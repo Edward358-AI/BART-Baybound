@@ -24,6 +24,15 @@ export interface BartPollerOptions {
 
 const MAX_BACKOFF_MS = 120_000;
 
+function safeUrlLabel(url: string): string {
+  try {
+    const parsed = new URL(url);
+    return `${parsed.origin}${parsed.pathname}`;
+  } catch {
+    return url.split("?")[0] ?? url;
+  }
+}
+
 // bart.gov's planned-advisory RSS feeds change a few times a week; checking every 15 minutes
 // is plenty and keeps load on BART's website low.
 export const PLANNED_POLL_MS = 15 * 60_000;
@@ -64,9 +73,11 @@ export class BartPoller {
   private plannedAttemptedAtMs: number | null = null;
 
   private running = false;
-  private fastTimer: ReturnType<typeof setTimeout> | null = null;
+  private tuTimer: ReturnType<typeof setTimeout> | null = null;
+  private etdTimer: ReturnType<typeof setTimeout> | null = null;
   private slowTimer: ReturnType<typeof setTimeout> | null = null;
-  private fastFailures = 0;
+  private tuFailures = 0;
+  private etdFailures = 0;
   private slowFailures = 0;
 
   constructor(options: BartPollerOptions) {
@@ -85,7 +96,7 @@ export class BartPoller {
       signal: AbortSignal.timeout(this.requestTimeoutMs),
     });
     if (!res.ok) {
-      throw new Error(`HTTP ${res.status} fetching ${url}`);
+      throw new Error(`HTTP ${res.status} fetching ${safeUrlLabel(url)}`);
     }
     return new Uint8Array(await res.arrayBuffer());
   }
@@ -95,7 +106,7 @@ export class BartPoller {
       signal: AbortSignal.timeout(this.requestTimeoutMs),
     });
     if (!res.ok) {
-      throw new Error(`HTTP ${res.status} fetching ${url}`);
+      throw new Error(`HTTP ${res.status} fetching ${safeUrlLabel(url)}`);
     }
     return res.text();
   }
@@ -244,16 +255,28 @@ export class BartPoller {
     return alertsOk && elevOk;
   }
 
-  private scheduleFast(): void {
+  private scheduleTripUpdates(): void {
     if (!this.running) return;
     const delayMs =
-      this.fastFailures === 0
+      this.tuFailures === 0
         ? this.config.fastPollMs
-        : computeBackoffMs(this.config.fastPollMs, this.fastFailures, MAX_BACKOFF_MS, this.random);
-    this.fastTimer = setTimeout(() => {
-      void this.runFastCycle();
+        : computeBackoffMs(this.config.fastPollMs, this.tuFailures, MAX_BACKOFF_MS, this.random);
+    this.tuTimer = setTimeout(() => {
+      void this.runTripUpdatesCycle();
     }, delayMs);
-    this.fastTimer.unref?.();
+    this.tuTimer.unref?.();
+  }
+
+  private scheduleEtd(): void {
+    if (!this.running) return;
+    const delayMs =
+      this.etdFailures === 0
+        ? this.config.fastPollMs
+        : computeBackoffMs(this.config.fastPollMs, this.etdFailures, MAX_BACKOFF_MS, this.random);
+    this.etdTimer = setTimeout(() => {
+      void this.runEtdCycle();
+    }, delayMs);
+    this.etdTimer.unref?.();
   }
 
   private scheduleSlow(): void {
@@ -268,11 +291,18 @@ export class BartPoller {
     this.slowTimer.unref?.();
   }
 
-  private async runFastCycle(): Promise<void> {
+  private async runTripUpdatesCycle(): Promise<void> {
     if (!this.running) return;
-    const ok = await this.pollFastOnce();
-    this.fastFailures = ok ? 0 : this.fastFailures + 1;
-    this.scheduleFast();
+    const ok = await this.pollTripUpdates();
+    this.tuFailures = ok ? 0 : this.tuFailures + 1;
+    this.scheduleTripUpdates();
+  }
+
+  private async runEtdCycle(): Promise<void> {
+    if (!this.running) return;
+    const ok = await this.pollEtd();
+    this.etdFailures = ok ? 0 : this.etdFailures + 1;
+    this.scheduleEtd();
   }
 
   private async runSlowCycle(): Promise<void> {
@@ -292,15 +322,20 @@ export class BartPoller {
   start(): void {
     if (this.running) return;
     this.running = true;
-    void this.runFastCycle();
+    void this.runTripUpdatesCycle();
+    void this.runEtdCycle();
     void this.runSlowCycle();
   }
 
   stop(): void {
     this.running = false;
-    if (this.fastTimer) {
-      clearTimeout(this.fastTimer);
-      this.fastTimer = null;
+    if (this.tuTimer) {
+      clearTimeout(this.tuTimer);
+      this.tuTimer = null;
+    }
+    if (this.etdTimer) {
+      clearTimeout(this.etdTimer);
+      this.etdTimer = null;
     }
     if (this.slowTimer) {
       clearTimeout(this.slowTimer);

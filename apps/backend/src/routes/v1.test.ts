@@ -9,8 +9,10 @@ import { loadConfig } from "../config";
 import { DisruptionWatcher } from "../disruptions/watcher";
 import { createBackendServer } from "../server";
 import { getStaticData } from "../static-data";
+import { InMemorySessionStore } from "../stores/session-store";
 import { InMemorySnapshotStore } from "../stores/snapshot-store";
 import { findActiveTripOnCorridor, findActiveWeekday } from "../test-helpers";
+import { MAX_ACTIVE_SYNC_SESSIONS, MAX_RIDERS_PER_SYNC_SESSION } from "./v1";
 
 describe("REST /v1 routes", () => {
   const staticData = getStaticData();
@@ -227,11 +229,18 @@ describe("REST /v1 routes", () => {
       const missingTrainRes = await fetch(`${baseUrl}/v1/trains/NO_SUCH_TRIP`);
       expect(missingTrainRes.status).toBe(404);
 
-      // 6. GET /v1/alerts?source=elevator
+      // 6. GET /v1/alerts?source=elevator and line filter isolation (#14)
       const alertsRes = await fetch(`${baseUrl}/v1/alerts?source=elevator&stationId=EMBR`);
       expect(alertsRes.status).toBe(200);
       const alertsBody = (await alertsRes.json()) as { alerts: Array<{ id: string }> };
       expect(alertsBody.alerts.map((a) => a.id)).toEqual(["a-elev"]);
+
+      const lineAlertsRes = await fetch(
+        `${baseUrl}/v1/alerts?lineId=${encodeURIComponent(embrTrip.lineId)}`,
+      );
+      expect(lineAlertsRes.status).toBe(200);
+      const lineAlertsBody = (await lineAlertsRes.json()) as { alerts: Array<{ id: string }> };
+      expect(lineAlertsBody.alerts.map((a) => a.id)).toEqual(["a-1"]);
 
       // 6b. GET /v1/overlay
       const overlayRes = await fetch(`${baseUrl}/v1/overlay`);
@@ -304,6 +313,84 @@ describe("REST /v1 routes", () => {
       currentMs += 4 * 3600 * 1000 + 1000;
       const expiredRes = await fetch(`${baseUrl}/v1/sync/${code}`);
       expect(expiredRes.status).toBe(404);
+    } finally {
+      await server.close();
+    }
+  });
+
+  it("enforces sync rider and session caps and separates per-feed staleness (#6, #8)", async () => {
+    const now = baseEpochMs;
+    const snapshotStore = new InMemorySnapshotStore();
+    snapshotStore.update((cur) => ({
+      ...cur,
+      version: 1,
+      updatedAtMs: now,
+      etdUpdatedAtMs: now,
+      tripUpdatesUpdatedAtMs: now - 120_000,
+    }));
+    const sessionStore = new InMemorySessionStore();
+    const server = createBackendServer({
+      config: loadConfig({ PORT: "0", RAW_LOG_DIR: "off", SESSION_TTL_MS: "14400000" }),
+      staticData,
+      snapshotStore,
+      sessionStore,
+      nowMs: () => now,
+      enablePoller: false,
+    });
+    const boundPort = await server.start(0);
+    const baseUrl = `http://127.0.0.1:${boundPort}`;
+    try {
+      const depBody = (await (await fetch(`${baseUrl}/v1/departures/EMBR`)).json()) as {
+        snapshot: { stale: boolean };
+      };
+      const trainsBody = (await (await fetch(`${baseUrl}/v1/trains`)).json()) as {
+        snapshot: { stale: boolean };
+      };
+      expect(depBody.snapshot.stale).toBe(false);
+      expect(trainsBody.snapshot.stale).toBe(true);
+
+      const createRes = await fetch(`${baseUrl}/v1/sync`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ origin: "ROCK" }),
+      });
+      expect(createRes.status).toBe(201);
+      const { session } = (await createRes.json()) as { session: { code: string } };
+      for (let i = 2; i <= MAX_RIDERS_PER_SYNC_SESSION; i++) {
+        const jr = await fetch(`${baseUrl}/v1/sync/${session.code}/join`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ origin: "19TH" }),
+        });
+        expect(jr.status).toBe(200);
+      }
+      const tooManyRiders = await fetch(`${baseUrl}/v1/sync/${session.code}/join`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ origin: "19TH" }),
+      });
+      expect(tooManyRiders.status).toBe(400);
+
+      for (let i = 1; i < MAX_ACTIVE_SYNC_SESSIONS; i++) {
+        sessionStore.create({
+          code: `CAP${String(i).padStart(3, "0")}`,
+          createdAtMs: now,
+          updatedAtMs: now,
+          expiresAtMs: now + 3_600_000,
+          riders: [{ id: "rider-1", label: "R1", origin: "ROCK", joinedAtMs: now }],
+          padding: { minMinutes: 5, maxMinutes: 8 },
+          status: "WAITING",
+          itinerary: null,
+          lastSnapshotVersion: 1,
+          lastBreakReasons: [],
+        });
+      }
+      const capRes = await fetch(`${baseUrl}/v1/sync`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ origin: "ROCK" }),
+      });
+      expect(capRes.status).toBe(503);
     } finally {
       await server.close();
     }

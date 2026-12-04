@@ -127,6 +127,8 @@ export interface StopAlarm {
   arrivalSec: number;
   delaySec: number;
   alarmSec: number;
+  /** GTFS YYYYMMDD service date this alarm was armed for. */
+  serviceDate?: string;
   createdAtMs: number;
   movedFromSec?: number;
   cancelReason?: string;

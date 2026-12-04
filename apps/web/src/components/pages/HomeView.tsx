@@ -15,8 +15,8 @@ import { LineTag } from "@/components/ui/LineTag";
 import { ScrollReveal } from "@/components/ui/ScrollReveal";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { getStationName, mostConnectedStation } from "@/lib/bart-static";
+import { EXAMPLE_STOP_ALARM_TRAIN, EXAMPLE_SYNC_ITINERARY } from "@/lib/home-examples";
 import { useLiveTrains } from "@/lib/live-data";
-import { EXAMPLE_STOP_ALARM_TRAIN, EXAMPLE_SYNC_ITINERARY } from "@/lib/mock-data";
 import { useHydratedReducedMotion } from "@/lib/motion";
 import { usePreferences } from "@/lib/preferences";
 

@@ -124,12 +124,14 @@ export function parseTripUpdatesProtobuf(
       // fall back to stopId when sequence is absent.
       const stopSeq = toFiniteNumber(stu.stopSequence);
       if (stopSeq !== undefined && staticTrip) {
-        if (stopSeq >= 1 && stopSeq <= staticTrip.stopTimes.length) {
+        if (stopSeq >= 0 && stopSeq <= staticTrip.stopTimes.length) {
           // GTFS stop_sequence is typically 1-based; verify against stopId if present.
           const oneBasedIdx = stopSeq - 1;
           const zeroBasedIdx = stopSeq;
           const oneBasedStopId =
-            index.platformByIndex[staticTrip.stopTimes[oneBasedIdx]![0]]?.stopId;
+            oneBasedIdx >= 0
+              ? index.platformByIndex[staticTrip.stopTimes[oneBasedIdx]![0]]?.stopId
+              : undefined;
           const zeroBasedStopId =
             zeroBasedIdx < staticTrip.stopTimes.length
               ? index.platformByIndex[staticTrip.stopTimes[zeroBasedIdx]![0]]?.stopId
@@ -141,7 +143,7 @@ export function parseTripUpdatesProtobuf(
             } else if (zeroBasedStopId === stu.stopId) {
               update.stopIndex = zeroBasedIdx;
             }
-          } else {
+          } else if (oneBasedIdx >= 0) {
             update.stopIndex = oneBasedIdx;
           }
         }
@@ -356,10 +358,10 @@ export function parseLegacyElevatorsJson(
       affectedStationIds.add(stationField);
     }
 
-    // Also match station names or 4-letter codes mentioned inside the advisory text
+    // Also match station names or 4-letter codes mentioned as whole words inside the advisory text
     const descLower = description.toLowerCase();
     for (const stn of staticData.stations) {
-      if (descLower.includes(stn.name.toLowerCase()) || description.includes(stn.id)) {
+      if (descLower.includes(stn.name.toLowerCase()) || new RegExp(`\\b${stn.id}\\b`).test(description)) {
         affectedStationIds.add(stn.id);
       }
     }

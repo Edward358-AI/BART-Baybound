@@ -4,6 +4,7 @@ import {
   deriveTrainPosition,
   deriveUpcomingStops,
   replanSync,
+  toServiceClock,
   type BartStaticData,
 } from "@tidebound/bart-math";
 import { Server as SocketIOServer } from "socket.io";
@@ -82,7 +83,8 @@ export function attachRealtime(httpServer: HttpServer, deps: AttachRealtimeDeps)
         }
 
         void socket.join(syncRoomName(rawCode));
-        const snapshotMeta = buildSnapshotMeta(snapshotStore.get(), now);
+        const snapshot = snapshotStore.get();
+        const snapshotMeta = buildSnapshotMeta(snapshot, now, snapshot.tripUpdatesUpdatedAtMs);
         socket.emit("sync:state", { session, snapshot: snapshotMeta });
         ack?.({ ok: true, session, snapshot: snapshotMeta });
       },
@@ -108,7 +110,7 @@ export function attachRealtime(httpServer: HttpServer, deps: AttachRealtimeDeps)
         const now = nowMs();
         const snapshot = snapshotStore.get();
         const train = deriveTrackedTrain(staticData, snapshot, tripId, now);
-        const snapshotMeta = buildSnapshotMeta(snapshot, now);
+        const snapshotMeta = buildSnapshotMeta(snapshot, now, snapshot.tripUpdatesUpdatedAtMs);
         socket.emit("train:position", { tripId, train, snapshot: snapshotMeta });
         ack?.({ ok: true, train, snapshot: snapshotMeta });
       },
@@ -129,38 +131,57 @@ export function attachRealtime(httpServer: HttpServer, deps: AttachRealtimeDeps)
       code: session.code,
       session,
       itinerary: session.itinerary,
-      snapshot: buildSnapshotMeta(snapshot, now),
+      snapshot: buildSnapshotMeta(snapshot, now, snapshot.tripUpdatesUpdatedAtMs),
     });
   };
 
+  let lastOverlay = snapshotStore.get().overlay;
+
   const unsubscribe = snapshotStore.subscribe((snapshot) => {
+    if (snapshot.overlay === lastOverlay) {
+      return;
+    }
+    lastOverlay = snapshot.overlay;
+
     const now = nowMs();
-    const snapshotMeta = buildSnapshotMeta(snapshot, now);
+    const clock = toServiceClock(new Date(now));
+    const snapshotMeta = buildSnapshotMeta(snapshot, now, snapshot.tripUpdatesUpdatedAtMs);
 
     // 1. Re-evaluate every active sync session with a planned itinerary
     for (const session of sessionStore.listActive(now)) {
       if (!session.itinerary || session.lastSnapshotVersion === snapshot.version) {
         continue;
       }
+      if (session.itinerary.serviceDate < clock.serviceDate) {
+        continue;
+      }
 
-      const result = replanSync(staticData, snapshot.overlay, session.itinerary);
+      const result = replanSync(staticData, snapshot.overlay, session.itinerary, {
+        nowSec: clock.timeSec,
+      });
       const room = syncRoomName(session.code);
 
       if (result.status === "SYNC_OK") {
-        sessionStore.save({
+        const wasNonOk = session.status !== "SYNC_OK";
+        const saved = sessionStore.save({
           ...session,
           updatedAtMs: now,
           status: "SYNC_OK",
           itinerary: result.itinerary,
+          brokenReplacementItinerary: null,
           lastSnapshotVersion: snapshot.version,
           lastBreakReasons: [],
         });
+        if (wasNonOk) {
+          io.to(room).emit("sync:state", { session: saved, snapshot: snapshotMeta });
+        }
       } else if (result.status === "ADJUSTED") {
         const saved = sessionStore.save({
           ...session,
           updatedAtMs: now,
           status: "ADJUSTED",
           itinerary: result.itinerary,
+          brokenReplacementItinerary: null,
           lastSnapshotVersion: snapshot.version,
           lastBreakReasons: [],
         });
@@ -179,7 +200,8 @@ export function attachRealtime(httpServer: HttpServer, deps: AttachRealtimeDeps)
           ...session,
           updatedAtMs: now,
           status: "BROKEN",
-          itinerary: result.newItinerary,
+          itinerary: result.brokenItinerary,
+          brokenReplacementItinerary: result.newItinerary,
           lastSnapshotVersion: snapshot.version,
           lastBreakReasons: result.reasons,
         });

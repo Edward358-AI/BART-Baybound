@@ -8,11 +8,12 @@ export const STALE_SNAPSHOT_MS = 30_000;
 export function buildSnapshotMeta(
   snapshot: RealtimeSnapshot,
   nowMs: number = Date.now(),
+  feedUpdatedAtMs: number | null = snapshot.updatedAtMs,
 ): SnapshotMeta {
-  const ageMs = snapshot.updatedAtMs === null ? null : Math.max(0, nowMs - snapshot.updatedAtMs);
+  const ageMs = feedUpdatedAtMs === null ? null : Math.max(0, nowMs - feedUpdatedAtMs);
   return {
     version: snapshot.version,
-    updatedAtMs: snapshot.updatedAtMs,
+    updatedAtMs: feedUpdatedAtMs,
     ageMs,
     stale: ageMs === null || ageMs > STALE_SNAPSHOT_MS,
   };

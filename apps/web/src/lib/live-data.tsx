@@ -170,6 +170,8 @@ export function useLiveDepartures(
     if (!enabled) return;
 
     hasLoadedRef.current = false;
+    setDepartures([]);
+    setStationAlerts([]);
     setError(null);
     let cancelled = false;
     let controller: AbortController | null = null;

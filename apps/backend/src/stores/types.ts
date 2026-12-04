@@ -100,6 +100,7 @@ export interface SyncSession {
   padding: SyncPadding;
   status: SyncSessionStatus;
   itinerary: SyncItinerary | null;
+  brokenReplacementItinerary?: SyncItinerary | null;
   lastSnapshotVersion: number;
   lastBreakReasons: SyncBreakReason[];
 }

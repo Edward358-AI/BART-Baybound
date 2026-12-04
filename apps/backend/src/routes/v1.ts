@@ -17,6 +17,9 @@ import {
   type EtdEstimate,
   type ServiceClock,
 } from "@tidebound/bart-math";
+
+export const MAX_ACTIVE_SYNC_SESSIONS = 1_000;
+export const MAX_RIDERS_PER_SYNC_SESSION = 4;
 import { Router, type Response } from "express";
 import { z } from "zod";
 
@@ -257,7 +260,7 @@ export function createV1Router(deps: V1RouterDeps): Router {
       departures,
       scheduled,
       alerts,
-      snapshot: buildSnapshotMeta(snapshot, now),
+      snapshot: buildSnapshotMeta(snapshot, now, snapshot.etdUpdatedAtMs),
     });
   });
 
@@ -304,7 +307,7 @@ export function createV1Router(deps: V1RouterDeps): Router {
           ...itinerary,
           warnings: findAlertsForItinerary(itinerary, snapshot.alerts),
         })),
-        snapshot: buildSnapshotMeta(snapshot, now),
+        snapshot: buildSnapshotMeta(snapshot, now, snapshot.tripUpdatesUpdatedAtMs),
       });
     } catch (err) {
       res.status(400).json({
@@ -334,7 +337,7 @@ export function createV1Router(deps: V1RouterDeps): Router {
       trains,
       count: trains.length,
       disruptions,
-      snapshot: buildSnapshotMeta(snapshot, now),
+      snapshot: buildSnapshotMeta(snapshot, now, snapshot.tripUpdatesUpdatedAtMs),
     });
   });
 
@@ -347,7 +350,7 @@ export function createV1Router(deps: V1RouterDeps): Router {
     if (!train) {
       res.status(404).json({
         error: `Active train "${tripId}" not found`,
-        snapshot: buildSnapshotMeta(snapshot, now),
+        snapshot: buildSnapshotMeta(snapshot, now, snapshot.tripUpdatesUpdatedAtMs),
       });
       return;
     }
@@ -358,7 +361,7 @@ export function createV1Router(deps: V1RouterDeps): Router {
         ...train,
         upcomingStops,
       },
-      snapshot: buildSnapshotMeta(snapshot, now),
+      snapshot: buildSnapshotMeta(snapshot, now, snapshot.tripUpdatesUpdatedAtMs),
     });
   });
 
@@ -377,18 +380,13 @@ export function createV1Router(deps: V1RouterDeps): Router {
 
     const alerts = snapshot.alerts.filter((alert) => {
       if (sourceFilter && alert.source !== sourceFilter) return false;
-      if (
-        lineFilter &&
-        alert.affectedLineIds.length > 0 &&
-        !alert.affectedLineIds.includes(lineFilter)
-      ) {
+      const isSystemWide =
+        alert.affectedLineIds.length === 0 && alert.affectedStationIds.length === 0;
+      if (isSystemWide) return true;
+      if (lineFilter && !alert.affectedLineIds.includes(lineFilter)) {
         return false;
       }
-      if (
-        stationFilter &&
-        alert.affectedStationIds.length > 0 &&
-        !alert.affectedStationIds.includes(stationFilter)
-      ) {
+      if (stationFilter && !alert.affectedStationIds.includes(stationFilter)) {
         return false;
       }
       return true;
@@ -399,7 +397,7 @@ export function createV1Router(deps: V1RouterDeps): Router {
       count: alerts.length,
       // Upcoming work from bart.gov's RSS. It carries no line or station data, so it's unfiltered.
       planned: snapshot.plannedAdvisories,
-      snapshot: buildSnapshotMeta(snapshot, now),
+      snapshot: buildSnapshotMeta(snapshot, now, snapshot.alertsUpdatedAtMs),
     });
   });
 
@@ -409,7 +407,7 @@ export function createV1Router(deps: V1RouterDeps): Router {
     const snapshot = snapshotStore.get();
     res.json({
       overlay: snapshot.overlay,
-      snapshot: buildSnapshotMeta(snapshot, now),
+      snapshot: buildSnapshotMeta(snapshot, now, snapshot.tripUpdatesUpdatedAtMs),
     });
   });
 
@@ -440,6 +438,12 @@ export function createV1Router(deps: V1RouterDeps): Router {
     }
 
     const now = nowMs();
+    sessionStore.pruneExpired(now);
+    if (sessionStore.listActive(now).length >= MAX_ACTIVE_SYNC_SESSIONS) {
+      res.status(503).json({ error: "Too many active sync sessions. Try again shortly." });
+      return;
+    }
+    const snapshot = snapshotStore.get();
     const code = generateShareCode((c) => sessionStore.get(c, now) !== null);
     const riderId = "rider-1";
     const session: SyncSession = {
@@ -461,7 +465,7 @@ export function createV1Router(deps: V1RouterDeps): Router {
       padding: body.padding ?? { ...DEFAULT_SYNC_PADDING },
       status: "WAITING",
       itinerary: null,
-      lastSnapshotVersion: snapshotStore.get().version,
+      lastSnapshotVersion: snapshot.version,
       lastBreakReasons: [],
     };
 
@@ -469,7 +473,7 @@ export function createV1Router(deps: V1RouterDeps): Router {
     res.status(201).json({
       session: created,
       riderId,
-      snapshot: buildSnapshotMeta(snapshotStore.get(), now),
+      snapshot: buildSnapshotMeta(snapshot, now, snapshot.tripUpdatesUpdatedAtMs),
     });
   });
 
@@ -488,6 +492,10 @@ export function createV1Router(deps: V1RouterDeps): Router {
     const session = sessionStore.get(code, now);
     if (!session) {
       res.status(404).json({ error: `Sync session "${code}" not found or expired` });
+      return;
+    }
+    if (session.riders.length >= MAX_RIDERS_PER_SYNC_SESSION) {
+      res.status(400).json({ error: "Sync room is full" });
       return;
     }
 
@@ -515,10 +523,11 @@ export function createV1Router(deps: V1RouterDeps): Router {
     };
 
     const saved = sessionStore.save(updated);
+    const snapshot = snapshotStore.get();
     res.json({
       session: saved,
       riderId,
-      snapshot: buildSnapshotMeta(snapshotStore.get(), now),
+      snapshot: buildSnapshotMeta(snapshot, now, snapshot.tripUpdatesUpdatedAtMs),
     });
   });
 
@@ -533,9 +542,10 @@ export function createV1Router(deps: V1RouterDeps): Router {
       res.status(404).json({ error: `Sync session "${code}" not found or expired` });
       return;
     }
+    const snapshot = snapshotStore.get();
     res.json({
       session,
-      snapshot: buildSnapshotMeta(snapshotStore.get(), now),
+      snapshot: buildSnapshotMeta(snapshot, now, snapshot.tripUpdatesUpdatedAtMs),
     });
   });
 
@@ -596,6 +606,7 @@ export function createV1Router(deps: V1RouterDeps): Router {
         nexusHint,
         padding,
         itinerary,
+        brokenReplacementItinerary: null,
         status: itinerary ? "SYNC_OK" : "BROKEN",
         lastSnapshotVersion: snapshot.version,
         lastBreakReasons: [],
@@ -606,7 +617,7 @@ export function createV1Router(deps: V1RouterDeps): Router {
       res.json({
         session: saved,
         itinerary,
-        snapshot: buildSnapshotMeta(snapshot, now),
+        snapshot: buildSnapshotMeta(snapshot, now, snapshot.tripUpdatesUpdatedAtMs),
       });
     } catch (err) {
       res.status(400).json({

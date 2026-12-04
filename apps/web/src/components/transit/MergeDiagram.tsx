@@ -7,6 +7,7 @@ import { useEffect, useState } from "react";
 import { ChangedValue } from "@/components/ui/ChangedValue";
 import { getStationName, lineById } from "@/lib/bart-static";
 import { formatClockTime, formatSyncInstructionText } from "@/lib/format";
+import { pickLocalRiderPlan } from "@/lib/sync-perspective";
 import type { SyncChangedFields } from "@/lib/types";
 
 import styles from "./MergeDiagram.module.css";
@@ -14,6 +15,7 @@ import styles from "./MergeDiagram.module.css";
 export interface MergeDiagramProps {
   itinerary: SyncItinerary;
   riderNames?: readonly string[];
+  localRiderId?: string | null;
   changedFields?: SyncChangedFields;
   changeTriggerKey?: string | number;
   showInstructions?: boolean;
@@ -22,6 +24,7 @@ export interface MergeDiagramProps {
 export function MergeDiagram({
   itinerary,
   riderNames = ["You", "Your friend"],
+  localRiderId,
   changedFields,
   changeTriggerKey,
   showInstructions = true,
@@ -39,6 +42,9 @@ export function MergeDiagram({
   const riderA = itinerary.riders[0];
   const riderB = itinerary.riders[1];
   if (!riderA || !riderB) return null;
+  const localRider = pickLocalRiderPlan(itinerary, localRiderId) ?? riderA;
+  const isLocalA = localRider.riderId === riderA.riderId;
+  const isLocalB = localRider.riderId === riderB.riderId;
 
   const nameA = riderNames[0] ?? "You";
   const nameB = riderNames[1] ?? "Your friend";
@@ -184,7 +190,7 @@ export function MergeDiagram({
         <foreignObject x={labelsX} y={yStartA - 12} width={svgWidth - labelsX} height={28}>
           <div className={styles.nodeLabelRow}>
             <ChangedValue
-              changed={changedFields?.departureTime}
+              changed={isLocalA && changedFields?.departureTime}
               triggerKey={changeTriggerKey}
               className="type-body-strong tnum"
             >
@@ -202,7 +208,7 @@ export function MergeDiagram({
         <foreignObject x={labelsX} y={yStartB - 12} width={svgWidth - labelsX} height={28}>
           <div className={styles.nodeLabelRow}>
             <ChangedValue
-              changed={changedFields?.departureTime}
+              changed={isLocalB && changedFields?.departureTime}
               triggerKey={changeTriggerKey}
               className="type-body-strong tnum"
             >
@@ -252,7 +258,7 @@ export function MergeDiagram({
                 triggerKey={changeTriggerKey}
                 className="type-body-strong tnum"
               >
-                {formatClockTime(riderA.finalArrivalSec)}
+                {formatClockTime(localRider.finalArrivalSec)}
               </ChangedValue>
               <span className="type-body-strong">{destName}</span>
             </div>
@@ -260,9 +266,9 @@ export function MergeDiagram({
         )}
       </svg>
 
-      {showInstructions && riderA.instructions.length > 0 && (
+      {showInstructions && localRider.instructions.length > 0 && (
         <ol className={styles.instructions}>
-          {riderA.instructions.map((step, idx) => (
+          {localRider.instructions.map((step, idx) => (
             <li key={idx} className="type-body">
               {formatSyncInstructionText(step, getStationName)}
             </li>

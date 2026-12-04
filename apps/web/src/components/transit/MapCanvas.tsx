@@ -25,7 +25,12 @@ import {
 } from "@/lib/map-style";
 import { useHydratedReducedMotion } from "@/lib/motion";
 import { usePreferences } from "@/lib/preferences";
-import { snapTrainToTrack, tweenTrainAlongTrack } from "@/lib/track-snap";
+import {
+  approxDistM,
+  evalTrainTween,
+  prepareTrainTween,
+  snapTrainToTrack,
+} from "@/lib/track-snap";
 import { TRAIN_ARROW_PATH, TRAIN_ARROW_RING } from "@/lib/train-arrow";
 import type { TrackedTrain } from "@/lib/types";
 
@@ -234,12 +239,6 @@ export function MapAttribution({ className }: { className?: string }) {
 
 const TWEEN_DURATION_MS = 10_000;
 const SNAP_DISTANCE_METERS = 2_000;
-
-function approxDistanceMeters(latA: number, lngA: number, latB: number, lngB: number): number {
-  const dLat = (latB - latA) * 111_320;
-  const dLng = (lngB - lngA) * 111_320 * Math.cos(((latA + latB) * Math.PI) / 360);
-  return Math.hypot(dLat, dLng);
-}
 
 /**
  * The live map (DESIGN.md §11.5): our self-hosted OpenStreetMap basemap read from one PMTiles
@@ -573,16 +572,21 @@ export function MapCanvas({
       const prev = startMap.get(next.tripId);
       if (!prev) return false;
       const moved = prev.lat !== next.lat || prev.lng !== next.lng;
-      return (
-        moved &&
-        approxDistanceMeters(prev.lat, prev.lng, next.lat, next.lng) <= SNAP_DISTANCE_METERS
-      );
+      return moved && approxDistM(prev.lng, prev.lat, next.lng, next.lat) <= SNAP_DISTANCE_METERS;
     });
 
     if (!hasMovablePair) {
       applyPositions(snappedTrains);
       return;
     }
+
+    // Precompute each train's start/end along-track distances once per poll (#13).
+    const prepared = snappedTrains.map((next) => {
+      const prev = startMap.get(next.tripId);
+      return prev
+        ? prepareTrainTween(prev, next, SNAP_DISTANCE_METERS)
+        : prepareTrainTween(next, next, SNAP_DISTANCE_METERS);
+    });
 
     const startTime = performance.now();
     let rafId = 0;
@@ -593,16 +597,7 @@ export function MapCanvas({
         return;
       }
       const alpha = Math.min(1, (now - startTime) / TWEEN_DURATION_MS);
-      const interpolated = snappedTrains.map((next) => {
-        const prev = startMap.get(next.tripId);
-        if (
-          !prev ||
-          approxDistanceMeters(prev.lat, prev.lng, next.lat, next.lng) > SNAP_DISTANCE_METERS
-        ) {
-          return next;
-        }
-        return tweenTrainAlongTrack(prev, next, alpha, SNAP_DISTANCE_METERS);
-      });
+      const interpolated = prepared.map((entry) => evalTrainTween(entry, alpha));
 
       applyPositions(interpolated);
       if (alpha < 1) {

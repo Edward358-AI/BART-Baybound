@@ -25,7 +25,7 @@ export interface TrackProjection {
   segBearingFwd: number;
 }
 
-function approxDistM(lngA: number, latA: number, lngB: number, latB: number): number {
+export function approxDistM(lngA: number, latA: number, lngB: number, latB: number): number {
   const dx = (lngB - lngA) * M_PER_DEG_LNG;
   const dy = (latB - latA) * M_PER_DEG_LAT;
   return Math.hypot(dx, dy);
@@ -251,6 +251,82 @@ export function snapTrainToTrack<T extends { lineId: string; lat: number; lng: n
   return { ...train, lat: proj.lat, lng: proj.lng };
 }
 
+export interface PreparedTrainTween<
+  T extends { lineId: string; lat: number; lng: number; bearingDeg: number },
+> {
+  prev: T;
+  next: T;
+  track?: StitchedTrack;
+  prevAlongM: number;
+  deltaAlongM: number;
+  trackDistM: number;
+}
+
+/** Precomputes a train's curve tween once per poll so `requestAnimationFrame` only samples the curve. */
+export function prepareTrainTween<
+  T extends { lineId: string; lat: number; lng: number; bearingDeg: number },
+>(
+  prev: T,
+  next: T,
+  maxSnapDistanceM: number,
+  tracks: ReadonlyMap<string, StitchedTrack> = getStitchedTracks(),
+): PreparedTrainTween<T> {
+  const straightDistM = approxDistM(prev.lng, prev.lat, next.lng, next.lat);
+  if (straightDistM > maxSnapDistanceM) {
+    return { prev: next, next, prevAlongM: 0, deltaAlongM: 0, trackDistM: 0 };
+  }
+
+  const track = tracks.get(next.lineId);
+  if (track && prev.lineId === next.lineId) {
+    const projPrev = projectOntoTrack(track, prev.lat, prev.lng);
+    const projNext = projectOntoTrack(track, next.lat, next.lng);
+    if (
+      projPrev &&
+      projNext &&
+      projPrev.perpDistM <= MAX_TRACK_SNAP_M &&
+      projNext.perpDistM <= MAX_TRACK_SNAP_M
+    ) {
+      const deltaAlongM = projNext.alongM - projPrev.alongM;
+      const trackDistM = Math.abs(deltaAlongM);
+      if (trackDistM <= maxSnapDistanceM && trackDistM <= 2.5 * Math.max(straightDistM, 40)) {
+        return { prev, next, track, prevAlongM: projPrev.alongM, deltaAlongM, trackDistM };
+      }
+    }
+  }
+
+  return { prev, next, prevAlongM: 0, deltaAlongM: 0, trackDistM: 0 };
+}
+
+/** Evaluates a precomputed train tween at fraction `alpha` in `[0, 1]`. */
+export function evalTrainTween<
+  T extends { lineId: string; lat: number; lng: number; bearingDeg: number },
+>(prepared: PreparedTrainTween<T>, alpha: number): T {
+  const { prev, next, track, prevAlongM, deltaAlongM, trackDistM } = prepared;
+  if (prev === next) return next;
+  if (track) {
+    const sampled = sampleTrackAtDistance(track, prevAlongM + deltaAlongM * alpha);
+    const bearingDeg =
+      trackDistM >= 5
+        ? deltaAlongM > 0
+          ? sampled.segBearingFwd
+          : (sampled.segBearingFwd + 180) % 360
+        : interpolateBearing(prev.bearingDeg, next.bearingDeg, alpha);
+    return {
+      ...next,
+      lat: sampled.lat,
+      lng: sampled.lng,
+      bearingDeg,
+    };
+  }
+
+  return {
+    ...next,
+    lat: prev.lat + (next.lat - prev.lat) * alpha,
+    lng: prev.lng + (next.lng - prev.lng) * alpha,
+    bearingDeg: interpolateBearing(prev.bearingDeg, next.bearingDeg, alpha),
+  };
+}
+
 /**
  * Interpolate a train between `prev` and `next` along its rendered track curve so 10-second
  * tweens stay on bends instead of cutting chords. Falls back to linear `(lat, lng)` if endpoints
@@ -265,44 +341,5 @@ export function tweenTrainAlongTrack<
   maxSnapDistanceM: number,
   tracks: ReadonlyMap<string, StitchedTrack> = getStitchedTracks(),
 ): T {
-  const straightDistM = approxDistM(prev.lng, prev.lat, next.lng, next.lat);
-  if (straightDistM > maxSnapDistanceM) return next;
-
-  const track = tracks.get(next.lineId);
-  if (track && prev.lineId === next.lineId) {
-    const projPrev = projectOntoTrack(track, prev.lat, prev.lng);
-    const projNext = projectOntoTrack(track, next.lat, next.lng);
-    if (
-      projPrev &&
-      projNext &&
-      projPrev.perpDistM <= MAX_TRACK_SNAP_M &&
-      projNext.perpDistM <= MAX_TRACK_SNAP_M
-    ) {
-      const deltaAlong = projNext.alongM - projPrev.alongM;
-      const trackDist = Math.abs(deltaAlong);
-      if (trackDist <= maxSnapDistanceM && trackDist <= 2.5 * Math.max(straightDistM, 40)) {
-        const targetAlong = projPrev.alongM + deltaAlong * alpha;
-        const sampled = sampleTrackAtDistance(track, targetAlong);
-        const bearingDeg =
-          trackDist >= 5
-            ? deltaAlong > 0
-              ? sampled.segBearingFwd
-              : (sampled.segBearingFwd + 180) % 360
-            : interpolateBearing(prev.bearingDeg, next.bearingDeg, alpha);
-        return {
-          ...next,
-          lat: sampled.lat,
-          lng: sampled.lng,
-          bearingDeg,
-        };
-      }
-    }
-  }
-
-  return {
-    ...next,
-    lat: prev.lat + (next.lat - prev.lat) * alpha,
-    lng: prev.lng + (next.lng - prev.lng) * alpha,
-    bearingDeg: interpolateBearing(prev.bearingDeg, next.bearingDeg, alpha),
-  };
+  return evalTrainTween(prepareTrainTween(prev, next, maxSnapDistanceM, tracks), alpha);
 }

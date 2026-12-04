@@ -359,7 +359,6 @@ function computeReachableStations(
   bestAtStation.set(origin, minDepSec);
 
   let frontierByPlatform = new Map<string, { arrSec: number; routeId: string }>();
-  const stationArrivalFromRound = new Map<StationId, number>();
 
   // Round 0
   for (const rt of activeTrips) {
@@ -409,7 +408,6 @@ function computeReachableStations(
     }
 
     const nextFrontier = new Map<string, { arrSec: number; routeId: string }>();
-    stationArrivalFromRound.clear();
 
     for (const rt of activeTrips) {
       const stops = rt.stops;
@@ -462,11 +460,6 @@ const KIND_PRIORITY: Record<SyncKind, number> = {
 };
 
 function isBetterSync(a: SyncItinerary, b: SyncItinerary): boolean {
-  if (a.withinPadding !== b.withinPadding) {
-    // Only give withinPadding an automatic win if scores aren't vastly apart?
-    // Actually scoreSec already includes proportional paddingPenalty, so lower scoreSec
-    // always reflects total wait + padding adherence smoothly; tie-break by withinPadding.
-  }
   if (a.scoreSec !== b.scoreSec) return a.scoreSec < b.scoreSec;
   if (a.withinPadding !== b.withinPadding) return a.withinPadding;
   if (KIND_PRIORITY[a.kind] !== KIND_PRIORITY[b.kind]) {

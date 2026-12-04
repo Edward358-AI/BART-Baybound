@@ -1,7 +1,13 @@
 "use client";
 
 import type { StationId } from "@tidebound/bart-data";
-import { toServiceClock, type FareCategoryKey, type TripLeg } from "@tidebound/bart-math";
+import {
+  SERVICE_DAY_CUTOFF_SEC,
+  shiftGtfsDate,
+  toServiceClock,
+  type FareCategoryKey,
+  type TripLeg,
+} from "@tidebound/bart-math";
 import { ERROR_COPY } from "@tidebound/bart-ui";
 import { ArrowUpDown, ChevronDown, Clock, X } from "lucide-react";
 import { useSearchParams } from "next/navigation";
@@ -139,9 +145,19 @@ export function PlanView() {
     setTripError(null);
 
     const apiMode: "departAt" | "arriveBy" = mode === "arrive" ? "arriveBy" : "departAt";
-    const serviceDate = mode !== "now" ? dateInput.replace(/-/g, "") : undefined;
+    let serviceDate = mode !== "now" ? dateInput.replace(/-/g, "") : undefined;
     const parsedTime = mode !== "now" ? parseTimeToSec(timeInput) : undefined;
-    const requestTimeSec = laterFromSec ?? parsedTime;
+    let adjustedParsedTime = parsedTime;
+    if (
+      serviceDate &&
+      /^\d{8}$/.test(serviceDate) &&
+      adjustedParsedTime !== undefined &&
+      adjustedParsedTime < SERVICE_DAY_CUTOFF_SEC
+    ) {
+      serviceDate = shiftGtfsDate(serviceDate, -1);
+      adjustedParsedTime += 86_400;
+    }
+    const requestTimeSec = laterFromSec ?? adjustedParsedTime;
 
     void fetchTrips({
       origin: fromStation,
@@ -471,6 +487,11 @@ export function PlanView() {
                   onClick={() => {
                     if (SAMPLE_DATA_ONLY) {
                       setLaterOffsetSec((prev) => prev + 15 * 60);
+                    } else if (mode === "arrive") {
+                      const minArr = Math.min(...itineraries.map((i) => i.arrivalSec));
+                      if (Number.isFinite(minArr)) {
+                        setLaterFromSec(Math.max(0, minArr - 60));
+                      }
                     } else {
                       const lastDep = itineraries[itineraries.length - 1]?.departureSec;
                       if (lastDep !== undefined) {
@@ -479,7 +500,7 @@ export function PlanView() {
                     }
                   }}
                 >
-                  Later trains
+                  {mode === "arrive" ? "Earlier trains" : "Later trains"}
                 </Button>
               </div>
             </div>

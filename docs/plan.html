@@ -1004,6 +1004,43 @@
   <div class="log-date">Dec 3, 2026</div>
   <ul>
     <li>
+      Codebase audit hardening (<code>AUDIT.md</code>, all 20 findings + 6 smaller items):
+      <ul>
+        <li>
+          <code>bart-math</code>: fixed <code>deriveUpcomingStops</code> to include origin-station
+          dwell (<code>firstStop.arrivalSec</code>), fixed <code>deriveTrainPositions</code>
+          <code>isRealtime</code> check, handled skipped final stops in
+          <code>deriveScheduledDepartures</code> while hoisting active-calendar filtering, and removed
+          dead map/branch code in <code>sync.ts</code>.
+        </li>
+        <li>
+          <code>apps/backend</code>: passed current <code>nowSec</code> to <code>replanSync</code>,
+          persisted <code>brokenReplacementItinerary</code> on <code>SyncSession</code> and emitted
+          <code>sync:state</code> on <code>SYNC_OK</code> recovery, skipped sync replans when
+          <code>snapshot.overlay</code> is unchanged across ETD/alert polls, split TripUpdates and ETD
+          polling/staleness clocks, capped active sync sessions (1,000 → 503) and riders per room
+          (4 → 400), fixed <code>/v1/alerts</code> filtering + whole-word elevator matching + 0-based
+          <code>stopSequence === 0</code>, and stripped query strings (<code>BART_API_KEY</code>)
+          from poller HTTP errors.
+        </li>
+        <li>
+          <code>apps/web</code>: fixed Train Sync Rider-2 perspective across banner, diagram,
+          instructions, and diffing (<code>sync-perspective.ts</code>); aligned broken-sync
+          replacement countdowns and removed the dead expired-code form; restricted
+          <code>getStationTimetable</code> to primary calendars (excluding bus bridges and one-day
+          schedules) and keyed destinations by <code>headsign::lineId</code>; fixed
+          <code>"Arrive by"</code> pagination (<code>"Earlier trains"</code>) and
+          <code>&lt; 03:00</code> post-midnight queries; scoped stop alarms to
+          <code>serviceDate</code>; cleared stale offline station departures and surfaced
+          <code>live.error</code>; guarded <code>localStorage.getItem</code> with
+          <code>try/catch</code>; precomputed along-track map tweens once per poll; extracted
+          <code>home-examples.ts</code> and dropped unused <code>PreferencesProvider.snapshot</code>;
+          excluded Next.js prefetch requests from service-worker RSC cache keys; and added unit tests
+          for timetables, stop alarms, and sync perspective.
+        </li>
+      </ul>
+    </li>
+    <li>
       Disruptions on the map (<code>T-29</code>, <code>docs/DISRUPTIONS.md</code>):
       <ul>
         <li>

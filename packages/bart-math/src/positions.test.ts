@@ -324,4 +324,24 @@ describe("deriveTrainPositions (real BART dataset invariants)", () => {
     // Same curved midpoint as B-W-04 (straight-line chord midpoint would be ~37.75095)
     expect(pos!.lat).toBeGreaterThan(37.76);
   });
+
+  it("returns upcomingStops while a train dwells at its first station between arrivalSec and departureSec", () => {
+    const base = createSyntheticData();
+    const orig = base.timetable.trips.find((t) => t.id === "Y-S-04")!;
+    const first = orig.stopTimes[0]!;
+    const dwellingTrip = {
+      ...orig,
+      id: "Y-S-04-DWELL",
+      stopTimes: [[first[0], first[1] - 120, first[2]] as [number, number, number], ...orig.stopTimes.slice(1)],
+    };
+    const modData = {
+      ...base,
+      timetable: { ...base.timetable, trips: [...base.timetable.trips, dwellingTrip] },
+    };
+    const dwellClock = { serviceDate: SYNTHETIC_WEEKDAY, timeSec: first[1] - 60 };
+    expect(deriveTrainPosition(modData, EMPTY_OVERLAY, "Y-S-04-DWELL", dwellClock)).not.toBeNull();
+    const stops = deriveUpcomingStops(modData, EMPTY_OVERLAY, "Y-S-04-DWELL", dwellClock);
+    expect(stops).not.toBeNull();
+    expect(stops!.length).toBe(orig.stopTimes.length - 1);
+  });
 });

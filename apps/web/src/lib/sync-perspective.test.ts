@@ -1,0 +1,94 @@
+import type { SyncItinerary } from "@tidebound/bart-math";
+import { describe, expect, it } from "vitest";
+
+import {
+  diffItineraryFields,
+  pickLocalRiderPlan,
+  resolveBreakBannerActor,
+} from "./sync-perspective";
+
+const baseItinerary = {
+  kind: "same-train",
+  serviceDate: "20261203",
+  meetStationId: "BAYF",
+  meetTimeSec: 36_000,
+  sharedTripId: "T-SHARED",
+  sharedLineId: "green",
+  destination: "EMBR",
+  withinPadding: true,
+  scoreSec: 100,
+  request: {
+    timeSec: 34_800,
+    riders: [
+      { id: "rider-1", origin: "FRMT", earliestDepartureSec: 34_800 },
+      { id: "rider-2", origin: "HAYW", earliestDepartureSec: 35_000 },
+    ],
+    padding: { minMinutes: 5, maxMinutes: 8 },
+  },
+  riders: [
+    {
+      riderId: "rider-1",
+      origin: "FRMT",
+      departureSec: 35_100,
+      finalArrivalSec: 37_800,
+      arrivalAtMeetSec: 36_000,
+      meetWaitSec: 0,
+      approachLegs: [],
+      approachTransfers: [],
+      sharedLeg: null,
+      legs: [{ originPlatformCode: "2" }],
+      transfers: [],
+      instructions: ["Board at Fremont"],
+    },
+    {
+      riderId: "rider-2",
+      origin: "HAYW",
+      departureSec: 35_700,
+      finalArrivalSec: 37_800,
+      arrivalAtMeetSec: 36_000,
+      meetWaitSec: 0,
+      approachLegs: [],
+      approachTransfers: [],
+      sharedLeg: null,
+      legs: [{ originPlatformCode: "1" }],
+      transfers: [],
+      instructions: ["Board at Hayward"],
+    },
+  ],
+} as unknown as SyncItinerary;
+
+describe("sync-perspective helpers", () => {
+  it("picks Rider 2's own origin, platform, and instructions when myRiderId is rider-2", () => {
+    const plan = pickLocalRiderPlan(baseItinerary, "rider-2")!;
+    expect(plan.origin).toBe("HAYW");
+    expect(plan.legs[0]!.originPlatformCode).toBe("1");
+    expect(plan.instructions).toEqual(["Board at Hayward"]);
+  });
+
+  it("diffs departure shifts against the local rider's leg instead of Rider 1", () => {
+    const shifted = structuredClone(baseItinerary);
+    shifted.riders[1]!.departureSec += 180;
+    expect(diffItineraryFields(baseItinerary, shifted, "rider-1")).toBeUndefined();
+    expect(diffItineraryFields(baseItinerary, shifted, "rider-2")).toEqual({
+      departureTime: true,
+    });
+  });
+
+  it("resolves break banner attribution from Rider 2's point of view", () => {
+    const session = {
+      riders: [
+        { id: "rider-1", label: "Alice", origin: "FRMT" as const, joinedAtMs: 0 },
+        { id: "rider-2", label: "Bob", origin: "HAYW" as const, joinedAtMs: 0 },
+      ],
+    };
+    const r1Canceled = { kind: "TRIP_CANCELED" as const, riderId: "rider-1", message: "Canceled" };
+    expect(resolveBreakBannerActor(session, "rider-2", r1Canceled)).toEqual({
+      isSelf: false,
+      friendLabel: "Alice",
+    });
+    expect(resolveBreakBannerActor(session, "rider-1", r1Canceled)).toEqual({
+      isSelf: true,
+      friendLabel: "Bob",
+    });
+  });
+});

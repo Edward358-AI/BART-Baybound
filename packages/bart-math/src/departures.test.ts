@@ -55,4 +55,28 @@ describe("deriveScheduledDepartures (synthetic fixtures)", () => {
     const deps = deriveScheduledDepartures(data, overlay, { stationId: "DALY", now });
     expect(deps.find((d) => d.tripId === "Y-N-B1")!.realtime).toBe(false);
   });
+
+  it("uses the last non-skipped stop as destination when the final stop is skipped", () => {
+    // Y-S-04 runs ROCK -> MCAR -> 19TH -> WOAK -> EMBR -> DALY; skip DALY (M90-1).
+    const overlay = {
+      trips: {
+        "Y-S-04": {
+          tripId: "Y-S-04",
+          stopTimeUpdates: [{ stopId: "M90-1", skipped: true }],
+        },
+      },
+    };
+    const atEmbr = deriveScheduledDepartures(data, overlay, {
+      stationId: "EMBR",
+      now: { serviceDate: SYNTHETIC_WEEKDAY, timeSec: 28_000 },
+    });
+    expect(atEmbr.some((d) => d.tripId === "Y-S-04")).toBe(false);
+
+    const atWoak = deriveScheduledDepartures(data, overlay, {
+      stationId: "WOAK",
+      now: { serviceDate: SYNTHETIC_WEEKDAY, timeSec: 28_000 },
+    });
+    const trip = atWoak.find((d) => d.tripId === "Y-S-04")!;
+    expect(trip.destinationStationId).toBe("EMBR");
+  });
 });

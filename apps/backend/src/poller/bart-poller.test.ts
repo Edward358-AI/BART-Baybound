@@ -176,6 +176,24 @@ describe("BartPoller", () => {
     expect(snapshotStore.get().lastErrors.etd).toBeDefined();
   });
 
+  it("strips query params (including BART_API_KEY) from HTTP error messages", async () => {
+    const snapshotStore = new InMemorySnapshotStore();
+    const poller = new BartPoller({
+      staticData,
+      snapshotStore,
+      rawLogger: { async append() {} },
+      config: loadConfig({ BART_API_KEY: "SUPER-SECRET-KEY", RAW_LOG_DIR: "off" }),
+      fetchFn: async () => new Response("error", { status: 502 }),
+      nowMs: () => 1_795_000_000_000,
+    });
+
+    expect(await poller.pollEtd()).toBe(false);
+    const errMsg = snapshotStore.get().lastErrors.etd?.message ?? "";
+    expect(errMsg).toContain("HTTP 502");
+    expect(errMsg).not.toContain("SUPER-SECRET-KEY");
+    expect(errMsg).not.toContain("key=");
+  });
+
   it("computes bounded jittered exponential backoff", () => {
     expect(computeBackoffMs(10_000, 0, 120_000, () => 0)).toBe(8_000);
     expect(computeBackoffMs(10_000, 0, 120_000, () => 1)).toBe(12_000);

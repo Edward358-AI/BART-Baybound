@@ -1,6 +1,5 @@
 "use client";
 
-import { toServiceClock } from "@tidebound/bart-math";
 import { useEffect, useMemo, useRef } from "react";
 
 import { Button } from "@/components/ui/Button";
@@ -10,6 +9,7 @@ import { useLiveData } from "@/lib/live-data";
 import { SAMPLE_DATA_ONLY } from "@/lib/mock-data";
 import { useClockNowMs, usePreferences } from "@/lib/preferences";
 import { subscribeTrain } from "@/lib/realtime";
+import { evaluateStopAlarms } from "@/lib/stop-alarm-logic";
 
 function playAlarmChime(): void {
   if (typeof window === "undefined") return;
@@ -136,25 +136,26 @@ export function StopAlarmMonitor() {
     };
   }, [armedTripKey, reportSnapshot, showToast, updateStopAlarm]);
 
-  // Trigger armed alarms when the live Pacific service clock reaches alarmSec.
+  // Trigger armed alarms when the live Pacific service clock reaches alarmSec, dropping yesterday's stale alarms.
   useEffect(() => {
     if (SAMPLE_DATA_ONLY || nowMs <= 0 || armedAlarms.length === 0) return;
 
-    const clock = toServiceClock(new Date(nowMs));
-    for (const alarm of armedAlarms) {
-      if (clock.timeSec >= alarm.alarmSec) {
-        const stationName = getStationName(alarm.stationId);
-        updateStopAlarm(alarm.tripId, (cur) =>
-          cur.state === "ARMED" ? { ...cur, state: "FIRED" } : cur,
-        );
-        playAlarmChime();
-        sendStopNotification(
-          `Get ready for ${stationName}`,
-          `${alarm.leadMinutes} min before ${stationName} (toward ${alarm.headsign})`,
-        );
-      }
+    const { expiredTripIds, dueAlarms } = evaluateStopAlarms(armedAlarms, nowMs);
+    for (const tripId of expiredTripIds) {
+      cancelStopAlarm(tripId, { silent: true });
     }
-  }, [armedAlarms, nowMs, updateStopAlarm]);
+    for (const alarm of dueAlarms) {
+      const stationName = getStationName(alarm.stationId);
+      updateStopAlarm(alarm.tripId, (cur) =>
+        cur.state === "ARMED" ? { ...cur, state: "FIRED" } : cur,
+      );
+      playAlarmChime();
+      sendStopNotification(
+        `Get ready for ${stationName}`,
+        `${alarm.leadMinutes} min before ${stationName} (toward ${alarm.headsign})`,
+      );
+    }
+  }, [armedAlarms, cancelStopAlarm, nowMs, updateStopAlarm]);
 
   if (bannerAlarms.length === 0) return null;
 

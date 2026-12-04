@@ -1,4 +1,5 @@
 import { lines, stations, timetable, type Station, type StationId } from "@tidebound/bart-data";
+import { parseGtfsDate } from "@tidebound/bart-math";
 
 import { RAIL_LINE_ORDER, lineById, railLines, stationById } from "./bart-static";
 
@@ -142,6 +143,39 @@ function classifyService(serviceId: string): "weekday" | "saturday" | "sunday" |
   return null;
 }
 
+function serviceSpanDays(startDate: string, endDate: string): number {
+  const s = parseGtfsDate(startDate);
+  const e = parseGtfsDate(endDate);
+  return Math.round(
+    (Date.UTC(e.year, e.month - 1, e.day) - Date.UTC(s.year, s.month - 1, s.day)) / 86_400_000,
+  );
+}
+
+/** Picks the primary (longest-running) serviceId per `(dayType, routeId)` so expired or one-day track-work schedules aren't merged. */
+function pickPrimaryServicesByRoute(): Map<string, string> {
+  const best = new Map<string, { serviceId: string; span: number; endDate: string }>();
+  for (const trip of timetable.trips) {
+    const lineId = routeToLineId.get(trip.routeId);
+    if (!lineId || lineById.get(lineId)?.kind === "bus") continue;
+    const dayType = classifyService(trip.serviceId);
+    if (!dayType) continue;
+    const cal = timetable.services[trip.serviceId];
+    if (!cal) continue;
+
+    const span = serviceSpanDays(cal.startDate, cal.endDate);
+    const key = `${dayType}::${trip.routeId}`;
+    const cur = best.get(key);
+    if (!cur || span > cur.span || (span === cur.span && cal.endDate > cur.endDate)) {
+      best.set(key, { serviceId: trip.serviceId, span, endDate: cal.endDate });
+    }
+  }
+  const out = new Map<string, string>();
+  for (const [key, val] of best) out.set(key, val.serviceId);
+  return out;
+}
+
+const primaryServiceByDayRoute = pickPrimaryServicesByRoute();
+
 export function getStationTimetable(stationId: StationId): StationTimetableGroup[] {
   const station = stationById.get(stationId);
   if (!station) return [];
@@ -160,7 +194,8 @@ export function getStationTimetable(stationId: StationId): StationTimetableGroup
     const dayType = classifyService(trip.serviceId);
     if (!dayType) continue;
     const lineId = routeToLineId.get(trip.routeId);
-    if (!lineId) continue;
+    if (!lineId || lineById.get(lineId)?.kind === "bus") continue;
+    if (primaryServiceByDayRoute.get(`${dayType}::${trip.routeId}`) !== trip.serviceId) continue;
 
     const lastTuple = trip.stopTimes[trip.stopTimes.length - 1];
     const lastStopId = lastTuple ? timetable.platforms[lastTuple[0]] : undefined;

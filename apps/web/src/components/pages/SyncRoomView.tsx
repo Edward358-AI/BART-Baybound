@@ -1,11 +1,11 @@
 "use client";
 
 import type { StationId } from "@tidebound/bart-data";
-import { toServiceClock, type SyncItinerary } from "@tidebound/bart-math";
-import { ERROR_COPY, STORAGE_KEYS } from "@tidebound/bart-ui";
+import { toServiceClock } from "@tidebound/bart-math";
+import { ERROR_COPY } from "@tidebound/bart-ui";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import { MergeDiagram } from "@/components/transit/MergeDiagram";
 import {
@@ -30,49 +30,11 @@ import {
 } from "@/lib/mock-data";
 import { useClockNowMs, useElapsedTickSec, usePreferences } from "@/lib/preferences";
 import { subscribeSyncSession } from "@/lib/realtime";
-import type { SyncChangedFields, SyncSession } from "@/lib/types";
+import { diffItineraryFields, pickLocalRiderPlan } from "@/lib/sync-perspective";
+import { clearStoredRiderId, readStoredRiderId, writeStoredRiderId } from "@/lib/sync-storage";
+import type { SyncSession } from "@/lib/types";
 
 import styles from "./SyncRoomView.module.css";
-
-function readStoredRiderId(code: string): string | null {
-  try {
-    const stored = JSON.parse(
-      window.localStorage.getItem(STORAGE_KEYS.syncRiders) ?? "{}",
-    ) as Record<string, string>;
-    return stored[code.trim().toUpperCase()] ?? null;
-  } catch {
-    return null;
-  }
-}
-
-function writeStoredRiderId(code: string, riderId: string): void {
-  try {
-    const stored = JSON.parse(
-      window.localStorage.getItem(STORAGE_KEYS.syncRiders) ?? "{}",
-    ) as Record<string, string>;
-    stored[code.trim().toUpperCase()] = riderId;
-    window.localStorage.setItem(STORAGE_KEYS.syncRiders, JSON.stringify(stored));
-  } catch {
-    // Ignore
-  }
-}
-
-function diffItineraryFields(
-  prev: SyncItinerary | null | undefined,
-  next: SyncItinerary | null | undefined,
-): SyncChangedFields | undefined {
-  if (!prev || !next) return undefined;
-  const changed: SyncChangedFields = {};
-  const p0 = prev.riders[0];
-  const n0 = next.riders[0];
-  if (p0 && n0) {
-    if (p0.departureSec !== n0.departureSec) changed.departureTime = true;
-    if (p0.legs[0]?.originPlatformCode !== n0.legs[0]?.originPlatformCode) changed.platform = true;
-  }
-  if (prev.meetTimeSec !== next.meetTimeSec) changed.meetTime = true;
-  if (p0 && n0 && p0.finalArrivalSec !== n0.finalArrivalSec) changed.arrivalTime = true;
-  return Object.keys(changed).length > 0 ? changed : undefined;
-}
 
 export function SyncRoomView({ code }: { code: string }) {
   const router = useRouter();
@@ -87,6 +49,8 @@ export function SyncRoomView({ code }: { code: string }) {
   const [session, setSession] = useState<SyncSession | null>(initialSession);
   const [loading, setLoading] = useState(!SAMPLE_DATA_ONLY);
   const [myRiderId, setMyRiderId] = useState<string | null>(null);
+  const myRiderIdRef = useRef<string | null>(null);
+  myRiderIdRef.current = myRiderId;
   const [triggerKey, setTriggerKey] = useState(0);
 
   // Join form for non-riders or expired/unknown code fallback
@@ -107,6 +71,7 @@ export function SyncRoomView({ code }: { code: string }) {
 
     const storedRider = readStoredRiderId(normalized);
     setMyRiderId(storedRider);
+    myRiderIdRef.current = storedRider;
     setLoading(true);
     setJoinError(null);
 
@@ -180,7 +145,11 @@ export function SyncRoomView({ code }: { code: string }) {
         }
 
         setSession((cur) => {
-          const changedFields = diffItineraryFields(cur?.itinerary, payload.itinerary);
+          const changedFields = diffItineraryFields(
+            cur?.itinerary,
+            payload.itinerary,
+            myRiderIdRef.current,
+          );
           return {
             ...payload.session,
             planChanged: payload.planChanged,
@@ -204,14 +173,18 @@ export function SyncRoomView({ code }: { code: string }) {
     };
   }, [normalized, reportSnapshot]);
 
-  const localRiderPlan = useMemo(() => {
-    const riders = session?.itinerary?.riders;
-    if (!riders || riders.length === 0) return null;
-    if (myRiderId) {
-      return riders.find((r) => r.riderId === myRiderId) ?? riders[0]!;
-    }
-    return riders[0]!;
-  }, [myRiderId, session]);
+  const activeItinerary = useMemo(
+    () =>
+      session?.status === "BROKEN" && session.brokenReplacementItinerary
+        ? session.brokenReplacementItinerary
+        : (session?.itinerary ?? null),
+    [session],
+  );
+
+  const localRiderPlan = useMemo(
+    () => pickLocalRiderPlan(activeItinerary, myRiderId),
+    [activeItinerary, myRiderId],
+  );
 
   const boardInMinutes = useMemo(() => {
     if (!localRiderPlan) return null;
@@ -243,15 +216,7 @@ export function SyncRoomView({ code }: { code: string }) {
   }, [boardInMinutes, normalized, session]);
 
   const handleLeaveSync = () => {
-    try {
-      const stored = JSON.parse(
-        window.localStorage.getItem(STORAGE_KEYS.syncRiders) ?? "{}",
-      ) as Record<string, string>;
-      delete stored[normalized];
-      window.localStorage.setItem(STORAGE_KEYS.syncRiders, JSON.stringify(stored));
-    } catch {
-      // Ignore
-    }
+    clearStoredRiderId(normalized);
     showToast("Left sync");
     router.push("/sync");
   };
@@ -321,7 +286,7 @@ export function SyncRoomView({ code }: { code: string }) {
       reportSnapshot(res.snapshot);
       setSession((cur) => ({
         ...res.session,
-        changedFields: diffItineraryFields(cur?.itinerary, res.session.itinerary),
+        changedFields: diffItineraryFields(cur?.itinerary, res.session.itinerary, myRiderId),
       }));
       setTriggerKey((k) => k + 1);
       showToast(res.itinerary ? "New plan ready" : "No replacement trip found yet");
@@ -349,27 +314,12 @@ export function SyncRoomView({ code }: { code: string }) {
           <p className="type-body" style={{ color: "var(--text-2)" }}>
             {ERROR_COPY.invalidOrExpiredSyncCode}
           </p>
-        </div>
-
-        <form onSubmit={handleJoinRoom} className={styles.joinFallbackCard}>
-          <h2 className="type-heading">Start or join with a different code</h2>
-          <StationPicker
-            label="Your station"
-            value={joinOrigin}
-            onSelect={(id) => setJoinOrigin(id)}
-          />
-          <TextInput
-            label="Your name"
-            placeholder="Shown to your friend"
-            value={joinName}
-            onChange={(e) => setJoinName(e.target.value)}
-          />
-          <div style={{ display: "flex", gap: "12px", flexWrap: "wrap" }}>
+          <div>
             <Link href="/sync" className="type-small-strong hairline-link">
               Go to Train Sync
             </Link>
           </div>
-        </form>
+        </div>
 
         {SAMPLE_DATA_ONLY && <PreviewLinksBar currentCode={normalized} />}
       </div>
@@ -408,13 +358,9 @@ export function SyncRoomView({ code }: { code: string }) {
     );
   }
 
-  const displayRider = localRiderPlan ?? session.itinerary?.riders[0];
+  const displayRider = localRiderPlan ?? activeItinerary?.riders[0];
   const firstLeg = displayRider?.legs[0];
   const riderJoinedCount = session.riders.length;
-  const activeItinerary =
-    session.status === "BROKEN" && session.brokenReplacementItinerary
-      ? session.brokenReplacementItinerary
-      : session.itinerary;
 
   return (
     <div className={`container ${styles.page}`}>
@@ -425,6 +371,7 @@ export function SyncRoomView({ code }: { code: string }) {
         <div className={styles.leftCol}>
           <SyncStatusBanner
             session={session}
+            myRiderId={myRiderId}
             boardInMinutes={boardInMinutes}
             onFindNewPlan={handleFindNewPlan}
           />
@@ -459,6 +406,7 @@ export function SyncRoomView({ code }: { code: string }) {
                   session.riders[0]?.label || "You",
                   session.riders[1]?.label || "Your friend",
                 ]}
+                localRiderId={myRiderId}
                 changedFields={session.changedFields}
                 changeTriggerKey={triggerKey}
               />

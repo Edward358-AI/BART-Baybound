@@ -248,5 +248,53 @@ describe("GTFS-RT & BART legacy parsers", () => {
       },
     };
     expect(parseLegacyElevatorsJson(allInServicePayload, staticData)).toHaveLength(0);
+
+    // Whole-word station code matching (#14): "LAKESIDE" and "FORECAST" must not match LAKE/CAST
+    const substringPayload = {
+      root: {
+        bsa: {
+          "@id": "elev-word",
+          type: "ELEVATOR",
+          station: "BART",
+          description: {
+            "#cdata-section": "FORECAST near LAKESIDE plaza, EMBR only.",
+          },
+        },
+      },
+    };
+    const [wordMatched] = parseLegacyElevatorsJson(substringPayload, staticData);
+    expect(wordMatched!.affectedStationIds).toEqual(["EMBR"]);
+  });
+
+  it("resolves 0-based stopSequence === 0 when matching the first stopId", () => {
+    const sample = findActiveTripOnCorridor(staticData, serviceDate, "ROCK", "EMBR", 8 * 3600);
+    const trip = staticData.timetable.trips.find((t) => t.id === sample.tripId)!;
+    const firstStopId = staticData.timetable.platforms[trip.stopTimes[0]![0]]!;
+    const bytes = transit_realtime.FeedMessage.encode(
+      transit_realtime.FeedMessage.create({
+        header: { gtfsRealtimeVersion: "2.0", timestamp: 1_795_000_000 },
+        entity: [
+          {
+            id: "zero-seq",
+            tripUpdate: {
+              trip: { tripId: sample.tripId, startDate: serviceDate },
+              stopTimeUpdate: [
+                {
+                  stopSequence: 0,
+                  stopId: firstStopId,
+                  arrival: { delay: 90 },
+                },
+              ],
+            },
+          },
+        ],
+      }),
+    ).finish();
+
+    const overlay = parseTripUpdatesProtobuf(bytes, staticData, 1_795_000_000_000);
+    expect(overlay.trips[sample.tripId]!.stopTimeUpdates![0]).toMatchObject({
+      stopIndex: 0,
+      arrivalDelaySec: 90,
+    });
   });
 });

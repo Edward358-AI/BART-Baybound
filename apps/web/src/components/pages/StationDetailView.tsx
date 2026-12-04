@@ -48,16 +48,18 @@ export function StationDetailView({
       ? 17
       : Math.floor(toServiceClock(new Date(nowMs)).timeSec / 3600);
 
+  const destKey = (d: { headsign: string; lineId: string }) => `${d.headsign}::${d.lineId}`;
+
   const [dayType, setDayType] = useState<"weekday" | "saturday" | "sunday">(
     timetableGroups[0]?.dayType ?? "weekday",
   );
   const currentGroup = timetableGroups.find((g) => g.dayType === dayType) ?? timetableGroups[0];
-  const [selectedHeadsign, setSelectedHeadsign] = useState<string>(
-    currentGroup?.destinations[0]?.headsign ?? "",
+  const [selectedDestKey, setSelectedDestKey] = useState<string>(
+    currentGroup?.destinations[0] ? destKey(currentGroup.destinations[0]) : "",
   );
 
   const activeDest =
-    currentGroup?.destinations.find((d) => d.headsign === selectedHeadsign) ??
+    currentGroup?.destinations.find((d) => destKey(d) === selectedDestKey) ??
     currentGroup?.destinations[0];
 
   const dayOptions = timetableGroups.map((g) => ({
@@ -157,7 +159,7 @@ export function StationDetailView({
                     setDayType(nextDay);
                     const nextGroup = timetableGroups.find((g) => g.dayType === nextDay);
                     if (nextGroup?.destinations[0]) {
-                      setSelectedHeadsign(nextGroup.destinations[0].headsign);
+                      setSelectedDestKey(destKey(nextGroup.destinations[0]));
                     }
                   }}
                 />
@@ -167,14 +169,17 @@ export function StationDetailView({
                 <select
                   aria-label="Timetable destination"
                   className={styles.select}
-                  value={activeDest?.headsign ?? ""}
-                  onChange={(e) => setSelectedHeadsign(e.target.value)}
+                  value={activeDest ? destKey(activeDest) : ""}
+                  onChange={(e) => setSelectedDestKey(e.target.value)}
                 >
-                  {currentGroup.destinations.map((dest) => (
-                    <option key={`${dest.headsign}-${dest.lineId}`} value={dest.headsign}>
-                      Toward {dest.headsign} ({lineById.get(dest.lineId)?.name ?? dest.lineId})
-                    </option>
-                  ))}
+                  {currentGroup.destinations.map((dest) => {
+                    const key = destKey(dest);
+                    return (
+                      <option key={key} value={key}>
+                        Toward {dest.headsign} ({lineById.get(dest.lineId)?.name ?? dest.lineId})
+                      </option>
+                    );
+                  })}
                 </select>
               )}
             </div>

@@ -200,7 +200,7 @@ function deriveSingleTripPosition(
     return null;
   }
 
-  const isRealtime = resolved.realtime && (resolved.route.realtime || resolved.realtime);
+  const isRealtime = resolved.realtime && resolved.route.realtime;
 
   // Check station dwells (including consecutive same-station dwell/reversal like SFIA)
   for (let i = 0; i < stops.length; i++) {
@@ -433,7 +433,7 @@ export function deriveUpcomingStops(
   const firstStop = nonSkipped[0]!;
   const lastStop = nonSkipped[nonSkipped.length - 1]!;
   const { timeSec } = ctx.clock;
-  if (timeSec < firstStop.departureSec || timeSec > lastStop.arrivalSec) {
+  if (timeSec < firstStop.arrivalSec || timeSec > lastStop.arrivalSec) {
     return null;
   }
 

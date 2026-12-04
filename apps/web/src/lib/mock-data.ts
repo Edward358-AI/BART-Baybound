@@ -2,7 +2,6 @@ import type { StationId } from "@tidebound/bart-data";
 import {
   calculateAllFares,
   calculateFare,
-  formatCents,
   type FareCategoryKey,
   type SyncItinerary,
   type TripLeg,
@@ -1154,10 +1153,6 @@ export function getMockItineraries(
   ];
 }
 
-export function getFareLabel(cents: number): string {
-  return formatCents(cents);
-}
-
 // ---------------------------------------------------------------------------
 // Train Sync Fixtures (covering WAITING, SYNC_OK, ADJUSTED, BROKEN, and all 3 kinds)
 // ---------------------------------------------------------------------------
@@ -1677,8 +1672,6 @@ export const MOCK_SYNC_SESSIONS: Readonly<Record<string, SyncSession>> = {
   },
 };
 
-export const EXAMPLE_STOP_ALARM_TRAIN: TrackedTrain = MOCK_TRAINS[0]!;
-export const EXAMPLE_SYNC_ITINERARY: SyncItinerary = makeSyncItinerary({ kind: "nexus-board" });
 export const SYNC_PREVIEW_LINKS = [
   { code: "K7P4M2", label: "In sync (nexus)" },
   { code: "S6M2T4", label: "Same train" },

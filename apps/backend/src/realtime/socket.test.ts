@@ -109,7 +109,14 @@ describe("socket.io realtime sync & train tracking", () => {
       expect(sharedTripId).toBeTruthy();
       expect(planned2.itinerary.sharedTripId).toBe(sharedTripId);
 
-      // 4. Simulate a 2-minute delay in SnapshotStore -> both clients receive ADJUSTED
+      // 4. Simulate an unrelated ETD poll (same overlay reference) -> must NOT emit or reset state
+      server.snapshotStore.update((cur) => ({
+        ...cur,
+        version: cur.version + 1,
+        etdUpdatedAtMs: currentMs,
+      }));
+
+      // Simulate a 2-minute delay in SnapshotStore -> both clients receive ADJUSTED
       const adj1P = waitForEvent<{
         event: string;
         planChanged: boolean;
@@ -212,6 +219,17 @@ describe("socket.io realtime sync & train tracking", () => {
       expect(nextPos.tripId).toBe(followedTripId);
       expect(nextPos.train?.delaySec).toBe(180);
       expect(nextPos.train?.upcomingStops[0]?.delaySec).toBe(180);
+
+      // Verify REST GET /v1/sync/:code preserves brokenReplacementItinerary across page refreshes
+      const brokenRes = await fetch(`${baseUrl}/v1/sync/${code}`);
+      expect(brokenRes.status).toBe(200);
+      const brokenBody = (await brokenRes.json()) as {
+        session: { status: string; brokenReplacementItinerary: { sharedTripId: string } | null };
+      };
+      expect(brokenBody.session.status).toBe("BROKEN");
+      expect(brokenBody.session.brokenReplacementItinerary?.sharedTripId).toBe(
+        brk1.itinerary?.sharedTripId,
+      );
     } finally {
       c1?.disconnect();
       c2?.disconnect();

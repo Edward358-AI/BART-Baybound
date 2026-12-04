@@ -383,6 +383,29 @@ Newest first. Record new decisions here when they're made.
 
 **2026-12-03**
 
+- Codebase audit hardening (`AUDIT.md`, all 20 findings + 6 smaller items):
+  - **`bart-math`:** fixed `deriveUpcomingStops` to cover origin-station dwell (`firstStop.arrivalSec`),
+    fixed `deriveTrainPositions` `isRealtime` check, skipped skipped final stops cleanly in
+    `deriveScheduledDepartures` while hoisting active-calendar lookup, and removed dead map/branch code in
+    `sync.ts`.
+  - **`apps/backend`:** passed current service-day `nowSec` into `replanSync`, persisted
+    `brokenReplacementItinerary` on `SyncSession` and emitted `sync:state` when recovering to
+    `SYNC_OK`, skipped sync replanning when `snapshot.overlay` is unchanged across ETD/alert polls,
+    split TripUpdates and ETD polling/staleness clocks cleanly, capped active sync sessions (1,000 ->
+    503) and riders per room (4 -> 400), fixed `/v1/alerts` filter leakage + whole-word elevator
+    station matching + 0-based `stopSequence === 0`, and stripped query strings (`BART_API_KEY`) from
+    poller HTTP errors.
+  - **`apps/web`:** fixed Train Sync Rider-2 perspective across banner, diagram, instructions, and
+    diffing (`sync-perspective.ts`); kept replacement countdowns aligned on broken syncs and removed
+    the dead expired-code form; restricted `getStationTimetable` to primary calendars (excluding bus
+    bridges and one-day track-work schedules) and keyed `<select>` by `headsign::lineId`; fixed
+    `"Arrive by"` pagination ("Earlier trains") and `< 03:00` post-midnight queries; added `serviceDate`
+    scoping for stop alarms (`evaluateStopAlarms`); cleared stale departures when switching stations
+    offline and surfaced `live.error`; wrapped `localStorage.getItem` in `try/catch`; precomputed
+    along-track map tweens once per poll (`prepareTrainTween`/`evalTrainTween`); extracted
+    `home-examples.ts` and dropped unused `PreferencesProvider.snapshot`; excluded Next.js prefetch
+    headers from service-worker RSC cache keys; and added unit tests for timetables, stop alarms,
+    and sync perspective.
 - Disruptions on the map (`T-29`, [`docs/DISRUPTIONS.md`](DISRUPTIONS.md)):
   - Pure `deriveDisruptions` and `matchDisruptionAlerts` in `bart-math` detect schedule closures
     (with holiday service-addition exclusion), canceled-trip closures, delayed runs (5-min start /

@@ -10,22 +10,25 @@ import { SignalGlyph, type SignalTone } from "@/components/ui/SignalGlyph";
 import { getStationName, lineById } from "@/lib/bart-static";
 import { formatClockTime, formatEpochClockTime, formatShareCode } from "@/lib/format";
 import { usePreferences } from "@/lib/preferences";
+import { pickLocalRiderPlan, resolveBreakBannerActor } from "@/lib/sync-perspective";
 import type { SyncSession } from "@/lib/types";
 
 import styles from "./SyncComponents.module.css";
 
 export function SyncStatusBanner({
   session,
+  myRiderId,
   boardInMinutes,
   onFindNewPlan,
 }: {
   session: SyncSession;
+  myRiderId?: string | null;
   boardInMinutes?: number | null;
   onFindNewPlan?: () => void;
 }) {
-  const firstRider = session.itinerary?.riders[0];
-  const firstLeg = firstRider?.legs[0];
-  const originName = firstRider ? getStationName(firstRider.origin) : "";
+  const localPlan = pickLocalRiderPlan(session.itinerary, myRiderId);
+  const firstLeg = localPlan?.legs[0];
+  const originName = localPlan ? getStationName(localPlan.origin) : "";
   const lineName = firstLeg ? (lineById.get(firstLeg.lineId)?.name ?? firstLeg.lineId) : "";
 
   let tone: SignalTone = "muted";
@@ -33,24 +36,24 @@ export function SyncStatusBanner({
   let supporting = "Send them the code below.";
   let borderColor = "var(--border-strong)";
 
-  if (session.status === "SYNC_OK" && session.itinerary && firstRider && firstLeg) {
+  if (session.status === "SYNC_OK" && session.itinerary && localPlan && firstLeg) {
     tone = "fine";
     headline = "In sync";
     const mins =
       boardInMinutes ??
-      Math.max(1, Math.round((firstRider.departureSec - session.itinerary.request.timeSec) / 60));
+      Math.max(1, Math.round((localPlan.departureSec - session.itinerary.request.timeSec) / 60));
     supporting = `Board at ${originName} in ${mins} min, Platform ${firstLeg.originPlatformCode}.`;
     borderColor = "var(--border-strong)";
-  } else if (session.status === "ADJUSTED" && firstRider && firstLeg) {
+  } else if (session.status === "ADJUSTED" && localPlan && firstLeg) {
     tone = "attention";
     borderColor = "var(--signal-attention)";
     if (session.planChanged) {
       headline = "New train";
-      supporting = `Board the ${formatClockTime(firstRider.departureSec)} ${lineName} line train at Platform ${firstLeg.originPlatformCode}.`;
+      supporting = `Board the ${formatClockTime(localPlan.departureSec)} ${lineName} line train at Platform ${firstLeg.originPlatformCode}.`;
     } else {
       headline = "Plan updated";
       const scheduled = formatClockTime(firstLeg.scheduledDepartureSec);
-      const actual = formatClockTime(firstRider.departureSec);
+      const actual = formatClockTime(localPlan.departureSec);
       supporting = `Board at ${actual} instead of ${scheduled}. Same train as your friend.`;
     }
   } else if (session.status === "BROKEN") {
@@ -59,11 +62,11 @@ export function SyncStatusBanner({
     headline = "This plan no longer works";
     const reason = session.lastBreakReasons[0];
     if (reason) {
-      const friend = session.riders[1]?.label;
+      const { isSelf, friendLabel } = resolveBreakBannerActor(session, myRiderId, reason);
       supporting = formatSyncBreakReason(reason.kind, {
-        isSelf: reason.riderId === session.riders[0]?.id,
+        isSelf,
         stationName: reason.stationId ? getStationName(reason.stationId) : undefined,
-        friendLabel: friend && friend !== "You" ? friend : undefined,
+        friendLabel,
       });
     } else {
       supporting = "A delay broke the connection.";

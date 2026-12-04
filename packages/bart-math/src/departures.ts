@@ -58,21 +58,28 @@ export function deriveScheduledDepartures(
     if (p.stationId === params.stationId) stationPlatforms.add(i);
   });
 
+  const activeServices = new Set(
+    Object.entries(data.timetable.services)
+      .filter(([, cal]) => isServiceActiveOnDate(cal, clock.serviceDate))
+      .map(([id]) => id),
+  );
+
   const out: ScheduledDeparture[] = [];
   for (const trip of data.timetable.trips) {
+    if (!activeServices.has(trip.serviceId)) continue;
     if (!trip.stopTimes.some((st) => stationPlatforms.has(st[0]))) continue;
     const route = index.routeById.get(trip.routeId);
     if (!route || route.kind === "bus") continue;
     if (lineFilter && !lineFilter.has(route.lineId)) continue;
-    const calendar = data.timetable.services[trip.serviceId];
-    if (!calendar || !isServiceActiveOnDate(calendar, clock.serviceDate)) continue;
 
     const resolved = resolveTripSchedule(trip, index, overlay, clock.serviceDate);
     if (resolved.canceled) continue;
     const stops = resolved.stops;
-    const last = stops[stops.length - 1]!;
+    const last = [...stops].reverse().find((s) => !s.skipped);
+    if (!last) continue;
     for (let k = 0; k < stops.length - 1; k++) {
       const stop = stops[k]!;
+      if (stop.stopIndex >= last.stopIndex) break;
       // A same-station pair (a dwell or reversal) departs from the second entry.
       if (stop.stationId !== params.stationId || stop.skipped) continue;
       if (stops[k + 1]!.stationId === params.stationId) continue;

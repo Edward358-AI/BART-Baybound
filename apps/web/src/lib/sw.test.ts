@@ -281,7 +281,14 @@ describe("service worker (public/sw.js)", () => {
     });
     expect(await offlineNav.response!.text()).toBe("fresh:https://tidebound.org/map");
 
-    // 4. Offline uncached RSC returns a network error so Next falls back to cached HTML navigation
+    // 4. Prefetch RSC request is ignored so partial prefetch doesn't overwrite full RSC payload
+    const prefetchRsc = await sw.dispatchFetch({
+      url: "https://tidebound.org/map?_rsc=pref",
+      headers: { rsc: "1", "next-router-prefetch": "1" },
+    });
+    expect(prefetchRsc.handled).toBe(false);
+
+    // 5. Offline uncached RSC returns a network error so Next falls back to cached HTML navigation
     const offlineUncachedRsc = await sw.dispatchFetch({
       url: "https://tidebound.org/stations/EMBR?_rsc=123",
       headers: { rsc: "1" },

@@ -1,6 +1,6 @@
 "use client";
 
-import type { FareCategoryKey, TripLeg } from "@tidebound/bart-math";
+import { formatCents, type FareCategoryKey, type TripLeg } from "@tidebound/bart-math";
 import { getLineCssColor } from "@tidebound/bart-ui";
 import { Bell, ChevronDown, ChevronUp } from "lucide-react";
 import Link from "next/link";
@@ -17,7 +17,6 @@ import {
   formatDelay,
   formatDuration,
 } from "@/lib/format";
-import { getFareLabel } from "@/lib/mock-data";
 import type { ItineraryWithWarnings } from "@/lib/types";
 
 import styles from "./ItineraryCard.module.css";
@@ -74,7 +73,7 @@ export function ItineraryCard({
           <div className={styles.headerRight}>
             <span className="type-body-strong tnum">{formatDuration(itinerary.durationSec)}</span>
             <span className="type-small tnum" style={{ color: "var(--text-2)" }}>
-              {getFareLabel(itinerary.fareCents)}
+              {formatCents(itinerary.fareCents)}
             </span>
           </div>
         </div>
@@ -259,7 +258,7 @@ export function ItineraryCard({
                         {cat.description}
                       </dt>
                       <dd className="type-small-strong tnum" style={{ margin: 0 }}>
-                        {cents !== undefined ? getFareLabel(cents) : "—"}
+                        {cents !== undefined ? formatCents(cents) : "—"}
                       </dd>
                     </div>
                   );

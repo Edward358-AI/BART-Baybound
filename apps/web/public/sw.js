@@ -157,7 +157,7 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  if (request.headers.get("rsc") === "1") {
+  if (request.headers.get("rsc") === "1" && request.headers.get("next-router-prefetch") !== "1") {
     const rscKey = new URL(`/__sw_rsc__${url.pathname}`, self.location.origin).href;
     event.respondWith(networkFirstWithCache(request, rscKey, true));
   }
