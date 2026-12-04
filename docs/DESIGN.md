@@ -851,8 +851,9 @@ to `92dvh`, snap back to default height, or swipe down to dismiss).
    so nobody presses a "Plan" button (confirmed by the maintainer 2026-12-02). Both riders
    receive `PLANNED` over the socket.
 5. The active state shows modular `surface-1` (`12px` radius, `1px` `--border`) cards for the
-   banner, countdown, merge diagram, collapsed share row, and session meta across mobile and
-   desktop (keeping desktop's unified left column spacing).
+   banner (with the compact `Code K7P 4M2` + copy button in its top-right), countdown, merge
+   diagram, and session meta across mobile and desktop (keeping desktop's unified left column
+   spacing).
 6. "Leave sync" (quiet button) unsubscribes and forgets the local rider ID. The session itself
    expires on the server after 4 hours.
 

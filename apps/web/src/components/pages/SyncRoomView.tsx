@@ -1229,7 +1229,6 @@ export function SyncRoomView({ code }: { code: string }) {
   }
 
   const activeDisplayLeg = activeLeg;
-  const riderJoinedCount = session.riders.length;
   const showCountdown = Boolean(countdownState) && session.status !== "WAITING";
   const pendingRequests = session.pendingRequests ?? [];
 
@@ -1736,13 +1735,11 @@ export function SyncRoomView({ code }: { code: string }) {
 
         {/* Right 5 columns */}
         <aside className={styles.rightCol} aria-label="Sync details">
-          <div className={session.status === "WAITING" ? styles.waitingShareDesktop : undefined}>
-            <ShareCard
-              code={session.code}
-              expiresAtMs={session.expiresAtMs}
-              collapsed={riderJoinedCount >= 2}
-            />
-          </div>
+          {session.status === "WAITING" && (
+            <div className={styles.waitingShareDesktop}>
+              <ShareCard code={session.code} expiresAtMs={session.expiresAtMs} />
+            </div>
+          )}
 
           <div className={styles.metaCard}>
             <RiderList

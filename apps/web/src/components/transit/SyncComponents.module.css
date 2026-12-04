@@ -9,10 +9,36 @@
   transition: border-color var(--dur-2) var(--ease-out);
 }
 
+.bannerHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+}
+
 .bannerTop {
   display: flex;
   align-items: center;
   gap: 10px;
+  min-width: 0;
+}
+
+.bannerCodeRow {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: auto;
+  flex-shrink: 0;
+}
+
+.bannerCodeLabel {
+  color: var(--text-2);
+  font-weight: 400;
+}
+
+.bannerCopyBtn {
+  margin: -9px -8px -9px 0;
 }
 
 .countdownBlock {
@@ -41,17 +67,6 @@
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
-}
-
-.shareCollapsed {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 12px 16px;
-  background-color: var(--surface-1);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-card);
 }
 
 @media (min-width: 768px) {

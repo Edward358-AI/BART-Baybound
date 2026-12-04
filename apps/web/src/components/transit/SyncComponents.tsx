@@ -17,6 +17,26 @@ import type { SyncSession, SyncSessionRider } from "@/lib/types";
 
 import styles from "./SyncComponents.module.css";
 
+function useCopySyncLink(code: string) {
+  const { showToast } = usePreferences();
+  const [copied, setCopied] = useState(false);
+
+  const handleCopy = async () => {
+    const shareUrl =
+      typeof window !== "undefined" ? `${window.location.origin}/sync/${code}` : `/sync/${code}`;
+    try {
+      await navigator.clipboard.writeText(shareUrl);
+      setCopied(true);
+      showToast("Link copied");
+      window.setTimeout(() => setCopied(false), 1800);
+    } catch {
+      showToast("Link copied");
+    }
+  };
+
+  return { copied, handleCopy };
+}
+
 export function SyncStatusBanner({
   session,
   myRiderId,
@@ -36,6 +56,9 @@ export function SyncStatusBanner({
   onReturnSync?: () => void;
   returnBusy?: boolean;
 }) {
+  const { copied, handleCopy } = useCopySyncLink(session.code);
+  const spacedCode = formatShareCode(session.code);
+  const showInlineCode = session.status !== "WAITING";
   const myRider = myRiderId ? (session.riders.find((r) => r.id === myRiderId) ?? null) : null;
   const localPlan = pickLocalRiderPlan(session.itinerary, myRiderId);
   const firstLeg = localPlan?.legs[0];
@@ -139,9 +162,31 @@ export function SyncStatusBanner({
           : "polite"
       }
     >
-      <div className={styles.bannerTop}>
-        <SignalGlyph tone={tone} size={11} />
-        <h2 className="type-subheading">{headline}</h2>
+      <div className={styles.bannerHeader}>
+        <div className={styles.bannerTop}>
+          <SignalGlyph tone={tone} size={11} />
+          <h2 className="type-subheading">{headline}</h2>
+        </div>
+
+        {showInlineCode && (
+          <div className={styles.bannerCodeRow}>
+            <span className="type-small-strong tnum" aria-label={`Sync code ${spacedCode}`}>
+              <span className={styles.bannerCodeLabel}>Code </span>
+              {spacedCode}
+            </span>
+            <IconButton
+              aria-label="Copy link"
+              onClick={handleCopy}
+              className={styles.bannerCopyBtn}
+            >
+              {copied ? (
+                <Check size={16} strokeWidth={1.5} />
+              ) : (
+                <Copy size={16} strokeWidth={1.5} />
+              )}
+            </IconButton>
+          </div>
+        )}
       </div>
       <p className="type-small" style={{ color: "var(--text-2)" }}>
         {supporting}
@@ -232,18 +277,9 @@ export function SyncCountdown({
   );
 }
 
-export function ShareCard({
-  code,
-  expiresAtMs,
-  collapsed = false,
-}: {
-  code: string;
-  expiresAtMs: number;
-  collapsed?: boolean;
-}) {
-  const { showToast } = usePreferences();
+export function ShareCard({ code, expiresAtMs }: { code: string; expiresAtMs: number }) {
   const [canShare, setCanShare] = useState(false);
-  const [copied, setCopied] = useState(false);
+  const { copied, handleCopy } = useCopySyncLink(code);
 
   useEffect(() => {
     setCanShare(typeof navigator !== "undefined" && typeof navigator.share === "function");
@@ -251,19 +287,6 @@ export function ShareCard({
 
   const spacedCode = formatShareCode(code);
   const spokenCode = code.toUpperCase().split("").join(" ");
-
-  const handleCopy = async () => {
-    const shareUrl =
-      typeof window !== "undefined" ? `${window.location.origin}/sync/${code}` : `/sync/${code}`;
-    try {
-      await navigator.clipboard.writeText(shareUrl);
-      setCopied(true);
-      showToast("Link copied");
-      window.setTimeout(() => setCopied(false), 1800);
-    } catch {
-      showToast("Link copied");
-    }
-  };
 
   const handleNativeShare = async () => {
     if (!navigator.share) return;
@@ -277,17 +300,6 @@ export function ShareCard({
       // User dismissed share sheet.
     }
   };
-
-  if (collapsed) {
-    return (
-      <div className={styles.shareCollapsed}>
-        <span className="type-body-strong tnum">Code {spacedCode}</span>
-        <IconButton aria-label="Copy link" onClick={handleCopy}>
-          {copied ? <Check size={16} strokeWidth={1.5} /> : <Copy size={16} strokeWidth={1.5} />}
-        </IconButton>
-      </div>
-    );
-  }
 
   return (
     <section className={styles.shareCard} aria-label="Share sync code">
