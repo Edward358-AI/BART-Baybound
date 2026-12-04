@@ -1276,7 +1276,7 @@ export function SyncRoomView({ code }: { code: string }) {
                 !SAMPLE_DATA_ONLY &&
                 session.status !== "COMPLETED" &&
                 session.status !== "NO_SERVICE_REMAINING" && (
-                  <div className={styles.planCardSection}>
+                  <div className={`${styles.planCardSection} ${styles.checkinSection}`}>
                     {activeDisplayLeg &&
                       (myRider.progress === "BOARDING_PROMPT" ||
                         ((!myRider.progress || myRider.progress === "WAITING") &&
