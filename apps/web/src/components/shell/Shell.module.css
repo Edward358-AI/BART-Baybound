@@ -266,7 +266,7 @@
   right: 0;
   z-index: var(--z-nav);
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   min-height: 56px;
   padding-bottom: env(safe-area-inset-bottom, 0px);
   background-color: var(--bg);
@@ -285,13 +285,23 @@
   align-items: center;
   justify-content: center;
   gap: 2px;
+  min-width: 0;
   min-height: 52px;
+  padding-inline: 2px;
   color: var(--text-3);
   transition: color var(--dur-1) var(--ease-out);
 }
 
 .bottomNavItemActive {
   color: var(--text-1);
+}
+
+.bottomNavLabel {
+  font-size: clamp(10px, 2.9vw, 12px);
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .bottomNavIconWrap {

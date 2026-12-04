@@ -1,6 +1,6 @@
 "use client";
 
-import { Clock, Map as MapIcon, Merge, Route, TriangleAlert } from "lucide-react";
+import { Clock, House, Map as MapIcon, Merge, Route, TriangleAlert } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
@@ -10,6 +10,7 @@ import { useActiveSync, usePreferences } from "@/lib/preferences";
 import styles from "./Shell.module.css";
 
 const BOTTOM_NAV_ITEMS = [
+  { href: "/", label: "Home", Icon: House },
   { href: "/sync", label: "Sync", Icon: Merge },
   { href: "/plan", label: "Plan", Icon: Route },
   { href: "/departures", label: "Departures", Icon: Clock },
@@ -32,9 +33,11 @@ export function BottomNav() {
     <nav className={styles.bottomNav} aria-label="Primary mobile">
       {BOTTOM_NAV_ITEMS.map(({ href, label, Icon }) => {
         const active =
-          href === "/departures"
-            ? pathname.startsWith("/departures") || pathname.startsWith("/stations")
-            : pathname === href || pathname.startsWith(`${href}/`);
+          href === "/"
+            ? pathname === "/"
+            : href === "/departures"
+              ? pathname.startsWith("/departures") || pathname.startsWith("/stations")
+              : pathname === href || pathname.startsWith(`${href}/`);
         const showAlertDot = href === "/alerts" && hasActiveAlerts;
         return (
           <Link
@@ -48,7 +51,7 @@ export function BottomNav() {
               <Icon size={20} strokeWidth={1.5} aria-hidden="true" />
               {showAlertDot && <span className={styles.alertDot} aria-hidden="true" />}
             </span>
-            <span className="type-micro">{label}</span>
+            <span className={`type-micro ${styles.bottomNavLabel}`}>{label}</span>
           </Link>
         );
       })}
