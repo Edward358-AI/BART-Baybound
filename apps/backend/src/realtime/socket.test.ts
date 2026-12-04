@@ -309,4 +309,65 @@ describe("socket.io realtime sync & train tracking", () => {
       await server.close();
     }
   });
+
+  it("broadcasts RIDER_JOINED, RIDER_KICKED, and ROOM_ENDED updates to connected clients", async () => {
+    const server = createBackendServer({
+      config: loadConfig({ PORT: "0", RAW_LOG_DIR: "off" }),
+      staticData,
+      nowMs: () => baseEpochMs,
+      enablePoller: false,
+    });
+    const boundPort = await server.start(0);
+    const baseUrl = `http://127.0.0.1:${boundPort}`;
+    let c1: Socket | undefined;
+    try {
+      const created = (await (
+        await fetch(`${baseUrl}/v1/sync`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ origin: "ROCK", destination: "EMBR", label: "Host" }),
+        })
+      ).json()) as { session: { code: string }; riderToken: string };
+      const code = created.session.code;
+
+      c1 = createClient(baseUrl, { transports: ["websocket"] });
+      await waitForConnect(c1);
+      const initState = waitForEvent<{ session: { code: string } }>(c1, "sync:state");
+      c1.emit("sync:subscribe", { code });
+      await initState;
+
+      const joinedP = waitForEvent<{ event: string; session: { riders: unknown[] } }>(
+        c1,
+        "sync:update",
+      );
+      await fetch(`${baseUrl}/v1/sync/${code}/join`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ origin: "19TH", label: "Guest" }),
+      });
+      const joinedEvt = await joinedP;
+      expect(joinedEvt.event).toBe("RIDER_JOINED");
+      expect(joinedEvt.session.riders).toHaveLength(2);
+
+      const kickedP = waitForEvent<{ event: string; kickedRiderId?: string }>(c1, "sync:update");
+      await fetch(`${baseUrl}/v1/sync/${code}/riders/rider-2`, {
+        method: "DELETE",
+        headers: { "x-rider-token": created.riderToken },
+      });
+      const kickedEvt = await kickedP;
+      expect(kickedEvt.event).toBe("RIDER_KICKED");
+      expect(kickedEvt.kickedRiderId).toBe("rider-2");
+
+      const endedP = waitForEvent<{ event: string }>(c1, "sync:update");
+      await fetch(`${baseUrl}/v1/sync/${code}`, {
+        method: "DELETE",
+        headers: { "x-rider-token": created.riderToken },
+      });
+      const endedEvt = await endedP;
+      expect(endedEvt.event).toBe("ROOM_ENDED");
+    } finally {
+      c1?.disconnect();
+      await server.close();
+    }
+  });
 });

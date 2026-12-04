@@ -34,8 +34,8 @@ export function SyncStatusBanner({
   const lineName = firstLeg ? (lineById.get(firstLeg.lineId)?.name ?? firstLeg.lineId) : "";
 
   let tone: SignalTone = "muted";
-  let headline = "Waiting for your friend";
-  let supporting = "Send them the code below.";
+  let headline = session.riders.length > 1 ? "Waiting to plan" : "Waiting for riders";
+  let supporting = "Share the code below so friends can join.";
   let borderColor = "var(--border-strong)";
 
   if (session.status === "SYNC_OK" && session.itinerary) {
@@ -235,51 +235,108 @@ export function ShareCard({
   );
 }
 
-export function RiderList({ session }: { session: SyncSession }) {
-  const selfRider = session.riders[0];
-  const friendRider = session.riders[1];
+export function RiderList({
+  session,
+  myRiderId,
+  onEditSelf,
+  onRemoveRider,
+  onTransferHost,
+  busyRiderId,
+}: {
+  session: SyncSession;
+  myRiderId?: string | null;
+  onEditSelf?: () => void;
+  onRemoveRider?: (riderId: string) => void;
+  onTransferHost?: (riderId: string) => void;
+  busyRiderId?: string | null;
+}) {
+  const [confirmRemoveId, setConfirmRemoveId] = useState<string | null>(null);
+  const isHost = Boolean(myRiderId && myRiderId === session.hostRiderId);
+  const maxRiders = 5;
 
   return (
     <div className={styles.riderList} role="list" aria-label="Riders">
-      {selfRider && (
-        <div className={styles.riderRow} role="listitem">
-          <div className={styles.riderLeft}>
-            <SignalGlyph tone="fine" size={9} />
-            <span className="type-body-strong">{selfRider.label || "You"}</span>
-            <span className="type-small" style={{ color: "var(--text-2)" }}>
-              {getStationName(selfRider.origin)}
-            </span>
-          </div>
-          <span className="type-small" style={{ color: "var(--text-2)" }}>
-            Joined
-          </span>
-        </div>
-      )}
+      {session.riders.map((rider) => {
+        const isSelf = myRiderId === rider.id;
+        const isRiderHost = rider.id === session.hostRiderId;
+        const confirming = confirmRemoveId === rider.id;
+        const isBusy = busyRiderId === rider.id;
 
-      {friendRider ? (
-        <div className={styles.riderRow} role="listitem">
-          <div className={styles.riderLeft}>
-            <SignalGlyph tone="fine" size={9} />
-            <span className="type-body-strong">{friendRider.label || "Your friend"}</span>
-            <span className="type-small" style={{ color: "var(--text-2)" }}>
-              {getStationName(friendRider.origin)}
-            </span>
+        return (
+          <div key={rider.id} className={styles.riderRow} role="listitem">
+            <div className={styles.riderLeft}>
+              <SignalGlyph tone={isSelf ? "fine" : "muted"} size={9} />
+              <span className="type-body-strong">{rider.label || "Rider"}</span>
+              {isRiderHost && <span className={`type-small ${styles.roleBadge}`}>Host</span>}
+              {isSelf && <span className={`type-small ${styles.youBadge}`}>You</span>}
+              <span className="type-small" style={{ color: "var(--text-2)" }}>
+                {getStationName(rider.origin)}
+              </span>
+            </div>
+
+            <div className={styles.riderRight}>
+              {isSelf && onEditSelf && (
+                <Button variant="quiet" onClick={onEditSelf}>
+                  Edit
+                </Button>
+              )}
+              {isHost && !isSelf && confirming && onRemoveRider && (
+                <>
+                  <Button
+                    variant="secondary"
+                    disabled={isBusy}
+                    onClick={() => {
+                      setConfirmRemoveId(null);
+                      onRemoveRider(rider.id);
+                    }}
+                  >
+                    Remove
+                  </Button>
+                  <Button variant="quiet" onClick={() => setConfirmRemoveId(null)}>
+                    Cancel
+                  </Button>
+                </>
+              )}
+              {isHost && !isSelf && !confirming && (
+                <>
+                  {onTransferHost && (
+                    <Button
+                      variant="quiet"
+                      disabled={isBusy}
+                      onClick={() => onTransferHost(rider.id)}
+                    >
+                      Make host
+                    </Button>
+                  )}
+                  {onRemoveRider && (
+                    <Button
+                      variant="quiet"
+                      disabled={isBusy}
+                      onClick={() => setConfirmRemoveId(rider.id)}
+                    >
+                      Remove
+                    </Button>
+                  )}
+                </>
+              )}
+              {!isSelf && !isHost && (
+                <span className="type-small" style={{ color: "var(--text-2)" }}>
+                  Joined
+                </span>
+              )}
+            </div>
           </div>
-          <span className="type-small" style={{ color: "var(--text-2)" }}>
-            Joined
-          </span>
-        </div>
-      ) : (
+        );
+      })}
+
+      {session.riders.length < maxRiders && !session.isLocked && (
         <div className={styles.riderRow} role="listitem">
           <div className={styles.riderLeft}>
             <SignalGlyph tone="muted" size={9} />
-            <span className="type-body" style={{ color: "var(--text-2)" }}>
-              Your friend
+            <span className="type-small" style={{ color: "var(--text-3)" }}>
+              Open spot · Share code ({session.riders.length}/{maxRiders})
             </span>
           </div>
-          <span className="type-small" style={{ color: "var(--text-3)" }}>
-            Waiting
-          </span>
         </div>
       )}
     </div>
@@ -354,7 +411,7 @@ export function SyncRoomPreviewCard({
   status,
   code,
   session,
-  maxRiders = 4,
+  maxRiders = 5,
 }: {
   status: "idle" | "loading" | "not-found" | "loaded";
   code: string;
@@ -384,7 +441,10 @@ export function SyncRoomPreviewCard({
   }
 
   const ridersSummary = session.riders
-    .map((r) => `${r.label || "Rider"} (${getStationName(r.origin)})`)
+    .map((r) => {
+      const hostTag = r.id === session.hostRiderId ? ", Host" : "";
+      return `${r.label || "Rider"} (${getStationName(r.origin)}${hostTag})`;
+    })
     .join(" · ");
   const isFull = session.riders.length >= maxRiders;
 
@@ -413,7 +473,17 @@ export function SyncRoomPreviewCard({
       <p className="type-small" style={{ color: "var(--text-3)" }}>
         {stateLine}
       </p>
-      {isFull && (
+      {session.isLocked && (
+        <div className={styles.noticeActions}>
+          <span className="type-small" style={{ color: "var(--signal-attention)" }}>
+            This sync is locked by the host.
+          </span>
+          <ButtonLink href={`/sync/${session.code}`} variant="secondary">
+            View live plan
+          </ButtonLink>
+        </div>
+      )}
+      {!session.isLocked && isFull && (
         <div className={styles.noticeActions}>
           <span className="type-small" style={{ color: "var(--signal-critical)" }}>
             This sync is full ({session.riders.length}/{maxRiders} riders).

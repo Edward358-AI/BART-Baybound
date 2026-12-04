@@ -24,7 +24,7 @@ import { formatEpochClockTime, formatShareCode, normalizeShareCodeInput } from "
 import { SAMPLE_DATA_ONLY, SYNC_PREVIEW_LINKS } from "@/lib/mock-data";
 import { useActiveSync, usePreferences } from "@/lib/preferences";
 import { unregisterSyncPush } from "@/lib/push";
-import { clearStoredRiderId, writeStoredRiderId } from "@/lib/sync-storage";
+import { clearStoredRiderCredentials, writeStoredRiderCredentials } from "@/lib/sync-storage";
 import type { SyncSession } from "@/lib/types";
 import { useSyncAvailabilityCheck } from "@/lib/use-sync-check";
 
@@ -115,7 +115,8 @@ export function SyncHomeView() {
       codeValid &&
       previewStatus === "loaded" &&
       previewSession !== null &&
-      previewSession.riders.length < 4,
+      !previewSession.isLocked &&
+      previewSession.riders.length < 5,
   });
 
   const handleStart = async (e: React.FormEvent) => {
@@ -128,7 +129,7 @@ export function SyncHomeView() {
 
     if (SAMPLE_DATA_ONLY) {
       const targetCode = "W8T2N9";
-      writeStoredRiderId(targetCode, "rider-you");
+      writeStoredRiderCredentials(targetCode, "rider-you");
       setActiveSync(targetCode, Date.now() + 4 * 3600_000);
       router.push(`/sync/${targetCode}`);
       return;
@@ -143,7 +144,7 @@ export function SyncHomeView() {
         nexusHint: nexusHint ?? undefined,
         padding: parsePaddingLabel(paddingLabel),
       });
-      writeStoredRiderId(res.session.code, res.riderId);
+      writeStoredRiderCredentials(res.session.code, res.riderId, res.riderToken);
       setActiveSync(res.session.code, res.session.expiresAtMs);
       router.push(`/sync/${res.session.code}`);
     } catch (err) {
@@ -165,7 +166,7 @@ export function SyncHomeView() {
     setJoinError(null);
 
     if (SAMPLE_DATA_ONLY) {
-      writeStoredRiderId(normalizedCode, "rider-maya");
+      writeStoredRiderCredentials(normalizedCode, "rider-maya");
       const resolvedDest = normalizedCode === "W8T2N9" ? "K7P4M2" : normalizedCode;
       setActiveSync(resolvedDest, Date.now() + 4 * 3600_000);
       router.push(`/sync/${resolvedDest}`);
@@ -178,10 +179,11 @@ export function SyncHomeView() {
         origin: joinOrigin,
         label: joinName.trim() || undefined,
       });
-      writeStoredRiderId(normalizedCode, joined.riderId);
+      writeStoredRiderCredentials(normalizedCode, joined.riderId, joined.riderToken);
       setActiveSync(joined.session.code, joined.session.expiresAtMs);
-      // DESIGN.md §11.2 #4: joiner's client plans right away and lands directly in the planned state.
-      await planSyncSession(normalizedCode);
+      if (joined.session.riders.length >= 2 && !joined.session.itinerary) {
+        await planSyncSession(normalizedCode);
+      }
       router.push(`/sync/${normalizedCode}`);
     } catch (err) {
       setJoinBusy(false);
@@ -194,8 +196,8 @@ export function SyncHomeView() {
       <header className={styles.pageHeader}>
         <h1 className="type-title">Train Sync</h1>
         <p className="type-body" style={{ color: "var(--text-2)", maxWidth: "60ch" }}>
-          Two riders from different stations end up on the same train, with live re-planning when
-          delays happen.
+          Up to 5 riders from different stations end up on the same train, with live re-planning
+          when delays happen.
         </p>
       </header>
 
@@ -222,7 +224,7 @@ export function SyncHomeView() {
                 if (!SAMPLE_DATA_ONLY) {
                   void unregisterSyncPush(activeSync.code);
                 }
-                clearStoredRiderId(activeSync.code);
+                clearStoredRiderCredentials(activeSync.code);
                 clearActiveSync(activeSync.code);
                 showToast("Left sync");
               }}
@@ -410,7 +412,8 @@ export function SyncHomeView() {
               disabled={
                 joinBusy ||
                 previewStatus === "not-found" ||
-                (previewSession !== null && previewSession.riders.length >= 4) ||
+                (previewSession !== null &&
+                  (previewSession.isLocked || previewSession.riders.length >= 5)) ||
                 (joinAvailability !== null && !joinAvailability.canProceed)
               }
             >

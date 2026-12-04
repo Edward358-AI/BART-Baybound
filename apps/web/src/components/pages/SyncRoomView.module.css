@@ -134,6 +134,24 @@
   gap: 12px;
 }
 
+.controlCard {
+  background-color: var(--surface-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  padding: 12px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.inlineEditor {
+  border-top: 1px solid var(--border);
+  padding-top: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
 .expiredBox {
   background-color: var(--surface-1);
   border: 1px solid var(--border);

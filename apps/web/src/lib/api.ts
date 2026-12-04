@@ -21,6 +21,7 @@ import type {
   PlannedAdvisory,
   ServiceAlert,
   SnapshotMeta,
+  SyncDestinationRequest,
   SyncSession,
   TrackedTrain,
   UpcomingStop,
@@ -316,20 +317,30 @@ export async function checkSyncAvailability(params: {
   );
 }
 
+function encodeCode(code: string): string {
+  return encodeURIComponent(code.trim().toUpperCase());
+}
+
+function tokenHeaders(riderToken?: string | null): Record<string, string> {
+  return riderToken ? { "x-rider-token": riderToken } : {};
+}
+
 export async function createSyncSession(params: {
   origin: StationId;
   label?: string;
   destination?: StationId;
   nexusHint?: StationId;
   padding?: SyncPadding;
-}): Promise<{ session: SyncSession; riderId: string; snapshot: SnapshotMeta }> {
-  return requestJson<{ session: SyncSession; riderId: string; snapshot: SnapshotMeta }>(
-    "/v1/sync",
-    {
-      method: "POST",
-      body: JSON.stringify(params),
-    },
-  );
+}): Promise<{ session: SyncSession; riderId: string; riderToken: string; snapshot: SnapshotMeta }> {
+  return requestJson<{
+    session: SyncSession;
+    riderId: string;
+    riderToken: string;
+    snapshot: SnapshotMeta;
+  }>("/v1/sync", {
+    method: "POST",
+    body: JSON.stringify(params),
+  });
 }
 
 export async function getSyncSession(
@@ -337,7 +348,7 @@ export async function getSyncSession(
   opts?: { signal?: AbortSignal },
 ): Promise<{ session: SyncSession; snapshot: SnapshotMeta }> {
   return requestJson<{ session: SyncSession; snapshot: SnapshotMeta }>(
-    `/v1/sync/${encodeURIComponent(code.trim().toUpperCase())}`,
+    `/v1/sync/${encodeCode(code)}`,
     { signal: opts?.signal },
   );
 }
@@ -345,12 +356,139 @@ export async function getSyncSession(
 export async function joinSyncSession(
   code: string,
   params: { origin: StationId; label?: string },
-): Promise<{ session: SyncSession; riderId: string; snapshot: SnapshotMeta }> {
-  return requestJson<{ session: SyncSession; riderId: string; snapshot: SnapshotMeta }>(
-    `/v1/sync/${encodeURIComponent(code.trim().toUpperCase())}/join`,
+): Promise<{ session: SyncSession; riderId: string; riderToken: string; snapshot: SnapshotMeta }> {
+  return requestJson<{
+    session: SyncSession;
+    riderId: string;
+    riderToken: string;
+    snapshot: SnapshotMeta;
+  }>(`/v1/sync/${encodeCode(code)}/join`, {
+    method: "POST",
+    body: JSON.stringify(params),
+  });
+}
+
+export async function updateSyncSession(
+  code: string,
+  riderToken: string,
+  params: {
+    destination?: StationId | null;
+    nexusHint?: StationId | null;
+    padding?: SyncPadding;
+    isLocked?: boolean;
+  },
+): Promise<{ session: SyncSession; snapshot: SnapshotMeta }> {
+  return requestJson<{ session: SyncSession; snapshot: SnapshotMeta }>(
+    `/v1/sync/${encodeCode(code)}`,
+    {
+      method: "PATCH",
+      headers: tokenHeaders(riderToken),
+      body: JSON.stringify(params),
+    },
+  );
+}
+
+export async function endSyncSession(
+  code: string,
+  riderToken: string,
+): Promise<{ ok: boolean; code: string }> {
+  return requestJson<{ ok: boolean; code: string }>(`/v1/sync/${encodeCode(code)}`, {
+    method: "DELETE",
+    headers: tokenHeaders(riderToken),
+  });
+}
+
+export async function transferSyncHost(
+  code: string,
+  riderToken: string,
+  nextHostRiderId: string,
+): Promise<{ session: SyncSession; snapshot: SnapshotMeta }> {
+  return requestJson<{ session: SyncSession; snapshot: SnapshotMeta }>(
+    `/v1/sync/${encodeCode(code)}/host`,
     {
       method: "POST",
+      headers: tokenHeaders(riderToken),
+      body: JSON.stringify({ nextHostRiderId }),
+    },
+  );
+}
+
+export async function updateSyncRider(
+  code: string,
+  riderId: string,
+  riderToken: string,
+  params: {
+    origin?: StationId;
+    label?: string;
+    earliestDepartureSec?: number | null;
+  },
+): Promise<{ session: SyncSession; snapshot: SnapshotMeta }> {
+  return requestJson<{ session: SyncSession; snapshot: SnapshotMeta }>(
+    `/v1/sync/${encodeCode(code)}/riders/${encodeURIComponent(riderId)}`,
+    {
+      method: "PATCH",
+      headers: tokenHeaders(riderToken),
       body: JSON.stringify(params),
+    },
+  );
+}
+
+export async function removeSyncRider(
+  code: string,
+  riderId: string,
+  riderToken: string,
+): Promise<{ ok: boolean; deletedRoom: boolean; session: SyncSession | null }> {
+  return requestJson<{ ok: boolean; deletedRoom: boolean; session: SyncSession | null }>(
+    `/v1/sync/${encodeCode(code)}/riders/${encodeURIComponent(riderId)}`,
+    {
+      method: "DELETE",
+      headers: tokenHeaders(riderToken),
+    },
+  );
+}
+
+export async function createSyncChangeRequest(
+  code: string,
+  riderToken: string,
+  destination: StationId | null,
+): Promise<{ request: SyncDestinationRequest; session: SyncSession; snapshot: SnapshotMeta }> {
+  return requestJson<{
+    request: SyncDestinationRequest;
+    session: SyncSession;
+    snapshot: SnapshotMeta;
+  }>(`/v1/sync/${encodeCode(code)}/requests`, {
+    method: "POST",
+    headers: tokenHeaders(riderToken),
+    body: JSON.stringify({ destination }),
+  });
+}
+
+export async function resolveSyncChangeRequest(
+  code: string,
+  requestId: string,
+  riderToken: string,
+  decision: "APPROVE" | "DECLINE",
+): Promise<{ session: SyncSession; snapshot: SnapshotMeta }> {
+  return requestJson<{ session: SyncSession; snapshot: SnapshotMeta }>(
+    `/v1/sync/${encodeCode(code)}/requests/${encodeURIComponent(requestId)}/resolve`,
+    {
+      method: "POST",
+      headers: tokenHeaders(riderToken),
+      body: JSON.stringify({ decision }),
+    },
+  );
+}
+
+export async function cancelSyncChangeRequest(
+  code: string,
+  requestId: string,
+  riderToken: string,
+): Promise<{ session: SyncSession; snapshot: SnapshotMeta }> {
+  return requestJson<{ session: SyncSession; snapshot: SnapshotMeta }>(
+    `/v1/sync/${encodeCode(code)}/requests/${encodeURIComponent(requestId)}`,
+    {
+      method: "DELETE",
+      headers: tokenHeaders(riderToken),
     },
   );
 }
@@ -372,7 +510,7 @@ export async function planSyncSession(
     session: SyncSession;
     itinerary: SyncItinerary | null;
     snapshot: SnapshotMeta;
-  }>(`/v1/sync/${encodeURIComponent(code.trim().toUpperCase())}/plan`, {
+  }>(`/v1/sync/${encodeCode(code)}/plan`, {
     method: "POST",
     body: JSON.stringify(params ?? {}),
   });

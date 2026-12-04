@@ -89,7 +89,7 @@ export const HOME_COPY = {
       tabLabel: "Sync",
       title: "Multi-station train syncing",
       bullets: [
-        "Two riders from different stations, one train",
+        "Riders from different stations, one train",
         "Finds the same train or best meeting station",
         "Updates calmly if delays shift the plan",
       ],
@@ -160,6 +160,7 @@ export const STORAGE_KEYS = {
   dismissedAlerts: "tidebound.dismissedAlerts",
   fareCategory: "tidebound.fareCategory",
   syncRiders: "tidebound.syncRiders",
+  syncTokens: "tidebound.syncTokens",
   activeSync: "tidebound.activeSync",
   stopAlarms: "tidebound.stopAlarms",
   heroPlayed: "tidebound.heroPlayed",

@@ -29,11 +29,19 @@ export const DEFAULT_SYNC_SEARCH_WINDOW_SEC = 2 * 3600;
 export const MIN_BUS_TRANSFER_BUFFER_SEC = 600;
 const BUS_XFER_OPTS = { minBusTransferBufferSec: MIN_BUS_TRANSFER_BUFFER_SEC };
 
+export interface SyncLockedTrip {
+  tripId: string;
+  /** Non-skipped stop index along the trip from which downstream exits/transfers remain valid. */
+  currentStopIndex: number;
+}
+
 export interface SyncRiderInput {
   id: string;
   origin: StationId;
   /** Earliest time this rider can depart their origin (seconds since midnight). Defaults to `params.timeSec`. */
   earliestDepartureSec?: number;
+  /** Set when this rider is already riding a moving train (`BOARDED`). */
+  lockedTrip?: SyncLockedTrip;
 }
 
 export interface PlanSyncParams {
@@ -74,7 +82,12 @@ export interface SyncRiderPlan {
 export type SyncKind = "same-train" | "nexus-board" | "nexus-meet";
 
 export interface SyncRequestSnapshot {
-  riders: Array<{ id: string; origin: StationId; earliestDepartureSec: number }>;
+  riders: Array<{
+    id: string;
+    origin: StationId;
+    earliestDepartureSec: number;
+    lockedTrip?: SyncLockedTrip;
+  }>;
   destination?: StationId;
   nexusHint?: StationId;
   serviceDate: string;
@@ -146,6 +159,13 @@ interface NormalizedRider {
   id: string;
   origin: StationId;
   earliestDepartureSec: number;
+  lockedTrip?: SyncLockedTrip;
+}
+
+interface ResolvedLockedTrip {
+  rt: ResolvedTrip;
+  stops: ResolvedStop[];
+  anchorStop: ResolvedStop;
 }
 
 function lineLabel(index: TransitIndex, lineId: string): string {
@@ -349,50 +369,15 @@ function scoreAndFinalizeSync(
   };
 }
 
-/** Compute earliest arrival time per reachable station within `maxTransfers` rounds for a rider. */
-function computeReachableStations(
+function expandReachableFrontier(
   index: TransitIndex,
   activeTrips: ResolvedTrip[],
-  origin: StationId,
-  minDepSec: number,
   maxArrSec: number,
   maxTransfers: number,
+  bestAtStation: Map<StationId, number>,
+  initialFrontier: Map<string, { arrSec: number; routeId: string }>,
 ): Map<StationId, number> {
-  const bestAtStation = new Map<StationId, number>();
-  bestAtStation.set(origin, minDepSec);
-
-  let frontierByPlatform = new Map<string, { arrSec: number; routeId: string }>();
-
-  // Round 0
-  for (const rt of activeTrips) {
-    const stops = rt.stops;
-    if (stops.length < 2) continue;
-    let boarded = false;
-    for (let i = 0; i < stops.length; i++) {
-      const stop = stops[i]!;
-      if (stop.skipped) continue;
-      if (!boarded) {
-        if (
-          stop.stationId === origin &&
-          stop.departureSec >= minDepSec &&
-          stop.departureSec <= maxArrSec
-        ) {
-          boarded = true;
-        }
-        continue;
-      }
-      if (stop.arrivalSec > maxArrSec) break;
-      const curBest = bestAtStation.get(stop.stationId);
-      if (curBest === undefined || stop.arrivalSec < curBest) {
-        bestAtStation.set(stop.stationId, stop.arrivalSec);
-      }
-      const key = `${stop.platformStopId}|${rt.route.routeId}`;
-      const prevF = frontierByPlatform.get(key);
-      if (!prevF || stop.arrivalSec < prevF.arrSec) {
-        frontierByPlatform.set(key, { arrSec: stop.arrivalSec, routeId: rt.route.routeId });
-      }
-    }
-  }
+  let frontierByPlatform = initialFrontier;
 
   for (let k = 1; k <= maxTransfers; k++) {
     if (frontierByPlatform.size === 0) break;
@@ -455,6 +440,142 @@ function computeReachableStations(
   }
 
   return bestAtStation;
+}
+
+/** Compute earliest arrival time per reachable station within `maxTransfers` rounds for a rider. */
+function computeReachableStations(
+  index: TransitIndex,
+  activeTrips: ResolvedTrip[],
+  origin: StationId,
+  minDepSec: number,
+  maxArrSec: number,
+  maxTransfers: number,
+): Map<StationId, number> {
+  const bestAtStation = new Map<StationId, number>();
+  bestAtStation.set(origin, minDepSec);
+
+  const frontierByPlatform = new Map<string, { arrSec: number; routeId: string }>();
+
+  // Round 0
+  for (const rt of activeTrips) {
+    const stops = rt.stops;
+    if (stops.length < 2) continue;
+    let boarded = false;
+    for (let i = 0; i < stops.length; i++) {
+      const stop = stops[i]!;
+      if (stop.skipped) continue;
+      if (!boarded) {
+        if (
+          stop.stationId === origin &&
+          stop.departureSec >= minDepSec &&
+          stop.departureSec <= maxArrSec
+        ) {
+          boarded = true;
+        }
+        continue;
+      }
+      if (stop.arrivalSec > maxArrSec) break;
+      const curBest = bestAtStation.get(stop.stationId);
+      if (curBest === undefined || stop.arrivalSec < curBest) {
+        bestAtStation.set(stop.stationId, stop.arrivalSec);
+      }
+      const key = `${stop.platformStopId}|${rt.route.routeId}`;
+      const prevF = frontierByPlatform.get(key);
+      if (!prevF || stop.arrivalSec < prevF.arrSec) {
+        frontierByPlatform.set(key, { arrSec: stop.arrivalSec, routeId: rt.route.routeId });
+      }
+    }
+  }
+
+  return expandReachableFrontier(
+    index,
+    activeTrips,
+    maxArrSec,
+    maxTransfers,
+    bestAtStation,
+    frontierByPlatform,
+  );
+}
+
+/** Compute earliest arrival per reachable station starting strictly aboard a locked moving train. */
+function computeLockedReachableStations(
+  index: TransitIndex,
+  activeTrips: ResolvedTrip[],
+  locked: ResolvedLockedTrip,
+  maxArrSec: number,
+  maxTransfers: number,
+): Map<StationId, number> {
+  const bestAtStation = new Map<StationId, number>();
+  const frontierByPlatform = new Map<string, { arrSec: number; routeId: string }>();
+
+  for (const stop of locked.stops) {
+    if (stop.arrivalSec > maxArrSec) break;
+    const curBest = bestAtStation.get(stop.stationId);
+    if (curBest === undefined || stop.arrivalSec < curBest) {
+      bestAtStation.set(stop.stationId, stop.arrivalSec);
+    }
+    const key = `${stop.platformStopId}|${locked.rt.route.routeId}`;
+    const prevF = frontierByPlatform.get(key);
+    if (!prevF || stop.arrivalSec < prevF.arrSec) {
+      frontierByPlatform.set(key, { arrSec: stop.arrivalSec, routeId: locked.rt.route.routeId });
+    }
+  }
+
+  return expandReachableFrontier(
+    index,
+    activeTrips,
+    maxArrSec,
+    maxTransfers,
+    bestAtStation,
+    frontierByPlatform,
+  );
+}
+
+function buildLockedFeederPareto(
+  index: TransitIndex,
+  activeTrips: ResolvedTrip[],
+  locked: ResolvedLockedTrip,
+  nexusId: StationId,
+  upperArrSec: number,
+  maxTransfersPerRider: number,
+): TripLeg[][] {
+  const results: TripLeg[][] = [];
+  for (let i = 1; i < locked.stops.length; i++) {
+    const exitStop = locked.stops[i]!;
+    if (exitStop.arrivalSec > upperArrSec) break;
+    const lockedLeg = buildTripLeg(locked.rt, locked.anchorStop.stopIndex, exitStop.stopIndex);
+    if (exitStop.stationId === nexusId) {
+      results.push([lockedLeg]);
+      continue;
+    }
+    if (maxTransfersPerRider < 2) continue;
+    const subPareto = findLatestDeparturePareto(
+      index,
+      activeTrips,
+      exitStop.stationId,
+      nexusId,
+      exitStop.arrivalSec,
+      upperArrSec,
+      maxTransfersPerRider - 1,
+      BUS_XFER_OPTS,
+    );
+    for (const rest of subPareto) {
+      if (rest.length === 0) continue;
+      const firstRest = rest[0]!;
+      const minXfer = getTransferTimeSec(
+        index,
+        lockedLeg.destinationPlatformStopId,
+        firstRest.originPlatformStopId,
+        lockedLeg.routeId,
+        firstRest.routeId,
+        BUS_XFER_OPTS,
+      );
+      if (minXfer !== null && firstRest.departureSec - lockedLeg.arrivalSec >= minXfer) {
+        results.push([lockedLeg, ...rest]);
+      }
+    }
+  }
+  return results;
 }
 
 const KIND_PRIORITY: Record<SyncKind, number> = {
@@ -542,6 +663,7 @@ export function planSync(
       id: r.id,
       origin: r.origin,
       earliestDepartureSec: r.earliestDepartureSec ?? params.timeSec,
+      ...(r.lockedTrip ? { lockedTrip: r.lockedTrip } : {}),
     };
   });
 
@@ -599,7 +721,27 @@ function planSyncWithTransferCap(
     includeBus,
   };
 
-  const minOriginDep = Math.min(...riders.map((r) => r.earliestDepartureSec));
+  const lockedByRider: Array<ResolvedLockedTrip | null> = [];
+  for (const r of riders) {
+    if (!r.lockedTrip) {
+      lockedByRider.push(null);
+      continue;
+    }
+    const trip = index.tripById.get(r.lockedTrip.tripId);
+    if (!trip) return null;
+    const rt = resolveTripSchedule(trip, index, overlay, params.serviceDate);
+    if (rt.canceled) return null;
+    const stops = rt.stops.filter(
+      (s) => !s.skipped && s.stopIndex >= r.lockedTrip!.currentStopIndex,
+    );
+    if (stops.length === 0) return null;
+    lockedByRider.push({ rt, stops, anchorStop: stops[0]! });
+  }
+
+  const minOriginDep = Math.min(
+    ...riders.map((r) => r.earliestDepartureSec),
+    ...lockedByRider.flatMap((l) => (l ? [l.anchorStop.arrivalSec] : [])),
+  );
   const maxOriginDep = Math.max(...riders.map((r) => r.earliestDepartureSec));
   const maxTimeHorizon = maxOriginDep + searchWindowSec + 5400;
 
@@ -629,16 +771,27 @@ function planSyncWithTransferCap(
     }
   }
 
-  const reachableByRider = riders.map((r) =>
-    computeReachableStations(
+  const reachableByRider = riders.map((r, rIdx) => {
+    const locked = lockedByRider[rIdx];
+    const maxArr = r.earliestDepartureSec + searchWindowSec + 3600;
+    if (locked) {
+      return computeLockedReachableStations(
+        index,
+        activeTrips,
+        locked,
+        Math.max(maxArr, locked.anchorStop.arrivalSec + searchWindowSec + 3600),
+        maxTransfersPerRider,
+      );
+    }
+    return computeReachableStations(
       index,
       activeTrips,
       r.origin,
       r.earliestDepartureSec,
-      r.earliestDepartureSec + searchWindowSec + 3600,
+      maxArr,
       maxTransfersPerRider,
-    ),
-  );
+    );
+  });
 
   let bestSync: SyncItinerary | null = null;
   const consider = (candidate: SyncItinerary | null) => {
@@ -652,6 +805,7 @@ function planSyncWithTransferCap(
   // stay at destination with zero-leg drafts rather than taking an out-and-back loop.
   if (
     params.destination !== undefined &&
+    !lockedByRider.some((l) => l !== null) &&
     riders.every((r) => r.origin === params.destination) &&
     (!params.nexusHint || params.nexusHint === params.destination)
   ) {
@@ -690,7 +844,22 @@ function planSyncWithTransferCap(
     // For each rider, find valid boarding indices on `rt`
     const boardOptionsPerRider: number[][] = [];
     let allCanBoard = true;
-    for (const rider of riders) {
+    for (let rIdx = 0; rIdx < riders.length; rIdx++) {
+      const rider = riders[rIdx]!;
+      const locked = lockedByRider[rIdx];
+      if (locked) {
+        if (rt.trip.id !== locked.rt.trip.id) {
+          allCanBoard = false;
+          break;
+        }
+        const anchorIdx = activeStops.findIndex((s) => s.stopIndex === locked.anchorStop.stopIndex);
+        if (anchorIdx === -1) {
+          allCanBoard = false;
+          break;
+        }
+        boardOptionsPerRider.push([anchorIdx]);
+        continue;
+      }
       const indices: number[] = [];
       for (let i = 0; i < activeStops.length; i++) {
         const s = activeStops[i]!;
@@ -799,6 +968,7 @@ function planSyncWithTransferCap(
     if (earliestReach === undefined || earliestReach > upperArrSec) {
       return [];
     }
+    const locked = lockedByRider[riderIdx];
     const key = `${rider.id}|${nexusId}`;
     const cachedList = reverseMemo.get(key);
     if (cachedList) {
@@ -819,16 +989,25 @@ function planSyncWithTransferCap(
         }
       }
     }
-    const pareto = findLatestDeparturePareto(
-      index,
-      activeTrips,
-      rider.origin,
-      nexusId,
-      rider.earliestDepartureSec,
-      upperArrSec,
-      maxTransfersPerRider,
-      BUS_XFER_OPTS,
-    );
+    const pareto = locked
+      ? buildLockedFeederPareto(
+          index,
+          activeTrips,
+          locked,
+          nexusId,
+          upperArrSec,
+          maxTransfersPerRider,
+        )
+      : findLatestDeparturePareto(
+          index,
+          activeTrips,
+          rider.origin,
+          nexusId,
+          rider.earliestDepartureSec,
+          upperArrSec,
+          maxTransfersPerRider,
+          BUS_XFER_OPTS,
+        );
     if (cachedList) {
       cachedList.push({ upper: upperArrSec, pareto });
     } else {
@@ -876,7 +1055,13 @@ function planSyncWithTransferCap(
 
       // Without an explicit destination, only consider nexus-board on `rt` if at
       // least one rider actually starts on `rt` (before/at meetStop) so there is a real shared train.
-      const directBoardIdxPerRider = riders.map((rider) => {
+      const directBoardIdxPerRider = riders.map((rider, rIdx) => {
+        const locked = lockedByRider[rIdx];
+        if (locked) {
+          if (rt.trip.id !== locked.rt.trip.id) return -1;
+          const idx = activeStops.findIndex((s) => s.stopIndex === locked.anchorStop.stopIndex);
+          return idx !== -1 && idx <= mIdx ? idx : -1;
+        }
         for (let i = 0; i <= mIdx; i++) {
           const s = activeStops[i]!;
           if (
@@ -987,8 +1172,9 @@ function planSyncWithTransferCap(
         continue;
       }
 
-      // Rider needs a feeder itinerary from rider.origin -> nexusId to board `rt` at `meetStop`
-      if (rider.origin === nexusId) {
+      // Rider needs a feeder itinerary from rider.origin (or locked anchor) -> nexusId to board `rt` at `meetStop`
+      const locked = lockedByRider[rIdx];
+      if (!locked && rider.origin === nexusId) {
         // Starts right at nexusId and boards `rt` directly
         const legEndIdx = params.destination ? destStopIdx : mIdx;
         const sharedLeg = buildTripLeg(rt, meetStop.stopIndex, activeStops[legEndIdx]!.stopIndex);
@@ -1007,7 +1193,56 @@ function planSyncWithTransferCap(
         continue;
       }
 
+      if (locked && locked.anchorStop.stationId === nexusId) {
+        const minXfer = getTransferTimeSec(
+          index,
+          locked.anchorStop.platformStopId,
+          meetStop.platformStopId,
+          locked.rt.route.routeId,
+          rt.route.routeId,
+          BUS_XFER_OPTS,
+        );
+        const wait = meetStop.departureSec - locked.anchorStop.arrivalSec;
+        if (
+          minXfer === null ||
+          wait < minXfer ||
+          (!allowRelaxedPadding && (wait < minPaddingSec || wait > maxPaddingSec))
+        ) {
+          candidateValid = false;
+          break;
+        }
+        const legEndIdx = params.destination ? destStopIdx : mIdx;
+        const sharedLeg = buildTripLeg(rt, meetStop.stopIndex, activeStops[legEndIdx]!.stopIndex);
+        const meetXfer: TripTransfer = {
+          stationId: nexusId,
+          fromPlatformStopId: locked.anchorStop.platformStopId,
+          fromPlatformCode: locked.anchorStop.platformCode,
+          toPlatformStopId: sharedLeg.originPlatformStopId,
+          toPlatformCode: sharedLeg.originPlatformCode,
+          fromRouteId: locked.rt.route.routeId,
+          toRouteId: rt.route.routeId,
+          minTransferSec: minXfer,
+          waitSec: wait,
+          marginSec: wait - minXfer,
+        };
+        riderDrafts.push({
+          rider,
+          approachLegs: [],
+          approachTransfers: [],
+          sharedLeg,
+          legs: [sharedLeg],
+          transfers: [meetXfer],
+          departureSec: locked.anchorStop.arrivalSec,
+          arrivalAtMeetSec: locked.anchorStop.arrivalSec,
+          finalArrivalSec: finalArr,
+          meetWaitSec: wait,
+        });
+        continue;
+      }
+
       // 1. Ideal padding query: arrive <= meetStop.departureSec - minPaddingSec
+      const riderFloorSec = locked ? locked.anchorStop.arrivalSec : rider.earliestDepartureSec;
+      const feederOrigin = locked ? locked.anchorStop.stationId : rider.origin;
       const idealUpper = meetStop.departureSec - minPaddingSec;
       const feederCandidates: Array<{
         approachLegs: TripLeg[];
@@ -1022,7 +1257,7 @@ function planSyncWithTransferCap(
           const built = buildFeederPlanFromLegs(
             index,
             params.serviceDate,
-            rider.origin,
+            feederOrigin,
             nexusId,
             legs,
             fareCategory,
@@ -1037,7 +1272,7 @@ function planSyncWithTransferCap(
             continue;
           }
           const firstDep = built.approachLegs[0]!.departureSec;
-          const originWait = Math.max(0, firstDep - rider.earliestDepartureSec);
+          const originWait = locked ? 0 : Math.max(0, firstDep - rider.earliestDepartureSec);
           const internalWait = built.approachTransfers.reduce((s, x) => s + x.waitSec, 0);
           const padPen = computePaddingPenalty(
             "nexus-board",
@@ -1055,7 +1290,7 @@ function planSyncWithTransferCap(
         }
       };
 
-      if (idealUpper >= rider.earliestDepartureSec) {
+      if (idealUpper >= riderFloorSec) {
         evalParetoList(queryFeederPareto(rider, rIdx, nexusId, idealUpper));
       }
 
@@ -1155,7 +1390,102 @@ function planSyncWithTransferCap(
       const optionsPerRider: TripItinerary[][] = [];
       let viable = true;
 
-      for (const rider of riders) {
+      for (let rIdx = 0; rIdx < riders.length; rIdx++) {
+        const rider = riders[rIdx]!;
+        const locked = lockedByRider[rIdx];
+        if (locked) {
+          if (locked.anchorStop.stationId === nexusId) {
+            optionsPerRider.push([
+              {
+                origin: nexusId,
+                destination: nexusId,
+                serviceDate: params.serviceDate,
+                legs: [],
+                transfers: [],
+                departureSec: locked.anchorStop.arrivalSec,
+                arrivalSec: locked.anchorStop.arrivalSec,
+                durationSec: 0,
+                transferCount: 0,
+                fareCents: 0,
+                fareCategory: String(fareCategory),
+              },
+            ]);
+            continue;
+          }
+          const lockedItins: TripItinerary[] = [];
+          for (let i = 1; i < locked.stops.length; i++) {
+            const exitStop = locked.stops[i]!;
+            const lockedLeg = buildTripLeg(
+              locked.rt,
+              locked.anchorStop.stopIndex,
+              exitStop.stopIndex,
+            );
+            if (exitStop.stationId === nexusId) {
+              const directItin = assembleItinerary(
+                index,
+                params.serviceDate,
+                locked.anchorStop.stationId,
+                nexusId,
+                [lockedLeg],
+                fareCategory,
+                BUS_XFER_OPTS,
+              );
+              if (directItin) lockedItins.push(directItin);
+              continue;
+            }
+            if (
+              maxTransfersPerRider < 2 ||
+              !index.stationById.get(exitStop.stationId)?.isTransfer
+            ) {
+              continue;
+            }
+            const subTrips = planTrip(data, overlay, {
+              origin: exitStop.stationId,
+              destination: nexusId,
+              serviceDate: params.serviceDate,
+              timeSec: exitStop.arrivalSec,
+              mode: "departAt",
+              maxTransfers: maxTransfersPerRider - 1,
+              maxResults: 3,
+              searchWindowSec,
+              fareCategory,
+              includeBus,
+              minBusTransferBufferSec: MIN_BUS_TRANSFER_BUFFER_SEC,
+            });
+            for (const sub of subTrips) {
+              if (sub.legs.length === 0) continue;
+              const minXfer = getTransferTimeSec(
+                index,
+                lockedLeg.destinationPlatformStopId,
+                sub.legs[0]!.originPlatformStopId,
+                lockedLeg.routeId,
+                sub.legs[0]!.routeId,
+                BUS_XFER_OPTS,
+              );
+              if (minXfer === null || sub.legs[0]!.departureSec - lockedLeg.arrivalSec < minXfer) {
+                continue;
+              }
+              const fullItin = assembleItinerary(
+                index,
+                params.serviceDate,
+                locked.anchorStop.stationId,
+                nexusId,
+                [lockedLeg, ...sub.legs],
+                fareCategory,
+                BUS_XFER_OPTS,
+              );
+              if (fullItin) lockedItins.push(fullItin);
+            }
+          }
+          if (lockedItins.length === 0) {
+            viable = false;
+            break;
+          }
+          lockedItins.sort((a, b) => a.arrivalSec - b.arrivalSec);
+          optionsPerRider.push(lockedItins.slice(0, 6));
+          continue;
+        }
+
         if (rider.origin === nexusId) {
           // Synthetic zero-leg stay-at-nexus placeholder
           optionsPerRider.push([
@@ -1199,7 +1529,8 @@ function planSyncWithTransferCap(
       // Use every non-stationary rider's itinerary arrival time as an anchor meet time
       const anchorTimes = new Set<number>();
       for (let rIdx = 0; rIdx < riders.length; rIdx++) {
-        if (riders[rIdx]!.origin === nexusId) continue;
+        const curStn = lockedByRider[rIdx]?.anchorStop.stationId ?? riders[rIdx]!.origin;
+        if (curStn === nexusId) continue;
         for (const opt of optionsPerRider[rIdx]!) {
           anchorTimes.add(opt.arrivalSec);
         }
@@ -1212,7 +1543,8 @@ function planSyncWithTransferCap(
         const chosenOpts: TripItinerary[] = [];
         for (let rIdx = 0; rIdx < riders.length; rIdx++) {
           const opts = optionsPerRider[rIdx]!;
-          if (riders[rIdx]!.origin === nexusId) {
+          const curStn = lockedByRider[rIdx]?.anchorStop.stationId ?? riders[rIdx]!.origin;
+          if (curStn === nexusId) {
             chosenOpts.push(opts[0]!);
             continue;
           }

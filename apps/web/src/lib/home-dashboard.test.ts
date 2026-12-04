@@ -87,6 +87,9 @@ describe("home dashboard helpers", () => {
       createdAtMs: 1_000,
       updatedAtMs: 1_000,
       expiresAtMs: 100_000,
+      hostRiderId: "rider-you",
+      isLocked: false,
+      revision: 1,
       riders: [
         { id: "rider-you", label: "You", origin: "FRMT", joinedAtMs: 1_000 },
         { id: "rider-maya", label: "Maya", origin: "HAYW", joinedAtMs: 2_000 },

@@ -12,7 +12,7 @@ import { DisruptionWatcher } from "./disruptions/watcher";
 import { BartPoller } from "./poller/bart-poller";
 import { FileRawFeedLogger, NoopRawFeedLogger, type RawFeedLogger } from "./poller/raw-logger";
 import { WebPushService } from "./push/push-service";
-import { attachRealtime } from "./realtime/socket";
+import { attachRealtime, type SyncBroadcastMeta } from "./realtime/socket";
 import { getStaticData } from "./static-data";
 import { InMemorySessionStore } from "./stores/session-store";
 import { InMemorySnapshotStore } from "./stores/snapshot-store";
@@ -60,7 +60,7 @@ export function createBackendServer(options: BackendServerOptions = {}): Backend
     (config.logDir ? new FileRawFeedLogger(config.logDir) : new NoopRawFeedLogger());
 
   const broadcastRef: {
-    fn?: (session: SyncSession, snapshot: RealtimeSnapshot) => void;
+    fn?: (session: SyncSession, snapshot: RealtimeSnapshot, meta?: SyncBroadcastMeta) => void;
   } = {};
 
   const disruptionWatcher =
@@ -90,8 +90,8 @@ export function createBackendServer(options: BackendServerOptions = {}): Backend
     nowMs,
     disruptionWatcher,
     pushService,
-    onSessionPlanned: (session, snapshot) => {
-      broadcastRef.fn?.(session, snapshot);
+    onSessionPlanned: (session, snapshot, meta) => {
+      broadcastRef.fn?.(session, snapshot, meta);
     },
   });
 

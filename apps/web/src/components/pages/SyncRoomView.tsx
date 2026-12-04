@@ -20,7 +20,20 @@ import { Button } from "@/components/ui/Button";
 import { FilterChip } from "@/components/ui/FilterChip";
 import { StationPicker } from "@/components/ui/StationPicker";
 import { TextInput } from "@/components/ui/TextInput";
-import { ApiError, getSyncSession, joinSyncSession, planSyncSession } from "@/lib/api";
+import {
+  ApiError,
+  cancelSyncChangeRequest,
+  createSyncChangeRequest,
+  endSyncSession,
+  getSyncSession,
+  joinSyncSession,
+  planSyncSession,
+  removeSyncRider,
+  resolveSyncChangeRequest,
+  transferSyncHost,
+  updateSyncRider,
+  updateSyncSession,
+} from "@/lib/api";
 import { getStationName } from "@/lib/bart-static";
 import { formatShareCode } from "@/lib/format";
 import { useLiveData } from "@/lib/live-data";
@@ -40,11 +53,23 @@ import {
   type PushEnvironment,
 } from "@/lib/push";
 import { diffItineraryFields, pickLocalRiderPlan } from "@/lib/sync-perspective";
-import { clearStoredRiderId, readStoredRiderId, writeStoredRiderId } from "@/lib/sync-storage";
+import {
+  clearStoredRiderCredentials,
+  readStoredRiderId,
+  readStoredRiderToken,
+  writeStoredRiderCredentials,
+} from "@/lib/sync-storage";
 import type { SyncSession } from "@/lib/types";
 import { useSyncAvailabilityCheck } from "@/lib/use-sync-check";
 
 import styles from "./SyncRoomView.module.css";
+
+function mergeByRevision(cur: SyncSession | null, next: SyncSession): SyncSession {
+  if (cur && next.revision < cur.revision) {
+    return cur;
+  }
+  return next;
+}
 
 export function SyncRoomView({ code }: { code: string }) {
   const router = useRouter();
@@ -60,18 +85,37 @@ export function SyncRoomView({ code }: { code: string }) {
   const [session, setSession] = useState<SyncSession | null>(initialSession);
   const [loading, setLoading] = useState(!SAMPLE_DATA_ONLY);
   const [myRiderId, setMyRiderId] = useState<string | null>(null);
+  const [myRiderToken, setMyRiderToken] = useState<string | null>(null);
   const myRiderIdRef = useRef<string | null>(null);
   myRiderIdRef.current = myRiderId;
   const [triggerKey, setTriggerKey] = useState(0);
+  const [terminatedMessage, setTerminatedMessage] = useState<string | null>(null);
 
-  // Join form for non-riders or expired/unknown code fallback
+  // Join form for non-riders (supports joining 2..5 rider rooms in progress unless locked/full)
   const [joinOrigin, setJoinOrigin] = useState<StationId | null>("HAYW");
   const [joinName, setJoinName] = useState("");
   const [joinError, setJoinError] = useState<string | null>(null);
   const [joinBusy, setJoinBusy] = useState(false);
   const [isParticipant, setIsParticipant] = useState(SAMPLE_DATA_ONLY);
+  const [watchOnly, setWatchOnly] = useState(false);
   const [syncPushEnv, setSyncPushEnv] = useState<PushEnvironment>("unsupported");
   const [syncPushActive, setSyncPushActive] = useState(false);
+
+  // Inline self-edit & host/rider controls (Slice B)
+  const [editingSelf, setEditingSelf] = useState(false);
+  const [editOrigin, setEditOrigin] = useState<StationId | null>(null);
+  const [editLabel, setEditLabel] = useState("");
+  const [editBusy, setEditBusy] = useState(false);
+  const [editError, setEditError] = useState<string | null>(null);
+  const [actionBusyRiderId, setActionBusyRiderId] = useState<string | null>(null);
+  const [hostControlsOpen, setHostControlsOpen] = useState(false);
+  const [hostDestInput, setHostDestInput] = useState<StationId | null>(null);
+  const [hostBusy, setHostBusy] = useState(false);
+  const [confirmEndOpen, setConfirmEndOpen] = useState(false);
+  const [suggestOpen, setSuggestOpen] = useState(false);
+  const [suggestDest, setSuggestDest] = useState<StationId | null>(null);
+  const [suggestBusy, setSuggestBusy] = useState(false);
+  const [leaveBusy, setLeaveBusy] = useState(false);
 
   useEffect(() => {
     setSyncPushEnv(detectPushEnvironment());
@@ -102,10 +146,13 @@ export function SyncRoomView({ code }: { code: string }) {
     }
 
     const storedRider = readStoredRiderId(normalized);
+    const storedToken = readStoredRiderToken(normalized);
     setMyRiderId(storedRider);
+    setMyRiderToken(storedToken);
     myRiderIdRef.current = storedRider;
     setLoading(true);
     setJoinError(null);
+    setTerminatedMessage(null);
 
     let cancelled = false;
     const controller = new AbortController();
@@ -122,14 +169,14 @@ export function SyncRoomView({ code }: { code: string }) {
         if (recognized) {
           setActiveSync(res.session.code, res.session.expiresAtMs);
         }
-        setIsParticipant(recognized || res.session.status !== "WAITING");
+        setIsParticipant(recognized || res.session.isLocked || res.session.riders.length >= 5);
         setLoading(false);
       })
       .catch((err: unknown) => {
         if (cancelled) return;
         if (err instanceof ApiError && err.status === 404) {
           clearActiveSync(normalized);
-          clearStoredRiderId(normalized);
+          clearStoredRiderCredentials(normalized);
           setSession(null);
           setLoading(false);
           return;
@@ -141,7 +188,7 @@ export function SyncRoomView({ code }: { code: string }) {
           const recognized = Boolean(
             storedRider && cached.riders.some((r) => r.id === storedRider),
           );
-          setIsParticipant(recognized || cached.status !== "WAITING");
+          setIsParticipant(recognized || cached.isLocked || cached.riders.length >= 5);
         } else {
           setSession(null);
         }
@@ -161,22 +208,39 @@ export function SyncRoomView({ code }: { code: string }) {
         setSocketDisconnected(false);
         reportSnapshot(payload.snapshot);
         writeStoredSyncSession(payload.session);
-        setSession((cur) => {
-          if (
-            cur &&
-            cur.updatedAtMs === payload.session.updatedAtMs &&
-            cur.status === payload.session.status
-          ) {
-            return cur;
-          }
-          return payload.session;
-        });
+        setSession((cur) => mergeByRevision(cur, payload.session));
         setLoading(false);
       },
       onUpdate: (payload) => {
         if (cancelled) return;
         setSocketDisconnected(false);
         reportSnapshot(payload.snapshot);
+
+        if (payload.event === "ROOM_ENDED") {
+          clearActiveSync(normalized);
+          clearStoredRiderCredentials(normalized);
+          setSession(null);
+          setTerminatedMessage(payload.changeSummary ?? "This sync was ended by the host.");
+          return;
+        }
+
+        if (
+          payload.event === "RIDER_KICKED" &&
+          payload.kickedRiderId &&
+          payload.kickedRiderId === myRiderIdRef.current
+        ) {
+          clearActiveSync(normalized);
+          clearStoredRiderCredentials(normalized);
+          setMyRiderId(null);
+          setMyRiderToken(null);
+          setIsParticipant(false);
+          setTerminatedMessage(
+            payload.kickedByLabel
+              ? `You were removed from this sync by ${payload.kickedByLabel}.`
+              : "You were removed from this sync.",
+          );
+          return;
+        }
 
         // DESIGN.md §10.8: quiet ADJUSTED suppression under 60s when the plan itself didn't change.
         if (
@@ -186,9 +250,11 @@ export function SyncRoomView({ code }: { code: string }) {
         ) {
           setSession((cur) => {
             if (!cur) return payload.session;
+            if (payload.session.revision < cur.revision) return cur;
             const next = {
               ...cur,
               updatedAtMs: payload.session.updatedAtMs,
+              revision: payload.session.revision,
               lastSnapshotVersion: payload.session.lastSnapshotVersion,
               itinerary: payload.itinerary ?? payload.session.itinerary,
             };
@@ -200,6 +266,7 @@ export function SyncRoomView({ code }: { code: string }) {
 
         if (payload.event === "BROKEN") {
           setSession((cur) => {
+            if (cur && payload.session.revision < cur.revision) return cur;
             const next = {
               ...payload.session,
               itinerary: payload.brokenItinerary ?? cur?.itinerary ?? null,
@@ -214,6 +281,7 @@ export function SyncRoomView({ code }: { code: string }) {
         }
 
         setSession((cur) => {
+          if (cur && payload.session.revision < cur.revision) return cur;
           const changedFields = diffItineraryFields(
             cur?.itinerary,
             payload.itinerary,
@@ -233,7 +301,7 @@ export function SyncRoomView({ code }: { code: string }) {
       onError: () => {
         if (cancelled) return;
         clearActiveSync(normalized);
-        clearStoredRiderId(normalized);
+        clearStoredRiderCredentials(normalized);
         setSession(null);
         setLoading(false);
       },
@@ -276,7 +344,20 @@ export function SyncRoomView({ code }: { code: string }) {
   const joinAvailability = useSyncAvailabilityCheck({
     origin: joinOrigin,
     code: normalized,
-    enabled: !SAMPLE_DATA_ONLY && !isParticipant && session?.status === "WAITING",
+    enabled:
+      !SAMPLE_DATA_ONLY &&
+      !isParticipant &&
+      !watchOnly &&
+      session !== null &&
+      !session.isLocked &&
+      session.riders.length < 5,
+  });
+
+  const editAvailability = useSyncAvailabilityCheck({
+    origin: editOrigin,
+    destination: session?.destination,
+    nexusHint: session?.nexusHint,
+    enabled: !SAMPLE_DATA_ONLY && editingSelf && editOrigin !== null,
   });
 
   useEffect(() => {
@@ -286,7 +367,7 @@ export function SyncRoomView({ code }: { code: string }) {
     }
 
     if (session.status === "WAITING") {
-      document.title = "Waiting for your friend | Tidebound";
+      document.title = "Waiting for riders | Tidebound";
     } else if (session.status === "SYNC_OK" && boardInMinutes !== null) {
       document.title = `In sync, board in ${boardInMinutes} min | Tidebound`;
     } else if (session.status === "ADJUSTED" && boardInMinutes !== null) {
@@ -298,14 +379,179 @@ export function SyncRoomView({ code }: { code: string }) {
     }
   }, [boardInMinutes, normalized, session]);
 
-  const handleLeaveSync = () => {
+  const myRider = useMemo(
+    () => (myRiderId ? (session?.riders.find((r) => r.id === myRiderId) ?? null) : null),
+    [myRiderId, session],
+  );
+  const isRecognizedRider = Boolean(myRider);
+  const isHost = Boolean(session && myRider && session.hostRiderId === myRider.id);
+
+  const handleLeaveSync = async () => {
+    if (!SAMPLE_DATA_ONLY && myRiderId && myRiderToken) {
+      setLeaveBusy(true);
+      try {
+        await removeSyncRider(normalized, myRiderId, myRiderToken);
+      } catch {
+        // Proceed with local cleanup even if offline/expired.
+      } finally {
+        setLeaveBusy(false);
+      }
+    }
     if (!SAMPLE_DATA_ONLY) {
       void unregisterSyncPush(normalized);
     }
-    clearStoredRiderId(normalized);
+    clearStoredRiderCredentials(normalized);
     clearActiveSync(normalized);
     showToast("Left sync");
     router.push("/sync");
+  };
+
+  const handleSaveSelfEdit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!myRider || !myRiderToken || !editOrigin) return;
+    setEditBusy(true);
+    setEditError(null);
+    try {
+      const res = await updateSyncRider(normalized, myRider.id, myRiderToken, {
+        origin: editOrigin,
+        label: editLabel.trim() || undefined,
+      });
+      reportSnapshot(res.snapshot);
+      writeStoredSyncSession(res.session);
+      setSession((cur) => mergeByRevision(cur, res.session));
+      setEditingSelf(false);
+      setTriggerKey((k) => k + 1);
+      showToast("Updated your station");
+    } catch (err) {
+      setEditError(err instanceof ApiError ? err.message : "Could not update your details.");
+    } finally {
+      setEditBusy(false);
+    }
+  };
+
+  const handleRemoveRider = async (targetRiderId: string) => {
+    if (!myRiderToken) return;
+    setActionBusyRiderId(targetRiderId);
+    try {
+      const res = await removeSyncRider(normalized, targetRiderId, myRiderToken);
+      if (res.session) {
+        writeStoredSyncSession(res.session);
+        setSession((cur) => mergeByRevision(cur, res.session!));
+      }
+      setTriggerKey((k) => k + 1);
+      showToast("Rider removed");
+    } catch (err) {
+      showToast(err instanceof ApiError ? err.message : "Could not remove rider.");
+    } finally {
+      setActionBusyRiderId(null);
+    }
+  };
+
+  const handleTransferHost = async (nextHostRiderId: string) => {
+    if (!myRiderToken) return;
+    setActionBusyRiderId(nextHostRiderId);
+    try {
+      const res = await transferSyncHost(normalized, myRiderToken, nextHostRiderId);
+      reportSnapshot(res.snapshot);
+      writeStoredSyncSession(res.session);
+      setSession((cur) => mergeByRevision(cur, res.session));
+      showToast("Host transferred");
+    } catch (err) {
+      showToast(err instanceof ApiError ? err.message : "Could not transfer host.");
+    } finally {
+      setActionBusyRiderId(null);
+    }
+  };
+
+  const handleHostSettings = async (patch: {
+    destination?: StationId | null;
+    isLocked?: boolean;
+  }) => {
+    if (!myRiderToken) return;
+    setHostBusy(true);
+    try {
+      const res = await updateSyncSession(normalized, myRiderToken, patch);
+      reportSnapshot(res.snapshot);
+      writeStoredSyncSession(res.session);
+      setSession((cur) => mergeByRevision(cur, res.session));
+      setTriggerKey((k) => k + 1);
+      if (patch.isLocked !== undefined) {
+        showToast(patch.isLocked ? "Room locked" : "Room unlocked");
+      } else {
+        setHostControlsOpen(false);
+        showToast("Destination updated");
+      }
+    } catch (err) {
+      showToast(err instanceof ApiError ? err.message : "Could not update room.");
+    } finally {
+      setHostBusy(false);
+    }
+  };
+
+  const handleEndSyncForAll = async () => {
+    if (!myRiderToken) return;
+    setHostBusy(true);
+    try {
+      await endSyncSession(normalized, myRiderToken);
+      clearStoredRiderCredentials(normalized);
+      clearActiveSync(normalized);
+      showToast("Sync ended");
+      router.push("/sync");
+    } catch (err) {
+      showToast(err instanceof ApiError ? err.message : "Could not end sync.");
+      setHostBusy(false);
+    }
+  };
+
+  const handleSubmitSuggestion = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!myRiderToken || !suggestDest) return;
+    setSuggestBusy(true);
+    try {
+      const res = await createSyncChangeRequest(normalized, myRiderToken, suggestDest);
+      reportSnapshot(res.snapshot);
+      writeStoredSyncSession(res.session);
+      setSession((cur) => mergeByRevision(cur, res.session));
+      setSuggestOpen(false);
+      showToast("Suggestion sent to host");
+    } catch (err) {
+      showToast(err instanceof ApiError ? err.message : "Could not send suggestion.");
+    } finally {
+      setSuggestBusy(false);
+    }
+  };
+
+  const handleResolveRequest = async (requestId: string, decision: "APPROVE" | "DECLINE") => {
+    if (!myRiderToken) return;
+    setHostBusy(true);
+    try {
+      const res = await resolveSyncChangeRequest(normalized, requestId, myRiderToken, decision);
+      reportSnapshot(res.snapshot);
+      writeStoredSyncSession(res.session);
+      setSession((cur) => mergeByRevision(cur, res.session));
+      setTriggerKey((k) => k + 1);
+      showToast(decision === "APPROVE" ? "Destination updated" : "Request declined");
+    } catch (err) {
+      showToast(err instanceof ApiError ? err.message : "Could not resolve request.");
+    } finally {
+      setHostBusy(false);
+    }
+  };
+
+  const handleCancelRequest = async (requestId: string) => {
+    if (!myRiderToken) return;
+    setSuggestBusy(true);
+    try {
+      const res = await cancelSyncChangeRequest(normalized, requestId, myRiderToken);
+      reportSnapshot(res.snapshot);
+      writeStoredSyncSession(res.session);
+      setSession((cur) => mergeByRevision(cur, res.session));
+      showToast("Suggestion canceled");
+    } catch (err) {
+      showToast(err instanceof ApiError ? err.message : "Could not cancel request.");
+    } finally {
+      setSuggestBusy(false);
+    }
   };
 
   const handleEnableSyncPush = () => {
@@ -352,13 +598,20 @@ export function SyncRoomView({ code }: { code: string }) {
         origin: joinOrigin,
         label: joinName.trim() || undefined,
       });
-      writeStoredRiderId(normalized, joined.riderId);
+      writeStoredRiderCredentials(normalized, joined.riderId, joined.riderToken);
       setActiveSync(joined.session.code, joined.session.expiresAtMs);
       setMyRiderId(joined.riderId);
+      setMyRiderToken(joined.riderToken);
       setIsParticipant(true);
-      const planned = await planSyncSession(normalized);
-      reportSnapshot(planned.snapshot);
-      setSession(planned.session);
+      setWatchOnly(false);
+      if (joined.session.riders.length >= 2 && !joined.session.itinerary) {
+        const planned = await planSyncSession(normalized);
+        reportSnapshot(planned.snapshot);
+        setSession(planned.session);
+      } else {
+        reportSnapshot(joined.snapshot);
+        setSession(joined.session);
+      }
       setTriggerKey((k) => k + 1);
       showToast("Joined");
     } catch (err) {
@@ -406,6 +659,24 @@ export function SyncRoomView({ code }: { code: string }) {
     );
   }
 
+  if (terminatedMessage) {
+    return (
+      <div className={`container ${styles.page}`}>
+        <div className={styles.expiredBox} role="status">
+          <h1 className="type-title">Sync ended</h1>
+          <p className="type-body" style={{ color: "var(--text-2)" }}>
+            {terminatedMessage}
+          </p>
+          <div>
+            <Link href="/sync" className="type-small-strong hairline-link">
+              Go to Train Sync
+            </Link>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   // Unknown or expired code (§11.7)
   if (!session) {
     return (
@@ -427,8 +698,8 @@ export function SyncRoomView({ code }: { code: string }) {
     );
   }
 
-  // Non-rider visiting a waiting link `/sync/W8T2N9` -> join panel pre-filled (§11.2 #2)
-  if (!isParticipant && session.status === "WAITING") {
+  // Non-rider visiting an open link `/sync/W8T2N9` -> join panel pre-filled (works even if room already planned for 2..4 riders)
+  if (!isParticipant && !watchOnly && !session.isLocked && session.riders.length < 5) {
     return (
       <div className={`container ${styles.page}`}>
         <h1 className="type-title">Join sync {formatShareCode(session.code)}</h1>
@@ -444,7 +715,7 @@ export function SyncRoomView({ code }: { code: string }) {
           />
           <TextInput
             label="Your name"
-            placeholder="Shown to your friend"
+            placeholder="Shown to the group"
             value={joinName}
             onChange={(e) => setJoinName(e.target.value)}
           />
@@ -460,19 +731,25 @@ export function SyncRoomView({ code }: { code: string }) {
               {joinError}
             </p>
           )}
-          <div>
+          <div className={styles.rightActions}>
             <Button
               type="submit"
               variant="primary"
               mobileLarge
               disabled={
                 joinBusy ||
-                session.riders.length >= 4 ||
+                session.isLocked ||
+                session.riders.length >= 5 ||
                 (joinAvailability !== null && !joinAvailability.canProceed)
               }
             >
-              {joinBusy ? "Joining..." : "Join"}
+              {joinBusy ? "Joining..." : "Join sync"}
             </Button>
+            {session.riders.length >= 2 && (
+              <Button variant="quiet" onClick={() => setWatchOnly(true)}>
+                Just watch live plan
+              </Button>
+            )}
           </div>
         </form>
       </div>
@@ -484,6 +761,7 @@ export function SyncRoomView({ code }: { code: string }) {
   const riderJoinedCount = session.riders.length;
   const showCountdown =
     Boolean(displayRider && firstLeg && boardInMinutes !== null) && session.status !== "WAITING";
+  const pendingReq = session.pendingRequests?.[0] ?? null;
 
   return (
     <div className={`container ${styles.page}`}>
@@ -499,9 +777,75 @@ export function SyncRoomView({ code }: { code: string }) {
             onFindNewPlan={handleFindNewPlan}
           />
 
+          {session.lastChangeSummary && (
+            <p className="type-small" style={{ color: "var(--text-2)" }}>
+              {session.lastChangeSummary}
+            </p>
+          )}
+
+          {!isRecognizedRider && !SAMPLE_DATA_ONLY && (
+            <div className={styles.controlCard}>
+              <p className="type-small" style={{ color: "var(--text-2)" }}>
+                {session.isLocked
+                  ? "This sync is locked by the host (read-only view)."
+                  : session.riders.length >= 5
+                    ? "Room is full (5/5 riders · read-only view)."
+                    : "Viewing live sync."}
+              </p>
+              {!session.isLocked && session.riders.length < 5 && (
+                <div>
+                  <Button variant="secondary" onClick={() => setWatchOnly(false)}>
+                    Join this sync
+                  </Button>
+                </div>
+              )}
+            </div>
+          )}
+
+          {pendingReq && (
+            <div className={styles.controlCard} role="region" aria-label="Destination suggestion">
+              <p className="type-small-strong">
+                {pendingReq.riderLabel} suggested{" "}
+                {pendingReq.destination ? getStationName(pendingReq.destination) : "no destination"}
+              </p>
+              <p className="type-small" style={{ color: "var(--text-2)" }}>
+                {pendingReq.impactSummary}
+              </p>
+              <div className={styles.rightActions}>
+                {isHost && (
+                  <>
+                    <Button
+                      variant="primary"
+                      disabled={hostBusy || !pendingReq.compatible}
+                      onClick={() => void handleResolveRequest(pendingReq.id, "APPROVE")}
+                    >
+                      Approve &amp; replan
+                    </Button>
+                    <Button
+                      variant="secondary"
+                      disabled={hostBusy}
+                      onClick={() => void handleResolveRequest(pendingReq.id, "DECLINE")}
+                    >
+                      Decline
+                    </Button>
+                  </>
+                )}
+                {pendingReq.riderId === myRiderId && (
+                  <Button
+                    variant="quiet"
+                    disabled={suggestBusy}
+                    onClick={() => void handleCancelRequest(pendingReq.id)}
+                  >
+                    Cancel request
+                  </Button>
+                )}
+              </div>
+            </div>
+          )}
+
           {(offline || socketDisconnected) && (
             <p className="type-small" style={{ color: "var(--text-2)" }}>
-              You&apos;ll get the other rider&apos;s updates when you&apos;re back online.
+              You&apos;ll get updates automatically when you&apos;re back online.
             </p>
           )}
 
@@ -532,10 +876,7 @@ export function SyncRoomView({ code }: { code: string }) {
                   )}
                   <MergeDiagram
                     itinerary={activeItinerary}
-                    riderNames={[
-                      session.riders[0]?.label || "You",
-                      session.riders[1]?.label || "Your friend",
-                    ]}
+                    riderNames={session.riders.map((r) => r.label || r.id)}
                     localRiderId={myRiderId}
                     changedFields={session.changedFields}
                     changeTriggerKey={triggerKey}
@@ -557,31 +898,177 @@ export function SyncRoomView({ code }: { code: string }) {
           </div>
 
           <div className={styles.metaCard}>
-            <RiderList session={session} />
+            <RiderList
+              session={session}
+              myRiderId={myRiderId}
+              busyRiderId={actionBusyRiderId}
+              onEditSelf={
+                isRecognizedRider && myRider && myRiderToken
+                  ? () => {
+                      setEditOrigin(myRider.origin);
+                      setEditLabel(myRider.label);
+                      setEditError(null);
+                      setEditingSelf((open) => !open);
+                    }
+                  : undefined
+              }
+              onRemoveRider={isHost && myRiderToken ? handleRemoveRider : undefined}
+              onTransferHost={isHost && myRiderToken ? handleTransferHost : undefined}
+            />
 
-            {(session.destination || session.padding) && (
-              <dl className={styles.tripDetails}>
-                {session.destination && (
-                  <div className={styles.detailRow}>
-                    <dt className="type-small" style={{ color: "var(--text-2)" }}>
-                      Going to
-                    </dt>
-                    <dd className="type-small-strong" style={{ margin: 0 }}>
-                      {getStationName(session.destination)}
-                    </dd>
-                  </div>
+            {editingSelf && myRider && (
+              <form onSubmit={handleSaveSelfEdit} className={styles.inlineEditor}>
+                <StationPicker
+                  label="Your station"
+                  value={editOrigin}
+                  onSelect={(id) => {
+                    setEditOrigin(id);
+                    setEditError(null);
+                  }}
+                />
+                <TextInput
+                  label="Your name"
+                  value={editLabel}
+                  onChange={(e) => setEditLabel(e.target.value)}
+                />
+                <SyncAvailabilityNotice
+                  availability={editAvailability}
+                  onUseStation={(id) => setEditOrigin(id)}
+                />
+                {editError && (
+                  <p
+                    className="type-small"
+                    style={{ color: "var(--signal-critical)" }}
+                    role="alert"
+                  >
+                    {editError}
+                  </p>
                 )}
-                <div className={styles.detailRow}>
-                  <dt className="type-small" style={{ color: "var(--text-2)" }}>
-                    Buffer
-                  </dt>
-                  <dd className="type-small-strong tnum" style={{ margin: 0 }}>
-                    {session.padding.minMinutes}–{session.padding.maxMinutes} min
-                  </dd>
+                <div className={styles.rightActions}>
+                  <Button
+                    type="submit"
+                    variant="primary"
+                    disabled={
+                      editBusy ||
+                      !editOrigin ||
+                      (editAvailability !== null && !editAvailability.canProceed)
+                    }
+                  >
+                    {editBusy ? "Saving..." : "Save"}
+                  </Button>
+                  <Button variant="quiet" onClick={() => setEditingSelf(false)}>
+                    Cancel
+                  </Button>
                 </div>
-              </dl>
+              </form>
             )}
+
+            <dl className={styles.tripDetails}>
+              <div className={styles.detailRow}>
+                <dt className="type-small" style={{ color: "var(--text-2)" }}>
+                  Going to
+                </dt>
+                <dd className="type-small-strong" style={{ margin: 0 }}>
+                  {session.destination
+                    ? getStationName(session.destination)
+                    : "Meet on train / station"}
+                </dd>
+              </div>
+              <div className={styles.detailRow}>
+                <dt className="type-small" style={{ color: "var(--text-2)" }}>
+                  Buffer
+                </dt>
+                <dd className="type-small-strong tnum" style={{ margin: 0 }}>
+                  {session.padding.minMinutes}–{session.padding.maxMinutes} min
+                </dd>
+              </div>
+            </dl>
           </div>
+
+          {isHost && myRiderToken && !SAMPLE_DATA_ONLY && (
+            <div className={styles.controlCard}>
+              <div className={styles.rightActions}>
+                <Button
+                  variant="secondary"
+                  onClick={() => {
+                    setHostDestInput(session.destination ?? null);
+                    setHostControlsOpen((o) => !o);
+                  }}
+                >
+                  Change destination
+                </Button>
+                <Button
+                  variant="secondary"
+                  disabled={hostBusy}
+                  onClick={() => void handleHostSettings({ isLocked: !session.isLocked })}
+                >
+                  {session.isLocked ? "Unlock room" : "Lock room"}
+                </Button>
+              </div>
+
+              {hostControlsOpen && (
+                <div className={styles.inlineEditor}>
+                  <StationPicker
+                    label="Shared destination"
+                    value={hostDestInput}
+                    onSelect={(id) => setHostDestInput(id)}
+                  />
+                  <div className={styles.rightActions}>
+                    <Button
+                      variant="primary"
+                      disabled={hostBusy || !hostDestInput}
+                      onClick={() => void handleHostSettings({ destination: hostDestInput })}
+                    >
+                      Save destination
+                    </Button>
+                    {session.destination && (
+                      <Button
+                        variant="secondary"
+                        disabled={hostBusy}
+                        onClick={() => void handleHostSettings({ destination: null })}
+                      >
+                        Meet anywhere
+                      </Button>
+                    )}
+                    <Button variant="quiet" onClick={() => setHostControlsOpen(false)}>
+                      Cancel
+                    </Button>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
+          {!isHost && isRecognizedRider && myRiderToken && !SAMPLE_DATA_ONLY && (
+            <div className={styles.controlCard}>
+              <Button
+                variant="secondary"
+                onClick={() => {
+                  setSuggestDest(session.destination ?? null);
+                  setSuggestOpen((o) => !o);
+                }}
+              >
+                Suggest destination
+              </Button>
+              {suggestOpen && (
+                <form onSubmit={handleSubmitSuggestion} className={styles.inlineEditor}>
+                  <StationPicker
+                    label="Suggested destination"
+                    value={suggestDest}
+                    onSelect={(id) => setSuggestDest(id)}
+                  />
+                  <div className={styles.rightActions}>
+                    <Button type="submit" variant="primary" disabled={suggestBusy || !suggestDest}>
+                      {suggestBusy ? "Sending..." : "Send to host"}
+                    </Button>
+                    <Button variant="quiet" onClick={() => setSuggestOpen(false)}>
+                      Cancel
+                    </Button>
+                  </div>
+                </form>
+              )}
+            </div>
+          )}
 
           <div className={styles.rightActions}>
             {SAMPLE_DATA_ONLY && session.status === "WAITING" && (
@@ -603,9 +1090,36 @@ export function SyncRoomView({ code }: { code: string }) {
                   Add to Home Screen for iOS background alerts.
                 </span>
               ) : null)}
-            <Button variant="secondary" onClick={handleLeaveSync}>
-              Leave sync
-            </Button>
+            {isRecognizedRider && (
+              <Button
+                variant="secondary"
+                disabled={leaveBusy}
+                onClick={() => void handleLeaveSync()}
+              >
+                {leaveBusy ? "Leaving..." : "Leave sync"}
+              </Button>
+            )}
+            {isHost &&
+              myRiderToken &&
+              !SAMPLE_DATA_ONLY &&
+              (confirmEndOpen ? (
+                <>
+                  <Button
+                    variant="primary"
+                    disabled={hostBusy}
+                    onClick={() => void handleEndSyncForAll()}
+                  >
+                    Confirm end sync
+                  </Button>
+                  <Button variant="quiet" onClick={() => setConfirmEndOpen(false)}>
+                    Cancel
+                  </Button>
+                </>
+              ) : (
+                <Button variant="quiet" onClick={() => setConfirmEndOpen(true)}>
+                  End sync for all
+                </Button>
+              ))}
           </div>
         </aside>
       </div>

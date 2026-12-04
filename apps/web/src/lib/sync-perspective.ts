@@ -48,7 +48,12 @@ export function resolveBreakBannerActor(
 ): { isSelf: boolean; friendLabel?: string } {
   const selfId = myRiderId ?? session.riders[0]?.id;
   const isSelf = selfId ? reason.riderId === selfId : false;
-  const friend = session.riders.find((r) => r.id !== selfId);
-  const friendLabel = friend?.label && friend.label !== "You" ? friend.label : undefined;
-  return { isSelf, friendLabel };
+  const actor =
+    session.riders.find((r) => r.id === reason.riderId) ??
+    session.riders.find((r) => r.id !== selfId);
+  const friendLabel = isSelf ? session.riders.find((r) => r.id !== selfId)?.label : actor?.label;
+  return {
+    isSelf,
+    friendLabel: friendLabel && friendLabel !== "You" ? friendLabel : undefined,
+  };
 }

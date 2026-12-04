@@ -39,36 +39,32 @@ export function MergeDiagram({
     return () => mq.removeEventListener("change", sync);
   }, []);
 
-  const riderA = itinerary.riders[0];
-  const riderB = itinerary.riders[1];
-  if (!riderA || !riderB) return null;
-  const localRider = pickLocalRiderPlan(itinerary, localRiderId) ?? riderA;
-  const isLocalA = localRider.riderId === riderA.riderId;
-  const isLocalB = localRider.riderId === riderB.riderId;
+  const riders = itinerary.riders;
+  if (riders.length < 2) return null;
+  const localRider = pickLocalRiderPlan(itinerary, localRiderId) ?? riders[0]!;
 
-  const nameA = riderNames[0] ?? "You";
-  const nameB = riderNames[1] ?? "Your friend";
-
-  const lineA = lineById.get(riderA.approachLegs[0]?.lineId ?? riderA.sharedLeg?.lineId ?? "");
-  const lineB = lineById.get(riderB.approachLegs[0]?.lineId ?? riderB.sharedLeg?.lineId ?? "");
   const lineShared = lineById.get(itinerary.sharedLineId ?? "");
+  const firstColor = (() => {
+    const l = lineById.get(
+      riders[0]!.approachLegs[0]?.lineId ?? riders[0]!.sharedLeg?.lineId ?? "",
+    );
+    return l ? getLineCssColor(l.id, l.color) : "var(--text-1)";
+  })();
+  const sharedColor = lineShared ? getLineCssColor(lineShared.id, lineShared.color) : firstColor;
 
-  const colorA = lineA ? getLineCssColor(lineA.id, lineA.color) : "var(--text-1)";
-  const colorB = lineB ? getLineCssColor(lineB.id, lineB.color) : "var(--text-1)";
-  const sharedColor = lineShared ? getLineCssColor(lineShared.id, lineShared.color) : colorA;
+  // Responsive track separation across 2..5 riders (docs/sync-rework.md §5.1).
+  const n = riders.length;
+  const trackGap = isMobile ? (n <= 3 ? 16 : 12) : n <= 2 ? 52 : n === 3 ? 36 : 26;
+  const xFirst = 20;
+  const trackXs = riders.map((_, idx) => xFirst + idx * trackGap);
+  const xLast = trackXs[n - 1]!;
+  const xMerge = (xFirst + xLast) / 2;
+  const labelsX = xLast + 28;
+  const bendSize = Math.max(8, Math.round((xLast - xFirst) / 2));
 
-  // Responsive track separation: 16px on mobile, 52px on desktop (DESIGN.md §10.8).
-  const trackGap = isMobile ? 16 : 52;
-  const xA = 20;
-  const xB = xA + trackGap;
-  const xMerge = (xA + xB) / 2;
-  const labelsX = xB + 28;
-  const bendSize = Math.round((xB - xA) / 2);
-
-  const yHeader = 16;
-  const yStartA = 46;
-  const yStartB = 108;
-  const yMeetPre = 152;
+  const rowStep = n <= 2 ? 62 : 52;
+  const yStartByIdx = riders.map((_, idx) => 46 + idx * rowStep);
+  const yMeetPre = yStartByIdx[n - 1]! + 44;
   const yMeet = yMeetPre + bendSize;
   const hasSharedLeg =
     itinerary.kind !== "nexus-meet" &&
@@ -78,14 +74,16 @@ export function MergeDiagram({
   const svgHeight = yDest + 24;
   const svgWidth = isMobile ? 350 : 520;
 
-  const platformA = riderA.legs[0]?.originPlatformCode;
-  const platformB = riderB.legs[0]?.originPlatformCode;
-  const hasBusA = riderA.legs.some((l) => lineById.get(l.lineId)?.kind === "bus");
-  const hasBusB = riderB.legs.some((l) => lineById.get(l.lineId)?.kind === "bus");
   const meetName = getStationName(itinerary.meetStationId);
   const destName = itinerary.destination ? getStationName(itinerary.destination) : null;
-  const waitMinA = Math.round(riderA.meetWaitSec / 60);
-  const waitMinB = Math.round(riderB.meetWaitSec / 60);
+  const displayNames = riders.map((r, idx) => riderNames[idx] || r.riderId);
+  const waitingSummary = (() => {
+    const waiters = riders
+      .map((r, idx) => ({ name: displayNames[idx]!, min: Math.round(r.meetWaitSec / 60) }))
+      .filter((w) => w.min > 0);
+    if (waiters.length === 0) return n > 2 ? "All arrive together" : "Both arrive together";
+    return waiters.map((w) => `${w.name} waits ${w.min} min`).join(" · ");
+  })();
 
   return (
     <div className={styles.wrap}>
@@ -93,87 +91,52 @@ export function MergeDiagram({
         viewBox={`0 0 ${svgWidth} ${svgHeight}`}
         className={styles.svg}
         role="img"
-        aria-label={`Train Sync route diagram merging ${nameA} and ${nameB} at ${meetName}`}
+        aria-label={`Train Sync route diagram merging ${displayNames.join(", ")} at ${meetName}`}
       >
-        {/* Each name sits just above its rider's first node, left-aligned to the track, so the
-            names never share a row and can't collide however close the tracks are. */}
-        <text x={xA - 4} y={yHeader} className={styles.riderLabel}>
-          {nameA}
-        </text>
-        <text x={xB - 4} y={yStartB - 16} className={styles.riderLabel}>
-          {nameB}
-        </text>
-
-        {itinerary.kind === "same-train" ? (
-          <>
-            {/* Primary line strokes */}
-            <path
-              d={`M ${xA} ${yStartA} L ${xA} ${yMeetPre} L ${xMerge} ${yMeet}`}
-              stroke={colorA}
-              strokeWidth={3}
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              fill="none"
-            />
-            <path
-              d={`M ${xB} ${yStartB} L ${xB} ${yMeetPre} L ${xMerge} ${yMeet}`}
-              stroke={colorB}
-              strokeWidth={3}
-              strokeDasharray="2 5"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              fill="none"
-            />
-            <line
-              x1={xMerge}
-              y1={yMeet}
-              x2={xMerge}
-              y2={yDest}
-              stroke={sharedColor}
-              strokeWidth={3}
-              strokeLinecap="round"
-            />
-          </>
-        ) : (
-          <>
-            {/* Track A */}
-            <path
-              d={`M ${xA} ${yStartA} L ${xA} ${yMeetPre} L ${xMerge} ${yMeet}`}
-              stroke={colorA}
-              strokeWidth={3}
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              fill="none"
-            />
-
-            {/* Track B */}
-            <path
-              d={`M ${xB} ${yStartB} L ${xB} ${yMeetPre} L ${xMerge} ${yMeet}`}
-              stroke={colorB}
-              strokeWidth={3}
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              fill="none"
-            />
-
-            {/* Shared leg (nexus-board) */}
-            {hasSharedLeg && (
-              <line
-                x1={xMerge}
-                y1={yMeet}
-                x2={xMerge}
-                y2={yDest}
-                stroke={sharedColor}
-                strokeWidth={3}
+        {riders.map((riderPlan, idx) => {
+          const x = trackXs[idx]!;
+          const yStart = yStartByIdx[idx]!;
+          const isLocal = localRider.riderId === riderPlan.riderId;
+          const line = lineById.get(
+            riderPlan.approachLegs[0]?.lineId ?? riderPlan.sharedLeg?.lineId ?? "",
+          );
+          const color = line ? getLineCssColor(line.id, line.color) : "var(--text-1)";
+          return (
+            <g key={riderPlan.riderId}>
+              <text
+                x={x - 4}
+                y={yStart - 16}
+                className={styles.riderLabel}
+                style={isLocal ? { fill: "var(--text-1)", fontWeight: 600 } : undefined}
+              >
+                {displayNames[idx]}
+              </text>
+              <path
+                d={`M ${x} ${yStart} L ${x} ${yMeetPre} L ${xMerge} ${yMeet}`}
+                stroke={color}
+                strokeWidth={isLocal ? 3.25 : 2.5}
+                strokeDasharray={itinerary.kind === "same-train" && idx > 0 ? "2 5" : undefined}
                 strokeLinecap="round"
+                strokeLinejoin="round"
+                fill="none"
               />
-            )}
-          </>
-        )}
+              <circle cx={x} cy={yStart} r={isLocal ? 5 : 4} fill="var(--text-1)" />
+            </g>
+          );
+        })}
 
-        {/* Origin nodes */}
-        <circle cx={xA} cy={yStartA} r={4.5} fill="var(--text-1)" />
-        <circle cx={xB} cy={yStartB} r={4.5} fill="var(--text-1)" />
+        {/* Shared leg after convergence */}
+        {hasSharedLeg && (
+          <line
+            x1={xMerge}
+            y1={yMeet}
+            x2={xMerge}
+            y2={yDest}
+            stroke={sharedColor}
+            strokeWidth={3}
+            strokeLinecap="round"
+          />
+        )}
 
         {/* Meeting station 12px ring */}
         <circle
@@ -189,53 +152,43 @@ export function MergeDiagram({
         {hasSharedLeg && <circle cx={xMerge} cy={yDest} r={4.5} fill="var(--text-1)" />}
 
         {/* HTML labels positioned cleanly beside nodes for ChangedValue support */}
-        <foreignObject x={labelsX} y={yStartA - 12} width={svgWidth - labelsX} height={28}>
-          <div className={styles.nodeLabelRow}>
-            <ChangedValue
-              changed={isLocalA && changedFields?.departureTime}
-              triggerKey={changeTriggerKey}
-              className="type-body-strong tnum"
+        {riders.map((riderPlan, idx) => {
+          const yStart = yStartByIdx[idx]!;
+          const isLocal = localRider.riderId === riderPlan.riderId;
+          const platform = riderPlan.legs[0]?.originPlatformCode;
+          const hasBus = riderPlan.legs.some((l) => lineById.get(l.lineId)?.kind === "bus");
+          return (
+            <foreignObject
+              key={`${riderPlan.riderId}-label`}
+              x={labelsX}
+              y={yStart - 12}
+              width={svgWidth - labelsX}
+              height={28}
             >
-              {formatClockTime(riderA.departureSec)}
-            </ChangedValue>
-            <span className="type-body-strong">{getStationName(riderA.origin)}</span>
-            {hasBusA ? (
-              <span className="type-small" style={{ color: "var(--signal-attention)" }}>
-                Bus bridge
-              </span>
-            ) : (
-              platformA && (
-                <span className="type-small tnum" style={{ color: "var(--text-2)" }}>
-                  Platform {platformA}
-                </span>
-              )
-            )}
-          </div>
-        </foreignObject>
-
-        <foreignObject x={labelsX} y={yStartB - 12} width={svgWidth - labelsX} height={28}>
-          <div className={styles.nodeLabelRow}>
-            <ChangedValue
-              changed={isLocalB && changedFields?.departureTime}
-              triggerKey={changeTriggerKey}
-              className="type-body-strong tnum"
-            >
-              {formatClockTime(riderB.departureSec)}
-            </ChangedValue>
-            <span className="type-body-strong">{getStationName(riderB.origin)}</span>
-            {hasBusB ? (
-              <span className="type-small" style={{ color: "var(--signal-attention)" }}>
-                Bus bridge
-              </span>
-            ) : (
-              platformB && (
-                <span className="type-small tnum" style={{ color: "var(--text-2)" }}>
-                  Platform {platformB}
-                </span>
-              )
-            )}
-          </div>
-        </foreignObject>
+              <div className={styles.nodeLabelRow}>
+                <ChangedValue
+                  changed={isLocal && changedFields?.departureTime}
+                  triggerKey={changeTriggerKey}
+                  className="type-body-strong tnum"
+                >
+                  {formatClockTime(riderPlan.departureSec)}
+                </ChangedValue>
+                <span className="type-body-strong">{getStationName(riderPlan.origin)}</span>
+                {hasBus ? (
+                  <span className="type-small" style={{ color: "var(--signal-attention)" }}>
+                    Bus bridge
+                  </span>
+                ) : (
+                  platform && (
+                    <span className="type-small tnum" style={{ color: "var(--text-2)" }}>
+                      Platform {platform}
+                    </span>
+                  )
+                )}
+              </div>
+            </foreignObject>
+          );
+        })}
 
         <foreignObject x={labelsX} y={yMeet - 14} width={svgWidth - labelsX} height={44}>
           <div className={styles.meetLabelBlock}>
@@ -254,11 +207,7 @@ export function MergeDiagram({
             </div>
             {itinerary.kind === "nexus-meet" && (
               <span className="type-small" style={{ color: "var(--text-2)" }}>
-                {waitMinA > 0
-                  ? `${nameA} waits ${waitMinA} min`
-                  : waitMinB > 0
-                    ? `${nameB} waits ${waitMinB} min`
-                    : "Both arrive together"}
+                {waitingSummary}
               </span>
             )}
           </div>

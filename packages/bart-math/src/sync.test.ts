@@ -317,4 +317,90 @@ describe("planSync & replanSync (real BART dataset invariants)", () => {
     }
     expect(replanSync(realData, EMPTY_OVERLAY, crossBranch!).status).toBe("SYNC_OK");
   });
+
+  it("honors lockedTrip for already-boarded riders and supports 3-to-5 rider convergence", () => {
+    // Seed a cross-branch sync first to get real trip IDs and stop indices
+    const baseline = planSync(realData, EMPTY_OVERLAY, {
+      riders: [
+        { id: "A", origin: "ROCK" },
+        { id: "B", origin: "RICH" },
+      ],
+      destination: "EMBR",
+      serviceDate,
+      timeSec: 8 * 3600 + 30 * 60,
+    });
+    expect(baseline).not.toBeNull();
+    const riderALeg = baseline!.riders[0]!.legs[0]!;
+    // Advance Rider A past ROCK (stopIndex + 1, e.g., MCAR) and re-plan with another rider joining late
+    const withLocked = planSync(realData, EMPTY_OVERLAY, {
+      riders: [
+        {
+          id: "A",
+          origin: "ROCK",
+          earliestDepartureSec: 8 * 3600 + 30 * 60,
+          lockedTrip: {
+            tripId: riderALeg.tripId,
+            currentStopIndex: riderALeg.originStopIndex + 1,
+          },
+        },
+        {
+          id: "B",
+          origin: "RICH",
+          earliestDepartureSec: 8 * 3600 + 40 * 60,
+        },
+      ],
+      destination: "EMBR",
+      serviceDate,
+      timeSec: 8 * 3600 + 30 * 60,
+    });
+    expect(withLocked).not.toBeNull();
+    expect(withLocked!.riders[0]!.legs[0]!.tripId).toBe(riderALeg.tripId);
+    expect(withLocked!.riders[0]!.legs[0]!.originStopIndex).toBeGreaterThanOrEqual(
+      riderALeg.originStopIndex + 1,
+    );
+
+    // Canceled lockedTrip cannot succeed
+    const canceledLocked = planSync(
+      realData,
+      {
+        trips: {
+          [riderALeg.tripId]: { tripId: riderALeg.tripId, canceled: true },
+        },
+      },
+      {
+        riders: [
+          {
+            id: "A",
+            origin: "ROCK",
+            lockedTrip: { tripId: riderALeg.tripId, currentStopIndex: riderALeg.originStopIndex },
+          },
+          { id: "B", origin: "RICH" },
+        ],
+        destination: "EMBR",
+        serviceDate,
+        timeSec: 8 * 3600 + 30 * 60,
+      },
+    );
+    expect(canceledLocked).toBeNull();
+
+    // 5-rider convergence across distinct branches toward a shared destination
+    const fiveRiders = planSync(realData, EMPTY_OVERLAY, {
+      riders: [
+        { id: "r1", origin: "ROCK" },
+        { id: "r2", origin: "19TH" },
+        { id: "r3", origin: "RICH" },
+        { id: "r4", origin: "DUBL" },
+        { id: "r5", origin: "FRMT" },
+      ],
+      destination: "EMBR",
+      serviceDate,
+      timeSec: 8 * 3600 + 30 * 60,
+    });
+    expect(fiveRiders).not.toBeNull();
+    expect(fiveRiders!.riders).toHaveLength(5);
+    for (const r of fiveRiders!.riders) {
+      expect(r.legs.length).toBeGreaterThanOrEqual(1);
+      expect(r.legs[r.legs.length - 1]!.destinationStationId).toBe("EMBR");
+    }
+  });
 });

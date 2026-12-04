@@ -1,3 +1,5 @@
+import { randomUUID } from "node:crypto";
+
 import { meta } from "@tidebound/bart-data";
 import {
   annotateHeldTrain,
@@ -10,6 +12,7 @@ import {
   deriveTrainPositions,
   deriveUpcomingStops,
   diagnoseSyncAvailability,
+  formatServiceTime,
   getTransitIndex,
   planSync,
   planTrip,
@@ -21,12 +24,10 @@ import {
   type HeldTrainInfo,
   type ServiceClock,
   type SyncAvailabilityIssue,
+  type SyncItinerary,
   type SyncPadding,
 } from "@tidebound/bart-math";
-
-export const MAX_ACTIVE_SYNC_SESSIONS = 1_000;
-export const MAX_RIDERS_PER_SYNC_SESSION = 4;
-import { Router, type Response } from "express";
+import { Router, type Request, type Response } from "express";
 import { z } from "zod";
 
 import { findAlertsForItinerary, findAlertsForStation } from "../alerts";
@@ -36,9 +37,19 @@ import {
   pushSubscriptionSchema,
   type WebPushService,
 } from "../push/push-service";
+import type { SyncBroadcastMeta } from "../realtime/socket";
 import { ALERTS_STALE_SNAPSHOT_MS, buildSnapshotMeta } from "../stores/snapshot-store";
-import type { RealtimeSnapshot, SessionStore, SnapshotStore, SyncSession } from "../stores/types";
+import type {
+  RealtimeSnapshot,
+  SessionStore,
+  SnapshotStore,
+  SyncDestinationRequest,
+  SyncSession,
+} from "../stores/types";
 import { generateShareCode } from "../stores/session-store";
+
+export const MAX_ACTIVE_SYNC_SESSIONS = 1_000;
+export const MAX_RIDERS_PER_SYNC_SESSION = 5;
 
 export interface V1RouterDeps {
   staticData: BartStaticData;
@@ -46,7 +57,11 @@ export interface V1RouterDeps {
   sessionStore: SessionStore;
   sessionTtlMs: number;
   nowMs?: () => number;
-  onSessionPlanned?: (session: SyncSession, snapshot: RealtimeSnapshot) => void;
+  onSessionPlanned?: (
+    session: SyncSession,
+    snapshot: RealtimeSnapshot,
+    meta?: SyncBroadcastMeta,
+  ) => void;
   /** The disruption watcher's current list (docs/DISRUPTIONS.md). */
   disruptions?: () => Disruption[];
   /** Currently held trains tracked by the disruption watcher. */
@@ -131,6 +146,45 @@ const joinSyncSchema = z.object({
   origin: z.string().min(1),
   label: z.string().trim().min(1).max(60).optional(),
   earliestDepartureSec: z.number().int().nonnegative().optional(),
+});
+
+const patchSyncSchema = z
+  .object({
+    destination: z.union([z.string().min(1), z.null()]).optional(),
+    nexusHint: z.union([z.string().min(1), z.null()]).optional(),
+    padding: paddingSchema.optional(),
+    isLocked: z.boolean().optional(),
+  })
+  .refine(
+    (d) =>
+      d.destination !== undefined ||
+      d.nexusHint !== undefined ||
+      d.padding !== undefined ||
+      d.isLocked !== undefined,
+    { message: "At least one room setting field is required" },
+  );
+
+const transferHostSchema = z.object({
+  nextHostRiderId: z.string().trim().min(1),
+});
+
+const patchRiderSchema = z
+  .object({
+    origin: z.string().min(1).optional(),
+    label: z.string().trim().min(1).max(60).optional(),
+    earliestDepartureSec: z.union([z.number().int().nonnegative(), z.null()]).optional(),
+  })
+  .refine(
+    (d) => d.origin !== undefined || d.label !== undefined || d.earliestDepartureSec !== undefined,
+    { message: "At least one rider field is required" },
+  );
+
+const createRequestSchema = z.object({
+  destination: z.union([z.string().min(1), z.null()]),
+});
+
+const resolveRequestSchema = z.object({
+  decision: z.enum(["APPROVE", "DECLINE"]),
 });
 
 const planSyncBodySchema = z
@@ -222,6 +276,182 @@ export function createV1Router(deps: V1RouterDeps): Router {
   const { staticData, snapshotStore, sessionStore, sessionTtlMs } = deps;
   const nowMs = deps.nowMs ?? Date.now;
   const index = getTransitIndex(staticData);
+
+  const stationLabel = (id: string): string => index.stationById.get(id)?.name ?? id;
+
+  const readRiderToken = (req: Request): string | null => {
+    const raw = req.header("x-rider-token")?.trim();
+    return raw && raw.length > 0 ? raw : null;
+  };
+
+  const authenticateRider = (res: Response, code: string, req: Request): string | null => {
+    const token = readRiderToken(req);
+    if (!token) {
+      res.status(401).json({ error: "Missing x-rider-token header" });
+      return null;
+    }
+    const riderId = sessionStore.getRiderIdByToken(code, token);
+    if (!riderId) {
+      res.status(403).json({ error: "Invalid rider token for this sync room" });
+      return null;
+    }
+    return riderId;
+  };
+
+  const requireHost = (res: Response, session: SyncSession, req: Request): string | null => {
+    const actorId = authenticateRider(res, session.code, req);
+    if (!actorId) return null;
+    if (actorId !== session.hostRiderId) {
+      res.status(403).json({ error: "Only the host can perform this action" });
+      return null;
+    }
+    return actorId;
+  };
+
+  const requireSelf = (
+    res: Response,
+    session: SyncSession,
+    targetRiderId: string,
+    req: Request,
+  ): string | null => {
+    const actorId = authenticateRider(res, session.code, req);
+    if (!actorId) return null;
+    if (actorId !== targetRiderId) {
+      res.status(403).json({ error: "You can only update your own rider details" });
+      return null;
+    }
+    return actorId;
+  };
+
+  const requireSelfOrHost = (
+    res: Response,
+    session: SyncSession,
+    targetRiderId: string,
+    req: Request,
+  ): string | null => {
+    const actorId = authenticateRider(res, session.code, req);
+    if (!actorId) return null;
+    if (actorId !== targetRiderId && actorId !== session.hostRiderId) {
+      res.status(403).json({ error: "Only the host or that rider can perform this action" });
+      return null;
+    }
+    return actorId;
+  };
+
+  const recomputeSyncFields = (
+    session: SyncSession,
+    snapshot: RealtimeSnapshot,
+    clock: ServiceClock,
+    opts?: {
+      maxTransfersPerRider?: number;
+      searchWindowSec?: number;
+      fareCategory?: string;
+      includeBus?: boolean;
+    },
+  ): Pick<
+    SyncSession,
+    | "itinerary"
+    | "brokenReplacementItinerary"
+    | "status"
+    | "lastSnapshotVersion"
+    | "lastBreakReasons"
+    | "unplannableReason"
+  > => {
+    if (session.riders.length < 2) {
+      return {
+        itinerary: null,
+        brokenReplacementItinerary: null,
+        status: "WAITING",
+        lastSnapshotVersion: snapshot.version,
+        lastBreakReasons: [],
+        unplannableReason: null,
+      };
+    }
+
+    const itinerary = planSync(staticData, snapshot.overlay, {
+      riders: session.riders.map((r) => ({
+        id: r.id,
+        origin: r.origin,
+        earliestDepartureSec: r.earliestDepartureSec,
+      })),
+      destination: session.destination,
+      nexusHint: session.nexusHint,
+      serviceDate: clock.serviceDate,
+      timeSec: clock.timeSec,
+      padding: session.padding,
+      maxTransfersPerRider: opts?.maxTransfersPerRider,
+      searchWindowSec: opts?.searchWindowSec,
+      fareCategory: opts?.fareCategory,
+      includeBus: opts?.includeBus,
+    });
+
+    let unplannableReason: SyncAvailabilityIssue | null = null;
+    if (!itinerary) {
+      const firstRider = session.riders[0]!;
+      const avail = diagnoseSyncAvailability(
+        staticData,
+        snapshot.overlay,
+        deps.disruptions?.() ?? [],
+        {
+          origin: firstRider.origin,
+          destination: session.destination,
+          nexusHint: session.nexusHint,
+          serviceDate: clock.serviceDate,
+          timeSec: clock.timeSec,
+          earliestDepartureSec: firstRider.earliestDepartureSec,
+          padding: session.padding,
+          searchWindowSec: opts?.searchWindowSec,
+          includeBus: opts?.includeBus,
+          existingRiders: session.riders.slice(1).map((r) => ({
+            id: r.id,
+            origin: r.origin,
+            earliestDepartureSec: r.earliestDepartureSec,
+          })),
+        },
+      );
+      unplannableReason = avail.issues.find((i) => i.severity === "block") ?? {
+        code: "NO_OVERLAP_WINDOW",
+        severity: "block",
+        message: "No matching train connection found in the next 2 hours.",
+      };
+    }
+
+    return {
+      itinerary,
+      brokenReplacementItinerary: null,
+      status: itinerary ? "SYNC_OK" : "NO_SERVICE",
+      lastSnapshotVersion: snapshot.version,
+      lastBreakReasons: [],
+      unplannableReason,
+    };
+  };
+
+  const describeImpactPreview = (
+    baseline: SyncItinerary | null,
+    candidate: SyncItinerary | null,
+  ): { compatible: boolean; impactSummary: string } => {
+    if (!candidate) {
+      return {
+        compatible: false,
+        impactSummary: "No compatible train connection right now for that destination.",
+      };
+    }
+    const meetName = stationLabel(candidate.meetStationId);
+    const meetTime = formatServiceTime(candidate.meetTimeSec);
+    if (!baseline) {
+      return { compatible: true, impactSummary: `Meet at ${meetName} at ${meetTime}` };
+    }
+    const deltaMin = Math.round((candidate.meetTimeSec - baseline.meetTimeSec) / 60);
+    const deltaLabel =
+      deltaMin === 0 ? "same time" : deltaMin > 0 ? `+${deltaMin} min` : `${deltaMin} min`;
+    if (baseline.sharedTripId && candidate.sharedTripId === baseline.sharedTripId) {
+      return { compatible: true, impactSummary: `Same meet train (${deltaLabel})` };
+    }
+    return {
+      compatible: true,
+      impactSummary: `Meet at ${meetName} at ${meetTime} (${deltaLabel})`,
+    };
+  };
 
   const syncCheckCache = new Map<
     string,
@@ -652,11 +882,18 @@ export function createV1Router(deps: V1RouterDeps): Router {
     const snapshot = snapshotStore.get();
     const code = generateShareCode((c) => sessionStore.get(c, now) !== null);
     const riderId = "rider-1";
+    const riderToken = randomUUID();
     const session: SyncSession = {
       code,
       createdAtMs: now,
       updatedAtMs: now,
       expiresAtMs: now + sessionTtlMs,
+      hostRiderId: riderId,
+      isLocked: false,
+      revision: 1,
+      nextRiderSeq: 2,
+      lastChangeSummary: null,
+      pendingRequests: [],
       riders: [
         {
           id: riderId,
@@ -676,9 +913,11 @@ export function createV1Router(deps: V1RouterDeps): Router {
     };
 
     const created = sessionStore.create(session);
+    sessionStore.setRiderToken(created.code, riderId, riderToken);
     res.status(201).json({
       session: created,
       riderId,
+      riderToken,
       snapshot: buildSnapshotMeta(snapshot, now, snapshot.tripUpdatesUpdatedAtMs),
     });
   });
@@ -700,14 +939,21 @@ export function createV1Router(deps: V1RouterDeps): Router {
       res.status(404).json({ error: `Sync session "${code}" not found or expired` });
       return;
     }
+    if (session.isLocked) {
+      res.status(403).json({ error: "This sync is locked by the host" });
+      return;
+    }
     if (session.riders.length >= MAX_RIDERS_PER_SYNC_SESSION) {
-      res.status(400).json({ error: "Sync room is full" });
+      res
+        .status(400)
+        .json({
+          error: `Sync room is full (${MAX_RIDERS_PER_SYNC_SESSION}/${MAX_RIDERS_PER_SYNC_SESSION} riders)`,
+        });
       return;
     }
 
     const origin = parsed.data.origin.trim().toUpperCase();
-    if (!index.stationById.has(origin)) {
-      res.status(400).json({ error: `Unknown origin station "${origin}"` });
+    if (!validateSyncStations(res, { origin })) {
       return;
     }
 
@@ -736,16 +982,24 @@ export function createV1Router(deps: V1RouterDeps): Router {
       return;
     }
 
-    const riderNum = session.riders.length + 1;
-    const riderId = `rider-${riderNum}`;
-    const updated: SyncSession = {
+    const seq = Math.max(
+      session.nextRiderSeq ?? session.riders.length + 1,
+      session.riders.length + 1,
+    );
+    const riderId = `rider-${seq}`;
+    const riderToken = randomUUID();
+    const label = parsed.data.label ?? `Rider ${seq}`;
+    const withNewRider: SyncSession = {
       ...session,
       updatedAtMs: now,
+      revision: (session.revision ?? 1) + 1,
+      nextRiderSeq: seq + 1,
+      lastChangeSummary: `${label} joined from ${stationLabel(origin)}`,
       riders: [
         ...session.riders,
         {
           id: riderId,
-          label: parsed.data.label ?? `Rider ${riderNum}`,
+          label,
           origin,
           earliestDepartureSec: parsed.data.earliestDepartureSec,
           joinedAtMs: now,
@@ -753,10 +1007,23 @@ export function createV1Router(deps: V1RouterDeps): Router {
       ],
     };
 
+    const updated: SyncSession = {
+      ...withNewRider,
+      ...recomputeSyncFields(withNewRider, snapshot, clock),
+    };
+
     const saved = sessionStore.save(updated);
+    sessionStore.setRiderToken(saved.code, riderId, riderToken);
+    deps.onSessionPlanned?.(saved, snapshot, {
+      event: "RIDER_JOINED",
+      actorLabel: label,
+      changeSummary: saved.lastChangeSummary ?? undefined,
+    });
+
     res.json({
       session: saved,
       riderId,
+      riderToken,
       snapshot: buildSnapshotMeta(snapshot, now, snapshot.tripUpdatesUpdatedAtMs),
     });
   });
@@ -775,6 +1042,649 @@ export function createV1Router(deps: V1RouterDeps): Router {
     const snapshot = snapshotStore.get();
     res.json({
       session,
+      snapshot: buildSnapshotMeta(snapshot, now, snapshot.tripUpdatesUpdatedAtMs),
+    });
+  });
+
+  // PATCH /v1/sync/:code (Host-only room settings & lock)
+  router.patch("/sync/:code", (req, res) => {
+    const parsed = patchSyncSchema.safeParse(req.body);
+    if (!parsed.success) {
+      sendValidationError(res, parsed.error);
+      return;
+    }
+
+    const now = nowMs();
+    const code = String(req.params.code ?? "")
+      .trim()
+      .toUpperCase();
+    const session = sessionStore.get(code, now);
+    if (!session) {
+      res.status(404).json({ error: `Sync session "${code}" not found or expired` });
+      return;
+    }
+    const actorId = requireHost(res, session, req);
+    if (!actorId) return;
+
+    const body = parsed.data;
+    const nextDest =
+      body.destination === undefined
+        ? session.destination
+        : body.destination === null
+          ? undefined
+          : body.destination.trim().toUpperCase();
+    const nextNexus =
+      body.nexusHint === undefined
+        ? session.nexusHint
+        : body.nexusHint === null
+          ? undefined
+          : body.nexusHint.trim().toUpperCase();
+    const nextPadding = body.padding ?? session.padding;
+    const nextLocked = body.isLocked ?? session.isLocked;
+
+    if (
+      !validateSyncStations(res, {
+        origin: session.riders[0]!.origin,
+        destination: nextDest,
+        nexusHint: nextNexus,
+      })
+    ) {
+      return;
+    }
+
+    const snapshot = snapshotStore.get();
+    const clock = resolveClockInput(now);
+    const transitChanged =
+      nextDest !== session.destination ||
+      nextNexus !== session.nexusHint ||
+      body.padding !== undefined;
+
+    if (transitChanged) {
+      const lead = session.riders[0]!;
+      if (
+        !guardSyncAvailability(
+          res,
+          {
+            origin: lead.origin,
+            destination: nextDest,
+            nexusHint: nextNexus,
+            serviceDate: clock.serviceDate,
+            timeSec: clock.timeSec,
+            earliestDepartureSec: lead.earliestDepartureSec,
+            padding: nextPadding,
+            existingRiders: session.riders.slice(1).map((r) => ({
+              id: r.id,
+              origin: r.origin,
+              earliestDepartureSec: r.earliestDepartureSec,
+            })),
+          },
+          "Cannot apply that destination/meeting setting right now.",
+        )
+      ) {
+        return;
+      }
+    }
+
+    const hostLabel = session.riders.find((r) => r.id === actorId)?.label ?? "Host";
+    let changeSummary: string;
+    if (body.isLocked !== undefined && !transitChanged) {
+      changeSummary = nextLocked
+        ? `${hostLabel} locked the sync room`
+        : `${hostLabel} unlocked the sync room`;
+    } else if (nextDest !== session.destination) {
+      changeSummary = nextDest
+        ? `${hostLabel} changed destination to ${stationLabel(nextDest)}`
+        : `${hostLabel} cleared the shared destination`;
+    } else if (nextNexus !== session.nexusHint) {
+      changeSummary = nextNexus
+        ? `${hostLabel} set meeting station to ${stationLabel(nextNexus)}`
+        : `${hostLabel} cleared the fixed meeting station`;
+    } else {
+      changeSummary = `${hostLabel} updated room settings`;
+    }
+
+    const baseUpdated: SyncSession = {
+      ...session,
+      updatedAtMs: now,
+      revision: (session.revision ?? 1) + 1,
+      destination: nextDest,
+      nexusHint: nextNexus,
+      padding: nextPadding,
+      isLocked: nextLocked,
+      pendingRequests: nextDest !== session.destination ? [] : (session.pendingRequests ?? []),
+      lastChangeSummary: changeSummary,
+    };
+
+    const updated: SyncSession = transitChanged
+      ? { ...baseUpdated, ...recomputeSyncFields(baseUpdated, snapshot, clock) }
+      : baseUpdated;
+
+    const saved = sessionStore.save(updated);
+    const eventKind =
+      body.isLocked !== undefined && !transitChanged ? "ROOM_LOCKED" : "SETTINGS_UPDATED";
+    deps.onSessionPlanned?.(saved, snapshot, {
+      event: eventKind,
+      actorLabel: hostLabel,
+      changeSummary,
+    });
+
+    res.json({
+      session: saved,
+      snapshot: buildSnapshotMeta(snapshot, now, snapshot.tripUpdatesUpdatedAtMs),
+    });
+  });
+
+  // DELETE /v1/sync/:code (Host-only end sync for everyone)
+  router.delete("/sync/:code", (req, res) => {
+    const now = nowMs();
+    const code = String(req.params.code ?? "")
+      .trim()
+      .toUpperCase();
+    const session = sessionStore.get(code, now);
+    if (!session) {
+      res.status(404).json({ error: `Sync session "${code}" not found or expired` });
+      return;
+    }
+    const actorId = requireHost(res, session, req);
+    if (!actorId) return;
+
+    const hostLabel = session.riders.find((r) => r.id === actorId)?.label ?? "Host";
+    const summary = `${hostLabel} ended this sync`;
+    const snapshot = snapshotStore.get();
+    const endedSnapshot: SyncSession = {
+      ...session,
+      updatedAtMs: now,
+      revision: (session.revision ?? 1) + 1,
+      lastChangeSummary: summary,
+    };
+
+    deps.onSessionPlanned?.(endedSnapshot, snapshot, {
+      event: "ROOM_ENDED",
+      actorLabel: hostLabel,
+      changeSummary: summary,
+    });
+    deps.pushService?.removeSyncWatchersForCode(code);
+    sessionStore.delete(code);
+
+    res.json({ ok: true, code });
+  });
+
+  // POST /v1/sync/:code/host (Host-only manual host transfer)
+  router.post("/sync/:code/host", (req, res) => {
+    const parsed = transferHostSchema.safeParse(req.body);
+    if (!parsed.success) {
+      sendValidationError(res, parsed.error);
+      return;
+    }
+
+    const now = nowMs();
+    const code = String(req.params.code ?? "")
+      .trim()
+      .toUpperCase();
+    const session = sessionStore.get(code, now);
+    if (!session) {
+      res.status(404).json({ error: `Sync session "${code}" not found or expired` });
+      return;
+    }
+    const actorId = requireHost(res, session, req);
+    if (!actorId) return;
+
+    const nextHost = session.riders.find((r) => r.id === parsed.data.nextHostRiderId);
+    if (!nextHost) {
+      res.status(404).json({ error: `Rider "${parsed.data.nextHostRiderId}" is not in this sync` });
+      return;
+    }
+
+    const summary = `${nextHost.label} is now the host`;
+    const saved = sessionStore.save({
+      ...session,
+      updatedAtMs: now,
+      revision: (session.revision ?? 1) + 1,
+      hostRiderId: nextHost.id,
+      lastChangeSummary: summary,
+    });
+    const snapshot = snapshotStore.get();
+    deps.onSessionPlanned?.(saved, snapshot, {
+      event: "HOST_CHANGED",
+      actorLabel: nextHost.label,
+      changeSummary: summary,
+    });
+
+    res.json({
+      session: saved,
+      snapshot: buildSnapshotMeta(snapshot, now, snapshot.tripUpdatesUpdatedAtMs),
+    });
+  });
+
+  // PATCH /v1/sync/:code/riders/:riderId (Self-only rider station/name/time edit)
+  router.patch("/sync/:code/riders/:riderId", (req, res) => {
+    const parsed = patchRiderSchema.safeParse(req.body);
+    if (!parsed.success) {
+      sendValidationError(res, parsed.error);
+      return;
+    }
+
+    const now = nowMs();
+    const code = String(req.params.code ?? "")
+      .trim()
+      .toUpperCase();
+    const targetRiderId = String(req.params.riderId ?? "").trim();
+    const session = sessionStore.get(code, now);
+    if (!session) {
+      res.status(404).json({ error: `Sync session "${code}" not found or expired` });
+      return;
+    }
+    const existingRider = session.riders.find((r) => r.id === targetRiderId);
+    if (!existingRider) {
+      res.status(404).json({ error: `Rider "${targetRiderId}" not found in sync` });
+      return;
+    }
+    if (!requireSelf(res, session, targetRiderId, req)) return;
+
+    const nextOrigin = parsed.data.origin?.trim().toUpperCase() ?? existingRider.origin;
+    if (!validateSyncStations(res, { origin: nextOrigin })) {
+      return;
+    }
+    const nextLabel = parsed.data.label ?? existingRider.label;
+    const nextDepSec =
+      parsed.data.earliestDepartureSec === undefined
+        ? existingRider.earliestDepartureSec
+        : parsed.data.earliestDepartureSec === null
+          ? undefined
+          : parsed.data.earliestDepartureSec;
+
+    const snapshot = snapshotStore.get();
+    const clock = resolveClockInput(now);
+    const transitChanged =
+      nextOrigin !== existingRider.origin || nextDepSec !== existingRider.earliestDepartureSec;
+
+    if (transitChanged) {
+      if (
+        !guardSyncAvailability(
+          res,
+          {
+            origin: nextOrigin,
+            destination: session.destination,
+            nexusHint: session.nexusHint,
+            serviceDate: clock.serviceDate,
+            timeSec: clock.timeSec,
+            earliestDepartureSec: nextDepSec,
+            padding: session.padding,
+            existingRiders: session.riders
+              .filter((r) => r.id !== targetRiderId)
+              .map((r) => ({
+                id: r.id,
+                origin: r.origin,
+                earliestDepartureSec: r.earliestDepartureSec,
+              })),
+          },
+          "No service available for your updated station or departure time.",
+        )
+      ) {
+        return;
+      }
+    }
+
+    const summary =
+      nextOrigin !== existingRider.origin
+        ? `${nextLabel} changed starting station to ${stationLabel(nextOrigin)}`
+        : nextDepSec !== existingRider.earliestDepartureSec
+          ? `${nextLabel} updated departure readiness`
+          : `${nextLabel} updated their name`;
+
+    const updatedRiders = session.riders.map((r) =>
+      r.id === targetRiderId
+        ? {
+            ...r,
+            origin: nextOrigin,
+            label: nextLabel,
+            earliestDepartureSec: nextDepSec,
+          }
+        : r,
+    );
+
+    const baseUpdated: SyncSession = {
+      ...session,
+      updatedAtMs: now,
+      revision: (session.revision ?? 1) + 1,
+      riders: updatedRiders,
+      lastChangeSummary: summary,
+    };
+
+    const updated: SyncSession = transitChanged
+      ? { ...baseUpdated, ...recomputeSyncFields(baseUpdated, snapshot, clock) }
+      : baseUpdated;
+
+    const saved = sessionStore.save(updated);
+    deps.onSessionPlanned?.(saved, snapshot, {
+      event: "SETTINGS_UPDATED",
+      actorLabel: nextLabel,
+      changeSummary: summary,
+    });
+
+    res.json({
+      session: saved,
+      snapshot: buildSnapshotMeta(snapshot, now, snapshot.tripUpdatesUpdatedAtMs),
+    });
+  });
+
+  // DELETE /v1/sync/:code/riders/:riderId (Self leave or Host kick)
+  router.delete("/sync/:code/riders/:riderId", (req, res) => {
+    const now = nowMs();
+    const code = String(req.params.code ?? "")
+      .trim()
+      .toUpperCase();
+    const targetRiderId = String(req.params.riderId ?? "").trim();
+    const session = sessionStore.get(code, now);
+    if (!session) {
+      res.status(404).json({ error: `Sync session "${code}" not found or expired` });
+      return;
+    }
+    const targetRider = session.riders.find((r) => r.id === targetRiderId);
+    if (!targetRider) {
+      res.status(404).json({ error: `Rider "${targetRiderId}" not found in sync` });
+      return;
+    }
+    const actorId = requireSelfOrHost(res, session, targetRiderId, req);
+    if (!actorId) return;
+
+    const isKick = actorId === session.hostRiderId && actorId !== targetRiderId;
+    const actorLabel = session.riders.find((r) => r.id === actorId)?.label ?? "Host";
+    const remaining = session.riders.filter((r) => r.id !== targetRiderId);
+    const snapshot = snapshotStore.get();
+    const clock = resolveClockInput(now);
+
+    sessionStore.deleteRiderToken(code, targetRiderId);
+
+    if (remaining.length === 0) {
+      const summary = `${targetRider.label} left — sync closed`;
+      deps.onSessionPlanned?.(
+        {
+          ...session,
+          updatedAtMs: now,
+          revision: (session.revision ?? 1) + 1,
+          riders: [],
+          lastChangeSummary: summary,
+        },
+        snapshot,
+        {
+          event: "ROOM_ENDED",
+          actorLabel: targetRider.label,
+          changeSummary: summary,
+        },
+      );
+      deps.pushService?.removeSyncWatchersForCode(code);
+      sessionStore.delete(code);
+      res.json({ ok: true, deletedRoom: true, session: null });
+      return;
+    }
+
+    const hostChanged = targetRiderId === session.hostRiderId;
+    const nextHostRiderId = hostChanged ? remaining[0]!.id : session.hostRiderId;
+    const nextHostLabel = remaining.find((r) => r.id === nextHostRiderId)?.label ?? "Rider";
+    const summary = isKick
+      ? `${targetRider.label} was removed by ${actorLabel}`
+      : hostChanged
+        ? `${targetRider.label} left · ${nextHostLabel} is now the host`
+        : `${targetRider.label} left the sync`;
+
+    const baseUpdated: SyncSession = {
+      ...session,
+      updatedAtMs: now,
+      revision: (session.revision ?? 1) + 1,
+      hostRiderId: nextHostRiderId,
+      riders: remaining,
+      pendingRequests: (session.pendingRequests ?? []).filter((r) => r.riderId !== targetRiderId),
+      lastChangeSummary: summary,
+    };
+
+    const updated: SyncSession = {
+      ...baseUpdated,
+      ...recomputeSyncFields(baseUpdated, snapshot, clock),
+    };
+
+    const saved = sessionStore.save(updated);
+    deps.onSessionPlanned?.(saved, snapshot, {
+      event: isKick ? "RIDER_KICKED" : "RIDER_LEFT",
+      ...(isKick ? { kickedRiderId: targetRiderId, kickedByLabel: actorLabel } : {}),
+      actorLabel,
+      changeSummary: summary,
+    });
+    deps.pushService?.removeSyncWatchersForRider(code, targetRiderId);
+
+    res.json({
+      ok: true,
+      deletedRoom: false,
+      session: saved,
+      snapshot: buildSnapshotMeta(snapshot, now, snapshot.tripUpdatesUpdatedAtMs),
+    });
+  });
+
+  // POST /v1/sync/:code/requests (Non-host rider suggests destination change)
+  router.post("/sync/:code/requests", (req, res) => {
+    const parsed = createRequestSchema.safeParse(req.body);
+    if (!parsed.success) {
+      sendValidationError(res, parsed.error);
+      return;
+    }
+
+    const now = nowMs();
+    const code = String(req.params.code ?? "")
+      .trim()
+      .toUpperCase();
+    const session = sessionStore.get(code, now);
+    if (!session) {
+      res.status(404).json({ error: `Sync session "${code}" not found or expired` });
+      return;
+    }
+    const actorId = authenticateRider(res, code, req);
+    if (!actorId) return;
+    if (actorId === session.hostRiderId) {
+      res.status(400).json({ error: "Host can update the destination directly" });
+      return;
+    }
+
+    const rider = session.riders.find((r) => r.id === actorId);
+    if (!rider) {
+      res.status(404).json({ error: "Rider not found in sync" });
+      return;
+    }
+
+    const nextDest =
+      parsed.data.destination === null ? undefined : parsed.data.destination.trim().toUpperCase();
+    if (nextDest && !validateSyncStations(res, { origin: rider.origin, destination: nextDest })) {
+      return;
+    }
+
+    const snapshot = snapshotStore.get();
+    const clock = resolveClockInput(now);
+    const lead = session.riders[0]!;
+    if (
+      !guardSyncAvailability(
+        res,
+        {
+          origin: lead.origin,
+          destination: nextDest,
+          nexusHint: session.nexusHint,
+          serviceDate: clock.serviceDate,
+          timeSec: clock.timeSec,
+          earliestDepartureSec: lead.earliestDepartureSec,
+          padding: session.padding,
+          existingRiders: session.riders.slice(1).map((r) => ({
+            id: r.id,
+            origin: r.origin,
+            earliestDepartureSec: r.earliestDepartureSec,
+          })),
+        },
+        "Suggested destination has no active route right now.",
+      )
+    ) {
+      return;
+    }
+
+    const dryRun =
+      session.riders.length >= 2
+        ? planSync(staticData, snapshot.overlay, {
+            riders: session.riders.map((r) => ({
+              id: r.id,
+              origin: r.origin,
+              earliestDepartureSec: r.earliestDepartureSec,
+            })),
+            destination: nextDest,
+            nexusHint: session.nexusHint,
+            serviceDate: clock.serviceDate,
+            timeSec: clock.timeSec,
+            padding: session.padding,
+          })
+        : null;
+    const { compatible, impactSummary } = describeImpactPreview(session.itinerary, dryRun);
+
+    const requestObj: SyncDestinationRequest = {
+      id: `req-${randomUUID().slice(0, 8)}`,
+      riderId: rider.id,
+      riderLabel: rider.label,
+      destination: nextDest ?? null,
+      createdAtMs: now,
+      impactSummary,
+      compatible,
+    };
+
+    const destLabel = nextDest ? stationLabel(nextDest) : "no fixed destination";
+    const summary = `${rider.label} suggested changing destination to ${destLabel} · ${impactSummary}`;
+    const remainingReqs = (session.pendingRequests ?? []).filter((r) => r.riderId !== rider.id);
+
+    const saved = sessionStore.save({
+      ...session,
+      updatedAtMs: now,
+      revision: (session.revision ?? 1) + 1,
+      pendingRequests: [...remainingReqs, requestObj],
+      lastChangeSummary: summary,
+    });
+
+    deps.onSessionPlanned?.(saved, snapshot, {
+      event: "CHANGE_REQUESTED",
+      actorLabel: rider.label,
+      changeSummary: summary,
+    });
+
+    res.status(201).json({
+      request: requestObj,
+      session: saved,
+      snapshot: buildSnapshotMeta(snapshot, now, snapshot.tripUpdatesUpdatedAtMs),
+    });
+  });
+
+  // POST /v1/sync/:code/requests/:requestId/resolve (Host approve/decline)
+  router.post("/sync/:code/requests/:requestId/resolve", (req, res) => {
+    const parsed = resolveRequestSchema.safeParse(req.body);
+    if (!parsed.success) {
+      sendValidationError(res, parsed.error);
+      return;
+    }
+
+    const now = nowMs();
+    const code = String(req.params.code ?? "")
+      .trim()
+      .toUpperCase();
+    const requestId = String(req.params.requestId ?? "").trim();
+    const session = sessionStore.get(code, now);
+    if (!session) {
+      res.status(404).json({ error: `Sync session "${code}" not found or expired` });
+      return;
+    }
+    const actorId = requireHost(res, session, req);
+    if (!actorId) return;
+
+    const target = (session.pendingRequests ?? []).find((r) => r.id === requestId);
+    if (!target) {
+      res.status(404).json({ error: `Change request "${requestId}" not found` });
+      return;
+    }
+
+    const hostLabel = session.riders.find((r) => r.id === actorId)?.label ?? "Host";
+    const snapshot = snapshotStore.get();
+    const clock = resolveClockInput(now);
+    const remainingReqs = (session.pendingRequests ?? []).filter((r) => r.id !== requestId);
+
+    let updated: SyncSession;
+    let summary: string;
+    if (parsed.data.decision === "APPROVE") {
+      const nextDest = target.destination ?? undefined;
+      summary = nextDest
+        ? `${hostLabel} approved ${target.riderLabel}'s change to ${stationLabel(nextDest)}`
+        : `${hostLabel} approved clearing destination`;
+      const baseUpdated: SyncSession = {
+        ...session,
+        updatedAtMs: now,
+        revision: (session.revision ?? 1) + 1,
+        destination: nextDest,
+        pendingRequests: [],
+        lastChangeSummary: summary,
+      };
+      updated = {
+        ...baseUpdated,
+        ...recomputeSyncFields(baseUpdated, snapshot, clock),
+      };
+    } else {
+      summary = `${hostLabel} declined ${target.riderLabel}'s destination request`;
+      updated = {
+        ...session,
+        updatedAtMs: now,
+        revision: (session.revision ?? 1) + 1,
+        pendingRequests: remainingReqs,
+        lastChangeSummary: summary,
+      };
+    }
+
+    const saved = sessionStore.save(updated);
+    deps.onSessionPlanned?.(saved, snapshot, {
+      event: "CHANGE_REQUEST_RESOLVED",
+      actorLabel: hostLabel,
+      changeSummary: summary,
+    });
+
+    res.json({
+      session: saved,
+      snapshot: buildSnapshotMeta(snapshot, now, snapshot.tripUpdatesUpdatedAtMs),
+    });
+  });
+
+  // DELETE /v1/sync/:code/requests/:requestId (Self-only cancel own pending request)
+  router.delete("/sync/:code/requests/:requestId", (req, res) => {
+    const now = nowMs();
+    const code = String(req.params.code ?? "")
+      .trim()
+      .toUpperCase();
+    const requestId = String(req.params.requestId ?? "").trim();
+    const session = sessionStore.get(code, now);
+    if (!session) {
+      res.status(404).json({ error: `Sync session "${code}" not found or expired` });
+      return;
+    }
+    const target = (session.pendingRequests ?? []).find((r) => r.id === requestId);
+    if (!target) {
+      res.status(404).json({ error: `Change request "${requestId}" not found` });
+      return;
+    }
+    if (!requireSelf(res, session, target.riderId, req)) return;
+
+    const summary = `${target.riderLabel} canceled their destination suggestion`;
+    const saved = sessionStore.save({
+      ...session,
+      updatedAtMs: now,
+      revision: (session.revision ?? 1) + 1,
+      pendingRequests: (session.pendingRequests ?? []).filter((r) => r.id !== requestId),
+      lastChangeSummary: summary,
+    });
+    const snapshot = snapshotStore.get();
+    deps.onSessionPlanned?.(saved, snapshot, {
+      event: "CHANGE_REQUEST_RESOLVED",
+      actorLabel: target.riderLabel,
+      changeSummary: summary,
+    });
+
+    res.json({
+      session: saved,
       snapshot: buildSnapshotMeta(snapshot, now, snapshot.tripUpdatesUpdatedAtMs),
     });
   });
@@ -812,73 +1722,29 @@ export function createV1Router(deps: V1RouterDeps): Router {
     const snapshot = snapshotStore.get();
 
     try {
-      const itinerary = planSync(staticData, snapshot.overlay, {
-        riders: session.riders.map((r) => ({
-          id: r.id,
-          origin: r.origin,
-          earliestDepartureSec: r.earliestDepartureSec,
-        })),
-        destination,
-        nexusHint,
-        serviceDate: clock.serviceDate,
-        timeSec: clock.timeSec,
-        padding,
-        maxTransfersPerRider: body.maxTransfersPerRider,
-        searchWindowSec: body.searchWindowSec,
-        fareCategory: body.fareCategory,
-        includeBus: body.includeBus,
-      });
-
-      let unplannableReason: SyncAvailabilityIssue | null = null;
-      if (!itinerary) {
-        const firstRider = session.riders[0]!;
-        const avail = diagnoseSyncAvailability(
-          staticData,
-          snapshot.overlay,
-          deps.disruptions?.() ?? [],
-          {
-            origin: firstRider.origin,
-            destination,
-            nexusHint,
-            serviceDate: clock.serviceDate,
-            timeSec: clock.timeSec,
-            earliestDepartureSec: firstRider.earliestDepartureSec,
-            padding,
-            searchWindowSec: body.searchWindowSec,
-            includeBus: body.includeBus,
-            existingRiders: session.riders.slice(1).map((r) => ({
-              id: r.id,
-              origin: r.origin,
-              earliestDepartureSec: r.earliestDepartureSec,
-            })),
-          },
-        );
-        unplannableReason = avail.issues.find((i) => i.severity === "block") ?? {
-          code: "NO_OVERLAP_WINDOW",
-          severity: "block",
-          message: "No matching train connection found in the next 2 hours.",
-        };
-      }
-
-      const updated: SyncSession = {
+      const baseUpdated: SyncSession = {
         ...session,
         updatedAtMs: now,
+        revision: (session.revision ?? 1) + 1,
         destination,
         nexusHint,
         padding,
-        itinerary,
-        brokenReplacementItinerary: null,
-        status: itinerary ? "SYNC_OK" : "NO_SERVICE",
-        lastSnapshotVersion: snapshot.version,
-        lastBreakReasons: [],
-        unplannableReason,
+      };
+      const updated: SyncSession = {
+        ...baseUpdated,
+        ...recomputeSyncFields(baseUpdated, snapshot, clock, {
+          maxTransfersPerRider: body.maxTransfersPerRider,
+          searchWindowSec: body.searchWindowSec,
+          fareCategory: body.fareCategory,
+          includeBus: body.includeBus,
+        }),
       };
       const saved = sessionStore.save(updated);
-      deps.onSessionPlanned?.(saved, snapshot);
+      deps.onSessionPlanned?.(saved, snapshot, { event: "PLANNED" });
 
       res.json({
         session: saved,
-        itinerary,
+        itinerary: saved.itinerary,
         snapshot: buildSnapshotMeta(snapshot, now, snapshot.tripUpdatesUpdatedAtMs),
       });
     } catch (err) {

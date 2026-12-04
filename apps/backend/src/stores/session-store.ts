@@ -1,4 +1,4 @@
-import { randomInt } from "node:crypto";
+import { randomInt, timingSafeEqual } from "node:crypto";
 
 import { DebouncedJsonPersister, readJsonFile } from "./file-state";
 import type { SessionStore, SyncSession, SyncSessionStatus } from "./types";
@@ -60,6 +60,7 @@ export function generateShareCode(exists?: (code: string) => boolean): string {
 
 export class InMemorySessionStore implements SessionStore {
   private readonly sessions = new Map<string, SyncSession>();
+  private readonly riderTokens = new Map<string, Map<string, string>>();
   private readonly nowMs: () => number;
   private readonly persister: DebouncedJsonPersister | null;
 
@@ -85,31 +86,66 @@ export class InMemorySessionStore implements SessionStore {
   private loadFromDisk(filePath: string): void {
     const parsed = readJsonFile(filePath);
     if (!parsed || typeof parsed !== "object") return;
-    const payload = parsed as { version?: unknown; sessions?: unknown };
+    const payload = parsed as { version?: unknown; sessions?: unknown; riderTokens?: unknown };
     if (payload.version !== 1 || !Array.isArray(payload.sessions)) return;
 
     const now = this.nowMs();
     for (const item of payload.sessions) {
       if (!isValidPersistedSession(item, now)) continue;
       const code = this.normalizeCode(item.code);
+      const rawItem = item as SyncSession & Partial<Record<string, unknown>>;
       this.sessions.set(code, {
         ...item,
         code,
+        hostRiderId:
+          typeof rawItem.hostRiderId === "string" && rawItem.hostRiderId
+            ? rawItem.hostRiderId
+            : (item.riders[0]?.id ?? "rider-1"),
+        isLocked: typeof rawItem.isLocked === "boolean" ? rawItem.isLocked : false,
+        revision: typeof rawItem.revision === "number" ? rawItem.revision : 1,
+        pendingRequests: Array.isArray(rawItem.pendingRequests) ? rawItem.pendingRequests : [],
         // Snapshots restart at version 0 after a process restart; ensure the first live poll re-evaluates.
         lastSnapshotVersion: 0,
       });
     }
+
+    if (payload.riderTokens && typeof payload.riderTokens === "object") {
+      for (const [rawCode, mapObj] of Object.entries(
+        payload.riderTokens as Record<string, unknown>,
+      )) {
+        const code = this.normalizeCode(rawCode);
+        if (!this.sessions.has(code) || !mapObj || typeof mapObj !== "object") continue;
+        const inner = new Map<string, string>();
+        for (const [riderId, tok] of Object.entries(mapObj as Record<string, unknown>)) {
+          if (typeof tok === "string" && tok) {
+            inner.set(riderId, tok);
+          }
+        }
+        if (inner.size > 0) {
+          this.riderTokens.set(code, inner);
+        }
+      }
+    }
   }
 
-  private serializeActive(): { version: 1; sessions: SyncSession[] } {
+  private serializeActive(): {
+    version: 1;
+    sessions: SyncSession[];
+    riderTokens: Record<string, Record<string, string>>;
+  } {
     const now = this.nowMs();
     const active: SyncSession[] = [];
+    const tokens: Record<string, Record<string, string>> = {};
     for (const session of this.sessions.values()) {
       if (now < session.expiresAtMs) {
         active.push(session);
+        const byRider = this.riderTokens.get(session.code);
+        if (byRider && byRider.size > 0) {
+          tokens[session.code] = Object.fromEntries(byRider.entries());
+        }
       }
     }
-    return { version: 1, sessions: active };
+    return { version: 1, sessions: active, riderTokens: tokens };
   }
 
   create(session: SyncSession): SyncSession {
@@ -126,6 +162,7 @@ export class InMemorySessionStore implements SessionStore {
     if (!session) return null;
     if (nowMs >= session.expiresAtMs) {
       this.sessions.delete(key);
+      this.riderTokens.delete(key);
       this.persister?.schedule();
       return null;
     }
@@ -141,8 +178,10 @@ export class InMemorySessionStore implements SessionStore {
   }
 
   delete(code: string): boolean {
-    const deleted = this.sessions.delete(this.normalizeCode(code));
-    if (deleted) {
+    const key = this.normalizeCode(code);
+    const deleted = this.sessions.delete(key);
+    const deletedTokens = this.riderTokens.delete(key);
+    if (deleted || deletedTokens) {
       this.persister?.schedule();
     }
     return deleted;
@@ -154,6 +193,7 @@ export class InMemorySessionStore implements SessionStore {
     for (const [key, session] of this.sessions) {
       if (nowMs >= session.expiresAtMs) {
         this.sessions.delete(key);
+        this.riderTokens.delete(key);
         removed = true;
       } else {
         active.push(session);
@@ -170,6 +210,7 @@ export class InMemorySessionStore implements SessionStore {
     for (const [key, session] of this.sessions) {
       if (nowMs >= session.expiresAtMs) {
         this.sessions.delete(key);
+        this.riderTokens.delete(key);
         removed++;
       }
     }
@@ -177,6 +218,43 @@ export class InMemorySessionStore implements SessionStore {
       this.persister?.schedule();
     }
     return removed;
+  }
+
+  setRiderToken(code: string, riderId: string, token: string): void {
+    const key = this.normalizeCode(code);
+    let inner = this.riderTokens.get(key);
+    if (!inner) {
+      inner = new Map<string, string>();
+      this.riderTokens.set(key, inner);
+    }
+    inner.set(riderId, token);
+    this.persister?.schedule();
+  }
+
+  deleteRiderToken(code: string, riderId: string): void {
+    const key = this.normalizeCode(code);
+    const inner = this.riderTokens.get(key);
+    if (!inner) return;
+    if (inner.delete(riderId)) {
+      if (inner.size === 0) {
+        this.riderTokens.delete(key);
+      }
+      this.persister?.schedule();
+    }
+  }
+
+  getRiderIdByToken(code: string, token: string): string | null {
+    const key = this.normalizeCode(code);
+    const inner = this.riderTokens.get(key);
+    if (!inner || !token) return null;
+    const suppliedBuf = Buffer.from(token, "utf8");
+    for (const [riderId, expected] of inner.entries()) {
+      const expectedBuf = Buffer.from(expected, "utf8");
+      if (suppliedBuf.length === expectedBuf.length && timingSafeEqual(suppliedBuf, expectedBuf)) {
+        return riderId;
+      }
+    }
+    return null;
   }
 
   flush(): void {

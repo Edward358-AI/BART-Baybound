@@ -1,92 +1,39 @@
 import { STORAGE_KEYS } from "@tidebound/bart-ui";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
-import { clearActiveSyncStorage, readActiveSync, writeActiveSync } from "./sync-storage";
+import {
+  clearStoredRiderCredentials,
+  readStoredRiderId,
+  readStoredRiderToken,
+  writeStoredRiderCredentials,
+} from "./sync-storage";
 
-function createMemoryStorage(): Storage {
-  const map = new Map<string, string>();
-  return {
-    get length() {
-      return map.size;
-    },
-    clear() {
-      map.clear();
-    },
-    getItem(key: string) {
-      return map.get(key) ?? null;
-    },
-    key(index: number) {
-      return [...map.keys()][index] ?? null;
-    },
-    removeItem(key: string) {
-      map.delete(key);
-    },
-    setItem(key: string, value: string) {
-      map.set(key, value);
-    },
-  };
-}
+describe("sync-storage credentials", () => {
+  it("stores and clears rider IDs alongside ephemeral riderTokens in localStorage", () => {
+    const store = new Map<string, string>();
+    vi.stubGlobal("window", {
+      localStorage: {
+        getItem: (k: string) => store.get(k) ?? null,
+        setItem: (k: string, v: string) => {
+          store.set(k, v);
+        },
+        removeItem: (k: string) => {
+          store.delete(k);
+        },
+      },
+    });
+    try {
+      writeStoredRiderCredentials("k7p4m2", "rider-1", "tok-abc");
+      expect(readStoredRiderId("K7P4M2")).toBe("rider-1");
+      expect(readStoredRiderToken("k7p4m2")).toBe("tok-abc");
+      expect(JSON.parse(store.get(STORAGE_KEYS.syncRiders)!)).toEqual({ K7P4M2: "rider-1" });
+      expect(JSON.parse(store.get(STORAGE_KEYS.syncTokens)!)).toEqual({ K7P4M2: "tok-abc" });
 
-function createThrowingStorage(): Storage {
-  const fail = () => {
-    throw new Error("SecurityError: storage blocked");
-  };
-  return {
-    get length() {
-      return 0;
-    },
-    clear: fail,
-    getItem: fail,
-    key: () => null,
-    removeItem: fail,
-    setItem: fail,
-  };
-}
-
-describe("activeSync storage", () => {
-  it("writes and reads active sync with uppercase/trim normalization", () => {
-    const storage = createMemoryStorage();
-    const written = writeActiveSync(" k7p4m2 ", 2_000_000, storage);
-    expect(written).toEqual({ code: "K7P4M2", expiresAtMs: 2_000_000 });
-
-    const read = readActiveSync(1_500_000, storage);
-    expect(read).toEqual({ code: "K7P4M2", expiresAtMs: 2_000_000 });
-  });
-
-  it("returns null and removes expired records from storage", () => {
-    const storage = createMemoryStorage();
-    writeActiveSync("ABC123", 1_000_000, storage);
-
-    expect(readActiveSync(1_000_000, storage)).toBeNull();
-    expect(storage.getItem(STORAGE_KEYS.activeSync)).toBeNull();
-  });
-
-  it("clears only matching code when specified, or unconditionally when omitted", () => {
-    const storage = createMemoryStorage();
-    writeActiveSync("ABC123", 2_000_000, storage);
-
-    clearActiveSyncStorage("XYZ999", storage);
-    expect(readActiveSync(1_000_000, storage)).toEqual({ code: "ABC123", expiresAtMs: 2_000_000 });
-
-    clearActiveSyncStorage(" abc123 ", storage);
-    expect(readActiveSync(1_000_000, storage)).toBeNull();
-
-    writeActiveSync("DEF456", 2_000_000, storage);
-    clearActiveSyncStorage(undefined, storage);
-    expect(readActiveSync(1_000_000, storage)).toBeNull();
-  });
-
-  it("handles malformed JSON and throwing storage gracefully", () => {
-    const storage = createMemoryStorage();
-    storage.setItem(STORAGE_KEYS.activeSync, "{not valid json");
-    expect(readActiveSync(1_000_000, storage)).toBeNull();
-
-    storage.setItem(STORAGE_KEYS.activeSync, JSON.stringify({ code: "", expiresAtMs: 2_000_000 }));
-    expect(readActiveSync(1_000_000, storage)).toBeNull();
-
-    const blocked = createThrowingStorage();
-    expect(() => writeActiveSync("ABC123", 2_000_000, blocked)).not.toThrow();
-    expect(readActiveSync(1_000_000, blocked)).toBeNull();
-    expect(() => clearActiveSyncStorage("ABC123", blocked)).not.toThrow();
+      clearStoredRiderCredentials("K7P4M2");
+      expect(readStoredRiderId("K7P4M2")).toBeNull();
+      expect(readStoredRiderToken("K7P4M2")).toBeNull();
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

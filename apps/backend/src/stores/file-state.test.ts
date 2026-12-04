@@ -22,6 +22,9 @@ function makeSession(code: string, nowMs: number, ttlMs: number): SyncSession {
     createdAtMs: nowMs,
     updatedAtMs: nowMs,
     expiresAtMs: nowMs + ttlMs,
+    hostRiderId: "r1",
+    isLocked: false,
+    revision: 1,
     riders: [
       {
         id: "r1",
@@ -72,8 +75,27 @@ describe("file state persistence", () => {
     expect(restored).not.toBeNull();
     expect(restored!.code).toBe("K7P4M2");
     expect(restored!.lastSnapshotVersion).toBe(0);
+    expect(restored!.hostRiderId).toBe("r1");
     expect(store2.get("OLD111", nowMs)).toBeNull();
     expect(store2.get("DEL222", nowMs)).toBeNull();
+  });
+
+  it("persists riderTokens across store restart and validates constant-time lookup", () => {
+    const dir = makeTempDir();
+    const filePath = path.join(dir, "sessions.json");
+    const nowMs = 1_000_000;
+    const store1 = new InMemorySessionStore({ filePath, nowMs: () => nowMs });
+    store1.create(makeSession("TKN123", nowMs, 3600_000));
+    store1.setRiderToken("tkn123", "r1", "secret-token-1");
+    store1.setRiderToken("tkn123", "r2", "secret-token-2");
+    store1.flush();
+
+    const store2 = new InMemorySessionStore({ filePath, nowMs: () => nowMs + 1000 });
+    expect(store2.getRiderIdByToken("TKN123", "secret-token-1")).toBe("r1");
+    expect(store2.getRiderIdByToken("TKN123", "secret-token-2")).toBe("r2");
+    expect(store2.getRiderIdByToken("TKN123", "wrong-token")).toBeNull();
+    store2.deleteRiderToken("TKN123", "r2");
+    expect(store2.getRiderIdByToken("TKN123", "secret-token-2")).toBeNull();
   });
 
   it("recovers cleanly when persisted sessions.json is corrupt", () => {

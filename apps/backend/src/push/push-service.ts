@@ -59,6 +59,20 @@ export type PushSendFn = (
   options: PushSendOptions,
 ) => Promise<void>;
 
+export type SyncUpdateKind =
+  | "PLANNED"
+  | "ADJUSTED"
+  | "BROKEN"
+  | "RIDER_JOINED"
+  | "RIDER_LEFT"
+  | "RIDER_KICKED"
+  | "HOST_CHANGED"
+  | "ROOM_LOCKED"
+  | "SETTINGS_UPDATED"
+  | "CHANGE_REQUESTED"
+  | "CHANGE_REQUEST_RESOLVED"
+  | "ROOM_ENDED";
+
 export type PushSyncEvent =
   | {
       event: "PLANNED";
@@ -81,6 +95,16 @@ export type PushSyncEvent =
       itinerary: SyncItinerary | null;
       brokenItinerary: SyncItinerary;
       reasons: SyncBreakReason[];
+    }
+  | {
+      event: Exclude<SyncUpdateKind, "PLANNED" | "ADJUSTED" | "BROKEN">;
+      code: string;
+      session: SyncSession;
+      itinerary: SyncItinerary | null;
+      kickedRiderId?: string;
+      kickedByLabel?: string;
+      actorLabel?: string;
+      changeSummary?: string;
     };
 
 export interface RegisterAlarmInput {
@@ -535,6 +559,35 @@ export class WebPushService {
     return deleted;
   }
 
+  removeSyncWatchersForCode(code: string): boolean {
+    const normalized = code.trim().toUpperCase();
+    const deleted = this.syncWatchers.delete(normalized);
+    if (deleted) {
+      this.persister?.schedule();
+    }
+    return deleted;
+  }
+
+  removeSyncWatchersForRider(code: string, riderId: string): number {
+    const normalized = code.trim().toUpperCase();
+    const byEndpoint = this.syncWatchers.get(normalized);
+    if (!byEndpoint) return 0;
+    let removed = 0;
+    for (const [endpoint, watcher] of byEndpoint.entries()) {
+      if (watcher.riderId === riderId) {
+        byEndpoint.delete(endpoint);
+        removed++;
+      }
+    }
+    if (byEndpoint.size === 0) {
+      this.syncWatchers.delete(normalized);
+    }
+    if (removed > 0) {
+      this.persister?.schedule();
+    }
+    return removed;
+  }
+
   async sendTestPush(subscription: PushSubscriptionData): Promise<void> {
     if (!this.isEnabled() || !this.sendFn) {
       throw new Error("Push notifications are disabled.");
@@ -830,6 +883,66 @@ export class WebPushService {
       };
     }
 
+    if (evt.event === "ROOM_ENDED") {
+      return {
+        title: "Train Sync ended",
+        body: evt.changeSummary ?? "The host ended this sync.",
+        url: "/sync",
+        tag,
+        kind: "sync",
+      };
+    }
+
+    if (evt.event === "CHANGE_REQUESTED") {
+      // Only notify the host's device of an incoming destination suggestion.
+      if (riderId && riderId !== evt.session.hostRiderId) {
+        return null;
+      }
+      return {
+        title: "Destination suggestion",
+        body: evt.changeSummary ?? "A rider suggested a new destination.",
+        url,
+        tag,
+        kind: "sync",
+      };
+    }
+
+    if (evt.event === "ROOM_LOCKED" || evt.event === "HOST_CHANGED") {
+      return null;
+    }
+
+    if (
+      evt.event === "RIDER_JOINED" ||
+      evt.event === "RIDER_LEFT" ||
+      evt.event === "RIDER_KICKED" ||
+      evt.event === "SETTINGS_UPDATED" ||
+      evt.event === "CHANGE_REQUEST_RESOLVED"
+    ) {
+      if (evt.event === "RIDER_KICKED" && riderId && riderId === evt.kickedRiderId) {
+        return {
+          title: "Removed from Train Sync",
+          body: evt.kickedByLabel
+            ? `Removed by ${evt.kickedByLabel}.`
+            : "You were removed from this sync.",
+          url: "/sync",
+          tag,
+          kind: "sync",
+        };
+      }
+      if (!evt.changeSummary && !evt.itinerary) {
+        return null;
+      }
+      if (evt.changeSummary) {
+        return {
+          title: "Train Sync updated",
+          body: evt.changeSummary,
+          url,
+          tag,
+          kind: "sync",
+        };
+      }
+    }
+
     if (evt.session.status === "NO_SERVICE") {
       return {
         title: "No service right now",
@@ -870,7 +983,7 @@ export class WebPushService {
       };
     }
 
-    if (evt.planChanged) {
+    if (evt.event === "ADJUSTED" && evt.planChanged) {
       const lineName = this.index.lineById.get(firstLeg.lineId)?.name ?? firstLeg.lineId;
       return {
         title: "New Train Sync train",

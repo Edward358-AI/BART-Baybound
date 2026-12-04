@@ -96,6 +96,16 @@ export interface SyncSessionRider {
   joinedAtMs: number;
 }
 
+export interface SyncDestinationRequest {
+  id: string;
+  riderId: string;
+  riderLabel: string;
+  destination: StationId | null;
+  createdAtMs: number;
+  impactSummary: string;
+  compatible: boolean;
+}
+
 export type SyncSessionStatus = "WAITING" | "SYNC_OK" | "ADJUSTED" | "BROKEN" | "NO_SERVICE";
 
 export interface SyncChangedFields {
@@ -110,6 +120,12 @@ export interface SyncSession {
   createdAtMs: number;
   updatedAtMs: number;
   expiresAtMs: number;
+  hostRiderId: string;
+  isLocked: boolean;
+  revision: number;
+  nextRiderSeq?: number;
+  lastChangeSummary?: string | null;
+  pendingRequests?: SyncDestinationRequest[];
   riders: SyncSessionRider[];
   destination?: StationId;
   nexusHint?: StationId;

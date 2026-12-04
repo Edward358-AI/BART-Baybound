@@ -1509,6 +1509,9 @@ export const MOCK_SYNC_SESSIONS: Readonly<Record<string, SyncSession>> = {
     createdAtMs: MOCK_SNAPSHOT_EPOCH_MS - 12 * 60_000,
     updatedAtMs: MOCK_SNAPSHOT_EPOCH_MS - 30_000,
     expiresAtMs: MOCK_SNAPSHOT_EPOCH_MS + 4 * 3600_000,
+    hostRiderId: "rider-you",
+    isLocked: false,
+    revision: 1,
     riders: [
       {
         id: "rider-you",
@@ -1535,6 +1538,9 @@ export const MOCK_SYNC_SESSIONS: Readonly<Record<string, SyncSession>> = {
     createdAtMs: MOCK_SNAPSHOT_EPOCH_MS - 18 * 60_000,
     updatedAtMs: MOCK_SNAPSHOT_EPOCH_MS - 5_000,
     expiresAtMs: MOCK_SNAPSHOT_EPOCH_MS + 4 * 3600_000,
+    hostRiderId: "rider-you",
+    isLocked: false,
+    revision: 1,
     riders: [
       {
         id: "rider-you",
@@ -1568,6 +1574,9 @@ export const MOCK_SYNC_SESSIONS: Readonly<Record<string, SyncSession>> = {
     createdAtMs: MOCK_SNAPSHOT_EPOCH_MS - 2 * 60_000,
     updatedAtMs: MOCK_SNAPSHOT_EPOCH_MS - 2 * 60_000,
     expiresAtMs: MOCK_SNAPSHOT_EPOCH_MS + 4 * 3600_000,
+    hostRiderId: "rider-you",
+    isLocked: false,
+    revision: 1,
     riders: [
       {
         id: "rider-you",
@@ -1588,6 +1597,9 @@ export const MOCK_SYNC_SESSIONS: Readonly<Record<string, SyncSession>> = {
     createdAtMs: MOCK_SNAPSHOT_EPOCH_MS - 22 * 60_000,
     updatedAtMs: MOCK_SNAPSHOT_EPOCH_MS - 4_000,
     expiresAtMs: MOCK_SNAPSHOT_EPOCH_MS + 4 * 3600_000,
+    hostRiderId: "rider-you",
+    isLocked: false,
+    revision: 1,
     riders: [
       {
         id: "rider-you",
@@ -1624,6 +1636,9 @@ export const MOCK_SYNC_SESSIONS: Readonly<Record<string, SyncSession>> = {
     createdAtMs: MOCK_SNAPSHOT_EPOCH_MS - 9 * 60_000,
     updatedAtMs: MOCK_SNAPSHOT_EPOCH_MS - 15_000,
     expiresAtMs: MOCK_SNAPSHOT_EPOCH_MS + 4 * 3600_000,
+    hostRiderId: "rider-you",
+    isLocked: false,
+    revision: 1,
     riders: [
       {
         id: "rider-you",
@@ -1650,6 +1665,9 @@ export const MOCK_SYNC_SESSIONS: Readonly<Record<string, SyncSession>> = {
     createdAtMs: MOCK_SNAPSHOT_EPOCH_MS - 8 * 60_000,
     updatedAtMs: MOCK_SNAPSHOT_EPOCH_MS - 20_000,
     expiresAtMs: MOCK_SNAPSHOT_EPOCH_MS + 4 * 3600_000,
+    hostRiderId: "rider-you",
+    isLocked: false,
+    revision: 1,
     riders: [
       {
         id: "rider-you",

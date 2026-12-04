@@ -6,6 +6,7 @@ import type { BackendConfig } from "./config";
 import { DisruptionWatcher } from "./disruptions/watcher";
 import { buildHealthPayload } from "./health";
 import type { WebPushService } from "./push/push-service";
+import type { SyncBroadcastMeta } from "./realtime/socket";
 import { createV1Router } from "./routes/v1";
 import { getStaticData } from "./static-data";
 import { InMemorySessionStore } from "./stores/session-store";
@@ -19,7 +20,11 @@ export interface CreateAppOptions {
   sessionTtlMs?: number;
   corsOrigin?: BackendConfig["corsOrigin"];
   nowMs?: () => number;
-  onSessionPlanned?: (session: SyncSession, snapshot: RealtimeSnapshot) => void;
+  onSessionPlanned?: (
+    session: SyncSession,
+    snapshot: RealtimeSnapshot,
+    meta?: SyncBroadcastMeta,
+  ) => void;
   /** Started by the caller. Without one, the app starts its own. */
   disruptionWatcher?: DisruptionWatcher;
   pushService?: WebPushService;

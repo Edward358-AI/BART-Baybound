@@ -12,9 +12,17 @@ import {
 import { Server as SocketIOServer } from "socket.io";
 
 import type { BackendConfig } from "../config";
-import type { PushSyncEvent } from "../push/push-service";
+import type { PushSyncEvent, SyncUpdateKind } from "../push/push-service";
 import { buildSnapshotMeta } from "../stores/snapshot-store";
 import type { RealtimeSnapshot, SessionStore, SnapshotStore, SyncSession } from "../stores/types";
+
+export interface SyncBroadcastMeta {
+  event?: SyncUpdateKind;
+  kickedRiderId?: string;
+  kickedByLabel?: string;
+  actorLabel?: string;
+  changeSummary?: string;
+}
 
 export interface AttachRealtimeDeps {
   staticData: BartStaticData;
@@ -28,7 +36,11 @@ export interface AttachRealtimeDeps {
 
 export interface RealtimeHandle {
   io: SocketIOServer;
-  broadcastPlanned: (session: SyncSession, snapshot: RealtimeSnapshot) => void;
+  broadcastPlanned: (
+    session: SyncSession,
+    snapshot: RealtimeSnapshot,
+    meta?: SyncBroadcastMeta,
+  ) => void;
   dispose: () => Promise<void>;
 }
 
@@ -131,21 +143,37 @@ export function attachRealtime(httpServer: HttpServer, deps: AttachRealtimeDeps)
     });
   });
 
-  const broadcastPlanned = (session: SyncSession, snapshot: RealtimeSnapshot): void => {
+  const broadcastPlanned = (
+    session: SyncSession,
+    snapshot: RealtimeSnapshot,
+    meta: SyncBroadcastMeta = {},
+  ): void => {
     const now = nowMs();
+    const event = meta.event ?? "PLANNED";
+    const snapshotMeta = buildSnapshotMeta(snapshot, now, snapshot.tripUpdatesUpdatedAtMs);
     io.to(syncRoomName(session.code)).emit("sync:update", {
-      event: "PLANNED",
+      event,
       code: session.code,
       session,
       itinerary: session.itinerary,
-      snapshot: buildSnapshotMeta(snapshot, now, snapshot.tripUpdatesUpdatedAtMs),
+      ...(meta.kickedRiderId ? { kickedRiderId: meta.kickedRiderId } : {}),
+      ...(meta.kickedByLabel ? { kickedByLabel: meta.kickedByLabel } : {}),
+      ...(meta.actorLabel ? { actorLabel: meta.actorLabel } : {}),
+      ...(meta.changeSummary ? { changeSummary: meta.changeSummary } : {}),
+      snapshot: snapshotMeta,
     });
-    deps.onSyncEvent?.({
-      event: "PLANNED",
-      code: session.code,
-      session,
-      itinerary: session.itinerary,
-    });
+    if (event !== "BROKEN" && event !== "ADJUSTED") {
+      deps.onSyncEvent?.({
+        event,
+        code: session.code,
+        session,
+        itinerary: session.itinerary,
+        ...(meta.kickedRiderId ? { kickedRiderId: meta.kickedRiderId } : {}),
+        ...(meta.kickedByLabel ? { kickedByLabel: meta.kickedByLabel } : {}),
+        ...(meta.actorLabel ? { actorLabel: meta.actorLabel } : {}),
+        ...(meta.changeSummary ? { changeSummary: meta.changeSummary } : {}),
+      } as PushSyncEvent);
+    }
   };
 
   let lastOverlay = snapshotStore.get().overlay;
@@ -183,6 +211,7 @@ export function attachRealtime(httpServer: HttpServer, deps: AttachRealtimeDeps)
         const saved = sessionStore.save({
           ...session,
           updatedAtMs: now,
+          revision: (session.revision ?? 1) + 1,
           status: "SYNC_OK",
           itinerary: result.itinerary,
           brokenReplacementItinerary: null,
@@ -196,6 +225,7 @@ export function attachRealtime(httpServer: HttpServer, deps: AttachRealtimeDeps)
         const saved = sessionStore.save({
           ...session,
           updatedAtMs: now,
+          revision: (session.revision ?? 1) + 1,
           status: "ADJUSTED",
           itinerary: result.itinerary,
           brokenReplacementItinerary: null,
@@ -224,6 +254,7 @@ export function attachRealtime(httpServer: HttpServer, deps: AttachRealtimeDeps)
         const saved = sessionStore.save({
           ...session,
           updatedAtMs: now,
+          revision: (session.revision ?? 1) + 1,
           status: "BROKEN",
           itinerary: result.brokenItinerary,
           brokenReplacementItinerary: result.newItinerary,

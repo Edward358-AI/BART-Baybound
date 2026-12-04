@@ -334,6 +334,9 @@ describe("WebPushService", () => {
       createdAtMs: nowMs,
       updatedAtMs: nowMs,
       expiresAtMs: nowMs + 3600_000,
+      hostRiderId: "rider-1",
+      isLocked: false,
+      revision: 1,
       riders: [
         { id: "rider-1", label: "Alex", origin: "EMBR", joinedAtMs: nowMs },
         { id: "rider-2", label: "Sam", origin: "MONT", joinedAtMs: nowMs + 1000 },
@@ -520,6 +523,9 @@ describe("WebPushService", () => {
         createdAtMs: nowMs,
         updatedAtMs: nowMs,
         expiresAtMs: nowMs + 60_000,
+        hostRiderId: "r1",
+        isLocked: false,
+        revision: 1,
         riders: [
           { id: "r1", label: "R1", origin: "FRMT", joinedAtMs: nowMs },
           { id: "r2", label: "R2", origin: "EMBR", joinedAtMs: nowMs },

@@ -90,5 +90,18 @@ describe("sync-perspective helpers", () => {
       isSelf: true,
       friendLabel: "Bob",
     });
+
+    // Multi-rider (3+ riders): break by rider-3 blames rider-3 specifically, not rider-1
+    const group = {
+      riders: [
+        ...session.riders,
+        { id: "rider-3", label: "Carol", origin: "OAKL" as const, joinedAtMs: 0 },
+      ],
+    };
+    const r3Canceled = { kind: "TRIP_CANCELED" as const, riderId: "rider-3", message: "Canceled" };
+    expect(resolveBreakBannerActor(group, "rider-2", r3Canceled)).toEqual({
+      isSelf: false,
+      friendLabel: "Carol",
+    });
   });
 });

@@ -397,6 +397,9 @@ describe("REST /v1 routes", () => {
           createdAtMs: now,
           updatedAtMs: now,
           expiresAtMs: now + 3_600_000,
+          hostRiderId: "rider-1",
+          isLocked: false,
+          revision: 1,
           riders: [{ id: "rider-1", label: "R1", origin: "ROCK", joinedAtMs: now }],
           padding: { minMinutes: 5, maxMinutes: 8 },
           status: "WAITING",
@@ -703,6 +706,9 @@ describe("REST /v1 routes", () => {
         createdAtMs: closedMs,
         updatedAtMs: closedMs,
         expiresAtMs: closedMs + 3_600_000,
+        hostRiderId: "rider-1",
+        isLocked: false,
+        revision: 1,
         riders: [{ id: "rider-1", label: "R1", origin: "ROCK", joinedAtMs: closedMs }],
         padding: { minMinutes: 5, maxMinutes: 8 },
         status: "WAITING",
@@ -781,6 +787,202 @@ describe("REST /v1 routes", () => {
       expect(noSvcBody.session.unplannableReason?.code).toBe("STATION_CLOSED");
     } finally {
       await dayServer.close();
+    }
+  });
+
+  it("enforces host/rider tokens, 5-rider auto-replan, lock/kick/succession, rider edits, and change requests", async () => {
+    const server = createBackendServer({
+      config: loadConfig({ PORT: "0", RAW_LOG_DIR: "off", SESSION_TTL_MS: "14400000" }),
+      staticData,
+      nowMs: () => baseEpochMs,
+      enablePoller: false,
+    });
+    const boundPort = await server.start(0);
+    const baseUrl = `http://127.0.0.1:${boundPort}`;
+    try {
+      // 1. Host creates sync -> receives riderToken (and GET never leaks tokens)
+      const createRes = await fetch(`${baseUrl}/v1/sync`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ origin: "ROCK", destination: "EMBR", label: "Alex" }),
+      });
+      expect(createRes.status).toBe(201);
+      const created = (await createRes.json()) as {
+        session: {
+          code: string;
+          hostRiderId: string;
+          isLocked: boolean;
+          revision: number;
+          status: string;
+          riders: Array<{ id: string }>;
+        };
+        riderId: string;
+        riderToken: string;
+      };
+      const code = created.session.code;
+      expect(created.riderId).toBe("rider-1");
+      expect(created.riderToken.length).toBeGreaterThan(10);
+      expect(created.session.hostRiderId).toBe("rider-1");
+
+      const publicGet = (await (await fetch(`${baseUrl}/v1/sync/${code}`)).json()) as {
+        session: Record<string, unknown>;
+      };
+      expect(JSON.stringify(publicGet.session)).not.toContain(created.riderToken);
+
+      // 2. Riders 2..5 join -> auto-replan kicks in on 2nd and expands cleanly up to 5 riders
+      const tokens = new Map<string, string>([[created.riderId, created.riderToken]]);
+      const joinStations = ["19TH", "RICH", "DUBL", "FRMT"];
+      for (let i = 0; i < joinStations.length; i++) {
+        const jr = await fetch(`${baseUrl}/v1/sync/${code}/join`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ origin: joinStations[i], label: `Friend ${i + 2}` }),
+        });
+        expect(jr.status).toBe(200);
+        const jb = (await jr.json()) as {
+          riderId: string;
+          riderToken: string;
+          session: { status: string; riders: unknown[]; itinerary: { riders: unknown[] } | null };
+        };
+        tokens.set(jb.riderId, jb.riderToken);
+        expect(jb.session.status).toBe("SYNC_OK");
+        expect(jb.session.riders).toHaveLength(i + 2);
+        expect(jb.session.itinerary?.riders).toHaveLength(i + 2);
+      }
+
+      // 6th rider rejected when full (5/5)
+      const fullRes = await fetch(`${baseUrl}/v1/sync/${code}/join`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ origin: "POWL" }),
+      });
+      expect(fullRes.status).toBe(400);
+
+      // 3. Token auth: missing=401, non-host=403 on host routes, wrong rider=403 on self routes
+      const hostTok = tokens.get("rider-1")!;
+      const r2Tok = tokens.get("rider-2")!;
+      const r3Tok = tokens.get("rider-3")!;
+      expect(
+        (
+          await fetch(`${baseUrl}/v1/sync/${code}`, {
+            method: "PATCH",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ destination: "POWL" }),
+          })
+        ).status,
+      ).toBe(401);
+      expect(
+        (
+          await fetch(`${baseUrl}/v1/sync/${code}`, {
+            method: "PATCH",
+            headers: { "content-type": "application/json", "x-rider-token": r2Tok },
+            body: JSON.stringify({ destination: "POWL" }),
+          })
+        ).status,
+      ).toBe(403);
+      expect(
+        (
+          await fetch(`${baseUrl}/v1/sync/${code}/riders/rider-2`, {
+            method: "PATCH",
+            headers: { "content-type": "application/json", "x-rider-token": r3Tok },
+            body: JSON.stringify({ origin: "ORIN" }),
+          })
+        ).status,
+      ).toBe(403);
+
+      // 4. Rider 2 edits their own station -> room replans
+      const selfEditRes = await fetch(`${baseUrl}/v1/sync/${code}/riders/rider-2`, {
+        method: "PATCH",
+        headers: { "content-type": "application/json", "x-rider-token": r2Tok },
+        body: JSON.stringify({ origin: "ORIN", label: "Maya" }),
+      });
+      expect(selfEditRes.status).toBe(200);
+      const selfEditBody = (await selfEditRes.json()) as {
+        session: { riders: Array<{ id: string; origin: string; label: string }>; status: string };
+      };
+      expect(selfEditBody.session.riders.find((r) => r.id === "rider-2")).toMatchObject({
+        origin: "ORIN",
+        label: "Maya",
+      });
+      expect(selfEditBody.session.status).toBe("SYNC_OK");
+
+      // 5. Non-host rider suggests destination change -> Host sees impact & approves -> room replans
+      const reqRes = await fetch(`${baseUrl}/v1/sync/${code}/requests`, {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-rider-token": r2Tok },
+        body: JSON.stringify({ destination: "POWL" }),
+      });
+      expect(reqRes.status).toBe(201);
+      const reqBody = (await reqRes.json()) as {
+        request: { id: string; destination: string; compatible: boolean; impactSummary: string };
+      };
+      expect(reqBody.request.destination).toBe("POWL");
+      expect(reqBody.request.compatible).toBe(true);
+      expect(reqBody.request.impactSummary.length).toBeGreaterThan(0);
+
+      // Non-host cannot approve, only host can approve
+      const approveRes = await fetch(
+        `${baseUrl}/v1/sync/${code}/requests/${reqBody.request.id}/resolve`,
+        {
+          method: "POST",
+          headers: { "content-type": "application/json", "x-rider-token": hostTok },
+          body: JSON.stringify({ decision: "APPROVE" }),
+        },
+      );
+      expect(approveRes.status).toBe(200);
+      const approveBody = (await approveRes.json()) as {
+        session: { destination?: string; pendingRequests?: unknown[] };
+      };
+      expect(approveBody.session.destination).toBe("POWL");
+      expect(approveBody.session.pendingRequests).toHaveLength(0);
+
+      // 6. Host kicks rider-5 -> locks room -> join blocked with 403
+      const kickRes = await fetch(`${baseUrl}/v1/sync/${code}/riders/rider-5`, {
+        method: "DELETE",
+        headers: { "x-rider-token": hostTok },
+      });
+      expect(kickRes.status).toBe(200);
+      const lockRes = await fetch(`${baseUrl}/v1/sync/${code}`, {
+        method: "PATCH",
+        headers: { "content-type": "application/json", "x-rider-token": hostTok },
+        body: JSON.stringify({ isLocked: true }),
+      });
+      expect(lockRes.status).toBe(200);
+      const lockedJoin = await fetch(`${baseUrl}/v1/sync/${code}/join`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ origin: "FRMT" }),
+      });
+      expect(lockedJoin.status).toBe(403);
+
+      // 7. Host leaves -> auto-succession promotes rider-2 ("Maya")
+      const hostLeaveRes = await fetch(`${baseUrl}/v1/sync/${code}/riders/rider-1`, {
+        method: "DELETE",
+        headers: { "x-rider-token": hostTok },
+      });
+      expect(hostLeaveRes.status).toBe(200);
+      const hostLeaveBody = (await hostLeaveRes.json()) as {
+        session: { hostRiderId: string; riders: Array<{ id: string }> };
+      };
+      expect(hostLeaveBody.session.hostRiderId).toBe("rider-2");
+      expect(hostLeaveBody.session.riders).toHaveLength(3);
+
+      // 8. Manual transfer from rider-2 to rider-3, then new host ends sync for everyone
+      const xferRes = await fetch(`${baseUrl}/v1/sync/${code}/host`, {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-rider-token": r2Tok },
+        body: JSON.stringify({ nextHostRiderId: "rider-3" }),
+      });
+      expect(xferRes.status).toBe(200);
+
+      const endRes = await fetch(`${baseUrl}/v1/sync/${code}`, {
+        method: "DELETE",
+        headers: { "x-rider-token": r3Tok },
+      });
+      expect(endRes.status).toBe(200);
+      expect((await fetch(`${baseUrl}/v1/sync/${code}`)).status).toBe(404);
+    } finally {
+      await server.close();
     }
   });
 });

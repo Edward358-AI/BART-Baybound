@@ -17,7 +17,19 @@ export interface SyncStateEvent {
 }
 
 export interface SyncUpdateEvent {
-  event: "PLANNED" | "ADJUSTED" | "BROKEN";
+  event:
+    | "PLANNED"
+    | "ADJUSTED"
+    | "BROKEN"
+    | "RIDER_JOINED"
+    | "RIDER_LEFT"
+    | "RIDER_KICKED"
+    | "HOST_CHANGED"
+    | "ROOM_LOCKED"
+    | "SETTINGS_UPDATED"
+    | "CHANGE_REQUESTED"
+    | "CHANGE_REQUEST_RESOLVED"
+    | "ROOM_ENDED";
   code: string;
   session: SyncSession;
   itinerary: SyncItinerary | null;
@@ -25,6 +37,10 @@ export interface SyncUpdateEvent {
   maxTimeShiftSec?: number;
   brokenItinerary?: SyncItinerary | null;
   reasons?: SyncBreakReason[];
+  kickedRiderId?: string;
+  kickedByLabel?: string;
+  actorLabel?: string;
+  changeSummary?: string;
   snapshot: SnapshotMeta;
 }
 

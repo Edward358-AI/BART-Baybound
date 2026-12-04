@@ -78,24 +78,21 @@ export function clearActiveSyncStorage(
   }
 }
 
-function readMap(): Record<string, string> {
+function readMap(key: string): Record<string, string> {
   try {
-    return JSON.parse(window.localStorage.getItem(STORAGE_KEYS.syncRiders) ?? "{}") as Record<
-      string,
-      string
-    >;
+    return JSON.parse(window.localStorage.getItem(key) ?? "{}") as Record<string, string>;
   } catch {
     return {};
   }
 }
 
 export function readStoredRiderId(code: string): string | null {
-  return readMap()[code.trim().toUpperCase()] ?? null;
+  return readMap(STORAGE_KEYS.syncRiders)[code.trim().toUpperCase()] ?? null;
 }
 
 export function writeStoredRiderId(code: string, riderId: string): void {
   try {
-    const stored = readMap();
+    const stored = readMap(STORAGE_KEYS.syncRiders);
     stored[code.trim().toUpperCase()] = riderId;
     window.localStorage.setItem(STORAGE_KEYS.syncRiders, JSON.stringify(stored));
   } catch {
@@ -105,9 +102,42 @@ export function writeStoredRiderId(code: string, riderId: string): void {
 
 export function clearStoredRiderId(code: string): void {
   try {
-    const stored = readMap();
+    const stored = readMap(STORAGE_KEYS.syncRiders);
     delete stored[code.trim().toUpperCase()];
     window.localStorage.setItem(STORAGE_KEYS.syncRiders, JSON.stringify(stored));
+  } catch {
+    // Ignore storage failures
+  }
+}
+
+export function readStoredRiderToken(code: string): string | null {
+  return readMap(STORAGE_KEYS.syncTokens)[code.trim().toUpperCase()] ?? null;
+}
+
+export function writeStoredRiderCredentials(
+  code: string,
+  riderId: string,
+  riderToken?: string | null,
+): void {
+  const key = code.trim().toUpperCase();
+  writeStoredRiderId(key, riderId);
+  if (!riderToken) return;
+  try {
+    const stored = readMap(STORAGE_KEYS.syncTokens);
+    stored[key] = riderToken;
+    window.localStorage.setItem(STORAGE_KEYS.syncTokens, JSON.stringify(stored));
+  } catch {
+    // Ignore storage failures
+  }
+}
+
+export function clearStoredRiderCredentials(code: string): void {
+  const key = code.trim().toUpperCase();
+  clearStoredRiderId(key);
+  try {
+    const stored = readMap(STORAGE_KEYS.syncTokens);
+    delete stored[key];
+    window.localStorage.setItem(STORAGE_KEYS.syncTokens, JSON.stringify(stored));
   } catch {
     // Ignore storage failures
   }
