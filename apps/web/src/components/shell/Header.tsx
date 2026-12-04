@@ -4,6 +4,8 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 
+import { usePreferences } from "@/lib/preferences";
+
 import { BrandLockup, BrandMark } from "./BrandMark";
 import { FreshnessPill } from "./FreshnessPill";
 import styles from "./Shell.module.css";
@@ -38,7 +40,9 @@ function isRouteActive(pathname: string, href: string): boolean {
 
 export function Header() {
   const pathname = usePathname() ?? "/";
+  const { hydrated, activeSync } = usePreferences();
   const [scrolled, setScrolled] = useState(false);
+  const syncHref = hydrated && activeSync ? `/sync/${activeSync.code}` : "/sync";
 
   useEffect(() => {
     const onScroll = () => {
@@ -68,7 +72,7 @@ export function Header() {
               return (
                 <Link
                   key={item.href}
-                  href={item.href}
+                  href={item.href === "/sync" ? syncHref : item.href}
                   aria-current={active ? "page" : undefined}
                   className={`${styles.navLink} ${active ? styles.navLinkActive : ""}`}
                 >

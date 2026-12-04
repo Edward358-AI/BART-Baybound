@@ -20,7 +20,8 @@ const BOTTOM_NAV_ITEMS = [
 export function BottomNav() {
   const pathname = usePathname() ?? "/";
   const { alerts } = useLiveData();
-  const { dismissedAlerts } = usePreferences();
+  const { dismissedAlerts, hydrated, activeSync } = usePreferences();
+  const syncHref = hydrated && activeSync ? `/sync/${activeSync.code}` : "/sync";
 
   const hasActiveAlerts = alerts.some(
     (alert) => alert.source === "gtfs-rt" && !dismissedAlerts.includes(alert.id),
@@ -37,7 +38,7 @@ export function BottomNav() {
         return (
           <Link
             key={href}
-            href={href}
+            href={href === "/sync" ? syncHref : href}
             aria-current={active ? "page" : undefined}
             aria-label={showAlertDot ? `${label}, active advisories` : label}
             className={`${styles.bottomNavItem} ${active ? styles.bottomNavItemActive : ""}`}

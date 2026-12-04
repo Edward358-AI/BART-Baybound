@@ -160,6 +160,7 @@ export const STORAGE_KEYS = {
   dismissedAlerts: "tidebound.dismissedAlerts",
   fareCategory: "tidebound.fareCategory",
   syncRiders: "tidebound.syncRiders",
+  activeSync: "tidebound.activeSync",
   stopAlarms: "tidebound.stopAlarms",
   heroPlayed: "tidebound.heroPlayed",
 } as const;

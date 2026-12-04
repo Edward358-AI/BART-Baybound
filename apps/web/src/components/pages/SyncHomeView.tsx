@@ -7,14 +7,16 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
-import { Button } from "@/components/ui/Button";
+import { Button, ButtonLink } from "@/components/ui/Button";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
+import { SignalGlyph } from "@/components/ui/SignalGlyph";
 import { StationPicker } from "@/components/ui/StationPicker";
 import { TextInput } from "@/components/ui/TextInput";
 import { ApiError, createSyncSession, joinSyncSession, planSyncSession } from "@/lib/api";
-import { normalizeShareCodeInput } from "@/lib/format";
+import { formatEpochClockTime, formatShareCode, normalizeShareCodeInput } from "@/lib/format";
 import { SAMPLE_DATA_ONLY, SYNC_PREVIEW_LINKS } from "@/lib/mock-data";
-import { writeStoredRiderId } from "@/lib/sync-storage";
+import { usePreferences } from "@/lib/preferences";
+import { clearStoredRiderId, writeStoredRiderId } from "@/lib/sync-storage";
 
 import styles from "./SyncHomeView.module.css";
 
@@ -28,6 +30,7 @@ function parsePaddingLabel(raw: string): SyncPadding {
 
 export function SyncHomeView() {
   const router = useRouter();
+  const { hydrated, activeSync, setActiveSync, clearActiveSync, showToast } = usePreferences();
   const [mobileTab, setMobileTab] = useState<"start" | "join">("start");
 
   // Start a sync form
@@ -63,6 +66,7 @@ export function SyncHomeView() {
     if (SAMPLE_DATA_ONLY) {
       const targetCode = "W8T2N9";
       writeStoredRiderId(targetCode, "rider-you");
+      setActiveSync(targetCode, Date.now() + 4 * 3600_000);
       router.push(`/sync/${targetCode}`);
       return;
     }
@@ -77,6 +81,7 @@ export function SyncHomeView() {
         padding: parsePaddingLabel(paddingLabel),
       });
       writeStoredRiderId(res.session.code, res.riderId);
+      setActiveSync(res.session.code, res.session.expiresAtMs);
       router.push(`/sync/${res.session.code}`);
     } catch (err) {
       setStartBusy(false);
@@ -99,6 +104,7 @@ export function SyncHomeView() {
     if (SAMPLE_DATA_ONLY) {
       writeStoredRiderId(normalizedCode, "rider-maya");
       const resolvedDest = normalizedCode === "W8T2N9" ? "K7P4M2" : normalizedCode;
+      setActiveSync(resolvedDest, Date.now() + 4 * 3600_000);
       router.push(`/sync/${resolvedDest}`);
       return;
     }
@@ -110,6 +116,7 @@ export function SyncHomeView() {
         label: joinName.trim() || undefined,
       });
       writeStoredRiderId(normalizedCode, joined.riderId);
+      setActiveSync(joined.session.code, joined.session.expiresAtMs);
       // DESIGN.md §11.2 #4: joiner's client plans right away and lands directly in the planned state.
       await planSyncSession(normalizedCode);
       router.push(`/sync/${normalizedCode}`);
@@ -128,6 +135,37 @@ export function SyncHomeView() {
           delays happen.
         </p>
       </header>
+
+      {hydrated && activeSync && activeSync.expiresAtMs > Date.now() && (
+        <section className={styles.resumeBanner} aria-label="Active sync">
+          <div className={styles.resumeMeta}>
+            <div className={styles.resumeTitleRow}>
+              <SignalGlyph tone="fine" size={9} />
+              <span className="type-body-strong tnum">
+                Active sync {formatShareCode(activeSync.code)}
+              </span>
+            </div>
+            <span className="type-small" style={{ color: "var(--text-2)" }}>
+              Expires at {formatEpochClockTime(activeSync.expiresAtMs)}
+            </span>
+          </div>
+          <div className={styles.resumeActions}>
+            <ButtonLink href={`/sync/${activeSync.code}`} variant="primary">
+              Resume
+            </ButtonLink>
+            <Button
+              variant="quiet"
+              onClick={() => {
+                clearStoredRiderId(activeSync.code);
+                clearActiveSync(activeSync.code);
+                showToast("Left sync");
+              }}
+            >
+              Leave
+            </Button>
+          </div>
+        </section>
+      )}
 
       <div className={styles.mobileTabs}>
         <SegmentedControl

@@ -100,3 +100,33 @@
   flex-wrap: wrap;
   gap: 8px 16px;
 }
+
+.resumeBanner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 16px;
+  background-color: var(--surface-1);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-card);
+  padding: 14px 16px;
+}
+
+.resumeMeta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.resumeTitleRow {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.resumeActions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}

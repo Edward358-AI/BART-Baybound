@@ -21,6 +21,12 @@ import {
 
 import { getStationName } from "./bart-static";
 import { serverNowMs } from "./server-clock";
+import {
+  clearActiveSyncStorage,
+  readActiveSync,
+  writeActiveSync,
+  type ActiveSyncRecord,
+} from "./sync-storage";
 import type { StopAlarm } from "./types";
 
 export interface ToastMessage {
@@ -57,6 +63,9 @@ interface PreferencesContextValue {
   armStopAlarm: (alarm: Omit<StopAlarm, "id" | "createdAtMs" | "state">) => void;
   updateStopAlarm: (tripId: string, updater: (alarm: StopAlarm) => StopAlarm) => void;
   cancelStopAlarm: (tripId: string, opts?: { silent?: boolean }) => void;
+  activeSync: ActiveSyncRecord | null;
+  setActiveSync: (code: string, expiresAtMs: number) => void;
+  clearActiveSync: (code?: string) => void;
   toast: ToastMessage | null;
   showToast: (
     text: string,
@@ -153,6 +162,7 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
   const [dismissedAlerts, setDismissedAlerts] = useState<string[]>([]);
   const [fareCategory, setFareCategoryState] = useState<FareCategoryKey>("clipper");
   const [stopAlarms, setStopAlarms] = useState<StopAlarm[]>([]);
+  const [activeSync, setActiveSyncState] = useState<ActiveSyncRecord | null>(null);
 
   const [toast, setToast] = useState<ToastMessage | null>(null);
   const toastTimerRef = useRef<number | null>(null);
@@ -193,6 +203,7 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
     }
 
     setStopAlarms(readJson<StopAlarm[]>(STORAGE_KEYS.stopAlarms, []));
+    setActiveSyncState(readActiveSync(serverNowMs()));
     setHydrated(true);
   }, []);
 
@@ -431,6 +442,22 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
     [showToast],
   );
 
+  const setActiveSync = useCallback((code: string, expiresAtMs: number) => {
+    const saved = writeActiveSync(code, expiresAtMs);
+    setActiveSyncState(saved);
+  }, []);
+
+  const clearActiveSync = useCallback((code?: string) => {
+    clearActiveSyncStorage(code);
+    setActiveSyncState((prev) => {
+      if (!prev) return null;
+      if (code === undefined || prev.code === code.trim().toUpperCase()) {
+        return null;
+      }
+      return prev;
+    });
+  }, []);
+
   const value = useMemo<PreferencesContextValue>(
     () => ({
       hydrated,
@@ -459,15 +486,20 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
       armStopAlarm,
       updateStopAlarm,
       cancelStopAlarm,
+      activeSync,
+      setActiveSync,
+      clearActiveSync,
       toast,
       showToast,
       dismissToast,
     }),
     [
       acceptDisclaimer,
+      activeSync,
       addSavedStation,
       armStopAlarm,
       cancelStopAlarm,
+      clearActiveSync,
       closeDisclaimerModal,
       disclaimerAccepted,
       disclaimerFirstVisit,
@@ -485,6 +517,7 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
       reorderSavedStations,
       resolvedTheme,
       savedStations,
+      setActiveSync,
       setFareCategory,
       setThemeMode,
       showToast,

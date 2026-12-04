@@ -38,7 +38,7 @@ import styles from "./SyncRoomView.module.css";
 
 export function SyncRoomView({ code }: { code: string }) {
   const router = useRouter();
-  const { showToast } = usePreferences();
+  const { showToast, setActiveSync, clearActiveSync } = usePreferences();
   const { reportSnapshot } = useLiveData();
   const elapsedTickSec = useElapsedTickSec();
   const nowMs = useClockNowMs();
@@ -86,11 +86,18 @@ export function SyncRoomView({ code }: { code: string }) {
         const recognized = Boolean(
           storedRider && res.session.riders.some((r) => r.id === storedRider),
         );
+        if (recognized) {
+          setActiveSync(res.session.code, res.session.expiresAtMs);
+        }
         setIsParticipant(recognized || res.session.status !== "WAITING");
         setLoading(false);
       })
-      .catch(() => {
+      .catch((err: unknown) => {
         if (cancelled) return;
+        if (err instanceof ApiError && err.status === 404) {
+          clearActiveSync(normalized);
+          clearStoredRiderId(normalized);
+        }
         setSession(null);
         setLoading(false);
       });
@@ -161,6 +168,8 @@ export function SyncRoomView({ code }: { code: string }) {
       },
       onError: () => {
         if (cancelled) return;
+        clearActiveSync(normalized);
+        clearStoredRiderId(normalized);
         setSession(null);
         setLoading(false);
       },
@@ -171,7 +180,7 @@ export function SyncRoomView({ code }: { code: string }) {
       controller.abort();
       unsub();
     };
-  }, [normalized, reportSnapshot]);
+  }, [clearActiveSync, normalized, reportSnapshot, setActiveSync]);
 
   const activeItinerary = useMemo(
     () =>
@@ -217,6 +226,7 @@ export function SyncRoomView({ code }: { code: string }) {
 
   const handleLeaveSync = () => {
     clearStoredRiderId(normalized);
+    clearActiveSync(normalized);
     showToast("Left sync");
     router.push("/sync");
   };
@@ -227,6 +237,7 @@ export function SyncRoomView({ code }: { code: string }) {
 
     if (SAMPLE_DATA_ONLY) {
       setIsParticipant(true);
+      setActiveSync(normalized, Date.now() + 4 * 3600_000);
       const planned = MOCK_SYNC_SESSIONS["K7P4M2"]!;
       setSession({
         ...planned,
@@ -253,6 +264,7 @@ export function SyncRoomView({ code }: { code: string }) {
         label: joinName.trim() || undefined,
       });
       writeStoredRiderId(normalized, joined.riderId);
+      setActiveSync(joined.session.code, joined.session.expiresAtMs);
       setMyRiderId(joined.riderId);
       setIsParticipant(true);
       const planned = await planSyncSession(normalized);
