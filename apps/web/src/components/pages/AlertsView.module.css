@@ -163,14 +163,12 @@
 .alertsStack {
   display: flex;
   flex-direction: column;
-  gap: 0;
+  gap: 10px;
   max-width: 800px;
-  border-top: 1px solid var(--border);
 }
 
 @media (min-width: 768px) {
   .alertsStack {
     gap: 14px;
-    border-top: none;
   }
 }

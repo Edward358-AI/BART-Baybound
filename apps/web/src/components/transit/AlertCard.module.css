@@ -1,9 +1,8 @@
 .card {
-  background: transparent;
-  border: none;
-  border-bottom: 1px solid var(--border);
-  border-radius: 0;
-  padding: 14px 0;
+  background-color: var(--surface-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  padding: 16px;
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -11,9 +10,6 @@
 
 @media (min-width: 768px) {
   .card {
-    background-color: var(--surface-1);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-card);
     padding: 20px;
   }
 }

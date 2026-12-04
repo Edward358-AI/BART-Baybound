@@ -483,7 +483,7 @@ export function PlanView() {
 
               <div className={styles.laterWrap}>
                 <Button
-                  variant="quiet"
+                  variant="secondary"
                   onClick={() => {
                     if (SAMPLE_DATA_ONLY) {
                       setLaterOffsetSec((prev) => prev + 15 * 60);
