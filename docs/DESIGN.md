@@ -476,8 +476,11 @@ restyled.
 - Options are ordered: saved stations first, then recent ones (`localStorage`, max 5), then
   matches. Each option shows the station name and, right-aligned, the bar-form line tags of the
   lines serving it, derived from data.
-- Keyboard: ↑/↓, Enter, Esc. On mobile it opens as a full-screen sheet with the input at the
-  top.
+- Keyboard & interaction: clicking, tapping, pressing `Enter`/`Space`/`ArrowDown`, or typing a
+  character on the picker opens a `BottomSheet` (`subheader` search input auto-focused at the
+  top, scrolling grouped station list below), on both desktop and mobile. Supports `↑`/`↓`,
+  `Enter` to select, and `Esc` / drag-down / backdrop tap to dismiss (including when nested inside
+  another `BottomSheet`).
 - Plan places an icon button between From and To that swaps them.
 - No results: "No stations match "{query}"." and a "Browse all stations" link to `/stations`.
 - No "use my location" in v1.

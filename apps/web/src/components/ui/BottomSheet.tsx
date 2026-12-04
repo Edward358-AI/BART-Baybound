@@ -2,18 +2,24 @@
 
 import { X } from "lucide-react";
 import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 
 import { resolveModalSheetSnap, type ModalSheetSnap } from "@/lib/sheet-drag";
 
 import { IconButton } from "./Button";
 import styles from "./BottomSheet.module.css";
 
+const openSheetStack: symbol[] = [];
+let savedBodyOverflow: string | null = null;
+
 export interface BottomSheetProps {
   open: boolean;
   onClose: () => void;
   title: string;
   headerAction?: ReactNode;
+  subheader?: ReactNode;
   footer?: ReactNode;
+  flushBody?: boolean;
   children: ReactNode;
 }
 
@@ -34,7 +40,9 @@ function BottomSheetContent({
   onClose,
   title,
   headerAction,
+  subheader,
   footer,
+  flushBody = false,
   children,
 }: Omit<BottomSheetProps, "open">) {
   const sheetRef = useRef<HTMLDivElement>(null);
@@ -46,14 +54,26 @@ function BottomSheetContent({
   );
 
   useEffect(() => {
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
+    const sheetId = Symbol("bottom-sheet");
+    if (openSheetStack.length === 0) {
+      savedBodyOverflow = document.body.style.overflow;
+      document.body.style.overflow = "hidden";
+    }
+    openSheetStack.push(sheetId);
+
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
+      if (e.key === "Escape" && openSheetStack[openSheetStack.length - 1] === sheetId) {
+        onClose();
+      }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => {
-      document.body.style.overflow = prevOverflow;
+      const idx = openSheetStack.lastIndexOf(sheetId);
+      if (idx !== -1) openSheetStack.splice(idx, 1);
+      if (openSheetStack.length === 0) {
+        document.body.style.overflow = savedBodyOverflow ?? "";
+        savedBodyOverflow = null;
+      }
       window.removeEventListener("keydown", onKeyDown);
     };
   }, [onClose]);
@@ -145,7 +165,7 @@ function BottomSheetContent({
 
   const isDragging = dragState !== null;
 
-  return (
+  const content = (
     <div
       className={styles.scrim}
       role="presentation"
@@ -190,12 +210,21 @@ function BottomSheetContent({
           </div>
         </div>
 
-        <div className={`${styles.body} ${footer ? styles.bodyWithFooter : ""}`}>{children}</div>
+        {subheader && <div className={styles.subheader}>{subheader}</div>}
+
+        <div
+          className={`${styles.body} ${flushBody ? styles.bodyFlush : ""} ${footer ? styles.bodyWithFooter : ""}`}
+        >
+          {children}
+        </div>
 
         {footer && <div className={styles.footer}>{footer}</div>}
       </div>
     </div>
   );
+
+  if (typeof document === "undefined") return null;
+  return createPortal(content, document.body);
 }
 
 /**

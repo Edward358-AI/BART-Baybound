@@ -1030,6 +1030,14 @@
   <div class="log-date">Dec 3, 2026</div>
   <ul>
     <li>
+      Unified all <code>StationPicker</code> inputs onto
+      <code>BottomSheet</code> (<code>apps/web/src/components/ui/StationPicker.tsx</code>,
+      <code>BottomSheet.tsx</code>, <code>docs/DESIGN.md</code> §10.5): replaced the desktop popover
+      and mobile full-screen overlay with a portaled, stack-aware <code>BottomSheet</code> featuring
+      a pinned search <code>subheader</code> and touch-safe scrolling station list on both desktop
+      and mobile (including when nested inside filter or saved-station sheets).
+    </li>
+    <li>
       Implemented Home <code>/</code> quick-look dashboard and transit typography (<code>T-48</code>
       across <code>@tidebound/bart-ui</code> and <code>@tidebound/web</code>, ready for maintainer
       review on branch <code>neon</code>): removed <code>--hero-glow</code> /

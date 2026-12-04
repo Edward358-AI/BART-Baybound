@@ -8,7 +8,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react"
 import { getPickerStations, getStationName, lineById } from "@/lib/bart-static";
 import { usePreferences } from "@/lib/preferences";
 
-import { IconButton } from "./Button";
+import { BottomSheet } from "./BottomSheet";
 import { LineTag } from "./LineTag";
 import styles from "./StationPicker.module.css";
 
@@ -41,47 +41,52 @@ export function StationPicker({
   const autoId = useId();
   const inputId = id ?? `station-picker-${autoId}`;
   const listboxId = `station-listbox-${autoId}`;
+  const sheetTitle = label.trim() || "Station";
 
   const { savedStations, recentStations, recordRecentStation } = usePreferences();
 
   const [open, setOpen] = useState(false);
-  const [query, setQuery] = useState(value ? getStationName(value) : "");
+  const [query, setQuery] = useState("");
   const [activeIndex, setActiveIndex] = useState(0);
-  const containerRef = useRef<HTMLDivElement>(null);
-  const inputRef = useRef<HTMLInputElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const sheetInputRef = useRef<HTMLInputElement>(null);
+  const listboxRef = useRef<HTMLUListElement>(null);
 
-  // Sync displayed name when external controlled value changes while closed.
-  useEffect(() => {
-    if (!open) {
-      setQuery(value ? getStationName(value) : "");
-    }
-  }, [value, open]);
+  const selectedName = value ? getStationName(value) : "";
 
-  // Close desktop popover on outside click.
+  const openSheet = useCallback((initialQuery = "") => {
+    setQuery(initialQuery);
+    setActiveIndex(0);
+    setOpen(true);
+  }, []);
+
+  const closeSheet = useCallback(() => {
+    setOpen(false);
+    setQuery("");
+    requestAnimationFrame(() => {
+      triggerRef.current?.focus();
+    });
+  }, []);
+
   useEffect(() => {
     if (!open) return;
-    const handlePointerDown = (e: MouseEvent) => {
-      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
-        setOpen(false);
-        setQuery(value ? getStationName(value) : "");
+    const frame = requestAnimationFrame(() => {
+      const input = sheetInputRef.current;
+      if (input) {
+        input.focus();
+        const len = input.value.length;
+        input.setSelectionRange(len, len);
       }
-    };
-    document.addEventListener("mousedown", handlePointerDown);
-    return () => document.removeEventListener("mousedown", handlePointerDown);
-  }, [open, value]);
-
-  // Filter query: if user has opened picker with exact current station name, show full list until they edit.
-  const effectiveQuery = useMemo(() => {
-    if (value && query === getStationName(value)) return "";
-    return query;
-  }, [query, value]);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [open]);
 
   const flatOptions = useMemo<FlatOption[]>(() => {
     const excludeSet = new Set(excludeStationIds);
     const groups = getPickerStations({
       savedIds: savedStations,
       recentIds: recentStations,
-      query: effectiveQuery,
+      query,
     });
 
     const out: FlatOption[] = [];
@@ -95,27 +100,46 @@ export function StationPicker({
       if (!excludeSet.has(st.id)) out.push({ station: st, group: "All stations" });
     }
     return out;
-  }, [effectiveQuery, excludeStationIds, recentStations, savedStations]);
+  }, [excludeStationIds, query, recentStations, savedStations]);
 
   useEffect(() => {
     setActiveIndex(0);
-  }, [effectiveQuery, open]);
+  }, [query, open]);
+
+  useEffect(() => {
+    if (!open || !listboxRef.current) return;
+    const active = flatOptions[activeIndex];
+    if (!active) return;
+    const el = document.getElementById(`${listboxId}-opt-${active.station.id}`);
+    el?.scrollIntoView({ block: "nearest" });
+  }, [activeIndex, flatOptions, listboxId, open]);
 
   const handleSelectStation = useCallback(
     (st: Station) => {
       recordRecentStation(st.id);
-      setQuery(st.name);
       setOpen(false);
+      setQuery("");
       onSelect(st.id);
+      requestAnimationFrame(() => {
+        triggerRef.current?.focus();
+      });
     },
     [onSelect, recordRecentStation],
   );
 
-  const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (!open && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
-      setOpen(true);
+  const handleTriggerKeyDown = (e: React.KeyboardEvent<HTMLButtonElement>) => {
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      openSheet("");
       return;
     }
+    if (e.key.length === 1 && e.key !== " " && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      e.preventDefault();
+      openSheet(e.key);
+    }
+  };
+
+  const handleSearchKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key === "ArrowDown") {
       e.preventDefault();
       setActiveIndex((prev) => (flatOptions.length === 0 ? 0 : (prev + 1) % flatOptions.length));
@@ -124,30 +148,34 @@ export function StationPicker({
       setActiveIndex((prev) =>
         flatOptions.length === 0 ? 0 : (prev - 1 + flatOptions.length) % flatOptions.length,
       );
-    } else if (e.key === "Enter" && open) {
+    } else if (e.key === "Enter") {
       e.preventDefault();
       const chosen = flatOptions[activeIndex];
       if (chosen) {
         handleSelectStation(chosen.station);
       }
-    } else if (e.key === "Escape") {
-      setOpen(false);
-      setQuery(value ? getStationName(value) : "");
-      inputRef.current?.blur();
     }
   };
 
-  const renderOptionsList = (mobileSheet: boolean) => {
+  const activeOptionId =
+    open && flatOptions[activeIndex]
+      ? `${listboxId}-opt-${flatOptions[activeIndex]!.station.id}`
+      : undefined;
+
+  const renderOptionsList = () => {
     if (flatOptions.length === 0) {
       return (
         <div className={styles.emptyState}>
           <p className="type-small" style={{ color: "var(--text-2)" }}>
-            No stations match &ldquo;{effectiveQuery}&rdquo;.
+            No stations match &ldquo;{query}&rdquo;.
           </p>
           <Link
             href="/stations"
             className={`type-small-strong hairline-link ${styles.browseLink}`}
-            onClick={() => setOpen(false)}
+            onClick={() => {
+              setOpen(false);
+              setQuery("");
+            }}
           >
             Browse all stations
           </Link>
@@ -158,9 +186,10 @@ export function StationPicker({
     let lastGroup: string | null = null;
     return (
       <ul
-        id={mobileSheet ? `${listboxId}-mobile` : listboxId}
+        ref={listboxRef}
+        id={listboxId}
         role="listbox"
-        aria-label={label}
+        aria-label={sheetTitle}
         className={styles.listbox}
       >
         {flatOptions.map((item, idx) => {
@@ -186,10 +215,7 @@ export function StationPicker({
                 aria-selected={isSelected}
                 className={`${styles.option} ${isActive ? styles.optionActive : ""} ${isSelected ? styles.optionSelected : ""}`}
                 onMouseEnter={() => setActiveIndex(idx)}
-                onMouseDown={(e) => {
-                  e.preventDefault();
-                  handleSelectStation(item.station);
-                }}
+                onClick={() => handleSelectStation(item.station)}
               >
                 <span className={styles.optionName}>
                   <span className="type-body-strong">{item.station.name}</span>
@@ -210,49 +236,40 @@ export function StationPicker({
     );
   };
 
-  const activeOptionId =
-    open && flatOptions[activeIndex]
-      ? `${listboxId}-opt-${flatOptions[activeIndex]!.station.id}`
-      : undefined;
-
   return (
-    <div ref={containerRef} className={styles.wrapper}>
+    <div className={styles.wrapper}>
       {label && (
         <label htmlFor={inputId} className={styles.label}>
           {label}
         </label>
       )}
       <div className={styles.inputWrap}>
-        <input
-          ref={inputRef}
+        <button
+          ref={triggerRef}
           id={inputId}
-          type="text"
+          type="button"
           role="combobox"
+          aria-haspopup="dialog"
           aria-expanded={open}
-          aria-controls={listboxId}
-          aria-activedescendant={activeOptionId}
-          aria-autocomplete="list"
-          placeholder={placeholder}
-          value={query}
-          className={styles.input}
-          onFocus={() => {
-            setOpen(true);
-          }}
-          onChange={(e) => {
-            setQuery(e.target.value);
-            if (!open) setOpen(true);
-          }}
-          onKeyDown={handleKeyDown}
-        />
+          aria-controls={open ? listboxId : undefined}
+          aria-label={!label ? placeholder : undefined}
+          className={`${styles.trigger} ${allowClear && value ? styles.triggerWithClear : ""}`}
+          onClick={() => openSheet("")}
+          onKeyDown={handleTriggerKeyDown}
+        >
+          <span className={selectedName ? styles.triggerValue : styles.triggerPlaceholder}>
+            {selectedName || placeholder}
+          </span>
+        </button>
         {allowClear && value && (
           <button
             type="button"
-            aria-label={`Clear ${label.toLowerCase()}`}
+            aria-label={`Clear ${sheetTitle.toLowerCase()}`}
             className={styles.clearBtn}
             onClick={() => {
               setQuery("");
               onClear?.();
-              inputRef.current?.focus();
+              triggerRef.current?.focus();
             }}
           >
             <X size={16} strokeWidth={1.5} />
@@ -260,36 +277,47 @@ export function StationPicker({
         )}
       </div>
 
-      {/* Desktop popover */}
-      {open && <div className={styles.desktopPopover}>{renderOptionsList(false)}</div>}
-
-      {/* Mobile full-screen sheet */}
-      {open && (
-        <div className={styles.mobileSheet} role="dialog" aria-modal="true" aria-label={label}>
-          <div className={styles.mobileSheetHeader}>
+      <BottomSheet
+        open={open}
+        onClose={closeSheet}
+        title={sheetTitle}
+        flushBody
+        subheader={
+          <div className={styles.sheetSearchWrap}>
             <input
+              ref={sheetInputRef}
               type="text"
               autoFocus
-              aria-label={label}
+              role="combobox"
+              aria-expanded={open}
+              aria-controls={listboxId}
+              aria-activedescendant={activeOptionId}
+              aria-autocomplete="list"
+              aria-label={`Search ${sheetTitle.toLowerCase()}`}
               placeholder={placeholder}
               value={query}
-              className={styles.input}
+              className={`${styles.input} ${query ? styles.inputWithClear : ""}`}
               onChange={(e) => setQuery(e.target.value)}
-              onKeyDown={handleKeyDown}
+              onKeyDown={handleSearchKeyDown}
             />
-            <IconButton
-              aria-label="Close station search"
-              onClick={() => {
-                setOpen(false);
-                setQuery(value ? getStationName(value) : "");
-              }}
-            >
-              <X size={20} strokeWidth={1.5} />
-            </IconButton>
+            {query && (
+              <button
+                type="button"
+                aria-label="Clear search"
+                className={styles.clearBtn}
+                onClick={() => {
+                  setQuery("");
+                  sheetInputRef.current?.focus();
+                }}
+              >
+                <X size={16} strokeWidth={1.5} />
+              </button>
+            )}
           </div>
-          <div className={styles.mobileSheetBody}>{renderOptionsList(true)}</div>
-        </div>
-      )}
+        }
+      >
+        <div className={styles.sheetListContainer}>{renderOptionsList()}</div>
+      </BottomSheet>
     </div>
   );
 }
