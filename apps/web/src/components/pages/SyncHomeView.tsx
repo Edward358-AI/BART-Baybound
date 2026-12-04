@@ -23,6 +23,7 @@ import {
 } from "@/lib/api";
 import { formatEpochClockTime, formatShareCode, normalizeShareCodeInput } from "@/lib/format";
 import { SAMPLE_DATA_ONLY, SYNC_PREVIEW_LINKS } from "@/lib/mock-data";
+import { writeStoredSyncSession } from "@/lib/offline-store";
 import { useActiveSync, usePreferences } from "@/lib/preferences";
 import { unregisterSyncPush } from "@/lib/push";
 import {
@@ -96,6 +97,7 @@ export function SyncHomeView() {
         .then((res) => {
           setPreviewSession(res.session);
           setPreviewStatus("loaded");
+          router.prefetch(`/sync/${normalizedCode}`);
         })
         .catch((err: unknown) => {
           if (err instanceof ApiError && err.status === 404) {
@@ -111,7 +113,7 @@ export function SyncHomeView() {
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [codeValid, normalizedCode]);
+  }, [codeValid, normalizedCode, router]);
 
   const joinAvailability = useSyncAvailabilityCheck({
     origin: joinOrigin,
@@ -151,6 +153,7 @@ export function SyncHomeView() {
         padding: parsePaddingLabel(paddingLabel),
       });
       writeStoredRiderCredentials(res.session.code, res.riderId, res.riderToken);
+      writeStoredSyncSession(res.session);
       setActiveSync(res.session.code, res.session.expiresAtMs);
       router.push(`/sync/${res.session.code}`);
     } catch (err) {
@@ -186,10 +189,13 @@ export function SyncHomeView() {
         label: joinName.trim() || undefined,
       });
       writeStoredRiderCredentials(normalizedCode, joined.riderId, joined.riderToken);
-      setActiveSync(joined.session.code, joined.session.expiresAtMs);
-      if (joined.session.status === "WAITING" && joined.session.riders.length >= 2) {
-        await planSyncSession(normalizedCode, undefined, joined.riderToken);
+      let finalSession = joined.session;
+      if (finalSession.status === "WAITING" && finalSession.riders.length >= 2) {
+        const planned = await planSyncSession(normalizedCode, undefined, joined.riderToken);
+        finalSession = planned.session;
       }
+      writeStoredSyncSession(finalSession);
+      setActiveSync(finalSession.code, finalSession.expiresAtMs);
       router.push(`/sync/${normalizedCode}`);
     } catch (err) {
       setJoinBusy(false);
@@ -207,7 +213,7 @@ export function SyncHomeView() {
         </p>
       </header>
 
-      {activeSync && (
+      {activeSync && !startBusy && !joinBusy && (
         <section className={styles.resumeBanner} aria-label="Active sync">
           <div className={styles.resumeMeta}>
             <div className={styles.resumeTitleRow}>
@@ -352,7 +358,7 @@ export function SyncHomeView() {
               mobileLarge
               disabled={startBusy || (startAvailability !== null && !startAvailability.canProceed)}
             >
-              {startBusy ? "Starting..." : "Start a sync"}
+              {startBusy ? "Starting sync..." : "Start a sync"}
             </Button>
           </div>
         </form>
@@ -428,7 +434,7 @@ export function SyncHomeView() {
                 (joinAvailability !== null && !joinAvailability.canProceed)
               }
             >
-              {joinBusy ? "Joining..." : "Join"}
+              {joinBusy ? "Joining sync..." : "Join sync"}
             </Button>
           </div>
         </form>

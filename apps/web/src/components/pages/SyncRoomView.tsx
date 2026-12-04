@@ -167,7 +167,8 @@ export function SyncRoomView({ code }: { code: string }) {
 
     const storedRider = readStoredRiderId(normalized);
     const storedToken = readStoredRiderToken(normalized);
-    setSession(null);
+    const cached = readStoredSyncSession(normalized);
+    const hasFreshCache = Boolean(cached && cached.expiresAtMs > Date.now());
     setWatchOnly(false);
     setEditingSelf(false);
     setHostControlsOpen(false);
@@ -180,7 +181,18 @@ export function SyncRoomView({ code }: { code: string }) {
     setMyRiderToken(storedToken);
     myRiderIdRef.current = storedRider;
     myRiderTokenRef.current = storedToken;
-    setLoading(true);
+    if (hasFreshCache && cached) {
+      setSession(cached);
+      setIsParticipant(
+        Boolean(storedRider && cached.riders.some((r) => r.id === storedRider)) ||
+          cached.isLocked ||
+          cached.riders.length >= 5,
+      );
+      setLoading(false);
+    } else {
+      setSession(null);
+      setLoading(true);
+    }
     setJoinError(null);
     setTerminatedMessage(null);
     setExpiredRoom(false);
@@ -225,7 +237,7 @@ export function SyncRoomView({ code }: { code: string }) {
         if (cancelled) return;
         reportSnapshot(res.snapshot);
         writeStoredSyncSession(res.session);
-        setSession(res.session);
+        setSession((cur) => mergeByRevision(cur, res.session));
         const recognized = Boolean(
           storedRider && res.session.riders.some((r) => r.id === storedRider),
         );
@@ -712,10 +724,12 @@ export function SyncRoomView({ code }: { code: string }) {
       if (joined.session.status === "WAITING" && joined.session.riders.length >= 2) {
         const planned = await planSyncSession(normalized, undefined, joined.riderToken);
         reportSnapshot(planned.snapshot);
-        setSession(planned.session);
+        writeStoredSyncSession(planned.session);
+        setSession((cur) => mergeByRevision(cur, planned.session));
       } else {
         reportSnapshot(joined.snapshot);
-        setSession(joined.session);
+        writeStoredSyncSession(joined.session);
+        setSession((cur) => mergeByRevision(cur, joined.session));
       }
       setTriggerKey((k) => k + 1);
       showToast("Joined");
@@ -852,6 +866,7 @@ export function SyncRoomView({ code }: { code: string }) {
         label: myRider.label,
       });
       writeStoredRiderCredentials(created.session.code, created.riderId, created.riderToken);
+      writeStoredSyncSession(created.session);
       setActiveSync(created.session.code, created.session.expiresAtMs);
       reportSnapshot(created.snapshot);
       showToast("Return sync started");
@@ -985,7 +1000,7 @@ export function SyncRoomView({ code }: { code: string }) {
                 (joinAvailability !== null && !joinAvailability.canProceed)
               }
             >
-              {joinBusy ? "Joining..." : "Join sync"}
+              {joinBusy ? "Joining sync..." : "Join sync"}
             </Button>
             {session.riders.length >= 2 && (
               <Button variant="quiet" onClick={() => setWatchOnly(true)}>
