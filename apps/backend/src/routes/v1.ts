@@ -1255,6 +1255,8 @@ export function createV1Router(deps: V1RouterDeps): Router {
       changeSummary = nextNexus
         ? `${hostLabel} set meeting station to ${stationLabel(nextNexus)}`
         : `${hostLabel} cleared the fixed meeting station`;
+    } else if (body.padding !== undefined) {
+      changeSummary = `${hostLabel} changed buffer to ${nextPadding.minMinutes}–${nextPadding.maxMinutes} min`;
     } else {
       changeSummary = `${hostLabel} updated room settings`;
     }

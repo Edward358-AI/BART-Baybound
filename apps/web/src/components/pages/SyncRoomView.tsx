@@ -1,8 +1,9 @@
 "use client";
 
 import type { StationId } from "@tidebound/bart-data";
-import { toServiceClock, type SyncCarPosition } from "@tidebound/bart-math";
+import { toServiceClock, type SyncCarPosition, type SyncPadding } from "@tidebound/bart-math";
 import { ERROR_COPY } from "@tidebound/bart-ui";
+import { X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -16,7 +17,7 @@ import {
   SyncRoomPreviewCard,
   SyncStatusBanner,
 } from "@/components/transit/SyncComponents";
-import { Button } from "@/components/ui/Button";
+import { Button, IconButton } from "@/components/ui/Button";
 import { FilterChip } from "@/components/ui/FilterChip";
 import { StationPicker } from "@/components/ui/StationPicker";
 import { TextInput } from "@/components/ui/TextInput";
@@ -68,6 +69,13 @@ import type { SyncSession } from "@/lib/types";
 import { useSyncAvailabilityCheck } from "@/lib/use-sync-check";
 
 import styles from "./SyncRoomView.module.css";
+
+const BUFFER_PRESETS: ReadonlyArray<{ label: string; minMinutes: number; maxMinutes: number }> = [
+  { label: "Tight · 2–5m", minMinutes: 2, maxMinutes: 5 },
+  { label: "Default · 5–8m", minMinutes: 5, maxMinutes: 8 },
+  { label: "Relaxed · 5–15m", minMinutes: 5, maxMinutes: 15 },
+  { label: "Flexible · 0–20m", minMinutes: 0, maxMinutes: 20 },
+];
 
 function mergeByRevision(cur: SyncSession | null, next: SyncSession): SyncSession {
   if (cur && cur.code === next.code && next.revision < cur.revision) {
@@ -127,6 +135,10 @@ export function SyncRoomView({ code }: { code: string }) {
   const [hostControlsOpen, setHostControlsOpen] = useState(false);
   const [hostDestInput, setHostDestInput] = useState<StationId | null>(null);
   const [hostBusy, setHostBusy] = useState(false);
+  const [bufferModalOpen, setBufferModalOpen] = useState(false);
+  const [bufferMinInput, setBufferMinInput] = useState("5");
+  const [bufferMaxInput, setBufferMaxInput] = useState("8");
+  const [bufferError, setBufferError] = useState<string | null>(null);
   const [confirmEndOpen, setConfirmEndOpen] = useState(false);
   const [suggestOpen, setSuggestOpen] = useState(false);
   const [suggestDest, setSuggestDest] = useState<StationId | null>(null);
@@ -172,6 +184,7 @@ export function SyncRoomView({ code }: { code: string }) {
     setWatchOnly(false);
     setEditingSelf(false);
     setHostControlsOpen(false);
+    setBufferModalOpen(false);
     setConfirmEndOpen(false);
     setSuggestOpen(false);
     setCustomReadyOpen(false);
@@ -503,6 +516,17 @@ export function SyncRoomView({ code }: { code: string }) {
 
   const isHost = Boolean(session && myRider && session.hostRiderId === myRider.id);
 
+  useEffect(() => {
+    if (!bufferModalOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !hostBusy) {
+        setBufferModalOpen(false);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [bufferModalOpen, hostBusy]);
+
   const handleLeaveSync = async () => {
     if (!SAMPLE_DATA_ONLY && myRiderId && myRiderToken) {
       setLeaveBusy(true);
@@ -582,6 +606,7 @@ export function SyncRoomView({ code }: { code: string }) {
 
   const handleHostSettings = async (patch: {
     destination?: StationId | null;
+    padding?: SyncPadding;
     isLocked?: boolean;
   }) => {
     if (!myRiderToken) return;
@@ -592,17 +617,55 @@ export function SyncRoomView({ code }: { code: string }) {
       writeStoredSyncSession(res.session);
       setSession((cur) => mergeByRevision(cur, res.session));
       setTriggerKey((k) => k + 1);
-      if (patch.isLocked !== undefined) {
+      if (patch.padding !== undefined) {
+        setBufferModalOpen(false);
+        setBufferError(null);
+        showToast("Buffer updated");
+      } else if (patch.isLocked !== undefined) {
         showToast(patch.isLocked ? "Room locked" : "Room unlocked");
       } else {
         setHostControlsOpen(false);
         showToast("Destination updated");
       }
     } catch (err) {
-      showToast(err instanceof ApiError ? err.message : "Could not update room.");
+      const msg = err instanceof ApiError ? err.message : "Could not update room.";
+      if (patch.padding !== undefined) {
+        setBufferError(msg);
+      }
+      showToast(msg);
     } finally {
       setHostBusy(false);
     }
+  };
+
+  const handleSaveBuffer = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!bufferMinInput.trim() || !bufferMaxInput.trim()) {
+      setBufferError("Enter min and max minutes.");
+      return;
+    }
+    const min = Number(bufferMinInput);
+    const max = Number(bufferMaxInput);
+    if (!Number.isFinite(min) || !Number.isFinite(max)) {
+      setBufferError("Enter whole numbers for min and max minutes.");
+      return;
+    }
+    const minMinutes = Math.round(min);
+    const maxMinutes = Math.round(max);
+    if (minMinutes < 0 || minMinutes > 30) {
+      setBufferError("Minimum buffer must be between 0 and 30 minutes.");
+      return;
+    }
+    if (maxMinutes < 1 || maxMinutes > 60) {
+      setBufferError("Maximum buffer must be between 1 and 60 minutes.");
+      return;
+    }
+    if (minMinutes > maxMinutes) {
+      setBufferError("Minimum buffer cannot exceed maximum buffer.");
+      return;
+    }
+    setBufferError(null);
+    void handleHostSettings({ padding: { minMinutes, maxMinutes } });
   };
 
   const handleEndSyncForAll = async () => {
@@ -1636,6 +1699,17 @@ export function SyncRoomView({ code }: { code: string }) {
                 </Button>
                 <Button
                   variant="secondary"
+                  onClick={() => {
+                    setBufferMinInput(String(session.padding.minMinutes));
+                    setBufferMaxInput(String(session.padding.maxMinutes));
+                    setBufferError(null);
+                    setBufferModalOpen(true);
+                  }}
+                >
+                  Change buffer
+                </Button>
+                <Button
+                  variant="secondary"
                   disabled={hostBusy}
                   onClick={() => void handleHostSettings({ isLocked: !session.isLocked })}
                 >
@@ -1760,6 +1834,105 @@ export function SyncRoomView({ code }: { code: string }) {
           </div>
         </aside>
       </div>
+
+      {bufferModalOpen && isHost && session && (
+        <div
+          className={styles.modalScrim}
+          onClick={(e) => {
+            if (e.target === e.currentTarget && !hostBusy) {
+              setBufferModalOpen(false);
+            }
+          }}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="sync-buffer-modal-title"
+            className={styles.modalDialog}
+          >
+            <div className={styles.modalHeader}>
+              <h2 id="sync-buffer-modal-title" className="type-heading">
+                Meeting buffer
+              </h2>
+              <IconButton
+                aria-label="Close buffer dialog"
+                disabled={hostBusy}
+                onClick={() => setBufferModalOpen(false)}
+              >
+                <X size={18} strokeWidth={1.75} aria-hidden="true" />
+              </IconButton>
+            </div>
+            <p className="type-small" style={{ color: "var(--text-2)" }}>
+              How many minutes ahead of the shared train riders should arrive at the meeting
+              station.
+            </p>
+            <div className={styles.chipRow} role="group" aria-label="Buffer presets">
+              {BUFFER_PRESETS.map((preset) => (
+                <FilterChip
+                  key={preset.label}
+                  selected={
+                    bufferMinInput === String(preset.minMinutes) &&
+                    bufferMaxInput === String(preset.maxMinutes)
+                  }
+                  disabled={hostBusy}
+                  onClick={() => {
+                    setBufferMinInput(String(preset.minMinutes));
+                    setBufferMaxInput(String(preset.maxMinutes));
+                    setBufferError(null);
+                  }}
+                >
+                  {preset.label}
+                </FilterChip>
+              ))}
+            </div>
+            <form onSubmit={handleSaveBuffer} className={styles.checkinStack}>
+              <div className={styles.bufferInputsGrid}>
+                <TextInput
+                  label="Min (min)"
+                  type="number"
+                  inputMode="numeric"
+                  min={0}
+                  max={30}
+                  value={bufferMinInput}
+                  onChange={(e) => {
+                    setBufferMinInput(e.target.value);
+                    setBufferError(null);
+                  }}
+                />
+                <TextInput
+                  label="Max (min)"
+                  type="number"
+                  inputMode="numeric"
+                  min={1}
+                  max={60}
+                  value={bufferMaxInput}
+                  onChange={(e) => {
+                    setBufferMaxInput(e.target.value);
+                    setBufferError(null);
+                  }}
+                />
+              </div>
+              {bufferError && (
+                <p className="type-small" style={{ color: "var(--signal-critical)" }} role="alert">
+                  {bufferError}
+                </p>
+              )}
+              <div className={styles.modalActions}>
+                <Button
+                  variant="quiet"
+                  disabled={hostBusy}
+                  onClick={() => setBufferModalOpen(false)}
+                >
+                  Cancel
+                </Button>
+                <Button type="submit" variant="primary" disabled={hostBusy}>
+                  {hostBusy ? "Saving..." : "Save buffer"}
+                </Button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
 
       {SAMPLE_DATA_ONLY && (
         <PreviewLinksBar

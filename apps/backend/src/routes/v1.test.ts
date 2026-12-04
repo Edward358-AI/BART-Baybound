@@ -975,7 +975,22 @@ describe("REST /v1 routes", () => {
       expect(approveBody.session.destination).toBe("POWL");
       expect(approveBody.session.pendingRequests).toHaveLength(0);
 
-      // 6. Host kicks rider-5 -> locks room -> join blocked with 403
+      // 6. Host edits buffer, kicks rider-5 -> locks room -> join blocked with 403
+      const bufferRes = await fetch(`${baseUrl}/v1/sync/${code}`, {
+        method: "PATCH",
+        headers: { "content-type": "application/json", "x-rider-token": hostTok },
+        body: JSON.stringify({ padding: { minMinutes: 2, maxMinutes: 5 } }),
+      });
+      expect(bufferRes.status).toBe(200);
+      const bufferBody = (await bufferRes.json()) as {
+        session: {
+          padding: { minMinutes: number; maxMinutes: number };
+          lastChangeSummary?: string;
+        };
+      };
+      expect(bufferBody.session.padding).toEqual({ minMinutes: 2, maxMinutes: 5 });
+      expect(bufferBody.session.lastChangeSummary).toContain("changed buffer to 2–5 min");
+
       const kickRes = await fetch(`${baseUrl}/v1/sync/${code}/riders/rider-5`, {
         method: "DELETE",
         headers: { "x-rider-token": hostTok },
