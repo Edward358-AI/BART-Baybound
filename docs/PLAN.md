@@ -355,8 +355,11 @@ Next.js App Router, consuming `bart-math`, `bart-data`, and `bart-ui`.
   fires when Android's Doze mode is active) → "Tube Mode" (offline dead reckoning from cached ETAs
   plus clock and accelerometer). Completed rides snap to GTFS shapes and save locally as receipts
   and a personal station/line logbook (computed via pure helpers in `bart-math`; requires
-  updating Privacy and Terms before mobile launch). It shows the first-launch disclaimer before
-  any permission prompt. Testing requires riding BART in person.
+  updating Privacy and Terms before mobile launch). When on-device GPS permission is granted, the
+  mobile app's home dashboard (`Live departures` card) also automatically defaults to the nearest
+  station (computed strictly on-device against `bart-data`; the web app stays location-free). It
+  shows the first-launch disclaimer before any permission prompt. Testing requires riding BART in
+  person.
 - **Phase 4:** tune the boarding-detection heuristics and geofence radii from field data;
   profile battery use; refine geofences with point-in-polygon checks at tricky stations; add
   the learned-data layer from the raw logs. **No accounts.**
@@ -399,6 +402,9 @@ Newest first. Record new decisions here when they're made.
 
 **2026-12-03**
 
+- Phase 3 mobile dashboard nearest-station default (`PLAN.md` §9): in the future native mobile app
+  only—once on-device GPS data is available—automatically show the nearest BART station in the
+  home dashboard's `Live departures` card (computed on-device; web stays location-free).
 - Unified all `StationPicker` inputs onto `BottomSheet` (`apps/web/src/components/ui/StationPicker.tsx`,
   `BottomSheet.tsx`, `docs/DESIGN.md` §10.5): replaced the desktop popover and mobile full-screen
   overlay with a portaled, stack-aware `BottomSheet` featuring a pinned search `subheader` and

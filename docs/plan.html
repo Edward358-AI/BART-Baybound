@@ -969,8 +969,13 @@
       scheduled alert about 90 seconds before arrival (so it still fires under Android's Doze mode)
       → "Tube Mode" offline dead reckoning. Completed rides snap to GTFS shapes and save locally as
       receipts and a personal station/line logbook (computed via pure helpers in
-      <code>bart-math</code>; requires updating Privacy and Terms before mobile launch). It shows
-      the disclaimer before any permission prompt. Testing requires riding BART in person.
+      <code>bart-math</code>; requires updating Privacy and Terms before mobile launch). When
+      on-device GPS permission is granted, the mobile app&apos;s home dashboard (<code
+        >Live departures</code
+      >
+      card) also automatically defaults to the nearest station (computed strictly on-device against
+      <code>bart-data</code>; the web app stays location-free). It shows the disclaimer before any
+      permission prompt. Testing requires riding BART in person.
     </li>
     <li>
       <strong>Phase 4:</strong> tune the boarding-detection heuristics and geofence radii from field
@@ -1029,6 +1034,12 @@
   <h2>12. Decision log</h2>
   <div class="log-date">Dec 3, 2026</div>
   <ul>
+    <li>
+      Phase 3 mobile dashboard nearest-station default (<code>PLAN.md</code> §9): in the future
+      native mobile app only—once on-device GPS data is available—automatically show the nearest
+      BART station in the home dashboard&apos;s <code>Live departures</code> card (computed
+      on-device; web stays location-free).
+    </li>
     <li>
       Unified all <code>StationPicker</code> inputs onto
       <code>BottomSheet</code> (<code>apps/web/src/components/ui/StationPicker.tsx</code>,
