@@ -105,6 +105,8 @@ export interface SyncSessionRider {
   activeLegIndex?: number;
   progress?: RiderLegStatus;
   boardedTripId?: string | null;
+  departedLegTripId?: string | null;
+  previousBoardedTripId?: string | null;
   progressUpdatedAtMs?: number;
   assumedMissedAtMs?: number | null;
   assumedMissedTripId?: string | null;

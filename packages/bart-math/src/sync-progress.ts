@@ -3,6 +3,7 @@ import type { StationId } from "@tidebound/bart-data";
 import { getTransitIndex, resolveTripSchedule } from "./index-data";
 import { planTrip, type TripLeg } from "./planner";
 import { deriveTrainPosition, deriveUpcomingStops } from "./positions";
+import { resolveDepartures, type EtdEstimate } from "./resolve";
 import type { SyncItinerary, SyncRiderInput } from "./sync";
 import { toServiceClock } from "./time";
 import type { BartStaticData, RealtimeOverlay, ServiceClock } from "./types";
@@ -72,6 +73,8 @@ export interface SyncRiderProgressState {
   activeLegIndex: number;
   progress: RiderLegStatus;
   boardedTripId: string | null;
+  departedLegTripId?: string | null;
+  previousBoardedTripId?: string | null;
   progressUpdatedAtMs: number;
   assumedMissedAtMs?: number | null;
   assumedMissedTripId?: string | null;
@@ -86,6 +89,10 @@ export interface OriginEtdEntry {
   isLeaving: boolean;
   platformCode: string;
   lineId?: string;
+  destinationStationId?: StationId;
+  destinationName?: string;
+  direction?: string;
+  delaySec?: number;
 }
 
 export interface EvaluateRiderProgressContext {
@@ -105,6 +112,113 @@ export interface EvaluateRiderProgressResult {
   triggerStandby?: { missedTripId: string; fromSec: number };
   triggerAutoMissCommit?: { missedTripId: string; fromSec: number };
   pushHint?: "BOARDING_10M" | "TRANSFER_10M";
+}
+
+/**
+ * True once `leg`'s train has started departing `leg.originStationId` (for switching a boarded
+ * rider's map pin from the station onto the train). Uses `resolveDepartures` to match `"Leaving"`
+ * strictly to `leg.tripId`, with an origin-terminal fallback (`originStopIndex === 0` within ±5 min)
+ * and a live-RT / scheduled-departure fallback when ETD or live feeds are absent.
+ */
+export function hasLegStartedDeparting(
+  data: BartStaticData,
+  overlay: RealtimeOverlay,
+  etdAtOrigin: readonly OriginEtdEntry[] | undefined,
+  leg: Pick<
+    TripLeg,
+    | "tripId"
+    | "lineId"
+    | "originStationId"
+    | "originPlatformCode"
+    | "originStopIndex"
+    | "departureSec"
+  >,
+  ctx: Pick<EvaluateRiderProgressContext, "nowMs" | "clock" | "hasLiveEtd" | "feedsFresh">,
+): boolean {
+  const index = getTransitIndex(data);
+  const staticTrip = index.tripById.get(leg.tripId);
+  const resolvedTrip = staticTrip
+    ? resolveTripSchedule(staticTrip, index, overlay, ctx.clock.serviceDate)
+    : null;
+  const resolvedOriginIdx = resolvedTrip?.stops.findIndex(
+    (s) => s.stationId === leg.originStationId,
+  );
+  const effectiveOriginStopIndex =
+    resolvedOriginIdx !== undefined && resolvedOriginIdx !== -1
+      ? resolvedOriginIdx
+      : leg.originStopIndex;
+  const liveOriginStop = resolvedTrip?.stops[effectiveOriginStopIndex];
+  const liveDepSec = liveOriginStop?.departureSec ?? leg.departureSec;
+  const isRealtimeLine = index.lineById.get(leg.lineId)?.realtime !== false;
+
+  if (!ctx.feedsFresh || !isRealtimeLine) {
+    return ctx.clock.timeSec >= liveDepSec;
+  }
+
+  const hasLiveOverlay = Object.keys(overlay.trips).length > 0;
+  if (hasLiveOverlay) {
+    const upcoming = deriveUpcomingStops(data, overlay, leg.tripId, ctx.clock);
+    const firstUpcoming = upcoming?.find((s) => !s.skipped);
+    if (firstUpcoming && firstUpcoming.stopIndex > effectiveOriginStopIndex) {
+      return true;
+    }
+  }
+
+  if (ctx.hasLiveEtd && etdAtOrigin && etdAtOrigin.length > 0) {
+    const estimates: EtdEstimate[] = etdAtOrigin.map((e) => ({
+      minutes: e.minutes,
+      platformCode: e.platformCode,
+      ...(e.destinationStationId ? { destinationStationId: e.destinationStationId } : {}),
+      ...(e.destinationName ? { destinationName: e.destinationName } : {}),
+      ...(e.lineId ? { lineId: e.lineId } : {}),
+      ...(e.direction ? { direction: e.direction } : {}),
+      ...(e.delaySec !== undefined ? { delaySec: e.delaySec } : {}),
+    }));
+    const resolved = resolveDepartures(data, overlay, {
+      stationId: leg.originStationId,
+      estimates,
+      now: ctx.clock,
+    });
+    const lastStop = staticTrip?.stopTimes[staticTrip.stopTimes.length - 1];
+    const legTermId = lastStop ? index.platformByIndex[lastStop[0]]?.stationId : undefined;
+
+    for (let i = 0; i < etdAtOrigin.length; i++) {
+      const entry = etdAtOrigin[i]!;
+      if (!entry.isLeaving) continue;
+      const match = resolved[i];
+      if (match?.tripId === leg.tripId) return true;
+      if (
+        match === null &&
+        effectiveOriginStopIndex === 0 &&
+        entry.lineId === leg.lineId &&
+        (!leg.originPlatformCode ||
+          !entry.platformCode ||
+          entry.platformCode === leg.originPlatformCode) &&
+        (!entry.destinationStationId || !legTermId || entry.destinationStationId === legTermId) &&
+        Math.abs(entry.minutes * 60 + ctx.clock.timeSec - liveDepSec) <= 300
+      ) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  if (hasLiveOverlay) {
+    const pos = deriveTrainPosition(data, overlay, leg.tripId, ctx.clock);
+    if (
+      pos &&
+      pos.status === "AT_STATION" &&
+      pos.nextStationId === leg.originStationId &&
+      ctx.clock.timeSec >= liveDepSec - 15
+    ) {
+      return true;
+    }
+  }
+
+  if (!ctx.hasLiveEtd) {
+    return ctx.clock.timeSec >= liveDepSec;
+  }
+  return false;
 }
 
 function sameLiveTrain(
@@ -466,6 +580,10 @@ export function evaluateRiderProgressTick(
   const isFinalLeg = legIdx === riderPlan.legs.length - 1;
 
   if (state.progress === "WAITING" || state.progress === "BOARDING_PROMPT") {
+    const previousExpired =
+      state.previousBoardedTripId != null &&
+      state.undoDeadlineMs != null &&
+      ctx.nowMs > state.undoDeadlineMs;
     const autoMissAfterSec = legIdx > 0 ? TRANSFER_AUTO_MISS_AFTER_SEC : AUTO_MISS_AFTER_SEC;
     if (legDepartedStop(data, overlay, leg, ctx, autoMissAfterSec)) {
       return {
@@ -476,6 +594,8 @@ export function evaluateRiderProgressTick(
           activeLegIndex: legIdx,
           progress: "ASSUMED_MISSED",
           boardedTripId: null,
+          departedLegTripId: null,
+          previousBoardedTripId: null,
           assumedMissedAtMs: ctx.nowMs,
           assumedMissedTripId: leg.tripId,
           undoDeadlineMs: ctx.nowMs + UNDO_WINDOW_MS,
@@ -491,6 +611,7 @@ export function evaluateRiderProgressTick(
         pushHint: legIdx > 0 ? "TRANSFER_10M" : "BOARDING_10M",
         next: {
           ...(state.skippedTripId ? clearSkipState(state) : state),
+          ...(previousExpired ? { previousBoardedTripId: null } : {}),
           activeLegIndex: legIdx,
           progress: "BOARDING_PROMPT",
           progressUpdatedAtMs: ctx.nowMs,
@@ -511,7 +632,19 @@ export function evaluateRiderProgressTick(
     ) {
       return {
         changed: true,
-        next: clearSkipState(state),
+        next: {
+          ...clearSkipState(state),
+          ...(previousExpired ? { previousBoardedTripId: null } : {}),
+        },
+      };
+    }
+    if (previousExpired) {
+      return {
+        changed: true,
+        next: {
+          ...state,
+          previousBoardedTripId: null,
+        },
       };
     }
     return { next: state, changed: false };
@@ -531,6 +664,8 @@ export function evaluateRiderProgressTick(
           ...state,
           progress: "MISSED",
           boardedTripId: null,
+          departedLegTripId: null,
+          previousBoardedTripId: null,
           liveTrainStatus: null,
           progressUpdatedAtMs: ctx.nowMs,
         },
@@ -541,6 +676,16 @@ export function evaluateRiderProgressTick(
 
   if (state.progress === "BOARDED" || state.progress === "ARRIVAL_PROMPT") {
     const activeTripId = state.boardedTripId ?? leg.tripId;
+    const originEtd = ctx.etdByStation?.[leg.originStationId] ?? ctx.etdAtOrigin;
+    const alreadyDeparted = state.departedLegTripId === activeTripId;
+    const activeLegForDeparture: TripLeg =
+      activeTripId === leg.tripId ? leg : { ...leg, tripId: activeTripId };
+    const startedDeparting =
+      alreadyDeparted ||
+      hasLegStartedDeparting(data, overlay, originEtd, activeLegForDeparture, ctx);
+    const nextDepartedLegTripId = startedDeparting ? activeTripId : null;
+    const departedChanged = (state.departedLegTripId ?? null) !== nextDepartedLegTripId;
+
     const derivedStatus = deriveRiderLiveTrainStatus(data, overlay, activeTripId, ctx.clock);
     const liveTrainStatus = derivedStatus
       ? {
@@ -576,6 +721,8 @@ export function evaluateRiderProgressTick(
             activeLegIndex: nextIdx,
             progress: nextProgress,
             boardedTripId: null,
+            departedLegTripId: null,
+            previousBoardedTripId: activeTripId,
             liveTrainStatus: null,
             undoDeadlineMs: ctx.nowMs + UNDO_WINDOW_MS,
             progressUpdatedAtMs: ctx.nowMs,
@@ -589,6 +736,7 @@ export function evaluateRiderProgressTick(
           next: {
             ...state,
             progress: "ARRIVAL_PROMPT",
+            departedLegTripId: nextDepartedLegTripId,
             liveTrainStatus,
             progressUpdatedAtMs: ctx.nowMs,
           },
@@ -607,6 +755,7 @@ export function evaluateRiderProgressTick(
           next: {
             ...state,
             progress: "LIKELY_ARRIVED",
+            departedLegTripId: nextDepartedLegTripId,
             liveTrainStatus: null,
             undoDeadlineMs: ctx.nowMs + UNDO_WINDOW_MS,
             progressUpdatedAtMs: ctx.nowMs,
@@ -615,12 +764,14 @@ export function evaluateRiderProgressTick(
       }
     }
 
-    if (!sameLiveTrain(state.liveTrainStatus, liveTrainStatus)) {
+    if (!sameLiveTrain(state.liveTrainStatus, liveTrainStatus) || departedChanged) {
       return {
         changed: true,
         next: {
           ...state,
+          departedLegTripId: nextDepartedLegTripId,
           liveTrainStatus,
+          ...(departedChanged ? { progressUpdatedAtMs: ctx.nowMs } : {}),
         },
       };
     }

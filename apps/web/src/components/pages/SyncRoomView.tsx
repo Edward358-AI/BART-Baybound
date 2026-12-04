@@ -1669,7 +1669,7 @@ export function SyncRoomView({ code }: { code: string }) {
                             >
                               Not on this train?
                             </Button>
-                            {canShowMissedStop(myRider, activeDisplayLeg, nowSec) && (
+                            {canShowMissedStop(myRider, activeDisplayLeg, nowSec, coarseNowMs) && (
                               <Button
                                 variant={
                                   myRider.progress === "ARRIVAL_PROMPT" ? "secondary" : "quiet"
@@ -1746,6 +1746,19 @@ export function SyncRoomView({ code }: { code: string }) {
                           onChange={(nextMode) => void handleReadyMode(nextMode)}
                         />
                       )}
+
+                      {(myRider.progress === "WAITING" || myRider.progress === "BOARDING_PROMPT") &&
+                        canShowMissedStop(myRider, activeDisplayLeg, nowSec, coarseNowMs) && (
+                          <div className={styles.checkinBar}>
+                            <Button
+                              variant="quiet"
+                              disabled={progressBusy}
+                              onClick={() => void handleProgressAction("MISSED_STOP")}
+                            >
+                              Missed stop
+                            </Button>
+                          </div>
+                        )}
                     </div>
                   );
                 })()}

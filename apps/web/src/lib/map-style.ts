@@ -112,8 +112,19 @@ export const SYNC_HIGHLIGHT_COLORS = {
 } as const;
 
 export interface MapSyncHighlight {
-  trains: ReadonlyArray<{ tripId: string; role: "self" | "friend"; label: string }>;
-  stations: ReadonlyArray<{ stationId: string; role: "self" | "friend"; label: string }>;
+  trains: ReadonlyArray<{
+    tripId: string;
+    role: "self" | "friend";
+    label?: string;
+    occupiedRiderIds: string[];
+    waitingRiderIds: string[];
+  }>;
+  stations: ReadonlyArray<{
+    stationId: string;
+    role: "self" | "friend";
+    label: string;
+    riderIds: string[];
+  }>;
 }
 
 const syncStationCoords = new Map(
@@ -143,41 +154,124 @@ function formatSyncGroupLabel(
 export function deriveMapSyncHighlight(
   session: SyncSession | null,
   myRiderId: string | null,
+  trains?: ReadonlyArray<Pick<TrackedTrain, "tripId">>,
 ): MapSyncHighlight | null {
   if (!session || session.status === "COMPLETED") return null;
 
-  const byTrip = new Map<string, Array<{ id: string; label?: string }>>();
+  const presentTripIds = trains ? new Set(trains.map((t) => t.tripId)) : null;
+  const trainBuckets = new Map<
+    string,
+    {
+      occupied: Array<{ id: string; label?: string }>;
+      waiting: Array<{ id: string; label?: string }>;
+    }
+  >();
+  const addTrainRider = (
+    tripId: string,
+    kind: "occupied" | "waiting",
+    rider: { id: string; label?: string },
+  ) => {
+    let bucket = trainBuckets.get(tripId);
+    if (!bucket) {
+      bucket = { occupied: [], waiting: [] };
+      trainBuckets.set(tripId, bucket);
+    }
+    if (!bucket[kind].some((item) => item.id === rider.id)) {
+      bucket[kind].push(rider);
+    }
+  };
+
   const byStation = new Map<string, Array<{ id: string; label?: string }>>();
+  const addStationRider = (stationId: string, rider: { id: string; label?: string }) => {
+    const list = byStation.get(stationId) ?? [];
+    list.push(rider);
+    byStation.set(stationId, list);
+  };
+
+  const destFallback =
+    session.destination ?? session.itinerary?.destination ?? session.itinerary?.meetStationId;
 
   for (const r of session.riders) {
-    if (r.progress === "ARRIVED" || r.progress === "LIKELY_ARRIVED") continue;
-    const isAboard =
-      Boolean(r.boardedTripId) &&
-      (r.progress === "BOARDED" || r.progress === "ARRIVAL_PROMPT" || r.progress === "MISSED_STOP");
-    if (isAboard && r.boardedTripId) {
-      const list = byTrip.get(r.boardedTripId) ?? [];
-      list.push(r);
-      byTrip.set(r.boardedTripId, list);
-    } else {
-      const rPlan = session.itinerary?.riders.find((rp) => rp.riderId === r.id);
-      const waitStation = rPlan?.legs[r.activeLegIndex ?? 0]?.originStationId ?? r.origin;
-      const list = byStation.get(waitStation) ?? [];
-      list.push(r);
-      byStation.set(waitStation, list);
+    if (r.progress === "ARRIVED" || r.progress === "LIKELY_ARRIVED") {
+      addStationRider(destFallback ?? r.origin, r);
+      continue;
+    }
+
+    const rPlan = session.itinerary?.riders.find((rp) => rp.riderId === r.id);
+    const legIdx = r.activeLegIndex ?? 0;
+    const activeLeg = rPlan?.legs[legIdx];
+
+    const aboardStatus =
+      r.progress === "BOARDED" || r.progress === "ARRIVAL_PROMPT" || r.progress === "MISSED_STOP";
+    const trainExists = !presentTripIds || Boolean(r.boardedTripId && presentTripIds.has(r.boardedTripId));
+    const isPhysicallyAboard = Boolean(
+      aboardStatus &&
+        r.boardedTripId &&
+        r.departedLegTripId === r.boardedTripId &&
+        trainExists,
+    );
+
+    if (isPhysicallyAboard && r.boardedTripId) {
+      addTrainRider(r.boardedTripId, "occupied", r);
+      if (rPlan) {
+        for (const upcomingLeg of rPlan.legs.slice(legIdx + 1)) {
+          if (
+            upcomingLeg.tripId &&
+            upcomingLeg.tripId !== r.boardedTripId &&
+            (!presentTripIds || presentTripIds.has(upcomingLeg.tripId))
+          ) {
+            addTrainRider(upcomingLeg.tripId, "waiting", r);
+          }
+        }
+      }
+      continue;
+    }
+
+    const waitStation = activeLeg?.originStationId ?? r.origin;
+    addStationRider(waitStation, r);
+
+    const isMissed = r.progress === "ASSUMED_MISSED" || r.progress === "MISSED";
+    if (!isMissed) {
+      const targetTripId =
+        r.progress === "BOARDED" || r.progress === "ARRIVAL_PROMPT"
+          ? (r.boardedTripId ?? activeLeg?.tripId)
+          : activeLeg?.tripId;
+      if (targetTripId && (!presentTripIds || presentTripIds.has(targetTripId))) {
+        addTrainRider(targetTripId, "waiting", r);
+      }
     }
   }
 
-  const trains = [...byTrip.entries()].map(([tripId, list]) => ({
-    tripId,
-    ...formatSyncGroupLabel(list, myRiderId),
-  }));
+  const outTrains: Array<MapSyncHighlight["trains"][number]> = [];
+  for (const [tripId, bucket] of trainBuckets.entries()) {
+    if (bucket.occupied.length > 0) {
+      const { role, label } = formatSyncGroupLabel(bucket.occupied, myRiderId);
+      outTrains.push({
+        tripId,
+        role,
+        label,
+        occupiedRiderIds: bucket.occupied.map((r) => r.id),
+        waitingRiderIds: bucket.waiting.map((r) => r.id),
+      });
+    } else if (bucket.waiting.length > 0) {
+      const { role } = formatSyncGroupLabel(bucket.waiting, myRiderId);
+      outTrains.push({
+        tripId,
+        role,
+        occupiedRiderIds: [],
+        waitingRiderIds: bucket.waiting.map((r) => r.id),
+      });
+    }
+  }
+
   const stations = [...byStation.entries()].map(([stationId, list]) => ({
     stationId,
     ...formatSyncGroupLabel(list, myRiderId),
+    riderIds: list.map((r) => r.id),
   }));
 
-  if (trains.length === 0 && stations.length === 0) return null;
-  return { trains, stations };
+  if (outTrains.length === 0 && stations.length === 0) return null;
+  return { trains: outTrains, stations };
 }
 
 export interface MapOverlayState {
@@ -233,11 +327,21 @@ export function trainArrowOffset(bearingDeg: number, zoom: number): { x: number;
 }
 
 /** The trains drawn for a line filter (an empty filter shows every line). */
-export function visibleTrains<T extends { lineId: string }>(
+export function visibleTrains<T extends { lineId: string; tripId?: string }>(
   trains: readonly T[],
   activeLineIds: readonly string[],
+  syncTripIds?: ReadonlySet<string> | readonly string[],
 ): readonly T[] {
-  return activeLineIds.length > 0 ? trains.filter((t) => activeLineIds.includes(t.lineId)) : trains;
+  if (activeLineIds.length === 0) return trains;
+  const syncSet =
+    syncTripIds == null
+      ? null
+      : syncTripIds instanceof Set
+        ? syncTripIds
+        : new Set(syncTripIds);
+  return trains.filter(
+    (t) => activeLineIds.includes(t.lineId) || (t.tripId !== undefined && syncSet?.has(t.tripId)),
+  );
 }
 
 export type MapTapResult<T> =
@@ -328,8 +432,9 @@ export function buildTrainsGeoJson(
 ) {
   const t = getThemeTokens(theme);
   const syncTrainByTrip = new Map(syncHighlight?.trains.map((e) => [e.tripId, e]) ?? []);
+  const syncTripSet = syncTrainByTrip.size > 0 ? new Set(syncTrainByTrip.keys()) : undefined;
   const syncPalette = SYNC_HIGHLIGHT_COLORS[theme];
-  const trainFeatures = visibleTrains(trains, activeLineIds).map((train) => {
+  const trainFeatures = visibleTrains(trains, activeLineIds, syncTripSet).map((train) => {
     const selected = train.tripId === selectedTripId;
     const syncEntry = syncTrainByTrip.get(train.tripId);
     const syncColor = syncEntry ? syncPalette[syncEntry.role] : null;
@@ -351,7 +456,7 @@ export function buildTrainsGeoJson(
         ),
         ...(syncEntry
           ? {
-              syncLabel: syncEntry.label,
+              ...(syncEntry.label ? { syncLabel: syncEntry.label } : {}),
               syncColor,
             }
           : {}),

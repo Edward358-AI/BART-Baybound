@@ -618,4 +618,166 @@ describe("socket.io realtime sync & train tracking", () => {
       await new Promise<void>((resolve) => httpServer.close(() => resolve()));
     }
   });
+
+  it("latches departedLegTripId when ETD hits Leaving on 10s tick and preserves it after ETD drops", async () => {
+    let currentMs = baseEpochMs;
+    const snapshotStore = new InMemorySnapshotStore();
+    const sessionStore = new InMemorySessionStore();
+    const broadcastRef: { fn?: typeof realtime.broadcastPlanned } = {};
+
+    const app = express();
+    app.use(express.json());
+    app.use(
+      "/v1",
+      createV1Router({
+        staticData,
+        snapshotStore,
+        sessionStore,
+        sessionTtlMs: 14_400_000,
+        nowMs: () => currentMs,
+        onSessionPlanned: (s, snap, meta) => broadcastRef.fn?.(s, snap, meta),
+      }),
+    );
+    const httpServer = createServer(app);
+    const realtime = attachRealtime(httpServer, {
+      staticData,
+      snapshotStore,
+      sessionStore,
+      corsOrigin: true,
+      nowMs: () => currentMs,
+      progressIntervalMs: 600_000,
+    });
+    broadcastRef.fn = realtime.broadcastPlanned;
+
+    await new Promise<void>((resolve) => httpServer.listen(0, "127.0.0.1", () => resolve()));
+    const port = (httpServer.address() as AddressInfo).port;
+    const baseUrl = `http://127.0.0.1:${port}`;
+    let client: Socket | undefined;
+
+    try {
+      const created = (await (
+        await fetch(`${baseUrl}/v1/sync`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ origin: "ROCK", destination: "EMBR", label: "Alex" }),
+        })
+      ).json()) as {
+        session: { code: string };
+        riderId: string;
+        riderToken: string;
+      };
+      const code = created.session.code;
+      const joined = (await (
+        await fetch(`${baseUrl}/v1/sync/${code}/join`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ origin: "19TH", label: "Sam" }),
+        })
+      ).json()) as {
+        session: {
+          itinerary: {
+            riders: Array<{
+              riderId: string;
+              legs: Array<{ tripId: string; lineId: string; departureSec: number; originPlatformCode: string }>;
+            }>;
+          };
+        };
+      };
+
+      const alexLeg = joined.session.itinerary.riders.find((r) => r.riderId === created.riderId)!
+        .legs[0]!;
+
+      client = createClient(baseUrl, { transports: ["websocket"] });
+      await waitForConnect(client);
+      const initP = waitForEvent(client, "sync:state");
+      client.emit("sync:subscribe", { code });
+      await initP;
+
+      // Alex taps BOARDED 3 minutes early while ETD says 3 min -> departedLegTripId stays null
+      currentMs = serviceClockToEpochSec({ serviceDate, timeSec: alexLeg.departureSec - 180 }) * 1000;
+      snapshotStore.update((cur) => ({
+        ...cur,
+        version: cur.version + 1,
+        updatedAtMs: currentMs,
+        etdUpdatedAtMs: currentMs,
+        tripUpdatesUpdatedAtMs: currentMs,
+        overlay: {
+          updatedAtMs: currentMs,
+          trips: { [alexLeg.tripId]: { tripId: alexLeg.tripId, serviceDate, delaySec: 0 } },
+        },
+        etdByStation: {
+          ROCK: [
+            {
+              destinationStationId: "SFIA",
+              destinationName: "SF Airport",
+              minutes: 3,
+              isLeaving: false,
+              platformCode: alexLeg.originPlatformCode,
+              lineId: alexLeg.lineId,
+            },
+          ],
+        },
+      }));
+      await fetch(`${baseUrl}/v1/sync/${code}/riders/${created.riderId}/progress`, {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-rider-token": created.riderToken },
+        body: JSON.stringify({ action: "BOARDED", tripId: alexLeg.tripId }),
+      });
+      expect(
+        sessionStore.get(code, currentMs)?.riders.find((r) => r.id === created.riderId)
+          ?.departedLegTripId ?? null,
+      ).toBeNull();
+
+      // Train hits Leaving at ROCK -> 10s tick latches departedLegTripId = alexLeg.tripId
+      currentMs = serviceClockToEpochSec({ serviceDate, timeSec: alexLeg.departureSec }) * 1000;
+      snapshotStore.update((cur) => ({
+        ...cur,
+        version: cur.version + 1,
+        updatedAtMs: currentMs,
+        etdUpdatedAtMs: currentMs,
+        tripUpdatesUpdatedAtMs: currentMs,
+        etdByStation: {
+          ROCK: [
+            {
+              destinationStationId: "SFIA",
+              destinationName: "SF Airport",
+              minutes: 0,
+              isLeaving: true,
+              platformCode: alexLeg.originPlatformCode,
+              lineId: alexLeg.lineId,
+            },
+          ],
+        },
+      }));
+      const latchP = waitForEvent<{
+        event: string;
+        session: { riders: Array<{ id: string; departedLegTripId?: string | null }> };
+      }>(client, "sync:update");
+      realtime.evaluateNow();
+      const latchEvt = await latchP;
+      expect(
+        latchEvt.session.riders.find((r) => r.id === created.riderId)?.departedLegTripId,
+      ).toBe(alexLeg.tripId);
+
+      // ETD drops Leaving on next poll -> departedLegTripId remains latched
+      currentMs += 15_000;
+      snapshotStore.update((cur) => ({
+        ...cur,
+        version: cur.version + 1,
+        updatedAtMs: currentMs,
+        etdUpdatedAtMs: currentMs,
+        tripUpdatesUpdatedAtMs: currentMs,
+        etdByStation: { ROCK: [] },
+      }));
+      realtime.evaluateNow();
+      expect(
+        sessionStore.get(code, currentMs)?.riders.find((r) => r.id === created.riderId)
+          ?.departedLegTripId,
+      ).toBe(alexLeg.tripId);
+    } finally {
+      client?.disconnect();
+      await realtime.dispose();
+      await new Promise<void>((resolve) => httpServer.close(() => resolve()));
+    }
+  });
 });

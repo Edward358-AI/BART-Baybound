@@ -1038,6 +1038,34 @@
   <div class="log-date">Dec 4, 2026</div>
   <ul>
     <li>
+      Implemented live Train Sync map positioning, target-train highlighting, and 4-minute transfer
+      auto-miss buffer (<code>docs/SYNC-MAP.md</code>):
+      <ul>
+        <li>
+          Added pure <code>hasLegStartedDeparting</code> (<code>packages/bart-math/src/sync-progress.ts</code>)
+          using strict <code>resolveDepartures</code> <code>tripId</code> &ldquo;Leaving&rdquo; matching (with
+          &plusmn;300s origin-terminal fallback) and raised <code>TRANSFER_AUTO_MISS_AFTER_SEC</code> to 4
+          minutes (240s).
+        </li>
+        <li>
+          Added ephemeral <code>departedLegTripId</code> (one-way departure latch) and
+          <code>previousBoardedTripId</code> (<code>UNDO_WINDOW_MS</code> transfer recovery) on
+          <code>SyncSessionRider</code>, propagated on 10s socket ticks (<code>socket.ts</code>) and
+          <code>BOARDED</code>/<code>UNDO_BOARDED</code>/<code>MISSED</code>/<code>MADE_IT</code>/<code>ARRIVED</code>/<code>MISSED_STOP</code>/<code>UNDO_TRANSFER</code>
+          (<code>v1.ts</code> &amp; <code>sync-reconcile.ts</code>).
+        </li>
+        <li>
+          Upgraded <code>deriveMapSyncHighlight(session, myRiderId, trains?)</code> and
+          <code>visibleTrains(..., syncTripIds)</code> (<code>apps/web/src/lib/map-style.ts</code>) so
+          unboarded and pre-&ldquo;Leaving&rdquo; riders stay pinned at their station while target trains
+          render highlighted arrows without duplicate text pills, bypass line filters, pin early arrivals
+          until <code>COMPLETED</code>, stay in parity with <code>MapView.tsx</code> train cards/chips and
+          <code>resolveRiderActiveLocation</code>, and keep &ldquo;Missed stop&rdquo; reachable during
+          the 5-min post-transfer undo window (<code>canShowMissedStop</code> / <code>SyncRoomView.tsx</code>).
+        </li>
+      </ul>
+    </li>
+    <li>
       Added centralized <code>/settings</code>, 3-category background notification controls, Base64
       data transfer, top-of-dashboard Upcoming strip, and compact mobile status/advisory banners
       (<code>docs/SETTINGS.md</code>):

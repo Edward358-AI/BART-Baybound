@@ -398,9 +398,17 @@ export function MapView() {
     };
   }, [activeSyncCode]);
 
+  const mapTrains = useMemo(() => {
+    if (!detailedTrain) return allTrains;
+    const exists = allTrains.some((t) => t.tripId === detailedTrain.tripId);
+    return exists
+      ? allTrains.map((t) => (t.tripId === detailedTrain.tripId ? detailedTrain : t))
+      : [...allTrains, detailedTrain];
+  }, [allTrains, detailedTrain]);
+
   const syncHighlight = useMemo(
-    () => deriveMapSyncHighlight(syncSession, syncMyRiderId),
-    [syncSession, syncMyRiderId],
+    () => deriveMapSyncHighlight(syncSession, syncMyRiderId, mapTrains),
+    [syncSession, syncMyRiderId, mapTrains],
   );
 
   // Sync URL state (`/map?train=<tripId>&follow=1&station=<id>&line=<lineId>&sync=<code>`).
@@ -423,14 +431,6 @@ export function MapView() {
       selectedLineFilter ? allTrains.filter((t) => t.lineId === selectedLineFilter) : allTrains,
     [allTrains, selectedLineFilter],
   );
-
-  const mapTrains = useMemo(() => {
-    if (!detailedTrain) return allTrains;
-    const exists = allTrains.some((t) => t.tripId === detailedTrain.tripId);
-    return exists
-      ? allTrains.map((t) => (t.tripId === detailedTrain.tripId ? detailedTrain : t))
-      : [...allTrains, detailedTrain];
-  }, [allTrains, detailedTrain]);
 
   const selectedTrain = useMemo(() => {
     if (!selectedTripId) return null;
@@ -699,15 +699,21 @@ export function MapView() {
     const heldLabel = trainHeldText(selectedTrain);
     const delayLabel = formatDelay(selectedTrain.delaySec);
     const etaMin = Math.max(1, Math.round(selectedTrain.etaNextSec / 60));
+    const syncTrainEntry = syncHighlight?.trains.find((t) => t.tripId === selectedTrain.tripId);
+    const riderById = syncSession
+      ? new Map(syncSession.riders.map((r) => [r.id, r]))
+      : null;
     const syncRidersAboard =
-      syncSession && syncSession.status !== "COMPLETED"
-        ? syncSession.riders.filter(
-            (r) =>
-              r.boardedTripId === selectedTrain.tripId &&
-              (r.progress === "BOARDED" ||
-                r.progress === "ARRIVAL_PROMPT" ||
-                r.progress === "MISSED_STOP"),
-          )
+      syncTrainEntry && riderById
+        ? syncTrainEntry.occupiedRiderIds
+            .map((id) => riderById.get(id))
+            .filter((r): r is NonNullable<typeof r> => Boolean(r))
+        : [];
+    const syncRidersWaiting =
+      syncTrainEntry && riderById
+        ? syncTrainEntry.waitingRiderIds
+            .map((id) => riderById.get(id))
+            .filter((r): r is NonNullable<typeof r> => Boolean(r))
         : [];
 
     const positionText =
@@ -735,6 +741,14 @@ export function MapView() {
                   const name = r.id === syncMyRiderId ? "You" : r.label || "Friend";
                   return r.carPosition ? `${name} (${formatCarPosition(r.carPosition)})` : name;
                 })
+                .join(", ")}
+            </p>
+          )}
+          {syncRidersWaiting.length > 0 && (
+            <p className="type-small-strong" style={{ color: "var(--text-2)" }}>
+              Waiting to board:{" "}
+              {syncRidersWaiting
+                .map((r) => (r.id === syncMyRiderId ? "You" : r.label || "Friend"))
                 .join(", ")}
             </p>
           )}
@@ -960,9 +974,17 @@ export function MapView() {
                   const isSelf = rider.id === syncMyRiderId;
                   const palette = SYNC_HIGHLIGHT_COLORS[resolvedTheme];
                   const dotColor = isSelf ? palette.self : palette.friend;
+                  const occupiedTrip = syncHighlight?.trains.find((t) =>
+                    t.occupiedRiderIds.includes(rider.id),
+                  )?.tripId;
+                  const pinnedStation = syncHighlight?.stations.find((s) =>
+                    s.riderIds.includes(rider.id),
+                  )?.stationId;
                   const location = resolveRiderActiveLocation(rider, syncSession);
-                  const boardedTrip = location.boardedTripId;
-                  const targetStationId = location.mapStationId;
+                  const boardedTrip = syncHighlight
+                    ? (occupiedTrip ?? null)
+                    : location.boardedTripId;
+                  const targetStationId = pinnedStation ?? location.mapStationId;
                   const isFocused = boardedTrip
                     ? selectedTripId === boardedTrip && followedTripId === boardedTrip
                     : selectedStationId === targetStationId;
@@ -1007,7 +1029,7 @@ export function MapView() {
                           ? "On train"
                           : location.arrived
                             ? "Arrived"
-                            : getStationName(location.stationId ?? rider.origin)}
+                            : getStationName(pinnedStation ?? location.stationId ?? rider.origin)}
                       </span>
                     </button>
                   );

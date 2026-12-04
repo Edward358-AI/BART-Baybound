@@ -120,7 +120,7 @@ Implemented in [`src/realtime/socket.ts`](src/realtime/socket.ts). Rooms are key
 - `POST /v1/sync/:code/requests` (Self `x-rider-token`) — non-host destination suggestion with availability check + impact preview (`CHANGE_REQUESTED`)
 - `POST /v1/sync/:code/requests/:requestId/resolve` (Host `x-rider-token`) — approve or decline suggestion (`CHANGE_REQUEST_RESOLVED`)
 - `DELETE /v1/sync/:code/requests/:requestId` (Self `x-rider-token`) — cancel own pending suggestion (`CHANGE_REQUEST_RESOLVED`)
-- `POST /v1/sync/:code/riders/:riderId/progress` (Self `x-rider-token`) — live rider check-ins (`BOARDED`, `MISSED`, `UNDO_BOARDED`, `MADE_IT`, `SWITCH_TO_STANDBY`, `ARRIVED`, `MISSED_STOP`, `UNDO_TRANSFER`; broadcasts `RIDER_PROGRESS` / `NO_SERVICE_REMAINING` / `COMPLETED`)
+- `POST /v1/sync/:code/riders/:riderId/progress` (Self `x-rider-token`) — live rider check-ins (`BOARDED`, `MISSED`, `UNDO_BOARDED`, `MADE_IT`, `SWITCH_TO_STANDBY`, `ARRIVED`, `MISSED_STOP`, `UNDO_TRANSFER`; tracks ephemeral `departedLegTripId` `"Leaving"` latch and `previousBoardedTripId` for 5-min post-transfer `MISSED_STOP` recovery alongside 4-min transfer auto-miss buffer; broadcasts `RIDER_PROGRESS` / `NO_SERVICE_REMAINING` / `COMPLETED`)
 - `POST /v1/sync/:code/riders/:targetRiderId/nudge` (Host `x-rider-token`) — rate-limited (1 / 2 min) nudge during `BOARDING_PROMPT` or `ASSUMED_MISSED`
 
 ### Train Sync rate limits & push throttling

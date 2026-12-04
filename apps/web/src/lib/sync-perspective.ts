@@ -66,12 +66,30 @@ export function resolveBreakBannerActor(
  * actual exit station (transfer stop or final destination), rather than stops ahead.
  */
 export function canShowMissedStop(
-  rider: Pick<SyncSessionRider, "progress" | "boardedTripId" | "liveTrainStatus">,
+  rider: Pick<
+    SyncSessionRider,
+    | "progress"
+    | "boardedTripId"
+    | "previousBoardedTripId"
+    | "activeLegIndex"
+    | "undoDeadlineMs"
+    | "liveTrainStatus"
+  >,
   activeLeg:
     | Pick<TripLeg, "destinationStationId" | "destinationStopIndex" | "departureSec" | "arrivalSec">
     | undefined,
   nowSec: number | null,
+  nowMs?: number | null,
 ): boolean {
+  if (
+    (rider.progress === "WAITING" || rider.progress === "BOARDING_PROMPT") &&
+    (rider.activeLegIndex ?? 0) > 0 &&
+    Boolean(rider.previousBoardedTripId) &&
+    rider.undoDeadlineMs != null
+  ) {
+    return nowMs != null && nowMs > 0 && nowMs <= rider.undoDeadlineMs;
+  }
+
   if (!rider.boardedTripId || !activeLeg) return false;
   if (rider.progress !== "BOARDED" && rider.progress !== "ARRIVAL_PROMPT") return false;
 
@@ -108,7 +126,10 @@ export interface RiderActiveLocation {
  * a stale starting station once they've boarded, transferred, or arrived.
  */
 export function resolveRiderActiveLocation(
-  rider: Pick<SyncSessionRider, "id" | "origin" | "progress" | "boardedTripId" | "activeLegIndex">,
+  rider: Pick<
+    SyncSessionRider,
+    "id" | "origin" | "progress" | "boardedTripId" | "departedLegTripId" | "activeLegIndex"
+  >,
   session: Pick<SyncSession, "itinerary" | "destination">,
 ): RiderActiveLocation {
   const riderPlan = session.itinerary?.riders.find((rp) => rp.riderId === rider.id);
@@ -118,7 +139,8 @@ export function resolveRiderActiveLocation(
     Boolean(rider.boardedTripId) &&
     (rider.progress === "BOARDED" ||
       rider.progress === "ARRIVAL_PROMPT" ||
-      rider.progress === "MISSED_STOP");
+      rider.progress === "MISSED_STOP") &&
+    (rider.departedLegTripId === undefined || rider.departedLegTripId === rider.boardedTripId);
   const arrived = rider.progress === "ARRIVED" || rider.progress === "LIKELY_ARRIVED";
   const boardedTripId = isOnTrain && rider.boardedTripId ? rider.boardedTripId : null;
   const destinationId =

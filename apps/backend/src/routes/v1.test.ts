@@ -1799,4 +1799,190 @@ describe("REST /v1 routes", () => {
       await server.close();
     }
   });
+
+  it("tracks departedLegTripId on early BOARDED / UNDO_BOARDED and supports post-transfer MISSED_STOP recovery", async () => {
+    let currentMs = baseEpochMs;
+    const server = createBackendServer({
+      config: loadConfig({ PORT: "0", RAW_LOG_DIR: "off", SESSION_TTL_MS: "14400000" }),
+      staticData,
+      nowMs: () => currentMs,
+      enablePoller: false,
+    });
+    const boundPort = await server.start(0);
+    const baseUrl = `http://127.0.0.1:${boundPort}`;
+    try {
+      server.snapshotStore.update((cur) => ({
+        ...cur,
+        version: 1,
+        updatedAtMs: currentMs,
+        tripUpdatesUpdatedAtMs: currentMs,
+        etdUpdatedAtMs: currentMs,
+        alertsUpdatedAtMs: currentMs,
+      }));
+
+      // Create 2-rider trip requiring a transfer (DUBL -> SFIA + RICH)
+      const createRes = await fetch(`${baseUrl}/v1/sync`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ origin: "DUBL", destination: "SFIA", label: "Alex" }),
+      });
+      expect(createRes.status).toBe(201);
+      const created = (await createRes.json()) as {
+        session: { code: string };
+        riderId: string;
+        riderToken: string;
+      };
+      const code = created.session.code;
+
+      const joinRes = await fetch(`${baseUrl}/v1/sync/${code}/join`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ origin: "RICH", label: "Sam" }),
+      });
+      expect(joinRes.status).toBe(200);
+      const joined = (await joinRes.json()) as {
+        session: {
+          itinerary: {
+            riders: Array<{
+              riderId: string;
+              legs: Array<{ tripId: string; originStationId: string; departureSec: number; arrivalSec: number }>;
+            }>;
+          };
+        };
+      };
+
+      const alexPlan = joined.session.itinerary.riders.find((r) => r.riderId === created.riderId)!;
+      expect(alexPlan.legs.length).toBeGreaterThanOrEqual(2);
+      const leg0 = alexPlan.legs[0]!;
+
+      // 1. Early BOARDED 3 min before departure with live 3-min ETD -> boardedTripId set, departedLegTripId null
+      currentMs = serviceClockToEpochSec({ serviceDate, timeSec: leg0.departureSec - 180 }) * 1000;
+      server.snapshotStore.update((cur) => ({
+        ...cur,
+        version: cur.version + 1,
+        updatedAtMs: currentMs,
+        etdUpdatedAtMs: currentMs,
+        tripUpdatesUpdatedAtMs: currentMs,
+        etdByStation: {
+          [leg0.originStationId]: [
+            {
+              destinationStationId: "DALY",
+              destinationName: "Daly City",
+              minutes: 3,
+              isLeaving: false,
+              platformCode: "1",
+              lineId: "blue",
+            },
+          ],
+        },
+      }));
+      const earlyBoardRes = await fetch(
+        `${baseUrl}/v1/sync/${code}/riders/${created.riderId}/progress`,
+        {
+          method: "POST",
+          headers: { "content-type": "application/json", "x-rider-token": created.riderToken },
+          body: JSON.stringify({ action: "BOARDED", tripId: leg0.tripId }),
+        },
+      );
+      expect(earlyBoardRes.status).toBe(200);
+      const earlyBoardBody = (await earlyBoardRes.json()) as {
+        session: {
+          riders: Array<{
+            id: string;
+            boardedTripId?: string | null;
+            departedLegTripId?: string | null;
+            previousBoardedTripId?: string | null;
+            activeLegIndex?: number;
+            progress?: string;
+          }>;
+        };
+      };
+      const alexEarly = earlyBoardBody.session.riders.find((r) => r.id === created.riderId)!;
+      expect(alexEarly.boardedTripId).toBe(leg0.tripId);
+      expect(alexEarly.departedLegTripId ?? null).toBeNull();
+
+      // UNDO_BOARDED clears both boardedTripId and departedLegTripId
+      const undoRes = await fetch(
+        `${baseUrl}/v1/sync/${code}/riders/${created.riderId}/progress`,
+        {
+          method: "POST",
+          headers: { "content-type": "application/json", "x-rider-token": created.riderToken },
+          body: JSON.stringify({ action: "UNDO_BOARDED" }),
+        },
+      );
+      expect(undoRes.status).toBe(200);
+      const undoBody = (await undoRes.json()) as typeof earlyBoardBody;
+      const alexUndone = undoBody.session.riders.find((r) => r.id === created.riderId)!;
+      expect(alexUndone.boardedTripId ?? null).toBeNull();
+      expect(alexUndone.departedLegTripId ?? null).toBeNull();
+
+      // 2. Simulate rider already arrived at transfer (activeLegIndex: 1, WAITING, previousBoardedTripId: leg0.tripId, inside undo window)
+      await fetch(`${baseUrl}/v1/sync/${code}/riders/${created.riderId}/progress`, {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-rider-token": created.riderToken },
+        body: JSON.stringify({ action: "BOARDED", tripId: leg0.tripId }),
+      });
+      currentMs = serviceClockToEpochSec({ serviceDate, timeSec: leg0.arrivalSec + 40 }) * 1000;
+      const arrivedLeg0 = await fetch(
+        `${baseUrl}/v1/sync/${code}/riders/${created.riderId}/progress`,
+        {
+          method: "POST",
+          headers: { "content-type": "application/json", "x-rider-token": created.riderToken },
+          body: JSON.stringify({ action: "ARRIVED" }),
+        },
+      );
+      expect(arrivedLeg0.status).toBe(200);
+      const handoffBody = (await arrivedLeg0.json()) as typeof earlyBoardBody;
+      const alexAtTransfer = handoffBody.session.riders.find((r) => r.id === created.riderId)!;
+      expect(alexAtTransfer.activeLegIndex).toBe(1);
+      expect(alexAtTransfer.boardedTripId ?? null).toBeNull();
+      expect(alexAtTransfer.previousBoardedTripId).toBe(leg0.tripId);
+
+      // Tapping MISSED_STOP from transfer WAITING puts rider back onto leg0.tripId!
+      const postTransferMiss = await fetch(
+        `${baseUrl}/v1/sync/${code}/riders/${created.riderId}/progress`,
+        {
+          method: "POST",
+          headers: { "content-type": "application/json", "x-rider-token": created.riderToken },
+          body: JSON.stringify({ action: "MISSED_STOP" }),
+        },
+      );
+      expect(postTransferMiss.status).toBe(200);
+      const missedBody = (await postTransferMiss.json()) as typeof earlyBoardBody;
+      const alexOvershot = missedBody.session.riders.find((r) => r.id === created.riderId)!;
+      expect(alexOvershot.activeLegIndex).toBe(0);
+      expect(alexOvershot.progress).toBe("MISSED_STOP");
+      expect(alexOvershot.boardedTripId).toBe(leg0.tripId);
+      expect(alexOvershot.departedLegTripId).toBe(leg0.tripId);
+
+      // Expired undo window rejects post-transfer MISSED_STOP with 409
+      const liveSess = server.sessionStore.get(code, currentMs)!;
+      server.sessionStore.save({
+        ...liveSess,
+        riders: liveSess.riders.map((r) =>
+          r.id === created.riderId
+            ? {
+                ...r,
+                activeLegIndex: 1,
+                progress: "WAITING",
+                boardedTripId: null,
+                previousBoardedTripId: leg0.tripId,
+                undoDeadlineMs: currentMs - 1_000,
+              }
+            : r,
+        ),
+      });
+      const expiredMiss = await fetch(
+        `${baseUrl}/v1/sync/${code}/riders/${created.riderId}/progress`,
+        {
+          method: "POST",
+          headers: { "content-type": "application/json", "x-rider-token": created.riderToken },
+          body: JSON.stringify({ action: "MISSED_STOP" }),
+        },
+      );
+      expect(expiredMiss.status).toBe(409);
+    } finally {
+      await server.close();
+    }
+  });
 });

@@ -87,6 +87,8 @@ export function reconcileRidersWithPlan(
         return {
           ...r,
           activeLegIndex: matchIdx,
+          departedLegTripId: r.departedLegTripId ?? null,
+          previousBoardedTripId: null,
           ...(opts?.refreshLiveStatus && r.boardedTripId
             ? { liveTrainStatus: opts.refreshLiveStatus(r, prevLegOrigin) }
             : {}),
@@ -106,6 +108,8 @@ export function reconcileRidersWithPlan(
         activeLegIndex: 0,
         progress: nextProgress,
         boardedTripId: null,
+        departedLegTripId: null,
+        previousBoardedTripId: null,
         carPosition: null,
         liveTrainStatus: null,
         assumedMissedAtMs: null,
@@ -129,6 +133,8 @@ export function reconcileRidersWithPlan(
       activeLegIndex: 0,
       progress: "WAITING",
       boardedTripId: null,
+      departedLegTripId: null,
+      previousBoardedTripId: null,
       carPosition: null,
       liveTrainStatus: null,
       assumedMissedAtMs: null,

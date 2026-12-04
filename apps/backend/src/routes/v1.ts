@@ -19,6 +19,7 @@ import {
   formatCarPosition,
   formatServiceTime,
   getTransitIndex,
+  hasLegStartedDeparting,
   planSync,
   planTrip,
   QUIET_ARRIVAL_AFTER_SEC,
@@ -34,6 +35,7 @@ import {
   type SyncAvailabilityIssue,
   type SyncItinerary,
   type SyncPadding,
+  type TripLeg,
 } from "@tidebound/bart-math";
 import { Router, type Request, type Response } from "express";
 import { z } from "zod";
@@ -480,6 +482,8 @@ export function createV1Router(deps: V1RouterDeps): Router {
           activeLegIndex: 0,
           progress: "WAITING",
           boardedTripId: null,
+          departedLegTripId: null,
+          previousBoardedTripId: null,
           carPosition: null,
           assumedMissedAtMs: null,
           assumedMissedTripId: keepUndoIds?.has(r.id) ? (r.assumedMissedTripId ?? null) : null,
@@ -2172,6 +2176,38 @@ export function createV1Router(deps: V1RouterDeps): Router {
     const snapshot = snapshotStore.get();
     const clock = resolveClockInput(now);
     const evalDate = new Date(now);
+    const feedsFresh = !buildSnapshotMeta(snapshot, now, snapshot.tripUpdatesUpdatedAtMs).stale;
+    const hasLiveEtd = Object.keys(snapshot.etdByStation).length > 0;
+    const resolveDepartedLegTripId = (
+      tripId: string,
+      leg: TripLeg | undefined,
+      originStationId: typeof rider.origin,
+    ): string | null => {
+      const tripLineId =
+        leg?.lineId ??
+        index.routeById.get(index.tripById.get(tripId)?.routeId ?? "")?.lineId ??
+        "";
+      const targetLeg =
+        leg && leg.tripId === tripId
+          ? leg
+          : {
+              tripId,
+              lineId: tripLineId,
+              originStationId,
+              originPlatformCode: leg?.originPlatformCode ?? "",
+              originStopIndex: 0,
+              departureSec: leg?.departureSec ?? clock.timeSec,
+            };
+      return hasLegStartedDeparting(
+        staticData,
+        snapshot.overlay,
+        snapshot.etdByStation[originStationId],
+        targetLeg,
+        { nowMs: now, clock, hasLiveEtd, feedsFresh },
+      )
+        ? tripId
+        : null;
+    };
     const activeItinerary =
       session.status === "BROKEN" && session.brokenReplacementItinerary
         ? session.brokenReplacementItinerary
@@ -2213,6 +2249,8 @@ export function createV1Router(deps: V1RouterDeps): Router {
               activeLegIndex: 0,
               progress: "WAITING" as const,
               boardedTripId: null,
+              departedLegTripId: null,
+              previousBoardedTripId: null,
               carPosition: null,
               progressUpdatedAtMs: now,
               assumedMissedAtMs: null,
@@ -2281,6 +2319,11 @@ export function createV1Router(deps: V1RouterDeps): Router {
           });
           return;
         }
+        const departedLegTripId = resolveDepartedLegTripId(
+          tripId,
+          riderLeg,
+          riderLeg?.originStationId ?? rider.origin,
+        );
         changeSummary =
           legIdx > 0
             ? `${rider.label} boarded their transfer train`
@@ -2295,6 +2338,8 @@ export function createV1Router(deps: V1RouterDeps): Router {
                   ...r,
                   progress: "BOARDED",
                   boardedTripId: tripId,
+                  departedLegTripId,
+                  previousBoardedTripId: null,
                   skippedTripId: null,
                   skippedOriginStationId: null,
                   skippedDepartureSec: null,
@@ -2339,6 +2384,8 @@ export function createV1Router(deps: V1RouterDeps): Router {
                   ...r,
                   progress: "WAITING",
                   boardedTripId: null,
+                  departedLegTripId: null,
+                  previousBoardedTripId: null,
                   carPosition: null,
                   progressUpdatedAtMs: now,
                   liveTrainStatus: null,
@@ -2385,6 +2432,11 @@ export function createV1Router(deps: V1RouterDeps): Router {
             res.status(409).json({ error: "Original train is no longer available." });
             return;
           }
+          const departedLegTripId = resolveDepartedLegTripId(
+            tripId,
+            riderLeg,
+            riderLeg?.originStationId ?? rider.origin,
+          );
           changeSummary = `${rider.label} made it onto their train`;
           updated = {
             ...session,
@@ -2397,6 +2449,8 @@ export function createV1Router(deps: V1RouterDeps): Router {
                     ...r,
                     progress: "BOARDED",
                     boardedTripId: tripId,
+                    departedLegTripId,
+                    previousBoardedTripId: null,
                     skippedTripId: null,
                     skippedOriginStationId: null,
                     skippedDepartureSec: null,
@@ -2433,6 +2487,11 @@ export function createV1Router(deps: V1RouterDeps): Router {
         }
 
         const originalTripId = rider.assumedMissedTripId;
+        const departedOriginalTripId = resolveDepartedLegTripId(
+          originalTripId,
+          undefined,
+          rider.origin,
+        );
         const restoredRiders = session.riders.map((r) =>
           r.id === rider.id
             ? {
@@ -2444,6 +2503,8 @@ export function createV1Router(deps: V1RouterDeps): Router {
                 skippedDepartureSec: null,
                 progress: "BOARDED" as const,
                 boardedTripId: originalTripId,
+                departedLegTripId: departedOriginalTripId,
+                previousBoardedTripId: null,
                 progressUpdatedAtMs: now,
                 assumedMissedAtMs: null,
                 assumedMissedTripId: null,
@@ -2480,23 +2541,35 @@ export function createV1Router(deps: V1RouterDeps): Router {
       }
 
       case "MISSED_STOP": {
-        if (rider.progress !== "BOARDED" && rider.progress !== "ARRIVAL_PROMPT") {
+        const isInRide = rider.progress === "BOARDED" || rider.progress === "ARRIVAL_PROMPT";
+        const canPostTransferMiss =
+          legIdx > 0 &&
+          (rider.progress === "WAITING" || rider.progress === "BOARDING_PROMPT") &&
+          Boolean(rider.previousBoardedTripId) &&
+          rider.undoDeadlineMs != null &&
+          now <= rider.undoDeadlineMs;
+        if (!isInRide && !canPostTransferMiss) {
           res.status(409).json({ error: "Missed stop is only available while riding a train." });
           return;
         }
+        const effectiveLegIdx = canPostTransferMiss ? legIdx - 1 : legIdx;
+        const effectiveLeg = riderPlan?.legs[effectiveLegIdx];
+        const tripIdForMiss = canPostTransferMiss
+          ? (rider.previousBoardedTripId ?? effectiveLeg?.tripId ?? null)
+          : (rider.boardedTripId ?? null);
         const totalLegs = riderPlan?.legs.length ?? 1;
         const targetStationId =
-          (riderLeg && legIdx < totalLegs - 1
-            ? riderLeg.destinationStationId
+          (effectiveLeg && effectiveLegIdx < totalLegs - 1
+            ? effectiveLeg.destinationStationId
             : session.destination) ??
-          riderLeg?.destinationStationId ??
+          effectiveLeg?.destinationStationId ??
           session.itinerary?.meetStationId ??
           rider.origin;
-        const recovery = rider.boardedTripId
+        const recovery = tripIdForMiss
           ? deriveMissedStopRecovery(
               staticData,
               snapshot.overlay,
-              rider.boardedTripId,
+              tripIdForMiss,
               targetStationId,
               evalDate,
             )
@@ -2510,17 +2583,22 @@ export function createV1Router(deps: V1RouterDeps): Router {
             r.id === rider.id
               ? {
                   ...r,
+                  activeLegIndex: effectiveLegIdx,
                   progress: "MISSED_STOP",
+                  boardedTripId: tripIdForMiss,
+                  departedLegTripId: tripIdForMiss,
+                  previousBoardedTripId: null,
+                  ...(canPostTransferMiss ? { undoDeadlineMs: null } : {}),
                   progressUpdatedAtMs: now,
                   missedStopRecovery: recovery,
-                  liveTrainStatus: r.boardedTripId
+                  liveTrainStatus: tripIdForMiss
                     ? resolveLiveTrainStatusWithLength(
                         snapshot,
-                        riderLeg?.originStationId ?? rider.origin,
-                        r.boardedTripId,
+                        effectiveLeg?.originStationId ?? rider.origin,
+                        tripIdForMiss,
                         evalDate,
                         r.liveTrainStatus?.trainLength,
-                        riderLeg?.originPlatformCode,
+                        effectiveLeg?.originPlatformCode,
                       )
                     : null,
                 }
@@ -2552,6 +2630,8 @@ export function createV1Router(deps: V1RouterDeps): Router {
               ? {
                   ...r,
                   progress: restoredProgress,
+                  departedLegTripId: r.departedLegTripId ?? r.boardedTripId ?? null,
+                  previousBoardedTripId: null,
                   progressUpdatedAtMs: now,
                   quietArrivalSuppressedUntilMs: now + QUIET_ARRIVAL_AFTER_SEC * 1000,
                   missedStopRecovery: null,
@@ -2583,6 +2663,9 @@ export function createV1Router(deps: V1RouterDeps): Router {
               activeLegIndex: legIdx + 1,
               progress: "WAITING" as const,
               boardedTripId: null,
+              departedLegTripId: null,
+              previousBoardedTripId: r.boardedTripId ?? riderLeg?.tripId ?? null,
+              undoDeadlineMs: now + UNDO_WINDOW_MS,
               carPosition: null,
               progressUpdatedAtMs: now,
               quietArrivalSuppressedUntilMs: null,
@@ -2593,6 +2676,7 @@ export function createV1Router(deps: V1RouterDeps): Router {
           return {
             ...r,
             progress: "ARRIVED" as const,
+            previousBoardedTripId: null,
             progressUpdatedAtMs: now,
             quietArrivalSuppressedUntilMs: null,
             missedStopRecovery: null,

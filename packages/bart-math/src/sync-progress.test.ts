@@ -7,6 +7,7 @@ import {
   deriveMissedStopRecovery,
   evaluateRiderProgressTick,
   formatCarPosition,
+  hasLegStartedDeparting,
   hasSkippedTripDeparted,
   isGhostUnconfirmedLeg,
   type SyncRiderProgressState,
@@ -490,5 +491,203 @@ describe("sync-progress state machine & recovery helpers", () => {
     expect(promptCleared.next.progress).toBe("BOARDING_PROMPT");
     expect(promptCleared.next.skippedTripId).toBeNull();
     expect(promptCleared.next.earliestDepartureSec).toBeUndefined();
+  });
+
+  it("detects strict tripId Leaving vs shared-platform imposters, latches departedLegTripId, and keeps previousBoardedTripId on transfer", () => {
+    const itin = planSync(staticData, EMPTY_OVERLAY, {
+      riders: [
+        { id: "r1", origin: "DUBL" },
+        { id: "r2", origin: "ROCK" },
+      ],
+      destination: "SFIA",
+      serviceDate,
+      timeSec: morningSec,
+    });
+    expect(itin).not.toBeNull();
+    const index = getTransitIndex(staticData);
+
+    // Find a multi-leg rider (e.g., DUBL -> BAYF/MCAR transfer -> SFIA) and inspect shared-station vs terminal departure
+    const multiRider = itin!.riders.find((rp) => rp.legs.length >= 2);
+    expect(multiRider).toBeDefined();
+    const leg0 = multiRider!.legs[0]!;
+    const leg1 = multiRider!.legs[1]!;
+
+    const leg0Trip = index.tripById.get(leg0.tripId)!;
+    const leg0TermId = index.platformByIndex[leg0Trip.stopTimes.at(-1)![0]]!.stationId;
+
+    // 1. Live ETD at origin says 3 min (isLeaving: false) -> NOT departing
+    expect(
+      hasLegStartedDeparting(
+        staticData,
+        EMPTY_OVERLAY,
+        [
+          {
+            minutes: 3,
+            isLeaving: false,
+            platformCode: leg0.originPlatformCode,
+            lineId: leg0.lineId,
+            destinationStationId: leg0TermId,
+          },
+        ],
+        leg0,
+        {
+          nowMs: 1_000,
+          clock: { serviceDate, timeSec: leg0.departureSec - 180 },
+          hasLiveEtd: true,
+          feedsFresh: true,
+        },
+      ),
+    ).toBe(false);
+
+    // 2. Shared-station imposter: a DIFFERENT earlier trip on the same line/platform is Leaving while leg1 is 6 min away
+    expect(
+      hasLegStartedDeparting(
+        staticData,
+        EMPTY_OVERLAY,
+        [
+          {
+            minutes: 0,
+            isLeaving: true,
+            platformCode: leg1.originPlatformCode,
+            lineId: leg1.lineId,
+          },
+          {
+            minutes: 6,
+            isLeaving: false,
+            platformCode: leg1.originPlatformCode,
+            lineId: leg1.lineId,
+          },
+        ],
+        leg1,
+        {
+          nowMs: 2_000,
+          clock: { serviceDate, timeSec: leg1.departureSec - 360 },
+          hasLiveEtd: true,
+          feedsFresh: true,
+        },
+      ),
+    ).toBe(false);
+
+    // 3. Matching tripId is Leaving (minutes: 0) -> returns true
+    const leg1Trip = index.tripById.get(leg1.tripId)!;
+    const leg1TermId = index.platformByIndex[leg1Trip.stopTimes.at(-1)![0]]!.stationId;
+    expect(
+      hasLegStartedDeparting(
+        staticData,
+        EMPTY_OVERLAY,
+        [
+          {
+            minutes: 0,
+            isLeaving: true,
+            platformCode: leg1.originPlatformCode,
+            lineId: leg1.lineId,
+            destinationStationId: leg1TermId,
+          },
+        ],
+        leg1,
+        {
+          nowMs: 3_000,
+          clock: { serviceDate, timeSec: leg1.departureSec },
+          hasLiveEtd: true,
+          feedsFresh: true,
+        },
+      ),
+    ).toBe(true);
+
+    // 4. Stale/offline fallback: false before scheduled dep, true at scheduled dep
+    expect(
+      hasLegStartedDeparting(staticData, EMPTY_OVERLAY, undefined, leg0, {
+        nowMs: 4_000,
+        clock: { serviceDate, timeSec: leg0.departureSec - 10 },
+        feedsFresh: false,
+      }),
+    ).toBe(false);
+    expect(
+      hasLegStartedDeparting(staticData, EMPTY_OVERLAY, undefined, leg0, {
+        nowMs: 5_000,
+        clock: { serviceDate, timeSec: leg0.departureSec },
+        feedsFresh: false,
+      }),
+    ).toBe(true);
+
+    // 5. Early BOARDED keeps departedLegTripId null before Leaving, latches once Leaving fires, stays latched after ETD clears
+    const earlyBoarded: SyncRiderProgressState = {
+      id: multiRider!.riderId,
+      origin: multiRider!.origin,
+      activeLegIndex: 0,
+      progress: "BOARDED",
+      boardedTripId: leg0.tripId,
+      departedLegTripId: null,
+      progressUpdatedAtMs: 1_000,
+    };
+    const beforeLeave = evaluateRiderProgressTick(staticData, EMPTY_OVERLAY, itin!, earlyBoarded, {
+      nowMs: 2_000,
+      clock: { serviceDate, timeSec: leg0.departureSec - 180 },
+      etdAtOrigin: [
+        {
+          minutes: 3,
+          isLeaving: false,
+          platformCode: leg0.originPlatformCode,
+          lineId: leg0.lineId,
+          destinationStationId: leg0TermId,
+        },
+      ],
+      hasLiveEtd: true,
+      feedsFresh: true,
+    });
+    expect(beforeLeave.next.departedLegTripId ?? null).toBeNull();
+
+    const leavingTick = evaluateRiderProgressTick(
+      staticData,
+      EMPTY_OVERLAY,
+      itin!,
+      beforeLeave.next,
+      {
+        nowMs: 3_000,
+        clock: { serviceDate, timeSec: leg0.departureSec },
+        etdAtOrigin: [
+          {
+            minutes: 0,
+            isLeaving: true,
+            platformCode: leg0.originPlatformCode,
+            lineId: leg0.lineId,
+            destinationStationId: leg0TermId,
+          },
+        ],
+        hasLiveEtd: true,
+        feedsFresh: true,
+      },
+    );
+    expect(leavingTick.changed).toBe(true);
+    expect(leavingTick.next.departedLegTripId).toBe(leg0.tripId);
+
+    // Next poll drops isLeaving ETD -> departedLegTripId MUST stay latched
+    const midBlockTick = evaluateRiderProgressTick(
+      staticData,
+      EMPTY_OVERLAY,
+      itin!,
+      leavingTick.next,
+      {
+        nowMs: 13_000,
+        clock: { serviceDate, timeSec: leg0.departureSec + 20 },
+        etdAtOrigin: [],
+        hasLiveEtd: true,
+        feedsFresh: true,
+      },
+    );
+    expect(midBlockTick.next.departedLegTripId).toBe(leg0.tripId);
+
+    // 6. Transfer handoff preserves previousBoardedTripId = leg0.tripId and clears departedLegTripId
+    const handoff = evaluateRiderProgressTick(staticData, EMPTY_OVERLAY, itin!, midBlockTick.next, {
+      nowMs: 50_000,
+      clock: { serviceDate, timeSec: leg0.arrivalSec + 35 },
+      feedsFresh: false,
+    });
+    expect(handoff.changed).toBe(true);
+    expect(handoff.next.activeLegIndex).toBe(1);
+    expect(handoff.next.boardedTripId).toBeNull();
+    expect(handoff.next.departedLegTripId).toBeNull();
+    expect(handoff.next.previousBoardedTripId).toBe(leg0.tripId);
+    expect(handoff.next.undoDeadlineMs).toBeGreaterThan(50_000);
   });
 });

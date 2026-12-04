@@ -663,7 +663,11 @@ export function MapCanvas({
   useEffect(() => {
     const lines = overlayRef.current.activeLineIds;
     // A new line filter changes what's drawn before the next train update arrives.
-    shownRef.current = visibleTrains(renderedTrainsRef.current, lines);
+    shownRef.current = visibleTrains(
+      renderedTrainsRef.current,
+      lines,
+      overlayRef.current.syncHighlight?.trains.map((t) => t.tripId),
+    );
     if (!map) return;
     // Re-register so Fast Refresh updates to canvas image generators take effect without reload.
     map.setMissingStyleImageResolver((id) => resolveMissingMapImage(map, id));
@@ -699,7 +703,11 @@ export function MapCanvas({
     const applyPositions = (list: readonly TrackedTrain[]) => {
       renderedTrainsRef.current = list;
       const overlay = overlayRef.current;
-      shownRef.current = visibleTrains(list, overlay.activeLineIds);
+      shownRef.current = visibleTrains(
+        list,
+        overlay.activeLineIds,
+        overlay.syncHighlight?.trains.map((t) => t.tripId),
+      );
       const source = map?.getSource("bart-trains") as GeoJSONSource | undefined;
       source?.setData(
         buildTrainsGeoJson(overlay.resolvedTheme, {

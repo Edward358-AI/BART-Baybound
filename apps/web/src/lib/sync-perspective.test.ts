@@ -206,6 +206,38 @@ describe("sync-perspective helpers", () => {
         36_700,
       ),
     ).toBe(true);
+
+    // Post-transfer undo window: WAITING / BOARDING_PROMPT at activeLegIndex 1 with previousBoardedTripId
+    expect(
+      canShowMissedStop(
+        {
+          progress: "BOARDING_PROMPT",
+          boardedTripId: null,
+          previousBoardedTripId: "T0",
+          activeLegIndex: 1,
+          undoDeadlineMs: 100_000,
+          liveTrainStatus: null,
+        },
+        leg,
+        36_700,
+        90_000,
+      ),
+    ).toBe(true);
+    expect(
+      canShowMissedStop(
+        {
+          progress: "BOARDING_PROMPT",
+          boardedTripId: null,
+          previousBoardedTripId: "T0",
+          activeLegIndex: 1,
+          undoDeadlineMs: 100_000,
+          liveTrainStatus: null,
+        },
+        leg,
+        36_700,
+        110_000,
+      ),
+    ).toBe(false);
   });
 
   it("shows active location only and hides origin once boarded, transferred, or arrived", () => {

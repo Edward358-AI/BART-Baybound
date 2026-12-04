@@ -19,8 +19,9 @@ import {
   trainIconId,
   trainIconSize,
   trainsAtPoint,
+  visibleTrains,
 } from "./map-style";
-import type { SyncSession } from "./types";
+import type { SyncSession, TrackedTrain } from "./types";
 
 const state = { trains: [], activeLineIds: [], selectedTripId: null, followedTripId: null };
 const TRAIN_LAYERS = ["bart-trains", "bart-trains-top"];
@@ -529,72 +530,17 @@ describe("disruptions on the map", () => {
     expect(JSON.stringify(delaysLayer.paint?.["text-color"])).toContain(DARK_TOKENS.signalCritical);
   });
 
-  it("derives cyan self and magenta friend highlights for boarded trains and unboarded origins", () => {
-    const syncSession: SyncSession = {
-      code: "AB12CD",
-      createdAtMs: 1_000,
-      updatedAtMs: 2_000,
-      expiresAtMs: 15_000_000,
-      hostRiderId: "rider-1",
-      isLocked: false,
-      revision: 3,
-      padding: { minMinutes: 5, maxMinutes: 8 },
-      status: "SYNC_OK",
-      itinerary: null,
-      lastSnapshotVersion: 1,
-      lastBreakReasons: [],
-      riders: [
-        {
-          id: "rider-1",
-          label: "Edward",
-          origin: "DUBL",
-          joinedAtMs: 1_000,
-          progress: "BOARDED",
-          boardedTripId: "trip-self",
-        },
-        {
-          id: "rider-2",
-          label: "John",
-          origin: "HAYW",
-          joinedAtMs: 1_100,
-          progress: "BOARDED",
-          boardedTripId: "trip-friend",
-        },
-        {
-          id: "rider-3",
-          label: "Maya",
-          origin: "19TH",
-          joinedAtMs: 1_200,
-          progress: "WAITING",
-        },
-        {
-          id: "rider-4",
-          label: "Sam",
-          origin: "EMBR",
-          joinedAtMs: 1_300,
-          progress: "ARRIVED",
-        },
-      ],
-    };
-
-    const highlight = deriveMapSyncHighlight(syncSession, "rider-1");
-    expect(highlight).toEqual({
-      trains: [
-        { tripId: "trip-self", role: "self", label: "You" },
-        { tripId: "trip-friend", role: "friend", label: "John" },
-      ],
-      stations: [{ stationId: "19TH", role: "friend", label: "Maya" }],
-    });
-
-    const baseTrain = {
-      routeId: "blue",
-      lineId: "blue",
+  it("derives physical station/train placement, target-only arrows, missing-train fallback, early arrivals, and line-filter bypass", () => {
+    const makeTrain = (tripId: string, lineId = "blue"): TrackedTrain => ({
+      tripId,
+      routeId: lineId,
+      lineId,
       headsign: "Daly City",
-      directionId: 0 as const,
+      directionId: 0,
       lat: 37.7,
       lng: -122.1,
       bearingDeg: 270,
-      status: "IN_TRANSIT" as const,
+      status: "IN_TRANSIT",
       previousStationId: "DUBL",
       nextStationId: "WDUB",
       nextPlatformStopId: "WDUB_2",
@@ -603,38 +549,366 @@ describe("disruptions on the map", () => {
       delaySec: 0,
       etaNextSec: 90,
       realtime: true,
-      approximate: true as const,
+      approximate: true,
       cars: 6,
       upcomingStops: [],
+    });
+
+    const mapTrains: TrackedTrain[] = [
+      makeTrain("trip-self-dep", "blue"),
+      makeTrain("trip-early", "blue"),
+      makeTrain("trip-wait", "green"),
+      makeTrain("trip-transfer-leg1", "red"),
+      makeTrain("trip-friend-shared", "yellow"),
+      makeTrain("trip-missed", "orange"),
+    ];
+
+    const makeLeg = (
+      tripId: string,
+      originStationId: SyncSession["riders"][number]["origin"],
+      destinationStationId: SyncSession["riders"][number]["origin"],
+    ) => ({
+      tripId,
+      routeId: "blue",
+      lineId: "blue",
+      headsign: "Test",
+      directionId: 0 as const,
+      originStationId,
+      originPlatformStopId: `${originStationId}_1`,
+      originPlatformCode: "1",
+      originStopIndex: 0,
+      destinationStationId,
+      destinationPlatformStopId: `${destinationStationId}_1`,
+      destinationPlatformCode: "1",
+      destinationStopIndex: 4,
+      departureSec: 36_000,
+      arrivalSec: 37_200,
+      scheduledDepartureSec: 36_000,
+      scheduledArrivalSec: 37_200,
+      departureDelaySec: 0,
+      arrivalDelaySec: 0,
+      stopCount: 5,
+      delaySec: 0,
+      realtime: true,
+    });
+
+    const syncSession: SyncSession = {
+      code: "AB12CD",
+      createdAtMs: 1_000,
+      updatedAtMs: 2_000,
+      expiresAtMs: 15_000_000,
+      hostRiderId: "rider-1",
+      isLocked: false,
+      revision: 3,
+      destination: "EMBR",
+      padding: { minMinutes: 5, maxMinutes: 8 },
+      status: "SYNC_OK",
+      lastSnapshotVersion: 1,
+      lastBreakReasons: [],
+      itinerary: {
+        kind: "nexus-meet",
+        serviceDate: "20261204",
+        meetStationId: "MCAR",
+        meetTimeSec: 37_200,
+        sharedTripId: null,
+        sharedLineId: null,
+        destination: "EMBR",
+        withinPadding: true,
+        arrivalSpreadSec: 0,
+        totalWaitSec: 0,
+        scoreSec: 100,
+        request: {
+          riders: [],
+          padding: { minMinutes: 5, maxMinutes: 8 },
+          serviceDate: "20261204",
+          timeSec: 35_400,
+          maxTransfersPerRider: 1,
+          searchWindowSec: 3600,
+          fareCategory: "clipper",
+          allowRelaxedPadding: true,
+          includeBus: false,
+        },
+        riders: [
+          {
+            riderId: "rider-1",
+            origin: "DUBL",
+            departureSec: 36_000,
+            arrivalAtMeetSec: 37_200,
+            finalArrivalSec: 37_800,
+            meetWaitSec: 0,
+            approachLegs: [],
+            approachTransfers: [],
+            sharedLeg: null,
+            legs: [makeLeg("trip-self-dep", "DUBL", "MCAR"), makeLeg("trip-transfer-leg1", "MCAR", "EMBR")],
+            transfers: [],
+            instructions: [],
+          },
+          {
+            riderId: "rider-2",
+            origin: "WDUB",
+            departureSec: 36_120,
+            arrivalAtMeetSec: 37_200,
+            finalArrivalSec: 37_800,
+            meetWaitSec: 0,
+            approachLegs: [],
+            approachTransfers: [],
+            sharedLeg: null,
+            legs: [makeLeg("trip-early", "WDUB", "MCAR")],
+            transfers: [],
+            instructions: [],
+          },
+          {
+            riderId: "rider-3",
+            origin: "FRMT",
+            departureSec: 36_300,
+            arrivalAtMeetSec: 37_200,
+            finalArrivalSec: 37_800,
+            meetWaitSec: 0,
+            approachLegs: [],
+            approachTransfers: [],
+            sharedLeg: null,
+            legs: [makeLeg("trip-wait", "FRMT", "MCAR")],
+            transfers: [],
+            instructions: [],
+          },
+          {
+            riderId: "rider-4",
+            origin: "RICH",
+            departureSec: 36_000,
+            arrivalAtMeetSec: 37_200,
+            finalArrivalSec: 37_800,
+            meetWaitSec: 0,
+            approachLegs: [],
+            approachTransfers: [],
+            sharedLeg: null,
+            legs: [makeLeg("trip-missing-not-spawned", "RICH", "MCAR")],
+            transfers: [],
+            instructions: [],
+          },
+          {
+            riderId: "rider-5",
+            origin: "19TH",
+            departureSec: 36_400,
+            arrivalAtMeetSec: 37_200,
+            finalArrivalSec: 37_800,
+            meetWaitSec: 0,
+            approachLegs: [],
+            approachTransfers: [],
+            sharedLeg: null,
+            legs: [makeLeg("trip-missed", "19TH", "EMBR")],
+            transfers: [],
+            instructions: [],
+          },
+        ],
+      },
+      riders: [
+        // 1. Self physically aboard leg0 (departed) with leg1 upcoming transfer target also highlighted
+        {
+          id: "rider-1",
+          label: "Edward",
+          origin: "DUBL",
+          joinedAtMs: 1_000,
+          activeLegIndex: 0,
+          progress: "BOARDED",
+          boardedTripId: "trip-self-dep",
+          departedLegTripId: "trip-self-dep",
+        },
+        // 2. Early BOARDED pre-Leaving -> stays pinned to WDUB station while trip-early is highlighted with NO pill
+        {
+          id: "rider-2",
+          label: "John",
+          origin: "WDUB",
+          joinedAtMs: 1_100,
+          activeLegIndex: 0,
+          progress: "BOARDED",
+          boardedTripId: "trip-early",
+          departedLegTripId: null,
+        },
+        // 3. WAITING at FRMT -> pinned to FRMT while trip-wait highlighted with NO pill
+        {
+          id: "rider-3",
+          label: "Maya",
+          origin: "FRMT",
+          joinedAtMs: 1_200,
+          activeLegIndex: 0,
+          progress: "WAITING",
+        },
+        // 4. Departed train NOT in mapTrains -> fallback pin stays at RICH (never vanishes)
+        {
+          id: "rider-4",
+          label: "Zoe",
+          origin: "RICH",
+          joinedAtMs: 1_250,
+          activeLegIndex: 0,
+          progress: "BOARDED",
+          boardedTripId: "trip-missing-not-spawned",
+          departedLegTripId: "trip-missing-not-spawned",
+        },
+        // 5. ASSUMED_MISSED -> stays pinned to 19TH and does NOT highlight trip-missed
+        {
+          id: "rider-5",
+          label: "Ben",
+          origin: "19TH",
+          joinedAtMs: 1_300,
+          activeLegIndex: 0,
+          progress: "ASSUMED_MISSED",
+        },
+        // 6. ARRIVED early while others still riding -> pinned to EMBR
+        {
+          id: "rider-6",
+          label: "Sam",
+          origin: "MONT",
+          joinedAtMs: 1_350,
+          progress: "ARRIVED",
+        },
+      ],
     };
+
+    const highlight = deriveMapSyncHighlight(syncSession, "rider-1", mapTrains)!;
+    expect(highlight).not.toBeNull();
+
+    expect(highlight.trains).toEqual([
+      {
+        tripId: "trip-self-dep",
+        role: "self",
+        label: "You",
+        occupiedRiderIds: ["rider-1"],
+        waitingRiderIds: [],
+      },
+      {
+        tripId: "trip-transfer-leg1",
+        role: "self",
+        occupiedRiderIds: [],
+        waitingRiderIds: ["rider-1"],
+      },
+      {
+        tripId: "trip-early",
+        role: "friend",
+        occupiedRiderIds: [],
+        waitingRiderIds: ["rider-2"],
+      },
+      {
+        tripId: "trip-wait",
+        role: "friend",
+        occupiedRiderIds: [],
+        waitingRiderIds: ["rider-3"],
+      },
+    ]);
+    // Missed train & unspawned train must NOT be in highlight.trains
+    expect(highlight.trains.map((t) => t.tripId)).not.toContain("trip-missed");
+    expect(highlight.trains.map((t) => t.tripId)).not.toContain("trip-missing-not-spawned");
+
+    expect(highlight.stations).toEqual([
+      { stationId: "WDUB", role: "friend", label: "John", riderIds: ["rider-2"] },
+      { stationId: "FRMT", role: "friend", label: "Maya", riderIds: ["rider-3"] },
+      { stationId: "RICH", role: "friend", label: "Zoe", riderIds: ["rider-4"] },
+      { stationId: "19TH", role: "friend", label: "Ben", riderIds: ["rider-5"] },
+      { stationId: "EMBR", role: "friend", label: "Sam", riderIds: ["rider-6"] },
+    ]);
+
+    // GeoJSON gives occupied train a pill, approaching target train colored arrow with NO pill
     const trainsGeo = buildTrainsGeoJson("dark", {
       ...state,
       syncHighlight: highlight,
-      trains: [
-        { ...baseTrain, tripId: "trip-self" },
-        { ...baseTrain, tripId: "trip-friend" },
-      ],
+      trains: mapTrains,
     });
-    const selfFeature = trainsGeo.features.find((f) => f.properties.tripId === "trip-self")!;
-    const friendFeature = trainsGeo.features.find((f) => f.properties.tripId === "trip-friend")!;
+    const selfFeature = trainsGeo.features.find((f) => f.properties.tripId === "trip-self-dep")!;
+    const earlyTargetFeature = trainsGeo.features.find((f) => f.properties.tripId === "trip-early")!;
     expect(selfFeature.properties.top).toBe(true);
     expect(selfFeature.properties.syncLabel).toBe("You");
     expect(selfFeature.properties.icon).toBe(
       `train:${SYNC_HIGHLIGHT_COLORS.dark.self}:${DARK_TOKENS.bg}`,
     );
-    expect(friendFeature.properties.top).toBe(true);
-    expect(friendFeature.properties.syncLabel).toBe("John");
-    expect(friendFeature.properties.icon).toBe(
+    expect(earlyTargetFeature.properties.top).toBe(true);
+    expect((earlyTargetFeature.properties as { syncLabel?: string }).syncLabel).toBeUndefined();
+    expect(earlyTargetFeature.properties.icon).toBe(
       `train:${SYNC_HIGHLIGHT_COLORS.dark.friend}:${DARK_TOKENS.bg}`,
     );
+
+    // Line filter bypass keeps Sync trains visible when filtering to another line (e.g., "orange")
+    const filteredTrains = buildTrainsGeoJson("dark", {
+      ...state,
+      activeLineIds: ["orange"],
+      syncHighlight: highlight,
+      trains: mapTrains,
+    });
+    const shownIds = filteredTrains.features.map((f) => f.properties.tripId);
+    expect(shownIds).toContain("trip-self-dep");
+    expect(shownIds).toContain("trip-early");
+    expect(shownIds).toContain("trip-wait");
+    expect(shownIds).toContain("trip-transfer-leg1");
+    expect(shownIds).not.toContain("trip-friend-shared");
+    expect(visibleTrains(mapTrains, ["orange"], ["trip-early"]).map((t) => t.tripId)).toContain(
+      "trip-early",
+    );
+
+    // Same-train conflict rule + COMPLETED clearing
+    const sharedTrainSession: SyncSession = {
+      ...syncSession,
+      riders: [
+        {
+          id: "rider-1",
+          label: "Edward",
+          origin: "WDUB",
+          joinedAtMs: 1_000,
+          activeLegIndex: 0,
+          progress: "BOARDING_PROMPT",
+        },
+        {
+          id: "rider-2",
+          label: "John",
+          origin: "DUBL",
+          joinedAtMs: 1_000,
+          activeLegIndex: 0,
+          progress: "BOARDED",
+          boardedTripId: "trip-friend-shared",
+          departedLegTripId: "trip-friend-shared",
+        },
+      ],
+      itinerary: {
+        ...syncSession.itinerary!,
+        riders: [
+          {
+            ...syncSession.itinerary!.riders[0]!,
+            riderId: "rider-1",
+            origin: "WDUB",
+            legs: [makeLeg("trip-friend-shared", "WDUB", "MCAR")],
+          },
+          {
+            ...syncSession.itinerary!.riders[1]!,
+            riderId: "rider-2",
+            origin: "DUBL",
+            legs: [makeLeg("trip-friend-shared", "DUBL", "MCAR")],
+          },
+        ],
+      },
+    };
+    const sharedBeforeSelfBoards = deriveMapSyncHighlight(
+      sharedTrainSession,
+      "rider-1",
+      mapTrains,
+    )!;
+    expect(sharedBeforeSelfBoards.trains).toEqual([
+      {
+        tripId: "trip-friend-shared",
+        role: "friend",
+        label: "John",
+        occupiedRiderIds: ["rider-2"],
+        waitingRiderIds: ["rider-1"],
+      },
+    ]);
+    expect(sharedBeforeSelfBoards.stations).toEqual([
+      { stationId: "WDUB", role: "self", label: "You", riderIds: ["rider-1"] },
+    ]);
+
+    expect(
+      deriveMapSyncHighlight({ ...syncSession, status: "COMPLETED" }, "rider-1", mapTrains),
+    ).toBeNull();
 
     const styled = buildMapStyle("dark", "http://localhost:3000", {
       ...state,
       syncHighlight: highlight,
-      trains: [
-        { ...baseTrain, tripId: "trip-self" },
-        { ...baseTrain, tripId: "trip-friend" },
-      ],
+      trains: mapTrains,
     });
     const layerIds = styled.layers.map((l) => l.id);
     expect(layerIds).toContain("bart-sync-stations-ring");
