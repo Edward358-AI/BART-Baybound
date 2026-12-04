@@ -147,8 +147,8 @@
   background-color: var(--bg);
   color: var(--text-1);
   font-family: var(--font-mono);
-  font-size: 12px;
-  line-height: 18px;
+  font-size: 16px;
+  line-height: 22px;
   resize: vertical;
 }
 
