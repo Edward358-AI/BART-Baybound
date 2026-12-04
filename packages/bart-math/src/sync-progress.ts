@@ -11,6 +11,7 @@ export const BOARDING_LEAD_SEC = 10 * 60;
 export const READY_TOGGLE_COOLDOWN_MS = 30_000;
 export const TRANSFER_LEAD_SEC = 10 * 60;
 export const AUTO_MISS_AFTER_SEC = 2 * 60;
+export const TRANSFER_AUTO_MISS_AFTER_SEC = 4 * 60;
 export const AUTO_MISS_GRACE_MS = 75_000;
 export const ARRIVAL_LEAD_SEC = 5 * 60;
 export const QUIET_ARRIVAL_AFTER_SEC = 5 * 60;
@@ -281,8 +282,9 @@ function legDepartedStop(
   overlay: RealtimeOverlay,
   leg: TripLeg,
   ctx: EvaluateRiderProgressContext,
+  autoMissAfterSec: number = AUTO_MISS_AFTER_SEC,
 ): boolean {
-  if (ctx.clock.timeSec < leg.departureSec + AUTO_MISS_AFTER_SEC) {
+  if (ctx.clock.timeSec < leg.departureSec + autoMissAfterSec) {
     return false;
   }
   const index = getTransitIndex(data);
@@ -457,7 +459,8 @@ export function evaluateRiderProgressTick(
   const isFinalLeg = legIdx === riderPlan.legs.length - 1;
 
   if (state.progress === "WAITING" || state.progress === "BOARDING_PROMPT") {
-    if (legDepartedStop(data, overlay, leg, ctx)) {
+    const autoMissAfterSec = legIdx > 0 ? TRANSFER_AUTO_MISS_AFTER_SEC : AUTO_MISS_AFTER_SEC;
+    if (legDepartedStop(data, overlay, leg, ctx, autoMissAfterSec)) {
       return {
         changed: true,
         triggerStandby: { missedTripId: leg.tripId, fromSec: ctx.clock.timeSec },

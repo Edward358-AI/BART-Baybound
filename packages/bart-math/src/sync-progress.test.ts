@@ -255,7 +255,7 @@ describe("sync-progress state machine & recovery helpers", () => {
     }
   });
 
-  it("prompts 10 min before transfer departure with TRANSFER_10M and auto-misses +2 min later", () => {
+  it("prompts 10 min before transfer departure with TRANSFER_10M and auto-misses +4 min later", () => {
     const itin = planSync(staticData, EMPTY_OVERLAY, {
       riders: [
         { id: "r1", origin: "DUBL" },
@@ -320,10 +320,27 @@ describe("sync-progress state machine & recovery helpers", () => {
     expect(promptRes.next.boardedTripId).toBeNull();
     expect(promptRes.pushHint).toBe("TRANSFER_10M");
 
-    // +130s after leg1 departure without Boarding -> ASSUMED_MISSED for leg1.tripId -> MISSED after grace
+    // +130s and +230s after transfer departure -> still within 4-minute transfer buffer
+    for (const offsetSec of [130, 230]) {
+      const withinBuffer = evaluateRiderProgressTick(
+        staticData,
+        EMPTY_OVERLAY,
+        itin!,
+        promptRes.next,
+        {
+          nowMs: 80_000,
+          clock: { serviceDate, timeSec: leg1.departureSec + offsetSec },
+          feedsFresh: false,
+        },
+      );
+      expect(withinBuffer.changed).toBe(false);
+      expect(withinBuffer.next.progress).toBe("BOARDING_PROMPT");
+    }
+
+    // +250s (> 4 min) after leg1 departure without Boarding -> ASSUMED_MISSED -> MISSED after grace
     const assumedRes = evaluateRiderProgressTick(staticData, EMPTY_OVERLAY, itin!, promptRes.next, {
       nowMs: 100_000,
-      clock: { serviceDate, timeSec: leg1.departureSec + 130 },
+      clock: { serviceDate, timeSec: leg1.departureSec + 250 },
       feedsFresh: false,
     });
     expect(assumedRes.next.progress).toBe("ASSUMED_MISSED");
@@ -331,7 +348,7 @@ describe("sync-progress state machine & recovery helpers", () => {
 
     const commitRes = evaluateRiderProgressTick(staticData, EMPTY_OVERLAY, itin!, assumedRes.next, {
       nowMs: 180_000,
-      clock: { serviceDate, timeSec: leg1.departureSec + 210 },
+      clock: { serviceDate, timeSec: leg1.departureSec + 330 },
       feedsFresh: false,
     });
     expect(commitRes.next.progress).toBe("MISSED");
