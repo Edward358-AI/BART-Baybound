@@ -19,10 +19,17 @@
 .cell {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  padding: 14px 8px;
+  gap: 4px;
+  padding: 8px 6px;
   border-radius: var(--radius-control);
   transition: background-color var(--dur-1) var(--ease-out);
+}
+
+@media (min-width: 1024px) {
+  .cell {
+    gap: 6px;
+    padding: 12px 8px;
+  }
 }
 
 .cell:hover {
@@ -32,5 +39,29 @@
 .status {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
+  min-width: 0;
+}
+
+.statusDot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background-color: var(--text-3);
+  display: inline-block;
+  flex-shrink: 0;
+}
+
+@media (min-width: 1024px) {
+  .statusDot {
+    width: 7px;
+    height: 7px;
+  }
+}
+
+.statusText {
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 500;
+  white-space: nowrap;
 }

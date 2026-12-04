@@ -631,9 +631,9 @@ It lasts 3s, and only one shows at a time. Toasts are for confirmations only ("L
 
 A row at the top of `/` with hairlines above and below.
 
-- Each rail line (`kind: "rail"`, from data) gets a line tag and a status:
-  - "No advisories" (● `--text-3`)
-  - "1 advisory" or "3 advisories" (▲ `--signal-attention`)
+- Each rail line (`kind: "rail"`, from data) gets a line tag and a compact `12px` single-line status:
+  - `"0 advisories"` (● `--text-3`)
+  - `"1 advisory"` or `"1+ advisory"` (▲ `--signal-attention`, with full count in `title`)
 - Counts come from `GET /v1/alerts`, grouped by `affectedLineIds`.
 - Clicking a line opens `/alerts?line=<id>`.
 - Layout: six columns on desktop, three columns by two rows on mobile.
@@ -724,8 +724,8 @@ four-promises feature carousel underneath for exploration.
 └───────────────────────────────────────────────────────────────────────────┘
  [mark] tidebound   Sync  Plan  Departures  Map  Alerts              ( ● Live )
  ─────────────────────────────────────────────────────────────────────────────
- ▬ Yellow       ▬ Orange       ▬ Red          ▬ Green       ▬ Blue      ▬ Grey
- ● No advisories ● No advisories ▲ 1 advisory  ● No advisories …
+  ▬ Yellow       ▬ Orange       ▬ Red          ▬ Green       ▬ Blue      ▬ Grey
+  ● 0 advisories ● 0 advisories ▲ 1 advisory  ● 0 advisories …
  ─────────────────────────────────────────────────────────────────────────────
  ┌─ Quick trip & sync bar ──────────────────────────────────────────────────┐
  │ [ From station ▾ ]  ⇄  [ To station ▾ ]  ( Plan trip )   │ ( Train Sync )│
@@ -768,7 +768,7 @@ four-promises feature carousel underneath for exploration.
    - Beside it (or second row on mobile): secondary `Start a sync` action linking to `/sync`
      — or, when an active Train Sync is persisted in `localStorage`, a live status pill/link
      (`Continue sync · K7P 4M2`) straight to `/sync/[code]`.
-4. **Primary dashboard grid (12 columns on desktop: 7 left / 5 right; single column on mobile):**
+4. **Primary dashboard grid (12 columns on desktop: 7 left / 5 right; single column on mobile where live departures render above the quick trip & sync bar):**
    - **Live departures carousel (7 cols):**
      - **When `savedStations` is non-empty:** renders one compact `DepartureBoard` card (`surface-1`,
        1px `--border`, `12px` radius) at a time in a **swipeable carousel** so the dashboard stays

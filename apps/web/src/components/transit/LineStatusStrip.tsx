@@ -25,29 +25,19 @@ export function LineStatusStrip() {
         {railLines.map((line) => {
           const count = countByLine.get(line.id) ?? 0;
           const statusLabel =
-            count === 0 ? "No advisories" : count === 1 ? "1 advisory" : `${count} advisories`;
+            count === 0 ? "0 advisories" : count === 1 ? "1 advisory" : "1+ advisory";
 
           return (
             <Link key={line.id} href={`/alerts?line=${line.id}`} className={styles.cell}>
               <LineTag lineId={line.id} variant="full" />
-              <span className={styles.status}>
+              <span className={styles.status} title={count > 1 ? `${count} advisories` : undefined}>
                 {count === 0 ? (
-                  <span
-                    aria-hidden="true"
-                    style={{
-                      width: "8px",
-                      height: "8px",
-                      borderRadius: "50%",
-                      backgroundColor: "var(--text-3)",
-                      display: "inline-block",
-                      flexShrink: 0,
-                    }}
-                  />
+                  <span className={styles.statusDot} aria-hidden="true" />
                 ) : (
-                  <SignalGlyph tone="attention" size={9} />
+                  <SignalGlyph tone="attention" size={8} />
                 )}
                 <span
-                  className="type-small"
+                  className={styles.statusText}
                   style={{ color: count === 0 ? "var(--text-3)" : "var(--text-1)" }}
                 >
                   {statusLabel}

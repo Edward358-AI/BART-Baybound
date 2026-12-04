@@ -149,94 +149,94 @@ export function HomeView() {
       {/* Hairline-ruled line status strip immediately below header */}
       <LineStatusStrip />
 
-      {/* Quick trip & sync bar */}
-      <section className={`container ${styles.quickSection}`} aria-label="Quick trip and sync">
-        <div className={styles.quickBar}>
-          <form onSubmit={handlePlanSubmit} className={styles.quickTripForm} noValidate>
-            <div className={styles.quickTripFields}>
-              <div className={styles.quickPickerCell}>
-                <StationPicker
-                  id="home-trip-from"
-                  label="From"
-                  placeholder="Origin station"
-                  value={fromStation}
-                  onSelect={(id) => {
-                    setFromStation(id);
-                    setTripError(null);
-                  }}
-                  allowClear={Boolean(fromStation)}
-                  onClear={() => {
-                    setFromStation(null);
-                    setTripError(null);
-                  }}
-                />
-              </div>
-
-              <div className={styles.quickSwapCell}>
-                <IconButton aria-label="Swap stations" onClick={handleSwapStations}>
-                  <ArrowLeftRight size={18} strokeWidth={1.5} />
-                </IconButton>
-              </div>
-
-              <div className={styles.quickPickerCell}>
-                <StationPicker
-                  id="home-trip-to"
-                  label="To"
-                  placeholder="Destination station"
-                  value={toStation}
-                  onSelect={(id) => {
-                    setToStation(id);
-                    setTripError(null);
-                  }}
-                  allowClear={Boolean(toStation)}
-                  onClear={() => {
-                    setToStation(null);
-                    setTripError(null);
-                  }}
-                />
-              </div>
-
-              <div className={styles.quickSubmitCell}>
-                <Button type="submit" variant="primary" className={styles.quickPlanButton}>
-                  Plan trip
-                </Button>
-              </div>
-            </div>
-
-            {tripError && (
-              <p className={`type-small ${styles.quickTripError}`} role="alert">
-                {tripError}
-              </p>
-            )}
-          </form>
-
-          <div className={styles.quickSyncDivider} aria-hidden="true" />
-
-          <div className={styles.quickSyncSlot}>
-            {hydrated && activeSync ? (
-              <Link href={`/sync/${activeSync.code}`} className={styles.activeSyncPill}>
-                <span className={styles.activeSyncDot} aria-hidden="true" />
-                <span className="type-small-strong">Continue sync</span>
-                <span className={`tnum type-small-strong ${styles.activeSyncCode}`}>
-                  {formatShareCode(activeSync.code)}
-                </span>
-              </Link>
-            ) : (
-              <ButtonLink href="/sync" variant="secondary" className={styles.quickSyncButton}>
-                Start a sync
-              </ButtonLink>
-            )}
-          </div>
-        </div>
-      </section>
-
-      {/* Primary dashboard grid (7 cols departures carousel / 5 cols live network + alarm) */}
+      {/* Dashboard main grid: on mobile departures sit above quick trip/sync; on desktop quick bar spans top */}
       <section
         className={`container ${styles.dashboardSection}`}
         aria-label="Live transit overview"
       >
         <div className={styles.dashboardGrid}>
-          {/* Left 7 columns: Live departures */}
+          {/* Quick trip & sync bar */}
+          <div className={styles.quickArea}>
+            <div className={styles.quickBar}>
+              <form onSubmit={handlePlanSubmit} className={styles.quickTripForm} noValidate>
+                <div className={styles.quickTripFields}>
+                  <div className={styles.quickPickerCell}>
+                    <StationPicker
+                      id="home-trip-from"
+                      label="From"
+                      placeholder="Origin station"
+                      value={fromStation}
+                      onSelect={(id) => {
+                        setFromStation(id);
+                        setTripError(null);
+                      }}
+                      allowClear={Boolean(fromStation)}
+                      onClear={() => {
+                        setFromStation(null);
+                        setTripError(null);
+                      }}
+                    />
+                  </div>
+
+                  <div className={styles.quickSwapCell}>
+                    <IconButton aria-label="Swap stations" onClick={handleSwapStations}>
+                      <ArrowLeftRight size={18} strokeWidth={1.5} />
+                    </IconButton>
+                  </div>
+
+                  <div className={styles.quickPickerCell}>
+                    <StationPicker
+                      id="home-trip-to"
+                      label="To"
+                      placeholder="Destination station"
+                      value={toStation}
+                      onSelect={(id) => {
+                        setToStation(id);
+                        setTripError(null);
+                      }}
+                      allowClear={Boolean(toStation)}
+                      onClear={() => {
+                        setToStation(null);
+                        setTripError(null);
+                      }}
+                    />
+                  </div>
+
+                  <div className={styles.quickSubmitCell}>
+                    <Button type="submit" variant="primary" className={styles.quickPlanButton}>
+                      Plan trip
+                    </Button>
+                  </div>
+                </div>
+
+                {tripError && (
+                  <p className={`type-small ${styles.quickTripError}`} role="alert">
+                    {tripError}
+                  </p>
+                )}
+              </form>
+
+              <div className={styles.quickSyncDivider} aria-hidden="true" />
+
+              <div className={styles.quickSyncSlot}>
+                {hydrated && activeSync ? (
+                  <Link href={`/sync/${activeSync.code}`} className={styles.activeSyncPill}>
+                    <span className={styles.activeSyncDot} aria-hidden="true" />
+                    <span className="type-small-strong">Continue sync</span>
+                    <span className={`tnum type-small-strong ${styles.activeSyncCode}`}>
+                      {formatShareCode(activeSync.code)}
+                    </span>
+                  </Link>
+                ) : (
+                  <ButtonLink href="/sync" variant="secondary" className={styles.quickSyncButton}>
+                    Start a sync
+                  </ButtonLink>
+                )}
+              </div>
+            </div>
+          </div>
+
+          {/* Left 7 columns on desktop (first on mobile): Live departures */}
           <div className={styles.departuresColumn}>
             <div className={styles.dashboardCard}>
               <div className={styles.cardTopRow}>

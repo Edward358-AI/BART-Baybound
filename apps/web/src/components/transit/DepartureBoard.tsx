@@ -52,7 +52,8 @@ export function DepartureBoard({
 
   const live = useLiveDepartures(stationId, { enabled: departures === undefined });
   const rows = departures ?? live.departures;
-  const effectiveLoading = loading || (departures === undefined && live.loading);
+  const effectiveLoading =
+    loading || (departures === undefined && (live.loading || !live.hasLoaded));
   const effectiveAlerts = departures === undefined ? live.alerts : liveAlerts;
 
   const elevatorAlerts = useMemo(
@@ -199,7 +200,11 @@ export function DepartureBoard({
                           (isLeaving
                             ? `${dep.destinationName} ${lineName} train leaving now, platform ${dep.platformCode}`
                             : `${dep.destinationName} ${lineName} train in ${dep.estimated ? "about " : ""}${minsLeft} minutes, platform ${dep.platformCode}`) +
-                          (dep.fromSchedule ? ", scheduled time" : dep.estimated ? ", estimate" : "");
+                          (dep.fromSchedule
+                            ? ", scheduled time"
+                            : dep.estimated
+                              ? ", estimate"
+                              : "");
 
                         const content = (
                           <div className={styles.rowInner}>
@@ -234,7 +239,10 @@ export function DepartureBoard({
                                   {dep.estimated ? "~Leaving" : "Leaving"}
                                 </span>
                               ) : (
-                                <span className={styles.countdownPair} aria-label={`${minsText} min`}>
+                                <span
+                                  className={styles.countdownPair}
+                                  aria-label={`${minsText} min`}
+                                >
                                   {dep.estimated && (
                                     <span className="type-numeric-l" aria-hidden="true">
                                       ~

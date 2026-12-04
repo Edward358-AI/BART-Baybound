@@ -3,9 +3,10 @@
   flex-direction: column;
 }
 
-/* Quick trip & sync bar */
-.quickSection {
-  padding-top: 20px;
+/* Quick trip & sync bar inside the unified dashboard grid */
+.quickArea {
+  grid-area: quick;
+  min-width: 0;
 }
 
 .quickBar {
@@ -16,6 +17,7 @@
   display: flex;
   flex-direction: column;
   gap: 14px;
+  min-width: 0;
 }
 
 .quickTripForm {
@@ -130,10 +132,6 @@
 }
 
 @media (min-width: 1024px) {
-  .quickSection {
-    padding-top: 24px;
-  }
-
   .quickBar {
     flex-direction: row;
     align-items: flex-end;
@@ -160,24 +158,44 @@
 
 /* Primary dashboard grid */
 .dashboardSection {
-  padding-top: 20px;
+  padding-top: 16px;
 }
 
 .dashboardGrid {
   display: grid;
   grid-template-columns: 1fr;
-  gap: 20px;
+  grid-template-areas:
+    "departures"
+    "quick"
+    "network";
+  gap: 16px;
   align-items: start;
 }
 
 @media (min-width: 1024px) {
+  .dashboardSection {
+    padding-top: 24px;
+  }
+
   .dashboardGrid {
     grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+    grid-template-areas:
+      "quick quick"
+      "departures network";
+    gap: 20px;
   }
 }
 
-.departuresColumn,
+.departuresColumn {
+  grid-area: departures;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
 .networkColumn {
+  grid-area: network;
   min-width: 0;
   display: flex;
   flex-direction: column;

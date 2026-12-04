@@ -231,6 +231,26 @@ export function useLiveData(): LiveDataContextValue {
   return ctx;
 }
 
+const DEPARTURES_CACHE_TTL_MS = 30_000;
+
+interface CachedDeparturesEntry {
+  departures: readonly EnrichedDeparture[];
+  alerts: readonly ServiceAlert[];
+  cachedAtMs: number;
+}
+
+const RECENT_DEPARTURES_CACHE = new Map<StationId, CachedDeparturesEntry>();
+
+function readFreshCachedDepartures(stationId: StationId): CachedDeparturesEntry | null {
+  const entry = RECENT_DEPARTURES_CACHE.get(stationId);
+  if (!entry) return null;
+  if (Date.now() - entry.cachedAtMs > DEPARTURES_CACHE_TTL_MS) {
+    RECENT_DEPARTURES_CACHE.delete(stationId);
+    return null;
+  }
+  return entry;
+}
+
 export function useLiveDepartures(
   stationId: StationId,
   opts?: { intervalMs?: number; enabled?: boolean },
@@ -238,6 +258,7 @@ export function useLiveDepartures(
   departures: readonly EnrichedDeparture[];
   alerts: readonly ServiceAlert[];
   loading: boolean;
+  hasLoaded: boolean;
   error: string | null;
   estimated: boolean;
   offlineMode: "estimated" | "schedule-only" | null;
@@ -249,12 +270,19 @@ export function useLiveDepartures(
   const storedOverlayRef = useRef(storedOverlay);
   storedOverlayRef.current = storedOverlay;
 
-  const [departures, setDepartures] = useState<readonly EnrichedDeparture[]>(() =>
-    SAMPLE_DATA_ONLY ? getMockDeparturesForStation(stationId) : [],
-  );
-  const [stationAlerts, setStationAlerts] = useState<readonly ServiceAlert[]>(() =>
-    SAMPLE_DATA_ONLY ? MOCK_ALERTS.filter((a) => a.affectedStationIds.includes(stationId)) : [],
-  );
+  const [departures, setDepartures] = useState<readonly EnrichedDeparture[]>(() => {
+    if (SAMPLE_DATA_ONLY) return getMockDeparturesForStation(stationId);
+    return readFreshCachedDepartures(stationId)?.departures ?? [];
+  });
+  const [stationAlerts, setStationAlerts] = useState<readonly ServiceAlert[]>(() => {
+    if (SAMPLE_DATA_ONLY)
+      return MOCK_ALERTS.filter((a) => a.affectedStationIds.includes(stationId));
+    return readFreshCachedDepartures(stationId)?.alerts ?? [];
+  });
+  const [loadedStationId, setLoadedStationId] = useState<StationId | null>(() => {
+    if (SAMPLE_DATA_ONLY) return stationId;
+    return readFreshCachedDepartures(stationId) ? stationId : null;
+  });
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [estimated, setEstimated] = useState(false);
@@ -266,6 +294,7 @@ export function useLiveDepartures(
     if (SAMPLE_DATA_ONLY) {
       setDepartures(getMockDeparturesForStation(stationId));
       setStationAlerts(MOCK_ALERTS.filter((a) => a.affectedStationIds.includes(stationId)));
+      setLoadedStationId(stationId);
       setLoading(false);
       setError(null);
       setEstimated(false);
@@ -275,9 +304,12 @@ export function useLiveDepartures(
     }
     if (!enabled) return;
 
-    hasLoadedRef.current = false;
-    setDepartures([]);
-    setStationAlerts([]);
+    const cached = readFreshCachedDepartures(stationId);
+    hasLoadedRef.current = cached !== null;
+    setDepartures(cached?.departures ?? []);
+    setStationAlerts(cached?.alerts ?? []);
+    setLoadedStationId(cached ? stationId : null);
+    setLoading(false);
     setError(null);
     setEstimated(false);
     setOfflineMode(null);
@@ -307,10 +339,12 @@ export function useLiveDepartures(
         setOfflineAgeMs(resolved.ageMs);
         setError(null);
         setLoading(false);
+        setLoadedStationId(stationId);
         hasLoadedRef.current = true;
       } catch {
         if (cancelled) return;
         setLoading(false);
+        setLoadedStationId(stationId);
         setError(
           fallbackErr instanceof ApiError ? fallbackErr.message : "Could not load departures.",
         );
@@ -345,8 +379,14 @@ export function useLiveDepartures(
         if (cancelled) return;
         hasLoadedRef.current = true;
         if (spinnerTimer !== null) window.clearTimeout(spinnerTimer);
+        RECENT_DEPARTURES_CACHE.set(stationId, {
+          departures: res.departures,
+          alerts: res.alerts,
+          cachedAtMs: Date.now(),
+        });
         setDepartures(res.departures);
         setStationAlerts(res.alerts);
+        setLoadedStationId(stationId);
         setLoading(false);
         setError(null);
         setEstimated(false);
@@ -359,6 +399,7 @@ export function useLiveDepartures(
         if (spinnerTimer !== null) window.clearTimeout(spinnerTimer);
         if (!isOfflineError(err)) {
           setLoading(false);
+          setLoadedStationId(stationId);
           setError(err instanceof ApiError ? err.message : "Could not load departures.");
           scheduleNext(intervalMs);
           return;
@@ -369,7 +410,7 @@ export function useLiveDepartures(
       }
     };
 
-    void load(true);
+    void load(!cached);
 
     const onVisibility = () => {
       if (!document.hidden) {
@@ -392,16 +433,29 @@ export function useLiveDepartures(
     };
   }, [enabled, intervalMs, reportSnapshot, setOffline, stationId]);
 
+  const freshCached =
+    !SAMPLE_DATA_ONLY && loadedStationId !== stationId
+      ? readFreshCachedDepartures(stationId)
+      : null;
+  const hasLoaded = SAMPLE_DATA_ONLY || loadedStationId === stationId || freshCached !== null;
+  const activeDepartures =
+    SAMPLE_DATA_ONLY || loadedStationId === stationId
+      ? departures
+      : (freshCached?.departures ?? []);
+  const activeAlerts =
+    SAMPLE_DATA_ONLY || loadedStationId === stationId ? stationAlerts : (freshCached?.alerts ?? []);
+
   const effectiveAlerts = SAMPLE_DATA_ONLY
-    ? stationAlerts
-    : stationAlerts.length > 0
-      ? stationAlerts
+    ? activeAlerts
+    : activeAlerts.length > 0
+      ? activeAlerts
       : globalAlerts.filter((a) => a.affectedStationIds.includes(stationId));
 
   return {
-    departures,
+    departures: activeDepartures,
     alerts: effectiveAlerts,
     loading,
+    hasLoaded,
     error,
     estimated,
     offlineMode,
