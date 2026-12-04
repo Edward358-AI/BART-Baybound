@@ -58,6 +58,17 @@ const stationLabels = new Map(
   MAP_STATIONS.features.map((f) => [f.properties.id, f.properties.label]),
 );
 
+const segmentKey = (f: MapLineFeature) => {
+  const a = f.geometry.coordinates[0]!.join(",");
+  const b = f.geometry.coordinates.at(-1)!.join(",");
+  return a < b ? `${a}|${b}` : `${b}|${a}`;
+};
+const sharedCountByKey = new Map<string, number>();
+for (const f of MAP_LINES.features) {
+  const k = segmentKey(f);
+  sharedCountByKey.set(k, (sharedCountByKey.get(k) ?? 0) + 1);
+}
+
 /** One MAP_LINES feature placed on its line's stitched track. */
 interface Piece {
   feature: MapLineFeature;
@@ -159,10 +170,10 @@ export function sliceLineBetween(
   lineId: string,
   fromStationId: string,
   toStationId: string,
-): Array<{ coordinates: Coord[]; offset: number }> {
+): Array<{ coordinates: Coord[]; offset: number; sharedCount: number }> {
   const range = stretchRange(lineId, fromStationId, toStationId);
   if (!range) return [];
-  const out: Array<{ coordinates: Coord[]; offset: number }> = [];
+  const out: Array<{ coordinates: Coord[]; offset: number; sharedCount: number }> = [];
   for (const piece of range.geo.pieces.values()) {
     const a = Math.max(range.lo, piece.lo);
     const b = Math.min(range.hi, piece.hi);
@@ -171,6 +182,7 @@ export function sliceLineBetween(
     out.push({
       coordinates: cut(piece.feature.geometry.coordinates, piece.cum, from!, to!),
       offset: piece.feature.properties.offset,
+      sharedCount: sharedCountByKey.get(segmentKey(piece.feature)) ?? 1,
     });
   }
   return out;
@@ -250,6 +262,7 @@ export interface DisruptionFeatureProperties {
   /** The line's id, named like MAP_LINES so the same color and filter expressions work. */
   id: string;
   offset: number;
+  sharedCount?: number;
   label: string;
   anchor?: CalloutCorner;
 }
@@ -441,7 +454,7 @@ export function buildDisruptionsGeoJson(disruptions: readonly Disruption[]) {
       for (const piece of sliceLineBetween(d.lineId, first, last)) {
         features.push({
           type: "Feature",
-          properties: { ...base, offset: piece.offset },
+          properties: { ...base, offset: piece.offset, sharedCount: piece.sharedCount },
           geometry: { type: "LineString", coordinates: piece.coordinates },
         });
       }

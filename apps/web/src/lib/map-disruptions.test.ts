@@ -94,7 +94,7 @@ describe("sliceLineBetween", () => {
     }
   });
 
-  it("keeps each piece's shared-track offset so it draws on top of its line", () => {
+  it("keeps each piece's shared-track offset and sharedCount so glow scales cleanly across trunks", () => {
     const offsets = new Set(
       MAP_LINES.features.filter((f) => f.properties.id === "red").map((f) => f.properties.offset),
     );
@@ -102,6 +102,8 @@ describe("sliceLineBetween", () => {
     for (const p of sliceLineBetween("red", red[0]!, red.at(-1)!)) {
       expect(offsets.has(p.offset)).toBe(true);
     }
+    expect(sliceLineBetween("yellow", "DALY", "BALB")[0]?.sharedCount).toBe(4);
+    expect(sliceLineBetween("blue", "CAST", "WDUB")[0]?.sharedCount).toBe(1);
   });
 
   it("gives nothing for a station that isn't on the map or on the line", () => {
