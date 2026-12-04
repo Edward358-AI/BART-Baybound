@@ -37,9 +37,8 @@ in the repo, including the worktree each agent works in.
 
 ## In progress
 
-| ID   | Task                                                                                                 | Owner | Notes                                                                                                  |
-| ---- | ---------------------------------------------------------------------------------------------------- | ----- | ------------------------------------------------------------------------------------------------------ |
-| T-19 | Offline mode: a service worker and web app manifest, so the app's pages and code open with no signal. | Neon  | OFFLINE.md §4.4. Includes the Privacy page line.                                                       |
+| ID  | Task | Owner | Notes |
+| --- | ---- | ----- | ----- |
 
 ## Blocked
 
@@ -68,6 +67,7 @@ Deferred by the maintainer and not assigned yet:
 
 | ID   | Task                                                                                                                                                                                             | Owner  | Landed                |
 | ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------ | --------------------- |
+| T-19 | Offline mode: a service worker and web app manifest, so the app's pages and code open with no signal.                                                                                            | Neon   | `71b7196`, 2026-12-03 |
 | T-18 | Offline mode: `GET /v1/overlay` on the backend, sending the raw per-train delays with snapshot meta.                                                                                             | Neon   | `81057a2`, 2026-12-03 |
 | T-31 | Hide unconfirmed ghost trains on the live map and display real terminal destination names instead of BART's corridor headsigns.                                                                  | Neon   | `2c433ac`, 2026-12-03 |
 | T-30 | Mobile UI refactor (shared spec for mobile web + Expo app): minimalist, full-width native-app layout below 768px, documented in DESIGN.md.                                                       | Neon   | `2b50b17`, 2026-12-03 |
@@ -77,4 +77,3 @@ Deferred by the maintainer and not assigned yet:
 | T-26 | Name the bundled schedule by BART's file name (`meta.sourceFile`, now `google_transit_20260810-20270108_v04.zip`) instead of `feed_version` 72.                                                  | Claude | `fdc87d0`, 2026-12-03 |
 | T-25 | Planned advisories: bart.gov's planned service, elevator, and escalator RSS feeds, polled every 15 min and listed on the alerts page.                                                            | Claude | `fdc87d0`, 2026-12-03 |
 | T-06 | Check the crowded map on live data at a weekday peak (lanes, the train picker, and the 10s tweening together) and retune the numbers if needed.                                                  | Neon   | `aa7a0c1`, 2026-12-03 |
-| T-16 | Offline mode spec: how the app behaves with no signal ([`docs/OFFLINE.md`](docs/OFFLINE.md)), split into T-17 to T-24.                                                                           | Claude | `90695a1`, 2026-12-03 |
