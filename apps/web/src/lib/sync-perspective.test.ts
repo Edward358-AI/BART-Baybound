@@ -1,7 +1,8 @@
-import type { SyncItinerary } from "@tidebound/bart-math";
+import type { SyncItinerary, TripLeg } from "@tidebound/bart-math";
 import { describe, expect, it } from "vitest";
 
 import {
+  canShowMissedStop,
   diffItineraryFields,
   pickLocalRiderPlan,
   resolveBreakBannerActor,
@@ -103,5 +104,98 @@ describe("sync-perspective helpers", () => {
       isSelf: false,
       friendLabel: "Carol",
     });
+  });
+
+  it("only shows Missed stop when in transit to or past the leg's actual stopping point", () => {
+    const leg: Pick<
+      TripLeg,
+      "destinationStationId" | "destinationStopIndex" | "departureSec" | "arrivalSec"
+    > = {
+      destinationStationId: "EMBR",
+      destinationStopIndex: 5,
+      departureSec: 36_000,
+      arrivalSec: 36_900,
+    };
+
+    // Stops ahead of destination -> hidden
+    expect(
+      canShowMissedStop(
+        {
+          progress: "BOARDED",
+          boardedTripId: "T1",
+          liveTrainStatus: {
+            tripId: "T1",
+            lineId: "yellow",
+            headsign: "SFO",
+            status: "IN_TRANSIT",
+            nextStationId: "WOAK",
+            etaNextSec: 120,
+            delaySec: 0,
+            stopIndex: 4,
+          },
+        },
+        leg,
+        36_300,
+      ),
+    ).toBe(false);
+
+    // Next stop IS the stopping point (transfer or final) -> shown
+    expect(
+      canShowMissedStop(
+        {
+          progress: "BOARDED",
+          boardedTripId: "T1",
+          liveTrainStatus: {
+            tripId: "T1",
+            lineId: "yellow",
+            headsign: "SFO",
+            status: "IN_TRANSIT",
+            nextStationId: "EMBR",
+            etaNextSec: 90,
+            delaySec: 0,
+            stopIndex: 5,
+          },
+        },
+        leg,
+        36_700,
+      ),
+    ).toBe(true);
+
+    // Overshot past stopping point -> shown
+    expect(
+      canShowMissedStop(
+        {
+          progress: "BOARDED",
+          boardedTripId: "T1",
+          liveTrainStatus: {
+            tripId: "T1",
+            lineId: "yellow",
+            headsign: "SFO",
+            status: "IN_TRANSIT",
+            nextStationId: "MONT",
+            etaNextSec: 60,
+            delaySec: 0,
+            stopIndex: 6,
+          },
+        },
+        leg,
+        36_950,
+      ),
+    ).toBe(true);
+
+    // Scheduled/no liveTrainStatus fallback: hidden early, shown in arrival window or ARRIVAL_PROMPT
+    expect(
+      canShowMissedStop({ progress: "BOARDED", boardedTripId: "T1", liveTrainStatus: null }, leg, 36_300),
+    ).toBe(false);
+    expect(
+      canShowMissedStop({ progress: "BOARDED", boardedTripId: "T1", liveTrainStatus: null }, leg, 36_700),
+    ).toBe(true);
+    expect(
+      canShowMissedStop(
+        { progress: "ARRIVAL_PROMPT", boardedTripId: "T1", liveTrainStatus: null },
+        leg,
+        36_700,
+      ),
+    ).toBe(true);
   });
 });

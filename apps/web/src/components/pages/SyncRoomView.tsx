@@ -64,7 +64,7 @@ import {
   unregisterSyncPush,
   type PushEnvironment,
 } from "@/lib/push";
-import { diffItineraryFields, pickLocalRiderPlan } from "@/lib/sync-perspective";
+import { canShowMissedStop, diffItineraryFields, pickLocalRiderPlan } from "@/lib/sync-perspective";
 import { enqueueSyncProgress, flushSyncProgressQueue } from "@/lib/sync-progress-queue";
 import {
   clearStoredRiderCredentials,
@@ -1339,7 +1339,7 @@ export function SyncRoomView({ code }: { code: string }) {
               <p className="type-small" style={{ color: "var(--text-2)" }}>
                 {myRider.missedStopRecovery
                   ? `Get off at ${getStationName(myRider.missedStopRecovery.overshootStationId)} and take the ${myRider.missedStopRecovery.returnHeadsign} train (Platform ${myRider.missedStopRecovery.returnPlatformCode}) at ${formatClockTime(myRider.missedStopRecovery.departureSec)} back toward ${getStationName(myRider.missedStopRecovery.targetStationId)}.`
-                  : `Get off at the next station and take the opposite-direction train back toward ${getStationName(session.destination ?? session.itinerary?.meetStationId ?? myRider.origin)}.`}
+                  : `Get off at the next station and take the opposite-direction train back toward ${getStationName(activeDisplayLeg?.destinationStationId ?? session.destination ?? session.itinerary?.meetStationId ?? myRider.origin)}.`}
               </p>
               <div>
                 <Button
@@ -1580,7 +1580,7 @@ export function SyncRoomView({ code }: { code: string }) {
                             >
                               Not on this train?
                             </Button>
-                            {myRider.boardedTripId && (
+                            {canShowMissedStop(myRider, activeDisplayLeg, nowSec) && (
                               <Button
                                 variant={
                                   myRider.progress === "ARRIVAL_PROMPT" ? "secondary" : "quiet"

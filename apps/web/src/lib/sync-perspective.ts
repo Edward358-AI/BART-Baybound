@@ -1,6 +1,6 @@
-import type { SyncBreakReason, SyncItinerary } from "@tidebound/bart-math";
+import { ARRIVAL_LEAD_SEC, type SyncBreakReason, type SyncItinerary, type TripLeg } from "@tidebound/bart-math";
 
-import type { SyncChangedFields, SyncSession } from "./types";
+import type { SyncChangedFields, SyncSession, SyncSessionRider } from "./types";
 
 export type LocalRiderPlan = SyncItinerary["riders"][number];
 
@@ -56,4 +56,35 @@ export function resolveBreakBannerActor(
     isSelf,
     friendLabel: friendLabel && friendLabel !== "You" ? friendLabel : undefined,
   };
+}
+
+/**
+ * Only offer "Missed stop" once the boarded train is heading to (or past) this leg's
+ * actual exit station (transfer stop or final destination), rather than stops ahead.
+ */
+export function canShowMissedStop(
+  rider: Pick<SyncSessionRider, "progress" | "boardedTripId" | "liveTrainStatus">,
+  activeLeg:
+    | Pick<TripLeg, "destinationStationId" | "destinationStopIndex" | "departureSec" | "arrivalSec">
+    | undefined,
+  nowSec: number | null,
+): boolean {
+  if (!rider.boardedTripId || !activeLeg) return false;
+  if (rider.progress !== "BOARDED" && rider.progress !== "ARRIVAL_PROMPT") return false;
+
+  const live = rider.liveTrainStatus;
+  if (live) {
+    if (live.nextStationId === activeLeg.destinationStationId) return true;
+    if (live.stopIndex !== undefined && live.stopIndex >= activeLeg.destinationStopIndex) {
+      return true;
+    }
+    return nowSec !== null && nowSec >= activeLeg.arrivalSec - 60;
+  }
+
+  if (rider.progress === "ARRIVAL_PROMPT") return true;
+  return (
+    nowSec !== null &&
+    nowSec >= activeLeg.departureSec &&
+    nowSec >= activeLeg.arrivalSec - ARRIVAL_LEAD_SEC
+  );
 }
