@@ -333,7 +333,12 @@ function formatRiderProgressText(rider: SyncSessionRider): {
 } {
   const status = rider.progress;
   if (!status || status === "WAITING") return { text: null, tone: "muted" };
-  if (status === "BOARDING_PROMPT") return { text: "Boarding soon", tone: "attention" };
+  if (status === "BOARDING_PROMPT") {
+    return {
+      text: (rider.activeLegIndex ?? 0) > 0 ? "Transferring soon" : "Boarding soon",
+      tone: "attention",
+    };
+  }
   if (status === "ASSUMED_MISSED") return { text: "Missed train?", tone: "attention" };
   if (status === "MISSED") return { text: "Missed train · replanning", tone: "attention" };
   if (status === "MISSED_STOP") return { text: "Missed stop · heading back", tone: "attention" };
@@ -391,9 +396,12 @@ export function RiderList({
             rider.progress === "MISSED_STOP")
             ? rider.boardedTripId
             : null;
+        const riderPlan = session.itinerary?.riders.find((rp) => rp.riderId === rider.id);
+        const waitStationId =
+          riderPlan?.legs[rider.activeLegIndex ?? 0]?.originStationId ?? rider.origin;
         const mapHref = boardedTrip
           ? `/map?train=${encodeURIComponent(boardedTrip)}&follow=1&sync=${encodeURIComponent(session.code)}`
-          : `/map?station=${encodeURIComponent(rider.origin)}&sync=${encodeURIComponent(session.code)}`;
+          : `/map?station=${encodeURIComponent(waitStationId)}&sync=${encodeURIComponent(session.code)}`;
         const canNudge =
           isHost &&
           !isSelf &&

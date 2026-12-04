@@ -7,6 +7,7 @@ import {
   deriveUpcomingStops,
   diagnoseSyncAvailability,
   evaluateRiderProgressTick,
+  formatServiceTime,
   isGhostUnconfirmedLeg,
   planSync,
   replanSync,
@@ -36,7 +37,7 @@ export interface SyncBroadcastMeta {
   nudgedRiderId?: string;
   nudgedByLabel?: string;
   targetRiderId?: string;
-  pushSubKind?: "BOARDING_5M" | "NUDGE" | "STATUS";
+  pushSubKind?: "BOARDING_5M" | "TRANSFER_10M" | "NUDGE" | "STATUS";
   actorLabel?: string;
   changeSummary?: string;
 }
@@ -74,6 +75,28 @@ export function syncRoomName(code: string): string {
 
 export function trainRoomName(tripId: string): string {
   return `${TRAIN_ROOM_PREFIX}${tripId.trim()}`;
+}
+
+function formatClockTime12h(timeSec: number): string {
+  const [rawHour = "00", rawMin = "00"] = formatServiceTime(timeSec).split(":");
+  const hour24 = Number(rawHour) % 24;
+  const suffix = hour24 >= 12 ? "pm" : "am";
+  const hour12 = hour24 % 12 === 0 ? 12 : hour24 % 12;
+  return `${hour12}:${rawMin} ${suffix}`;
+}
+
+function withLockOrigins(
+  riders: readonly SyncSessionRider[],
+  itinerary: SyncItinerary | null | undefined,
+) {
+  return riders.map((r) => {
+    const rp = itinerary?.riders.find((item) => item.riderId === r.id);
+    const legOrigin = rp?.legs[r.activeLegIndex ?? 0]?.originStationId;
+    return {
+      ...r,
+      boardingStationId: legOrigin ?? r.origin,
+    };
+  });
 }
 
 function deriveTrackedTrain(
@@ -247,6 +270,13 @@ export function attachRealtime(httpServer: HttpServer, deps: AttachRealtimeDeps)
     commitMissed: { riderId: string; missedTripId: string; fromSec: number } | null;
     allArrived: boolean;
     boardingPrompts: Array<{ riderId: string; label: string }>;
+    transferPrompts: Array<{
+      riderId: string;
+      label: string;
+      stationName: string;
+      platformCode: string;
+      depTimeSec: number;
+    }>;
     assumedPrompts: Array<{ riderId: string; label: string }>;
   } => {
     const hasLiveEtd = Object.keys(snapshot.etdByStation).length > 0;
@@ -262,6 +292,13 @@ export function attachRealtime(httpServer: HttpServer, deps: AttachRealtimeDeps)
     let changed = false;
     let commitMissed: { riderId: string; missedTripId: string; fromSec: number } | null = null;
     const boardingPrompts: Array<{ riderId: string; label: string }> = [];
+    const transferPrompts: Array<{
+      riderId: string;
+      label: string;
+      stationName: string;
+      platformCode: string;
+      depTimeSec: number;
+    }> = [];
     const assumedPrompts: Array<{ riderId: string; label: string }> = [];
 
     for (const r of session.riders) {
@@ -302,6 +339,20 @@ export function attachRealtime(httpServer: HttpServer, deps: AttachRealtimeDeps)
       }
       if (tickRes.pushHint === "BOARDING_5M") {
         boardingPrompts.push({ riderId: r.id, label: r.label });
+      } else if (tickRes.pushHint === "TRANSFER_10M") {
+        const nextTransferLeg = rPlan?.legs[tickRes.next.activeLegIndex];
+        if (nextTransferLeg) {
+          const stName =
+            staticData.stations.find((s) => s.id === nextTransferLeg.originStationId)?.name ??
+            nextTransferLeg.originStationId;
+          transferPrompts.push({
+            riderId: r.id,
+            label: r.label,
+            stationName: stName,
+            platformCode: nextTransferLeg.originPlatformCode,
+            depTimeSec: nextTransferLeg.departureSec,
+          });
+        }
       }
       if (tickRes.triggerStandby) {
         assumedPrompts.push({ riderId: r.id, label: r.label });
@@ -311,15 +362,18 @@ export function attachRealtime(httpServer: HttpServer, deps: AttachRealtimeDeps)
           const lockedInputs = buildLockedTripsForRiders(
             staticData,
             snapshot.overlay,
-            session.riders.map((sr) =>
-              sr.id === r.id
-                ? {
-                    ...sr,
-                    origin: standbyOrigin,
-                    progress: "MISSED",
-                    earliestDepartureSec: tickRes.triggerStandby!.fromSec,
-                  }
-                : sr,
+            withLockOrigins(
+              session.riders.map((sr) =>
+                sr.id === r.id
+                  ? {
+                      ...sr,
+                      origin: standbyOrigin,
+                      progress: "MISSED",
+                      earliestDepartureSec: tickRes.triggerStandby!.fromSec,
+                    }
+                  : sr,
+              ),
+              itinerary,
             ),
             clock,
           );
@@ -367,6 +421,7 @@ export function attachRealtime(httpServer: HttpServer, deps: AttachRealtimeDeps)
       commitMissed,
       allArrived,
       boardingPrompts,
+      transferPrompts,
       assumedPrompts,
     };
   };
@@ -496,7 +551,7 @@ export function attachRealtime(httpServer: HttpServer, deps: AttachRealtimeDeps)
         const lockedInputs = buildLockedTripsForRiders(
           staticData,
           snapshot.overlay,
-          session.riders,
+          withLockOrigins(session.riders, session.itinerary),
           clock,
         );
         const recovered = planSync(staticData, snapshot.overlay, {
@@ -572,7 +627,7 @@ export function attachRealtime(httpServer: HttpServer, deps: AttachRealtimeDeps)
         const lockedInputs = buildLockedTripsForRiders(
           staticData,
           snapshot.overlay,
-          session.riders,
+          withLockOrigins(session.riders, session.itinerary),
           clock,
         );
         const lockedMap = new Map(lockedInputs.map((li) => [li.id, li.lockedTrip]));
@@ -795,7 +850,7 @@ export function attachRealtime(httpServer: HttpServer, deps: AttachRealtimeDeps)
               const unlockedInputs = buildLockedTripsForRiders(
                 staticData,
                 snapshot.overlay,
-                unlockedRiders,
+                withLockOrigins(unlockedRiders, session.itinerary),
                 clock,
               );
               const recoveredFromShortTurn = planSync(staticData, snapshot.overlay, {
@@ -962,7 +1017,7 @@ export function attachRealtime(httpServer: HttpServer, deps: AttachRealtimeDeps)
         const updatedInputs = buildLockedTripsForRiders(
           staticData,
           snapshot.overlay,
-          committedRiders,
+          withLockOrigins(committedRiders, workingSession.itinerary),
           clock,
         );
         const nextPlan = planSync(staticData, snapshot.overlay, {
@@ -1047,6 +1102,17 @@ export function attachRealtime(httpServer: HttpServer, deps: AttachRealtimeDeps)
           targetRiderId: prompt.riderId,
           pushSubKind: "BOARDING_5M",
           changeSummary: "Your BART train arrives in ~5 min.",
+        });
+      }
+      for (const prompt of tick.transferPrompts) {
+        deps.onSyncEvent?.({
+          event: "RIDER_PROGRESS",
+          code: saved.code,
+          session: saved,
+          itinerary: saved.itinerary,
+          targetRiderId: prompt.riderId,
+          pushSubKind: "TRANSFER_10M",
+          changeSummary: `Transfer at ${prompt.stationName} (Platform ${prompt.platformCode}) at ${formatClockTime12h(prompt.depTimeSec)} (~10 min) — tap Boarded or Missed.`,
         });
       }
     }

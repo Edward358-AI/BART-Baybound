@@ -159,9 +159,11 @@ export function deriveMapSyncHighlight(
       list.push(r);
       byTrip.set(r.boardedTripId, list);
     } else {
-      const list = byStation.get(r.origin) ?? [];
+      const rPlan = session.itinerary?.riders.find((rp) => rp.riderId === r.id);
+      const waitStation = rPlan?.legs[r.activeLegIndex ?? 0]?.originStationId ?? r.origin;
+      const list = byStation.get(waitStation) ?? [];
       list.push(r);
-      byStation.set(r.origin, list);
+      byStation.set(waitStation, list);
     }
   }
 

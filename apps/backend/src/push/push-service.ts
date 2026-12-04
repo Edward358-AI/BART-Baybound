@@ -40,7 +40,9 @@ function isCriticalSyncPush(evt: PushSyncEvent): boolean {
   }
   if (
     evt.event === "RIDER_PROGRESS" &&
-    (evt.pushSubKind === "NUDGE" || evt.pushSubKind === "BOARDING_5M")
+    (evt.pushSubKind === "NUDGE" ||
+      evt.pushSubKind === "BOARDING_5M" ||
+      evt.pushSubKind === "TRANSFER_10M")
   ) {
     return true;
   }
@@ -131,7 +133,7 @@ export type PushSyncEvent =
       nudgedRiderId?: string;
       nudgedByLabel?: string;
       targetRiderId?: string;
-      pushSubKind?: "BOARDING_5M" | "NUDGE" | "STATUS";
+      pushSubKind?: "BOARDING_5M" | "TRANSFER_10M" | "NUDGE" | "STATUS";
       actorLabel?: string;
       changeSummary?: string;
     };
@@ -834,7 +836,9 @@ export class WebPushService {
     }
 
     await Promise.all(
-      deliveries.map((d) => this.deliverSafely(d.subscription, d.payload, { TTL: 180, urgency: "high" })),
+      deliveries.map((d) =>
+        this.deliverSafely(d.subscription, d.payload, { TTL: 180, urgency: "high" }),
+      ),
     );
   }
 
@@ -1033,6 +1037,17 @@ export class WebPushService {
         return {
           title: "Train arriving soon",
           body: evt.changeSummary ?? "Your train is about 5 minutes away.",
+          url,
+          tag,
+          kind: "sync",
+        };
+      }
+      if (evt.pushSubKind === "TRANSFER_10M" && evt.targetRiderId) {
+        if (!riderId || riderId !== evt.targetRiderId) return null;
+        return {
+          title: "Transfer coming up",
+          body:
+            evt.changeSummary ?? "Your transfer train departs in ~10 min — tap Boarded or Missed.",
           url,
           tag,
           kind: "sync",

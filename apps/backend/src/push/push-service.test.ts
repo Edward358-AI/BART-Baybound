@@ -824,5 +824,29 @@ describe("WebPushService", () => {
       changeSummary: "After window",
     });
     expect(sent).toHaveLength(SYNC_ROOM_PUSH_MAX_PER_WINDOW + 3);
+
+    // TRANSFER_10M is critical and delivers only to targetRiderId even while throttled
+    await service.notifySyncEvent({
+      event: "RIDER_PROGRESS",
+      code: "THROT1",
+      session,
+      itinerary: null,
+      targetRiderId: "rider-1",
+      pushSubKind: "TRANSFER_10M",
+      changeSummary:
+        "Transfer at Coliseum (Platform 2) at 10:18 am (~10 min) — tap Boarded or Missed.",
+    });
+    await service.notifySyncEvent({
+      event: "RIDER_PROGRESS",
+      code: "THROT1",
+      session,
+      itinerary: null,
+      targetRiderId: "rider-2",
+      pushSubKind: "TRANSFER_10M",
+      changeSummary: "Transfer for Sam only",
+    });
+    expect(sent).toHaveLength(SYNC_ROOM_PUSH_MAX_PER_WINDOW + 4);
+    expect(sent.at(-1)?.title).toBe("Transfer coming up");
+    expect(sent.at(-1)?.body).toContain("Coliseum");
   });
 });

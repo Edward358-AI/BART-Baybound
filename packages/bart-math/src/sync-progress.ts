@@ -8,6 +8,7 @@ import { toServiceClock } from "./time";
 import type { BartStaticData, RealtimeOverlay, ServiceClock } from "./types";
 
 export const BOARDING_LEAD_SEC = 5 * 60;
+export const TRANSFER_LEAD_SEC = 10 * 60;
 export const AUTO_MISS_AFTER_SEC = 2 * 60;
 export const AUTO_MISS_GRACE_MS = 75_000;
 export const ARRIVAL_LEAD_SEC = 5 * 60;
@@ -97,7 +98,7 @@ export interface EvaluateRiderProgressResult {
   changed: boolean;
   triggerStandby?: { missedTripId: string; fromSec: number };
   triggerAutoMissCommit?: { missedTripId: string; fromSec: number };
-  pushHint?: "BOARDING_5M";
+  pushHint?: "BOARDING_5M" | "TRANSFER_10M";
 }
 
 function sameLiveTrain(
@@ -223,6 +224,7 @@ export function buildLockedTripsForRiders(
   riders: ReadonlyArray<{
     id: string;
     origin: StationId;
+    boardingStationId?: StationId;
     earliestDepartureSec?: number;
     boardedTripId?: string | null;
     progress?: RiderLegStatus;
@@ -245,8 +247,11 @@ export function buildLockedTripsForRiders(
     const upcoming = deriveUpcomingStops(data, overlay, r.boardedTripId, clock);
     const upcomingIdx = upcoming?.find((s) => !s.skipped)?.stopIndex;
     const trip = index.tripById.get(r.boardedTripId);
+    const startStationId = r.boardingStationId ?? r.origin;
     const originStopIndex =
-      trip?.stopTimes.findIndex(([pi]) => index.platformByIndex[pi]?.stationId === r.origin) ?? -1;
+      trip?.stopTimes.findIndex(
+        ([pi]) => index.platformByIndex[pi]?.stationId === startStationId,
+      ) ?? -1;
     let stopIndex =
       originStopIndex !== -1
         ? Math.max(upcomingIdx ?? originStopIndex, originStopIndex)
@@ -374,10 +379,11 @@ export function evaluateRiderProgressTick(
         },
       };
     }
-    if (state.progress === "WAITING" && ctx.clock.timeSec >= leg.departureSec - BOARDING_LEAD_SEC) {
+    const leadSec = legIdx > 0 ? TRANSFER_LEAD_SEC : BOARDING_LEAD_SEC;
+    if (state.progress === "WAITING" && ctx.clock.timeSec >= leg.departureSec - leadSec) {
       return {
         changed: true,
-        pushHint: "BOARDING_5M",
+        pushHint: legIdx > 0 ? "TRANSFER_10M" : "BOARDING_5M",
         next: {
           ...state,
           activeLegIndex: legIdx,
@@ -424,6 +430,10 @@ export function evaluateRiderProgressTick(
       : null;
 
     if (!isFinalLeg) {
+      const nextIdx = legIdx + 1;
+      const nextLeg = riderPlan.legs[nextIdx]!;
+      const withinTransferPromptWindow =
+        ctx.clock.timeSec >= nextLeg.departureSec - TRANSFER_LEAD_SEC;
       const reachedTransfer =
         (liveTrainStatus?.stopIndex !== undefined &&
           liveTrainStatus.stopIndex > leg.destinationStopIndex) ||
@@ -432,15 +442,13 @@ export function evaluateRiderProgressTick(
           ctx.clock.timeSec >= leg.arrivalSec - 30) ||
         ctx.clock.timeSec >= leg.arrivalSec + 30;
 
-      if (reachedTransfer) {
-        const nextIdx = legIdx + 1;
-        const nextLeg = riderPlan.legs[nextIdx]!;
-        const nextProgress: RiderLegStatus =
-          ctx.clock.timeSec >= nextLeg.departureSec - BOARDING_LEAD_SEC
-            ? "BOARDING_PROMPT"
-            : "WAITING";
+      if (reachedTransfer || withinTransferPromptWindow) {
+        const nextProgress: RiderLegStatus = withinTransferPromptWindow
+          ? "BOARDING_PROMPT"
+          : "WAITING";
         return {
           changed: true,
+          ...(withinTransferPromptWindow ? { pushHint: "TRANSFER_10M" as const } : {}),
           next: {
             ...state,
             activeLegIndex: nextIdx,

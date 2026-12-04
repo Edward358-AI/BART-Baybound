@@ -966,9 +966,14 @@ export function MapView() {
                       rider.progress === "MISSED_STOP")
                       ? rider.boardedTripId
                       : null;
+                  const riderPlan = syncSession.itinerary?.riders.find(
+                    (rp) => rp.riderId === rider.id,
+                  );
+                  const waitStationId =
+                    riderPlan?.legs[rider.activeLegIndex ?? 0]?.originStationId ?? rider.origin;
                   const isFocused = boardedTrip
                     ? selectedTripId === boardedTrip && followedTripId === boardedTrip
-                    : selectedStationId === rider.origin;
+                    : selectedStationId === waitStationId;
                   const name = isSelf ? "You" : rider.label || "Friend";
                   return (
                     <button
@@ -982,8 +987,8 @@ export function MapView() {
                         if (boardedTrip) {
                           handleSelectTrain(boardedTrip);
                           setFollowedTripId(boardedTrip);
-                        } else if (stationById.has(rider.origin)) {
-                          setSelectedStationId(rider.origin as StationId);
+                        } else if (stationById.has(waitStationId)) {
+                          setSelectedStationId(waitStationId as StationId);
                           setSelectedTripId(null);
                           setSelectedDisruptionId(null);
                           setFollowedTripId(null);
@@ -993,7 +998,7 @@ export function MapView() {
                           setSheetSnap((prev) => (prev === "peek" ? "half" : prev));
                           setScrollToDetailNonce((n) => n + 1);
                           setFocusStationReq((prev) => ({
-                            id: rider.origin,
+                            id: waitStationId,
                             nonce: (prev?.nonce ?? 0) + 1,
                           }));
                         }
@@ -1006,7 +1011,7 @@ export function MapView() {
                       />
                       <span className="type-small-strong">{name}</span>
                       <span className="type-micro" style={{ color: "var(--text-2)" }}>
-                        {boardedTrip ? "On train" : getStationName(rider.origin)}
+                        {boardedTrip ? "On train" : getStationName(waitStationId)}
                       </span>
                     </button>
                   );

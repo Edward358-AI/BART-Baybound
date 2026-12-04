@@ -476,7 +476,14 @@ export function createV1Router(deps: V1RouterDeps): Router {
     const lockedInputs = buildLockedTripsForRiders(
       staticData,
       snapshot.overlay,
-      session.riders,
+      session.riders.map((r) => {
+        const rp = session.itinerary?.riders.find((item) => item.riderId === r.id);
+        const legOrigin = rp?.legs[r.activeLegIndex ?? 0]?.originStationId;
+        return {
+          ...r,
+          boardingStationId: legOrigin ?? r.origin,
+        };
+      }),
       evalDate,
     );
     const lockedById = new Set(
@@ -502,12 +509,16 @@ export function createV1Router(deps: V1RouterDeps): Router {
         lockedById.has(r.id) &&
         r.boardedTripId
       ) {
+        const prevLegOrigin =
+          session.itinerary?.riders.find((item) => item.riderId === r.id)?.legs[
+            r.activeLegIndex ?? 0
+          ]?.originStationId ?? r.origin;
         return {
           ...r,
           activeLegIndex: 0,
           liveTrainStatus: resolveLiveTrainStatusWithLength(
             snapshot,
-            r.origin,
+            prevLegOrigin,
             r.boardedTripId,
             evalDate,
             r.liveTrainStatus?.trainLength,
@@ -2156,7 +2167,10 @@ export function createV1Router(deps: V1RouterDeps): Router {
           });
           return;
         }
-        changeSummary = `${rider.label} boarded their train`;
+        changeSummary =
+          legIdx > 0
+            ? `${rider.label} boarded their transfer train`
+            : `${rider.label} boarded their train`;
         updated = {
           ...session,
           updatedAtMs: now,

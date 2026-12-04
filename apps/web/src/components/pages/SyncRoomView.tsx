@@ -128,6 +128,7 @@ export function SyncRoomView({ code }: { code: string }) {
   const [progressBusy, setProgressBusy] = useState(false);
   const [nudgeBusyRiderId, setNudgeBusyRiderId] = useState<string | null>(null);
   const [incomingNudgeFrom, setIncomingNudgeFrom] = useState<string | null>(null);
+  const lastTransferPromptRef = useRef<string | null>(null);
   const [readyBusy, setReadyBusy] = useState(false);
   const [customReadyOpen, setCustomReadyOpen] = useState(false);
   const [customReadyTime, setCustomReadyTime] = useState("");
@@ -607,9 +608,13 @@ export function SyncRoomView({ code }: { code: string }) {
 
     if (boardInMinutes === null) return null;
     const label = displayLegIdx > 0 ? "Transfer in" : "Board in";
-    const subtitle = `${getStationName(activeLeg.originStationId)}${
-      activeLeg.originPlatformCode ? `, Platform ${activeLeg.originPlatformCode}` : ""
-    }`;
+    const prevLeg = displayLegIdx > 0 ? displayRider.legs[displayLegIdx - 1] : undefined;
+    const subtitle =
+      displayLegIdx > 0 && prevLeg && nowSec !== null && nowSec < prevLeg.arrivalSec
+        ? `Get off at ${getStationName(activeLeg.originStationId)} at ${formatClockTime(prevLeg.arrivalSec)} · Board Platform ${activeLeg.originPlatformCode}`
+        : `${getStationName(activeLeg.originStationId)}${
+            activeLeg.originPlatformCode ? `, Platform ${activeLeg.originPlatformCode}` : ""
+          }`;
     return {
       label,
       minutes: boardInMinutes,
@@ -645,6 +650,18 @@ export function SyncRoomView({ code }: { code: string }) {
     nexusHint: session?.nexusHint,
     enabled: !SAMPLE_DATA_ONLY && editingSelf && editOrigin !== null,
   });
+
+  useEffect(() => {
+    if (myRider?.progress === "BOARDING_PROMPT" && displayLegIdx > 0 && activeLeg) {
+      const key = `${normalized}:${myRider.id}:${displayLegIdx}:${activeLeg.tripId}`;
+      if (lastTransferPromptRef.current !== key) {
+        lastTransferPromptRef.current = key;
+        showToast(
+          `Transfer coming up at ${getStationName(activeLeg.originStationId)} — tap Boarded or Missed`,
+        );
+      }
+    }
+  }, [activeLeg, displayLegIdx, myRider?.id, myRider?.progress, normalized, showToast]);
 
   useEffect(() => {
     if (!session) {
@@ -1504,26 +1521,35 @@ export function SyncRoomView({ code }: { code: string }) {
                       (myRider.progress === "BOARDING_PROMPT" ||
                         ((!myRider.progress || myRider.progress === "WAITING") &&
                           boardInMinutes !== null &&
-                          boardInMinutes <= 15)) && (
-                        <div className={styles.checkinBar}>
-                          <Button
-                            variant="primary"
-                            disabled={progressBusy}
-                            onClick={() =>
-                              void handleProgressAction("BOARDED", activeDisplayLeg.tripId)
-                            }
-                          >
-                            Boarded
-                          </Button>
-                          <Button
-                            variant="secondary"
-                            disabled={progressBusy}
-                            onClick={() =>
-                              void handleProgressAction("MISSED", activeDisplayLeg.tripId)
-                            }
-                          >
-                            Missed
-                          </Button>
+                          boardInMinutes <= (displayLegIdx > 0 ? 10 : 15))) && (
+                        <div className={styles.checkinStack}>
+                          {displayLegIdx > 0 && (
+                            <p className="type-small-strong" style={{ color: "var(--text-1)" }}>
+                              Transfer at {getStationName(activeDisplayLeg.originStationId)} ·
+                              Platform {activeDisplayLeg.originPlatformCode} at{" "}
+                              {formatClockTime(activeDisplayLeg.departureSec)} — did you board?
+                            </p>
+                          )}
+                          <div className={styles.checkinBar}>
+                            <Button
+                              variant="primary"
+                              disabled={progressBusy}
+                              onClick={() =>
+                                void handleProgressAction("BOARDED", activeDisplayLeg.tripId)
+                              }
+                            >
+                              Boarded
+                            </Button>
+                            <Button
+                              variant="secondary"
+                              disabled={progressBusy}
+                              onClick={() =>
+                                void handleProgressAction("MISSED", activeDisplayLeg.tripId)
+                              }
+                            >
+                              Missed
+                            </Button>
+                          </div>
                         </div>
                       )}
 

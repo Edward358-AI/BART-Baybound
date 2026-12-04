@@ -244,4 +244,87 @@ describe("sync-progress state machine & recovery helpers", () => {
       expect(recovery!.targetStationId).toBe("EMBR");
     }
   });
+
+  it("prompts 10 min before transfer departure with TRANSFER_10M and auto-misses +2 min later", () => {
+    const itin = planSync(staticData, EMPTY_OVERLAY, {
+      riders: [
+        { id: "r1", origin: "DUBL" },
+        { id: "r2", origin: "RICH" },
+      ],
+      destination: "SFIA",
+      serviceDate,
+      timeSec: morningSec,
+    });
+    expect(itin).not.toBeNull();
+    const multiRider = itin!.riders.find((rp) => rp.legs.length >= 2);
+    expect(multiRider).toBeDefined();
+    const leg0 = multiRider!.legs[0]!;
+    const leg1 = multiRider!.legs[1]!;
+
+    // At T-12m before leg1 (assuming still mid-leg0), should NOT prompt transfer yet
+    if (leg1.departureSec - 12 * 60 < leg0.arrivalSec) {
+      const earlyCheck = evaluateRiderProgressTick(
+        staticData,
+        EMPTY_OVERLAY,
+        itin!,
+        {
+          id: multiRider!.riderId,
+          origin: multiRider!.origin,
+          activeLegIndex: 0,
+          progress: "BOARDED",
+          boardedTripId: leg0.tripId,
+          progressUpdatedAtMs: 1_000,
+        },
+        {
+          nowMs: 10_000,
+          clock: { serviceDate, timeSec: leg1.departureSec - 12 * 60 },
+          feedsFresh: false,
+        },
+      );
+      expect(earlyCheck.next.activeLegIndex).toBe(0);
+      expect(earlyCheck.next.progress).toBe("BOARDED");
+    }
+
+    // At T-9m before leg1 -> advances to activeLegIndex 1 with BOARDING_PROMPT + TRANSFER_10M push
+    const promptRes = evaluateRiderProgressTick(
+      staticData,
+      EMPTY_OVERLAY,
+      itin!,
+      {
+        id: multiRider!.riderId,
+        origin: multiRider!.origin,
+        activeLegIndex: 0,
+        progress: "BOARDED",
+        boardedTripId: leg0.tripId,
+        progressUpdatedAtMs: 1_000,
+      },
+      {
+        nowMs: 20_000,
+        clock: { serviceDate, timeSec: leg1.departureSec - 9 * 60 },
+        feedsFresh: false,
+      },
+    );
+    expect(promptRes.changed).toBe(true);
+    expect(promptRes.next.activeLegIndex).toBe(1);
+    expect(promptRes.next.progress).toBe("BOARDING_PROMPT");
+    expect(promptRes.next.boardedTripId).toBeNull();
+    expect(promptRes.pushHint).toBe("TRANSFER_10M");
+
+    // +130s after leg1 departure without Boarding -> ASSUMED_MISSED for leg1.tripId -> MISSED after grace
+    const assumedRes = evaluateRiderProgressTick(staticData, EMPTY_OVERLAY, itin!, promptRes.next, {
+      nowMs: 100_000,
+      clock: { serviceDate, timeSec: leg1.departureSec + 130 },
+      feedsFresh: false,
+    });
+    expect(assumedRes.next.progress).toBe("ASSUMED_MISSED");
+    expect(assumedRes.triggerStandby).toMatchObject({ missedTripId: leg1.tripId });
+
+    const commitRes = evaluateRiderProgressTick(staticData, EMPTY_OVERLAY, itin!, assumedRes.next, {
+      nowMs: 180_000,
+      clock: { serviceDate, timeSec: leg1.departureSec + 210 },
+      feedsFresh: false,
+    });
+    expect(commitRes.next.progress).toBe("MISSED");
+    expect(commitRes.triggerAutoMissCommit).toMatchObject({ missedTripId: leg1.tripId });
+  });
 });
