@@ -26,6 +26,7 @@ import { formatClockTime, formatShareCode } from "@/lib/format";
 import {
   clampCarouselIndex,
   formatActiveSyncSummary,
+  getManageStationsHref,
   pickRandomStationId,
   resolveSwipeDelta,
   stepCarouselIndex,
@@ -608,7 +609,10 @@ export function HomeView() {
                 <h2 className="type-subheading">
                   {hydrated && savedStations.length > 0 ? "Your stations" : "Live departures"}
                 </h2>
-                <Link href="/departures" className="type-small-strong hairline-link">
+                <Link
+                  href={getManageStationsHref(hydrated && savedStations.length > 0)}
+                  className="type-small-strong hairline-link"
+                >
                   {hydrated && savedStations.length > 0 ? "Manage stations" : "All departures"}
                 </Link>
               </div>

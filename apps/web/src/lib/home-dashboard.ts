@@ -174,3 +174,11 @@ export function writeShowHomeFeatures(
     // Ignore storage quota or private-mode errors.
   }
 }
+
+export function getManageStationsHref(hasSavedStations: boolean): string {
+  return hasSavedStations ? "/departures?manage=1" : "/departures";
+}
+
+export function shouldOpenManageStationsSheet(search: string): boolean {
+  return new URLSearchParams(search).get("manage") === "1";
+}

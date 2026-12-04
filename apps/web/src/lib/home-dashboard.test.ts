@@ -4,9 +4,11 @@ import { describe, expect, it } from "vitest";
 import {
   clampCarouselIndex,
   formatActiveSyncSummary,
+  getManageStationsHref,
   pickRandomStationId,
   readShowHomeFeatures,
   resolveSwipeDelta,
+  shouldOpenManageStationsSheet,
   stepCarouselIndex,
   writeShowHomeFeatures,
 } from "./home-dashboard";
@@ -204,5 +206,15 @@ describe("home dashboard helpers", () => {
         getStationName,
       }),
     ).toEqual({ tone: "fine", line: "Board at 5:42 pm" });
+  });
+
+  it("links Manage stations to /departures?manage=1 and detects the query flag", () => {
+    expect(getManageStationsHref(true)).toBe("/departures?manage=1");
+    expect(getManageStationsHref(false)).toBe("/departures");
+
+    expect(shouldOpenManageStationsSheet("?manage=1")).toBe(true);
+    expect(shouldOpenManageStationsSheet("?foo=bar&manage=1")).toBe(true);
+    expect(shouldOpenManageStationsSheet("?manage=0")).toBe(false);
+    expect(shouldOpenManageStationsSheet("")).toBe(false);
   });
 });

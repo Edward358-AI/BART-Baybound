@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/Button";
 import { LineTag } from "@/components/ui/LineTag";
 import { StationPicker } from "@/components/ui/StationPicker";
 import { getStationName, lineById, stationById } from "@/lib/bart-static";
+import { shouldOpenManageStationsSheet } from "@/lib/home-dashboard";
 import { useLiveDepartures } from "@/lib/live-data";
 import { MOCK_NOW_SEC, SAMPLE_DATA_ONLY } from "@/lib/mock-data";
 import { readPageSlice, resolveDeparturesStation, writePageSlice } from "@/lib/page-state";
@@ -80,6 +81,14 @@ export function DeparturesView() {
     if (!hydrated || !stateRestored) return;
     writePageSlice("departures", { selectedStation });
   }, [hydrated, selectedStation, stateRestored]);
+
+  useEffect(() => {
+    if (!hydrated || savedStations.length === 0) return;
+    if (shouldOpenManageStationsSheet(window.location.search)) {
+      setMobileSheetOpen(true);
+      window.history.replaceState(null, "", "/departures");
+    }
+  }, [hydrated, savedStations.length]);
 
   // Avoid flashing the empty state before client preferences hydrate from localStorage.
   if (!hydrated) {
