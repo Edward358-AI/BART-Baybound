@@ -37,6 +37,7 @@ import { getStationName, lineById, railLines, stationById } from "@/lib/bart-sta
 import { formatClockTime, formatDelay, formatEpochClockTime, formatShareCode } from "@/lib/format";
 import { useLiveData, useLiveTrainDetail, useLiveTrains } from "@/lib/live-data";
 import { deriveMapSyncHighlight, SYNC_HIGHLIGHT_COLORS } from "@/lib/map-style";
+import { buildMapSyncUrl } from "@/lib/map-url";
 import { SAMPLE_DATA_ONLY } from "@/lib/mock-data";
 import { resolveRiderActiveLocation } from "@/lib/sync-perspective";
 import {
@@ -414,20 +415,17 @@ export function MapView() {
     [syncSession, syncMyRiderId, mapTrains],
   );
 
-  // Sync URL state (`/map?train=<tripId>&follow=1&station=<id>&line=<lineId>&sync=<code>`).
+  // Sync persistent URL state (`/map?line=<lineId>&sync=<code>`); keep ephemeral train/station
+  // selections out of history so returning to `/map` never auto-selects an old train.
   useEffect(() => {
-    const params = new URLSearchParams();
-    if (selectedTripId) params.set("train", selectedTripId);
-    if (selectedTripId && followedTripId === selectedTripId) params.set("follow", "1");
-    if (selectedStationId) params.set("station", selectedStationId);
-    if (selectedLineFilter) params.set("line", selectedLineFilter);
-    if (initialSyncCode) params.set("sync", initialSyncCode);
-    const qs = params.toString();
-    const target = qs ? `/map?${qs}` : "/map";
+    const target = buildMapSyncUrl({
+      line: selectedLineFilter,
+      sync: initialSyncCode,
+    });
     if (window.location.pathname + window.location.search !== target) {
       window.history.replaceState(null, "", target);
     }
-  }, [followedTripId, initialSyncCode, selectedLineFilter, selectedStationId, selectedTripId]);
+  }, [initialSyncCode, selectedLineFilter]);
 
   const filteredTrains = useMemo(
     () =>
