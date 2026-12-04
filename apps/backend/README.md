@@ -1,6 +1,6 @@
 # @tidebound/backend
 
-Single-process Node 24 API and realtime fan-out server (Express 5 + `socket.io` + Zod + `gtfs-realtime-bindings`), consuming `@tidebound/bart-data` and `@tidebound/bart-math`. There is no database, Redis, or Docker: snapshots and short-lived Train Sync sessions live in memory behind `SnapshotStore` and `SessionStore`, and raw BART feed payloads are appended as daily NDJSON logs before decoding.
+Single-process Node 24 API and realtime fan-out server (Express 5 + `socket.io` + Zod + `gtfs-realtime-bindings`), consuming `@tidebound/bart-data` and `@tidebound/bart-math`. There is no database, Redis, or Docker: snapshots live in memory, active 4h-TTL Train Sync sessions and Web Push registrations live in memory (and optionally checkpoint atomically as JSON files under `STATE_DIR`), and raw BART feed payloads are appended as daily NDJSON logs before decoding.
 
 ## Commands
 
@@ -26,7 +26,9 @@ memory. Settings that matter:
 - Start command (custom command, launcher process): `node apps/backend/dist/index.js`. Port
   `4000`, HTTP, public; health check `/health`.
 - Runtime variables: `BART_API_KEY` (the maintainer's key), `CORS_ORIGIN` (the web origin),
-  `RAW_LOG_DIR=off` (the container disk isn't kept), `PORT=4000`.
+  `RAW_LOG_DIR=off`, `PORT=4000`, and static `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY`. When a
+  persistent volume is mounted at `/data`, `STATE_DIR` defaults to `/data` automatically so
+  active 4h-TTL Train Sync sessions and push registrations survive server restarts.
 - Path rules allow only `apps/backend/`, `packages/bart-math/`, `packages/bart-data/`,
   `packages/bart-config/`, and the root `package.json`, `pnpm-lock.yaml`,
   `pnpm-workspace.yaml`, and `turbo.json`. Pushes that only touch the web app or docs don't
@@ -40,6 +42,7 @@ memory. Settings that matter:
 | `BART_API_KEY`          | `MW9S-E7SL-26DU-VV8V`                         | BART Legacy API key (public demo key in `.env.example`; real key in gitignored `.env`) |
 | `CORS_ORIGIN`           | `*` (`true`)                                  | Comma-separated allowed CORS origins for REST & `socket.io`                            |
 | `RAW_LOG_DIR`           | `logs`                                        | Directory for `<YYYY-MM-DD>-<feed>.ndjson` raw logs, or `off` to disable               |
+| `STATE_DIR`             | `/data` on Linux when writable, else off      | Directory for restart-safe `sessions.json` and `push-state.json`, or `off`             |
 | `FAST_POLL_MS`          | `10000`                                       | Poll interval (ms) for GTFS-RT TripUpdates and legacy ETD                              |
 | `SLOW_POLL_MS`          | `60000`                                       | Poll interval (ms) for GTFS-RT ServiceAlerts and legacy elevator advisories            |
 | `SESSION_TTL_MS`        | `14400000`                                    | In-memory Train Sync session TTL (4 hours)                                             |

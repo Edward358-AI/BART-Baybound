@@ -52,18 +52,18 @@ const SECTIONS: readonly LegalSection[] = [
           If you enable background notifications on your device, your browser creates a random Web
           Push endpoint through your browser maker&apos;s push service (Apple, Google, or Mozilla).
           While a stop alarm or Train Sync alert is active, our server keeps that push endpoint, its
-          encryption keys, and the active trip/stop or sync code in memory (never written to disk)
-          so it can wake your phone&apos;s installed home-screen app when your stop approaches or
-          your sync changes. Registrations are deleted as soon as the alarm fires, you cancel or
-          leave, or after 4 hours (or sooner if the server restarts).
+          encryption keys, and the active trip/stop or sync code temporarily (up to 4 hours) so it
+          can wake your phone&apos;s installed home-screen app when your stop approaches or your
+          sync changes—even across routine server restarts. Registrations are automatically deleted
+          as soon as the alarm fires, you cancel or leave, or after 4 hours.
         </p>
         <p>
-          When you start or join a Train Sync, the server holds that sync in memory. It keeps the
-          sync&apos;s six-character code, and each rider&apos;s starting station and the name they
-          entered (or &quot;Rider 1&quot;, &quot;Rider 2&quot;). It also keeps the destination, the
-          meeting station and buffer time if you chose them, and the planned trip. A sync is never
-          written to disk. It&apos;s deleted 4 hours after it starts, or sooner if the server
-          restarts.
+          When you start or join a Train Sync, the server holds that sync temporarily so live
+          updates and routine server restarts don&apos;t drop your ride. It keeps the sync&apos;s
+          six-character code, and each rider&apos;s starting station and the name they entered (or
+          &quot;Rider 1&quot;, &quot;Rider 2&quot;). It also keeps the destination, the meeting
+          station and buffer time if you chose them, and the planned trip. Every sync is deleted
+          automatically 4 hours after it starts, with no accounts or long-term history.
         </p>
         <p>
           Anyone who has a sync&apos;s code can see its riders, stations, and plan. Share a code

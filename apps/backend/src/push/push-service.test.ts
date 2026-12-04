@@ -1,3 +1,7 @@
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
+
 import {
   deriveUpcomingStops,
   getTransitIndex,
@@ -5,7 +9,7 @@ import {
   type SyncItinerary,
   type TripLeg,
 } from "@tidebound/bart-math";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { getStaticData } from "../static-data";
 import { InMemorySnapshotStore } from "../stores/snapshot-store";
@@ -28,6 +32,21 @@ function makeSubscription(suffix = "1"): PushSubscriptionData {
     },
   };
 }
+
+const pushTempDirs: string[] = [];
+
+function makePushTempDir(): string {
+  const dir = mkdtempSync(path.join(os.tmpdir(), "tidebound-push-state-"));
+  pushTempDirs.push(dir);
+  return dir;
+}
+
+afterEach(() => {
+  while (pushTempDirs.length > 0) {
+    const dir = pushTempDirs.pop()!;
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
 
 describe("WebPushService", () => {
   const staticData = getStaticData();
@@ -417,5 +436,81 @@ describe("WebPushService", () => {
     await expect(deadService.sendTestPush(sub)).rejects.toThrow("Gone");
     expect(deadService.alarmCount()).toBe(0);
     expect(deadService.syncWatcherCount()).toBe(0);
+  });
+
+  it("persists active alarms and sync watchers across service restarts and recovers from corrupt JSON", async () => {
+    const dir = makePushTempDir();
+    const stateFilePath = path.join(dir, "push-state.json");
+    let nowMs = serviceClockToEpochSec({ serviceDate, timeSec: powlArrSec - 300 }) * 1000;
+    const sent: Array<{ sub: PushSubscriptionData; payload: PushNotificationPayload }> = [];
+
+    const service1 = new WebPushService({
+      staticData,
+      snapshotStore: new InMemorySnapshotStore(),
+      nowMs: () => nowMs,
+      stateFilePath,
+      persistDebounceMs: 1000,
+      sendFn: async () => {},
+    });
+    service1.registerAlarm({
+      subscription: makeSubscription("persist-alarm"),
+      tripId: activeTrip.tripId,
+      stationId: "POWL",
+      leadMinutes: 2,
+      lineId: activeTrip.lineId,
+      headsign: activeTrip.terminusStationId,
+      serviceDate,
+      arrivalSec: powlArrSec,
+    });
+    service1.registerSyncWatcher({
+      code: "K7P4M2",
+      riderId: "r1",
+      subscription: makeSubscription("persist-sync"),
+      expiresAtMs: nowMs + 3600_000,
+    });
+    service1.registerSyncWatcher({
+      code: "OLD111",
+      subscription: makeSubscription("expired-sync"),
+      expiresAtMs: nowMs + 10_000,
+    });
+    service1.stop();
+
+    nowMs = serviceClockToEpochSec({ serviceDate, timeSec: powlArrSec - 90 }) * 1000;
+    const service2 = new WebPushService({
+      staticData,
+      snapshotStore: new InMemorySnapshotStore(),
+      nowMs: () => nowMs,
+      stateFilePath,
+      sendFn: async (sub, raw) => {
+        sent.push({ sub, payload: JSON.parse(raw) as PushNotificationPayload });
+      },
+    });
+
+    expect(service2.alarmCount()).toBe(1);
+    expect(service2.syncWatcherCount("K7P4M2")).toBe(1);
+    expect(service2.syncWatcherCount("OLD111")).toBe(0);
+
+    await service2.evaluateAlarms();
+    expect(sent).toHaveLength(1);
+    expect(sent[0]!.payload.title).toContain("Powell St");
+    expect(service2.alarmCount()).toBe(0);
+
+    // Corrupt state file never throws on startup
+    const corruptFilePath = path.join(dir, "corrupt-push.json");
+    writeFileSync(corruptFilePath, "{broken", "utf8");
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      const corruptService = new WebPushService({
+        staticData,
+        snapshotStore: new InMemorySnapshotStore(),
+        stateFilePath: corruptFilePath,
+        sendFn: async () => {},
+      });
+      expect(corruptService.alarmCount()).toBe(0);
+      expect(corruptService.syncWatcherCount()).toBe(0);
+      expect(warn).toHaveBeenCalledTimes(1);
+    } finally {
+      warn.mockRestore();
+    }
   });
 });

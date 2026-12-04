@@ -1,11 +1,14 @@
 import { existsSync } from "node:fs";
 import path from "node:path";
 
+import { isWritableDirectory } from "./stores/file-state";
+
 export interface BackendConfig {
   port: number;
   bartApiKey: string;
   corsOrigin: boolean | string[];
   logDir: string | null;
+  stateDir: string | null;
   tripUpdatesUrl: string;
   alertsUrl: string;
   legacyApiBaseUrl: string;
@@ -44,6 +47,16 @@ function parsePositiveInt(value: string | undefined, fallback: number): number {
   return Number.isFinite(parsed) && parsed > 0 ? Math.floor(parsed) : fallback;
 }
 
+function resolveStateDir(env: NodeJS.ProcessEnv): string | null {
+  const raw = env.STATE_DIR?.trim();
+  if (raw?.toLowerCase() === "off") return null;
+  if (raw) return path.resolve(raw);
+  if (process.platform === "linux" && !env.VITEST && isWritableDirectory("/data")) {
+    return "/data";
+  }
+  return null;
+}
+
 /** Load backend configuration from environment variables (and `.env` if present). */
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): BackendConfig {
   if (env === process.env) {
@@ -66,6 +79,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): BackendConfig 
     bartApiKey: env.BART_API_KEY?.trim() || "MW9S-E7SL-26DU-VV8V",
     corsOrigin,
     logDir,
+    stateDir: resolveStateDir(env),
     tripUpdatesUrl:
       env.BART_TRIP_UPDATES_URL?.trim() || "https://api.bart.gov/gtfsrt/tripupdate.aspx",
     alertsUrl: env.BART_ALERTS_URL?.trim() || "https://api.bart.gov/gtfsrt/alerts.aspx",

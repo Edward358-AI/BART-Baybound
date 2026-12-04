@@ -112,4 +112,5 @@ export interface SessionStore {
   delete(code: string): boolean;
   listActive(nowMs?: number): SyncSession[];
   pruneExpired(nowMs?: number): number;
+  flush?(): void;
 }

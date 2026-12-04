@@ -1,5 +1,6 @@
 import { createServer, type Server as HttpServer } from "node:http";
 import type { AddressInfo } from "node:net";
+import path from "node:path";
 
 import type { BartStaticData } from "@tidebound/bart-math";
 import type { Express } from "express";
@@ -47,8 +48,13 @@ export function createBackendServer(options: BackendServerOptions = {}): Backend
   const config = options.config ?? loadConfig();
   const staticData = options.staticData ?? getStaticData();
   const snapshotStore = options.snapshotStore ?? new InMemorySnapshotStore();
-  const sessionStore = options.sessionStore ?? new InMemorySessionStore();
   const nowMs = options.nowMs ?? Date.now;
+  const sessionStore =
+    options.sessionStore ??
+    new InMemorySessionStore({
+      filePath: config.stateDir ? path.join(config.stateDir, "sessions.json") : null,
+      nowMs,
+    });
   const rawLogger =
     options.rawLogger ??
     (config.logDir ? new FileRawFeedLogger(config.logDir) : new NoopRawFeedLogger());
@@ -71,6 +77,7 @@ export function createBackendServer(options: BackendServerOptions = {}): Backend
       vapidPublicKey: config.vapidPublicKey,
       vapidPrivateKey: config.vapidPrivateKey,
       vapidSubject: config.vapidSubject,
+      stateFilePath: config.stateDir ? path.join(config.stateDir, "push-state.json") : null,
     });
   pushService.start();
 
@@ -149,6 +156,7 @@ export function createBackendServer(options: BackendServerOptions = {}): Backend
     poller.stop();
     disruptionWatcher.stop();
     pushService.stop();
+    sessionStore.flush?.();
     clearInterval(pruneInterval);
     await realtime.dispose();
     if (httpServer.listening) {

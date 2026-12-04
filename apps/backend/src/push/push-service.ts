@@ -13,6 +13,7 @@ import {
 import type * as WebPushNs from "web-push";
 import { z } from "zod";
 
+import { DebouncedJsonPersister, readJsonFile } from "../stores/file-state";
 import type { SnapshotStore, SyncSession } from "../stores/types";
 
 const require = createRequire(import.meta.url);
@@ -187,6 +188,8 @@ export interface WebPushServiceOptions {
   vapidSubject?: string;
   sendFn?: PushSendFn;
   evalIntervalMs?: number;
+  stateFilePath?: string | null;
+  persistDebounceMs?: number;
 }
 
 export class WebPushService {
@@ -202,6 +205,7 @@ export class WebPushService {
   private readonly alarms = new Map<string, AlarmRegistration>();
   private readonly syncWatchers = new Map<string, Map<string, SyncWatcherRegistration>>();
   private readonly testWindows = new Map<string, number[]>();
+  private readonly persister: DebouncedJsonPersister | null;
 
   private unsubscribeSnapshot: (() => void) | null = null;
   private evalTimer: ReturnType<typeof setInterval> | null = null;
@@ -217,6 +221,7 @@ export class WebPushService {
     if (!this.enabled) {
       this.publicKey = null;
       this.sendFn = null;
+      this.persister = null;
       return;
     }
 
@@ -242,6 +247,18 @@ export class WebPushService {
           urgency: pushOptions.urgency,
         });
       });
+
+    const stateFilePath = options.stateFilePath?.trim();
+    if (stateFilePath) {
+      this.persister = new DebouncedJsonPersister(
+        stateFilePath,
+        () => this.serializeState(),
+        options.persistDebounceMs ?? 200,
+      );
+      this.loadFromDisk(stateFilePath);
+    } else {
+      this.persister = null;
+    }
   }
 
   isEnabled(): boolean {
@@ -274,6 +291,128 @@ export class WebPushService {
       clearInterval(this.evalTimer);
       this.evalTimer = null;
     }
+    this.flush();
+  }
+
+  flush(): void {
+    this.persister?.flush();
+  }
+
+  private loadFromDisk(filePath: string): void {
+    const parsed = readJsonFile(filePath);
+    if (!parsed || typeof parsed !== "object") return;
+    const payload = parsed as { version?: unknown; alarms?: unknown; syncWatchers?: unknown };
+    if (payload.version !== 1) return;
+
+    const now = this.nowMs();
+
+    if (Array.isArray(payload.alarms)) {
+      for (const raw of payload.alarms) {
+        if (this.alarms.size >= MAX_PUSH_ALARMS) break;
+        if (!raw || typeof raw !== "object") continue;
+        const a = raw as Record<string, unknown>;
+        const subResult = pushSubscriptionSchema.safeParse(a.subscription);
+        if (!subResult.success) continue;
+        if (
+          typeof a.id !== "string" ||
+          !a.id ||
+          typeof a.tripId !== "string" ||
+          !a.tripId ||
+          typeof a.stationId !== "string" ||
+          !a.stationId ||
+          typeof a.serviceDate !== "string" ||
+          !a.serviceDate ||
+          (a.leadMinutes !== 1 && a.leadMinutes !== 2 && a.leadMinutes !== 5) ||
+          typeof a.expiresAtMs !== "number" ||
+          !Number.isFinite(a.expiresAtMs) ||
+          a.expiresAtMs <= now
+        ) {
+          continue;
+        }
+        this.alarms.set(a.id, {
+          id: a.id,
+          subscription: subResult.data,
+          tripId: a.tripId,
+          stationId: a.stationId,
+          leadMinutes: a.leadMinutes,
+          lineId: typeof a.lineId === "string" ? a.lineId : "",
+          headsign: typeof a.headsign === "string" ? a.headsign : "destination",
+          serviceDate: a.serviceDate,
+          lastArrivalSec:
+            typeof a.lastArrivalSec === "number" && Number.isFinite(a.lastArrivalSec)
+              ? a.lastArrivalSec
+              : null,
+          lastMovedNotifiedSec:
+            typeof a.lastMovedNotifiedSec === "number" && Number.isFinite(a.lastMovedNotifiedSec)
+              ? a.lastMovedNotifiedSec
+              : null,
+          sawActiveTrip: Boolean(a.sawActiveTrip),
+          createdAtMs:
+            typeof a.createdAtMs === "number" && Number.isFinite(a.createdAtMs)
+              ? a.createdAtMs
+              : now,
+          expiresAtMs: a.expiresAtMs,
+        });
+      }
+    }
+
+    if (Array.isArray(payload.syncWatchers)) {
+      for (const raw of payload.syncWatchers) {
+        if (this.countSyncWatchers() >= MAX_PUSH_SYNC_WATCHERS) break;
+        if (!raw || typeof raw !== "object") continue;
+        const w = raw as Record<string, unknown>;
+        const subResult = pushSubscriptionSchema.safeParse(w.subscription);
+        if (!subResult.success) continue;
+        if (
+          typeof w.code !== "string" ||
+          !w.code.trim() ||
+          typeof w.expiresAtMs !== "number" ||
+          !Number.isFinite(w.expiresAtMs) ||
+          w.expiresAtMs <= now
+        ) {
+          continue;
+        }
+        const code = w.code.trim().toUpperCase();
+        let byEndpoint = this.syncWatchers.get(code);
+        if (!byEndpoint) {
+          byEndpoint = new Map();
+          this.syncWatchers.set(code, byEndpoint);
+        }
+        byEndpoint.set(subResult.data.endpoint, {
+          code,
+          riderId: typeof w.riderId === "string" && w.riderId ? w.riderId : undefined,
+          subscription: subResult.data,
+          createdAtMs:
+            typeof w.createdAtMs === "number" && Number.isFinite(w.createdAtMs)
+              ? w.createdAtMs
+              : now,
+          expiresAtMs: w.expiresAtMs,
+        });
+      }
+    }
+  }
+
+  private serializeState(): {
+    version: 1;
+    alarms: AlarmRegistration[];
+    syncWatchers: SyncWatcherRegistration[];
+  } {
+    const now = this.nowMs();
+    const alarms: AlarmRegistration[] = [];
+    for (const reg of this.alarms.values()) {
+      if (reg.expiresAtMs > now) {
+        alarms.push(reg);
+      }
+    }
+    const syncWatchers: SyncWatcherRegistration[] = [];
+    for (const byEndpoint of this.syncWatchers.values()) {
+      for (const watcher of byEndpoint.values()) {
+        if (watcher.expiresAtMs > now) {
+          syncWatchers.push(watcher);
+        }
+      }
+    }
+    return { version: 1, alarms, syncWatchers };
   }
 
   registerAlarm(input: RegisterAlarmInput): { id: string; expiresAtMs: number } {
@@ -296,6 +435,7 @@ export class WebPushService {
           existing.lastMovedNotifiedSec = input.arrivalSec;
         }
         existing.expiresAtMs = now + PUSH_ALARM_TTL_MS;
+        this.persister?.schedule();
         return { id: existing.id, expiresAtMs: existing.expiresAtMs };
       }
     }
@@ -322,11 +462,16 @@ export class WebPushService {
       createdAtMs: now,
       expiresAtMs,
     });
+    this.persister?.schedule();
     return { id, expiresAtMs };
   }
 
   removeAlarmById(id: string): boolean {
-    return this.alarms.delete(id);
+    const removed = this.alarms.delete(id);
+    if (removed) {
+      this.persister?.schedule();
+    }
+    return removed;
   }
 
   removeAlarmByTrip(endpoint: string, tripId: string): boolean {
@@ -336,6 +481,9 @@ export class WebPushService {
         this.alarms.delete(id);
         removed = true;
       }
+    }
+    if (removed) {
+      this.persister?.schedule();
     }
     return removed;
   }
@@ -370,6 +518,7 @@ export class WebPushService {
       createdAtMs: now,
       expiresAtMs: input.expiresAtMs,
     });
+    this.persister?.schedule();
   }
 
   removeSyncWatcher(code: string, endpoint: string): boolean {
@@ -379,6 +528,9 @@ export class WebPushService {
     const deleted = byEndpoint.delete(endpoint);
     if (byEndpoint.size === 0) {
       this.syncWatchers.delete(normalized);
+    }
+    if (deleted) {
+      this.persister?.schedule();
     }
     return deleted;
   }
@@ -418,10 +570,12 @@ export class WebPushService {
     const snapshot = this.snapshotStore.get();
     const clock = toServiceClock(new Date(now));
     const sends: Promise<void>[] = [];
+    let mutated = false;
 
     for (const reg of [...this.alarms.values()]) {
       if (reg.serviceDate < clock.serviceDate) {
         this.alarms.delete(reg.id);
+        mutated = true;
         continue;
       }
 
@@ -437,6 +591,7 @@ export class WebPushService {
       if (!stops || stops.length === 0) {
         if (reg.sawActiveTrip || tripOverlay?.canceled) {
           this.alarms.delete(reg.id);
+          mutated = true;
           sends.push(
             this.deliverSafely(
               reg.subscription,
@@ -454,15 +609,20 @@ export class WebPushService {
         continue;
       }
 
-      reg.sawActiveTrip = true;
+      if (!reg.sawActiveTrip) {
+        reg.sawActiveTrip = true;
+        mutated = true;
+      }
       const match = stops.find((s) => s.stationId === reg.stationId);
       if (!match) {
         this.alarms.delete(reg.id);
+        mutated = true;
         continue;
       }
 
       if (match.skipped) {
         this.alarms.delete(reg.id);
+        mutated = true;
         sends.push(
           this.deliverSafely(
             reg.subscription,
@@ -482,6 +642,7 @@ export class WebPushService {
       const alarmSec = match.arrivalSec - reg.leadMinutes * 60;
       if (alarmSec <= clock.timeSec) {
         this.alarms.delete(reg.id);
+        mutated = true;
         sends.push(
           this.deliverSafely(
             reg.subscription,
@@ -501,13 +662,18 @@ export class WebPushService {
       if (reg.lastArrivalSec === null) {
         reg.lastArrivalSec = match.arrivalSec;
         reg.lastMovedNotifiedSec = match.arrivalSec;
+        mutated = true;
       } else {
-        reg.lastArrivalSec = match.arrivalSec;
+        if (reg.lastArrivalSec !== match.arrivalSec) {
+          reg.lastArrivalSec = match.arrivalSec;
+          mutated = true;
+        }
         if (
           reg.lastMovedNotifiedSec !== null &&
           Math.abs(match.arrivalSec - reg.lastMovedNotifiedSec) >= 180
         ) {
           reg.lastMovedNotifiedSec = match.arrivalSec;
+          mutated = true;
           sends.push(
             this.deliverSafely(
               reg.subscription,
@@ -523,6 +689,10 @@ export class WebPushService {
           );
         }
       }
+    }
+
+    if (mutated) {
+      this.persister?.schedule();
     }
 
     await Promise.all(sends);
@@ -541,10 +711,12 @@ export class WebPushService {
     const now = this.nowMs();
     const stationNameFn = (id: string) => this.index.stationById.get(id)?.name ?? id;
     const sends: Promise<void>[] = [];
+    let pruned = false;
 
     for (const watcher of [...byEndpoint.values()]) {
       if (watcher.expiresAtMs <= now) {
         byEndpoint.delete(watcher.subscription.endpoint);
+        pruned = true;
         continue;
       }
 
@@ -559,25 +731,34 @@ export class WebPushService {
     if (byEndpoint.size === 0) {
       this.syncWatchers.delete(code);
     }
+    if (pruned) {
+      this.persister?.schedule();
+    }
 
     await Promise.all(sends);
   }
 
   pruneExpired(now: number = this.nowMs()): void {
+    let stateChanged = false;
     for (const [id, reg] of this.alarms.entries()) {
       if (reg.expiresAtMs <= now) {
         this.alarms.delete(id);
+        stateChanged = true;
       }
     }
     for (const [code, byEndpoint] of this.syncWatchers.entries()) {
       for (const [endpoint, watcher] of byEndpoint.entries()) {
         if (watcher.expiresAtMs <= now) {
           byEndpoint.delete(endpoint);
+          stateChanged = true;
         }
       }
       if (byEndpoint.size === 0) {
         this.syncWatchers.delete(code);
       }
+    }
+    if (stateChanged) {
+      this.persister?.schedule();
     }
     for (const [endpoint, timestamps] of this.testWindows.entries()) {
       const active = timestamps.filter((ts) => now - ts < TEST_PUSH_WINDOW_MS);
@@ -609,16 +790,23 @@ export class WebPushService {
   }
 
   private deleteEndpoint(endpoint: string): void {
+    let removed = false;
     for (const [id, reg] of this.alarms.entries()) {
       if (reg.subscription.endpoint === endpoint) {
         this.alarms.delete(id);
+        removed = true;
       }
     }
     for (const [code, byEndpoint] of this.syncWatchers.entries()) {
-      byEndpoint.delete(endpoint);
+      if (byEndpoint.delete(endpoint)) {
+        removed = true;
+      }
       if (byEndpoint.size === 0) {
         this.syncWatchers.delete(code);
       }
+    }
+    if (removed) {
+      this.persister?.schedule();
     }
   }
 

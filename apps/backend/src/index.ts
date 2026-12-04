@@ -10,6 +10,11 @@ async function main(): Promise<void> {
 
   const boundPort = await server.start(config.port);
   console.log(`tidebound-backend listening on http://localhost:${boundPort}`);
+  console.log(
+    config.stateDir
+      ? `State persistence enabled: ${config.stateDir}`
+      : "State persistence disabled (in-memory only)",
+  );
 
   const shutdown = async (signal: string) => {
     console.log(`Received ${signal}, shutting down...`);
