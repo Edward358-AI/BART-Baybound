@@ -248,10 +248,8 @@
   width: 100%;
 }
 
-.timeInput {
-  flex: 1;
-  min-width: 132px;
-  max-width: 220px;
+.timeInput,
+.carSelect {
   height: 44px;
   padding-inline: 12px;
   border-radius: var(--radius-control);
@@ -263,7 +261,30 @@
   transition: border-color var(--dur-1) var(--ease-out);
 }
 
-.timeInput:focus {
+.timeInput {
+  flex: 1;
+  min-width: 132px;
+  max-width: 220px;
+}
+
+.carSelectRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.carSelect {
+  min-width: 132px;
+  cursor: pointer;
+}
+
+.carSelect:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.timeInput:focus,
+.carSelect:focus {
   border-color: var(--text-1);
   outline: 2px solid var(--text-1);
   outline-offset: 2px;

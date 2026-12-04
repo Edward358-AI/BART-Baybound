@@ -6,7 +6,7 @@ import { ERROR_COPY } from "@tidebound/bart-ui";
 import { X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 
 import { MergeDiagram } from "@/components/transit/MergeDiagram";
 import {
@@ -77,6 +77,24 @@ const BUFFER_PRESETS: ReadonlyArray<{ label: string; minMinutes: number; maxMinu
   { label: "Flexible · 0–20m", minMinutes: 0, maxMinutes: 20 },
 ];
 
+function encodeCarPosition(car: SyncCarPosition | null | undefined): string {
+  if (!car) return "";
+  return car.mode === "zone" ? `zone:${car.value}` : `car:${car.car}`;
+}
+
+function decodeCarPosition(value: string, totalCars: number | null): SyncCarPosition | null {
+  if (value === "zone:front" || value === "zone:middle" || value === "zone:back") {
+    return { mode: "zone", value: value.slice(5) as "front" | "middle" | "back" };
+  }
+  if (value.startsWith("car:") && totalCars) {
+    const car = Number(value.slice(4));
+    if (Number.isInteger(car) && car >= 1 && car <= totalCars) {
+      return { mode: "car", car, totalCars };
+    }
+  }
+  return null;
+}
+
 function mergeByRevision(cur: SyncSession | null, next: SyncSession): SyncSession {
   if (cur && cur.code === next.code && next.revision < cur.revision) {
     return cur;
@@ -86,6 +104,7 @@ function mergeByRevision(cur: SyncSession | null, next: SyncSession): SyncSessio
 
 export function SyncRoomView({ code }: { code: string }) {
   const router = useRouter();
+  const carSelectId = useId();
   const { showToast, setActiveSync, clearActiveSync } = usePreferences();
   const { reportSnapshot, offline, setOffline } = useLiveData();
   const elapsedTickSec = useElapsedTickSec();
@@ -897,18 +916,8 @@ export function SyncRoomView({ code }: { code: string }) {
     void handleReadyTime(targetSec, `Ready at ${formatClockTime(targetSec)}`);
   };
 
-  const handleSelectCar = async (car: SyncCarPosition) => {
+  const handleSelectCar = async (nextCar: SyncCarPosition | null) => {
     if (!myRider || !myRiderToken || SAMPLE_DATA_ONLY) return;
-    const same =
-      myRider.carPosition &&
-      ((myRider.carPosition.mode === "zone" &&
-        car.mode === "zone" &&
-        myRider.carPosition.value === car.value) ||
-        (myRider.carPosition.mode === "car" &&
-          car.mode === "car" &&
-          myRider.carPosition.car === car.car &&
-          myRider.carPosition.totalCars === car.totalCars));
-    const nextCar: SyncCarPosition | null = same ? null : car;
     setCarBusy(true);
     try {
       const res = await updateSyncRider(normalized, myRider.id, myRiderToken, {
@@ -1432,53 +1441,48 @@ export function SyncRoomView({ code }: { code: string }) {
                             </Button>
                           )}
                         </div>
-                        <div
-                          className={styles.chipRow}
-                          role="group"
-                          aria-label="Which car are you in"
-                        >
-                          <span className="type-small" style={{ color: "var(--text-2)" }}>
-                            Car:
-                          </span>
-                          {(["front", "middle", "back"] as const).map((zone) => (
-                            <FilterChip
-                              key={zone}
-                              selected={
-                                myRider.carPosition?.mode === "zone" &&
-                                myRider.carPosition.value === zone
-                              }
-                              disabled={carBusy}
-                              onClick={() => void handleSelectCar({ mode: "zone", value: zone })}
-                            >
-                              {zone[0]!.toUpperCase() + zone.slice(1)}
-                            </FilterChip>
-                          ))}
-                          {myRider.liveTrainStatus?.trainLength &&
-                            myRider.liveTrainStatus.trainLength >= 2 &&
-                            myRider.liveTrainStatus.trainLength <= 10 &&
-                            Array.from(
-                              { length: myRider.liveTrainStatus.trainLength },
-                              (_, i) => i + 1,
-                            ).map((carNum) => (
-                              <FilterChip
-                                key={carNum}
-                                selected={
-                                  myRider.carPosition?.mode === "car" &&
-                                  myRider.carPosition.car === carNum
-                                }
+                        {(() => {
+                          const liveLength = myRider.liveTrainStatus?.trainLength;
+                          const carLength =
+                            liveLength && liveLength >= 2 && liveLength <= 10
+                              ? liveLength
+                              : myRider.carPosition?.mode === "car"
+                                ? myRider.carPosition.totalCars
+                                : null;
+                          return (
+                            <div className={styles.carSelectRow}>
+                              <label
+                                htmlFor={carSelectId}
+                                className="type-small"
+                                style={{ color: "var(--text-2)" }}
+                              >
+                                Car:
+                              </label>
+                              <select
+                                id={carSelectId}
+                                className={`${styles.carSelect} tnum`}
+                                value={encodeCarPosition(myRider.carPosition)}
                                 disabled={carBusy}
-                                onClick={() =>
-                                  void handleSelectCar({
-                                    mode: "car",
-                                    car: carNum,
-                                    totalCars: myRider.liveTrainStatus!.trainLength!,
-                                  })
+                                onChange={(e) =>
+                                  void handleSelectCar(decodeCarPosition(e.target.value, carLength))
                                 }
                               >
-                                {`#${carNum}`}
-                              </FilterChip>
-                            ))}
-                        </div>
+                                <option value="">Not set</option>
+                                <option value="zone:front">Front</option>
+                                <option value="zone:middle">Middle</option>
+                                <option value="zone:back">Back</option>
+                                {carLength &&
+                                  Array.from({ length: carLength }, (_, i) => i + 1).map(
+                                    (carNum) => (
+                                      <option key={carNum} value={`car:${carNum}`}>
+                                        {`#${carNum}`}
+                                      </option>
+                                    ),
+                                  )}
+                              </select>
+                            </div>
+                          );
+                        })()}
                       </div>
                     )}
 
