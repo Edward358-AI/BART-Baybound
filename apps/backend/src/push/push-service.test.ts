@@ -546,6 +546,97 @@ describe("WebPushService", () => {
     expect(noSvcSent[0]!.title).toBe("No service right now");
     expect(noSvcSent[0]!.body).toContain("Fremont");
 
+    // 3-rider BROKEN attribution, CHANGE_REQUESTED (host-only), and RIDER_KICKED
+    const groupSent: Array<{ endpoint: string; payload: PushNotificationPayload }> = [];
+    const groupService = new WebPushService({
+      staticData,
+      snapshotStore: new InMemorySnapshotStore(),
+      nowMs: () => nowMs,
+      sendFn: async (sub, raw) => {
+        groupSent.push({
+          endpoint: sub.endpoint,
+          payload: JSON.parse(raw) as PushNotificationPayload,
+        });
+      },
+    });
+    groupService.registerSyncWatcher({
+      code: "GRP345",
+      riderId: "rider-1",
+      subscription: makeSubscription("g1"),
+      expiresAtMs: nowMs + 300_000,
+    });
+    groupService.registerSyncWatcher({
+      code: "GRP345",
+      riderId: "rider-2",
+      subscription: makeSubscription("g2"),
+      expiresAtMs: nowMs + 300_000,
+    });
+    groupService.registerSyncWatcher({
+      code: "GRP345",
+      riderId: "rider-3",
+      subscription: makeSubscription("g3"),
+      expiresAtMs: nowMs + 300_000,
+    });
+    const grpSession: SyncSession = {
+      code: "GRP345",
+      createdAtMs: nowMs,
+      updatedAtMs: nowMs,
+      expiresAtMs: nowMs + 300_000,
+      hostRiderId: "rider-1",
+      isLocked: false,
+      revision: 1,
+      riders: [
+        { id: "rider-1", label: "Alex", origin: "ROCK", joinedAtMs: nowMs },
+        { id: "rider-2", label: "Bob", origin: "19TH", joinedAtMs: nowMs },
+        { id: "rider-3", label: "Carol", origin: "OAKL", joinedAtMs: nowMs },
+      ],
+      padding: { minMinutes: 5, maxMinutes: 8 },
+      status: "BROKEN",
+      itinerary: null,
+      lastSnapshotVersion: 1,
+      lastBreakReasons: [
+        {
+          riderId: "rider-3",
+          kind: "TRIP_CANCELED",
+          message: "Carol's train canceled",
+        },
+      ],
+    };
+    await groupService.notifySyncEvent({
+      event: "BROKEN",
+      code: "GRP345",
+      session: grpSession,
+      itinerary: null,
+      brokenItinerary: {} as SyncItinerary,
+      reasons: grpSession.lastBreakReasons,
+    });
+    const r1Broken = groupSent.find((s) => s.endpoint.endsWith("/g1"));
+    expect(r1Broken?.payload.body).toContain("Carol");
+
+    groupSent.length = 0;
+    await groupService.notifySyncEvent({
+      event: "CHANGE_REQUESTED",
+      code: "GRP345",
+      session: grpSession,
+      itinerary: null,
+      changeSummary: "Bob suggested Powell St",
+    });
+    expect(groupSent).toHaveLength(1);
+    expect(groupSent[0]!.endpoint).toContain("/g1");
+
+    groupSent.length = 0;
+    await groupService.notifySyncEvent({
+      event: "RIDER_KICKED",
+      code: "GRP345",
+      session: grpSession,
+      itinerary: null,
+      kickedRiderId: "rider-3",
+      kickedByLabel: "Alex",
+      changeSummary: "Carol was removed by Alex",
+    });
+    const r3Kicked = groupSent.find((s) => s.endpoint.endsWith("/g3"));
+    expect(r3Kicked?.payload.title).toBe("Removed from Train Sync");
+
     // Corrupt state file never throws on startup
     const corruptFilePath = path.join(dir, "corrupt-push.json");
     writeFileSync(corruptFilePath, "{broken", "utf8");

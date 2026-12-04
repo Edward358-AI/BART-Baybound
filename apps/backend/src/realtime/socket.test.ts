@@ -63,7 +63,10 @@ describe("socket.io realtime sync & train tracking", () => {
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ origin: "ROCK", destination: "EMBR" }),
       });
-      const { session } = (await createRes.json()) as { session: { code: string } };
+      const { session, riderToken } = (await createRes.json()) as {
+        session: { code: string };
+        riderToken: string;
+      };
       const code = session.code;
 
       await fetch(`${baseUrl}/v1/sync/${code}/join`, {
@@ -97,7 +100,7 @@ describe("socket.io realtime sync & train tracking", () => {
 
       const planRes = await fetch(`${baseUrl}/v1/sync/${code}/plan`, {
         method: "POST",
-        headers: { "content-type": "application/json" },
+        headers: { "content-type": "application/json", "x-rider-token": riderToken },
         body: JSON.stringify({}),
       });
       expect(planRes.status).toBe(200);

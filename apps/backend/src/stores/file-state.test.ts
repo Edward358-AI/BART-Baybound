@@ -119,4 +119,25 @@ describe("file state persistence", () => {
     expect(loadConfig({ STATE_DIR: "OFF" }).stateDir).toBeNull();
     expect(loadConfig({ VITEST: "true" }).stateDir).toBeNull();
   });
+
+  it("ignores malformed persisted sessions with empty riders array on reload", () => {
+    const dir = makeTempDir();
+    const filePath = path.join(dir, "sessions.json");
+    const nowMs = 1_000_000;
+    writeFileSync(
+      filePath,
+      JSON.stringify({
+        version: 1,
+        sessions: [
+          {
+            ...makeSession("EMPTY1", nowMs, 3600_000),
+            riders: [],
+          },
+        ],
+      }),
+      "utf8",
+    );
+    const store = new InMemorySessionStore({ filePath, nowMs: () => nowMs });
+    expect(store.get("EMPTY1", nowMs)).toBeNull();
+  });
 });

@@ -276,15 +276,28 @@ describe("REST /v1 routes", () => {
       const createSyncBody = (await createSyncRes.json()) as {
         session: { code: string; status: string; riders: Array<{ id: string }> };
         riderId: string;
+        riderToken: string;
       };
       const code = createSyncBody.session.code;
       expect(code).toMatch(/^[A-Z0-9]{6}$/);
       expect(createSyncBody.session.status).toBe("WAITING");
 
-      // Planning with < 2 riders fails cleanly
+      // Planning without x-rider-token returns 401; with token and < 2 riders returns 400
+      expect(
+        (
+          await fetch(`${baseUrl}/v1/sync/${code}/plan`, {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({}),
+          })
+        ).status,
+      ).toBe(401);
       const earlyPlanRes = await fetch(`${baseUrl}/v1/sync/${code}/plan`, {
         method: "POST",
-        headers: { "content-type": "application/json" },
+        headers: {
+          "content-type": "application/json",
+          "x-rider-token": createSyncBody.riderToken,
+        },
         body: JSON.stringify({}),
       });
       expect(earlyPlanRes.status).toBe(400);
@@ -295,10 +308,28 @@ describe("REST /v1 routes", () => {
         body: JSON.stringify({ origin: "19TH", label: "Bob" }),
       });
       expect(joinRes.status).toBe(200);
+      const joinBody = (await joinRes.json()) as { riderToken: string };
+
+      // Non-host cannot override destination via /plan (403)
+      expect(
+        (
+          await fetch(`${baseUrl}/v1/sync/${code}/plan`, {
+            method: "POST",
+            headers: {
+              "content-type": "application/json",
+              "x-rider-token": joinBody.riderToken,
+            },
+            body: JSON.stringify({ destination: "POWL" }),
+          })
+        ).status,
+      ).toBe(403);
 
       const planRes = await fetch(`${baseUrl}/v1/sync/${code}/plan`, {
         method: "POST",
-        headers: { "content-type": "application/json" },
+        headers: {
+          "content-type": "application/json",
+          "x-rider-token": createSyncBody.riderToken,
+        },
         body: JSON.stringify({}),
       });
       expect(planRes.status).toBe(200);
@@ -557,6 +588,7 @@ describe("REST /v1 routes", () => {
       const created = (await createSyncRes.json()) as {
         session: { code: string };
         riderId: string;
+        riderToken: string;
       };
       await fetch(`${baseUrl}/v1/sync/${created.session.code}/join`, {
         method: "POST",
@@ -572,11 +604,15 @@ describe("REST /v1 routes", () => {
       expect(syncPushRes.status).toBe(201);
       expect(pushService.syncWatcherCount(created.session.code)).toBe(1);
 
-      await fetch(`${baseUrl}/v1/sync/${created.session.code}/plan`, {
+      const planPushRes = await fetch(`${baseUrl}/v1/sync/${created.session.code}/plan`, {
         method: "POST",
-        headers: { "content-type": "application/json" },
+        headers: {
+          "content-type": "application/json",
+          "x-rider-token": created.riderToken,
+        },
         body: JSON.stringify({ serviceDate, timeSec: nowSec }),
       });
+      expect(planPushRes.status).toBe(200);
       await new Promise((r) => setTimeout(r, 20));
       expect(delivered.some((p) => p.kind === "sync")).toBe(true);
 
@@ -765,7 +801,7 @@ describe("REST /v1 routes", () => {
           headers: { "content-type": "application/json" },
           body: JSON.stringify({ origin: "ROCK", destination: "EMBR" }),
         })
-      ).json()) as { session: { code: string } };
+      ).json()) as { session: { code: string }; riderToken: string };
       await fetch(`${dayUrl}/v1/sync/${created.session.code}/join`, {
         method: "POST",
         headers: { "content-type": "application/json" },
@@ -774,7 +810,10 @@ describe("REST /v1 routes", () => {
       // Request a 1:30 AM/2:30 AM plan service window cleanly on /plan
       const noSvcRes = await fetch(`${dayUrl}/v1/sync/${created.session.code}/plan`, {
         method: "POST",
-        headers: { "content-type": "application/json" },
+        headers: {
+          "content-type": "application/json",
+          "x-rider-token": created.riderToken,
+        },
         body: JSON.stringify({ timeSec: 26 * 3600 + 1800 }),
       });
       expect(noSvcRes.status).toBe(200);
@@ -981,6 +1020,68 @@ describe("REST /v1 routes", () => {
       });
       expect(endRes.status).toBe(200);
       expect((await fetch(`${baseUrl}/v1/sync/${code}`)).status).toBe(404);
+
+      // 9. Request decline, requester self-cancel, and last rider leaving deletes the room
+      const soloRes = (await (
+        await fetch(`${baseUrl}/v1/sync`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ origin: "ROCK", destination: "EMBR", label: "SoloHost" }),
+        })
+      ).json()) as { session: { code: string }; riderToken: string };
+      const soloCode = soloRes.session.code;
+      const g2 = (await (
+        await fetch(`${baseUrl}/v1/sync/${soloCode}/join`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ origin: "19TH", label: "SoloGuest" }),
+        })
+      ).json()) as { riderId: string; riderToken: string };
+
+      const decReq = (await (
+        await fetch(`${baseUrl}/v1/sync/${soloCode}/requests`, {
+          method: "POST",
+          headers: { "content-type": "application/json", "x-rider-token": g2.riderToken },
+          body: JSON.stringify({ destination: "POWL" }),
+        })
+      ).json()) as { request: { id: string } };
+      const declined = await fetch(
+        `${baseUrl}/v1/sync/${soloCode}/requests/${decReq.request.id}/resolve`,
+        {
+          method: "POST",
+          headers: { "content-type": "application/json", "x-rider-token": soloRes.riderToken },
+          body: JSON.stringify({ decision: "DECLINE" }),
+        },
+      );
+      expect(declined.status).toBe(200);
+
+      const selfReq = (await (
+        await fetch(`${baseUrl}/v1/sync/${soloCode}/requests`, {
+          method: "POST",
+          headers: { "content-type": "application/json", "x-rider-token": g2.riderToken },
+          body: JSON.stringify({ destination: "MONT" }),
+        })
+      ).json()) as { request: { id: string } };
+      const canceledSelf = await fetch(
+        `${baseUrl}/v1/sync/${soloCode}/requests/${selfReq.request.id}`,
+        { method: "DELETE", headers: { "x-rider-token": g2.riderToken } },
+      );
+      expect(canceledSelf.status).toBe(200);
+
+      const kickLast = await fetch(`${baseUrl}/v1/sync/${soloCode}/riders/${g2.riderId}`, {
+        method: "DELETE",
+        headers: { "x-rider-token": soloRes.riderToken },
+      });
+      expect(kickLast.status).toBe(200);
+      const leaveLast = await fetch(`${baseUrl}/v1/sync/${soloCode}/riders/rider-1`, {
+        method: "DELETE",
+        headers: { "x-rider-token": soloRes.riderToken },
+      });
+      expect(leaveLast.status).toBe(200);
+      expect((await leaveLast.json()) as { deletedRoom: boolean }).toMatchObject({
+        deletedRoom: true,
+      });
+      expect((await fetch(`${baseUrl}/v1/sync/${soloCode}`)).status).toBe(404);
     } finally {
       await server.close();
     }

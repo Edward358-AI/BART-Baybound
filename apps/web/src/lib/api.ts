@@ -501,6 +501,7 @@ export async function planSyncSession(
     padding?: SyncPadding;
     fareCategory?: FareCategoryKey;
   },
+  riderToken?: string | null,
 ): Promise<{
   session: SyncSession;
   itinerary: SyncItinerary | null;
@@ -512,6 +513,7 @@ export async function planSyncSession(
     snapshot: SnapshotMeta;
   }>(`/v1/sync/${encodeCode(code)}/plan`, {
     method: "POST",
+    headers: tokenHeaders(riderToken),
     body: JSON.stringify(params ?? {}),
   });
 }

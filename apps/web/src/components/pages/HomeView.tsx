@@ -39,7 +39,7 @@ import { useHydratedReducedMotion } from "@/lib/motion";
 import { readStoredSyncSession, writeStoredSyncSession } from "@/lib/offline-store";
 import { useClockNowMs, useElapsedTickSec, usePreferences } from "@/lib/preferences";
 import { subscribeSyncSession } from "@/lib/realtime";
-import { clearStoredRiderId, readStoredRiderId } from "@/lib/sync-storage";
+import { clearStoredRiderCredentials, readStoredRiderId } from "@/lib/sync-storage";
 import type { SyncSession } from "@/lib/types";
 
 import styles from "./HomeView.module.css";
@@ -113,6 +113,13 @@ export function HomeView() {
       .then((res) => {
         if (cancelled) return;
         reportSnapshot(res.snapshot);
+        const storedRider = readStoredRiderId(activeSyncCode);
+        if (storedRider && !res.session.riders.some((r) => r.id === storedRider)) {
+          clearActiveSync(activeSyncCode);
+          clearStoredRiderCredentials(activeSyncCode);
+          setActiveSyncSession(null);
+          return;
+        }
         writeStoredSyncSession(res.session);
         setActiveSync(res.session.code, res.session.expiresAtMs);
         setActiveSyncSession(res.session);
@@ -121,7 +128,7 @@ export function HomeView() {
         if (cancelled || controller.signal.aborted) return;
         if (err instanceof ApiError && err.status === 404) {
           clearActiveSync(activeSyncCode);
-          clearStoredRiderId(activeSyncCode);
+          clearStoredRiderCredentials(activeSyncCode);
           setActiveSyncSession(null);
         }
       });
@@ -136,6 +143,18 @@ export function HomeView() {
       onUpdate: (payload) => {
         if (cancelled) return;
         reportSnapshot(payload.snapshot);
+        const storedRider = readStoredRiderId(activeSyncCode);
+        if (
+          payload.event === "ROOM_ENDED" ||
+          (payload.event === "RIDER_KICKED" &&
+            payload.kickedRiderId &&
+            payload.kickedRiderId === storedRider)
+        ) {
+          clearActiveSync(activeSyncCode);
+          clearStoredRiderCredentials(activeSyncCode);
+          setActiveSyncSession(null);
+          return;
+        }
         writeStoredSyncSession(payload.session);
         setActiveSyncSession(payload.session);
       },

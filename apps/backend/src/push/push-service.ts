@@ -181,7 +181,10 @@ function formatSyncBreakPushText(
   if (!reason) return "A delay broke your planned connection.";
   const selfId = riderId ?? session.riders[0]?.id;
   const isSelf = selfId ? reason.riderId === selfId : false;
-  const friend = session.riders.find((r) => r.id !== selfId);
+  const actor =
+    session.riders.find((r) => r.id === reason.riderId) ??
+    session.riders.find((r) => r.id !== selfId);
+  const friend = isSelf ? session.riders.find((r) => r.id !== selfId) : actor;
   const trainSubject = isSelf
     ? "Your train"
     : friend?.label

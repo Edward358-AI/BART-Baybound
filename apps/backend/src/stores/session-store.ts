@@ -37,7 +37,7 @@ function isValidPersistedSession(raw: unknown, nowMs: number): raw is SyncSessio
   ) {
     return false;
   }
-  if (!Array.isArray(s.riders)) return false;
+  if (!Array.isArray(s.riders) || s.riders.length === 0) return false;
   if (!s.padding || typeof s.padding !== "object") return false;
   if (typeof s.status !== "string" || !VALID_SYNC_STATUSES.has(s.status as SyncSessionStatus)) {
     return false;

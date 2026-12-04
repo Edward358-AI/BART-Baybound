@@ -121,8 +121,12 @@ export function SyncRoomView({ code }: { code: string }) {
     setSyncPushEnv(detectPushEnvironment());
   }, []);
 
+  const isRecognizedRider = Boolean(
+    session && myRiderId && session.riders.some((r) => r.id === myRiderId),
+  );
+
   useEffect(() => {
-    if (SAMPLE_DATA_ONLY || !isParticipant || !session) return;
+    if (SAMPLE_DATA_ONLY || !isRecognizedRider || !session?.code) return;
     const env = detectPushEnvironment();
     setSyncPushEnv(env);
     if (
@@ -134,7 +138,7 @@ export function SyncRoomView({ code }: { code: string }) {
         if (ok) setSyncPushActive(true);
       });
     }
-  }, [isParticipant, myRiderId, normalized, session]);
+  }, [isRecognizedRider, myRiderId, normalized, session?.code]);
 
   useEffect(() => {
     if (SAMPLE_DATA_ONLY) {
@@ -168,6 +172,12 @@ export function SyncRoomView({ code }: { code: string }) {
         );
         if (recognized) {
           setActiveSync(res.session.code, res.session.expiresAtMs);
+        } else if (storedRider) {
+          clearActiveSync(normalized);
+          clearStoredRiderCredentials(normalized);
+          setMyRiderId(null);
+          setMyRiderToken(null);
+          myRiderIdRef.current = null;
         }
         setIsParticipant(recognized || res.session.isLocked || res.session.riders.length >= 5);
         setLoading(false);
@@ -383,7 +393,6 @@ export function SyncRoomView({ code }: { code: string }) {
     () => (myRiderId ? (session?.riders.find((r) => r.id === myRiderId) ?? null) : null),
     [myRiderId, session],
   );
-  const isRecognizedRider = Boolean(myRider);
   const isHost = Boolean(session && myRider && session.hostRiderId === myRider.id);
 
   const handleLeaveSync = async () => {
@@ -604,8 +613,8 @@ export function SyncRoomView({ code }: { code: string }) {
       setMyRiderToken(joined.riderToken);
       setIsParticipant(true);
       setWatchOnly(false);
-      if (joined.session.riders.length >= 2 && !joined.session.itinerary) {
-        const planned = await planSyncSession(normalized);
+      if (joined.session.status === "WAITING" && joined.session.riders.length >= 2) {
+        const planned = await planSyncSession(normalized, undefined, joined.riderToken);
         reportSnapshot(planned.snapshot);
         setSession(planned.session);
       } else {
@@ -636,7 +645,7 @@ export function SyncRoomView({ code }: { code: string }) {
     }
 
     try {
-      const res = await planSyncSession(normalized);
+      const res = await planSyncSession(normalized, undefined, myRiderToken);
       reportSnapshot(res.snapshot);
       setSession((cur) => ({
         ...res.session,
@@ -761,7 +770,7 @@ export function SyncRoomView({ code }: { code: string }) {
   const riderJoinedCount = session.riders.length;
   const showCountdown =
     Boolean(displayRider && firstLeg && boardInMinutes !== null) && session.status !== "WAITING";
-  const pendingReq = session.pendingRequests?.[0] ?? null;
+  const pendingRequests = session.pendingRequests ?? [];
 
   return (
     <div className={`container ${styles.page}`}>
@@ -802,8 +811,13 @@ export function SyncRoomView({ code }: { code: string }) {
             </div>
           )}
 
-          {pendingReq && (
-            <div className={styles.controlCard} role="region" aria-label="Destination suggestion">
+          {pendingRequests.map((pendingReq) => (
+            <div
+              key={pendingReq.id}
+              className={styles.controlCard}
+              role="region"
+              aria-label="Destination suggestion"
+            >
               <p className="type-small-strong">
                 {pendingReq.riderLabel} suggested{" "}
                 {pendingReq.destination ? getStationName(pendingReq.destination) : "no destination"}
@@ -841,7 +855,7 @@ export function SyncRoomView({ code }: { code: string }) {
                 )}
               </div>
             </div>
-          )}
+          ))}
 
           {(offline || socketDisconnected) && (
             <p className="type-small" style={{ color: "var(--text-2)" }}>

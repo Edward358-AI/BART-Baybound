@@ -177,7 +177,7 @@ export const SITE_METADATA = {
   defaultDescription: TAGLINE,
   syncTitle: "Join my Tidebound sync",
   syncDescription: (spacedCode: string) =>
-    `Code ${spacedCode}. Pick your station and Tidebound puts you both on the same train.`,
+    `Code ${spacedCode}. Pick your station and Tidebound puts everyone on the same train.`,
   stationTitle: (stationName: string) => `${stationName} departures`,
   stationDescription: "Live trains, platforms, and timetable.",
   planTitle: (originName: string, destinationName: string) => `${originName} to ${destinationName}`,

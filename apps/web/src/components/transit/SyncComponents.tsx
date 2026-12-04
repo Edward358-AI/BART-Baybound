@@ -61,7 +61,7 @@ export function SyncStatusBanner({
         headline = "Plan updated";
         const scheduled = formatClockTime(firstLeg.scheduledDepartureSec);
         const actual = formatClockTime(localPlan.departureSec);
-        supporting = `Board at ${actual} instead of ${scheduled}. Same train as your friend.`;
+        supporting = `Board at ${actual} instead of ${scheduled}. Same train as the group.`;
       }
     } else {
       headline = "Plan updated";

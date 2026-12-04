@@ -944,11 +944,9 @@ export function createV1Router(deps: V1RouterDeps): Router {
       return;
     }
     if (session.riders.length >= MAX_RIDERS_PER_SYNC_SESSION) {
-      res
-        .status(400)
-        .json({
-          error: `Sync room is full (${MAX_RIDERS_PER_SYNC_SESSION}/${MAX_RIDERS_PER_SYNC_SESSION} riders)`,
-        });
+      res.status(400).json({
+        error: `Sync room is full (${MAX_RIDERS_PER_SYNC_SESSION}/${MAX_RIDERS_PER_SYNC_SESSION} riders)`,
+      });
       return;
     }
 
@@ -1048,12 +1046,6 @@ export function createV1Router(deps: V1RouterDeps): Router {
 
   // PATCH /v1/sync/:code (Host-only room settings & lock)
   router.patch("/sync/:code", (req, res) => {
-    const parsed = patchSyncSchema.safeParse(req.body);
-    if (!parsed.success) {
-      sendValidationError(res, parsed.error);
-      return;
-    }
-
     const now = nowMs();
     const code = String(req.params.code ?? "")
       .trim()
@@ -1065,6 +1057,12 @@ export function createV1Router(deps: V1RouterDeps): Router {
     }
     const actorId = requireHost(res, session, req);
     if (!actorId) return;
+
+    const parsed = patchSyncSchema.safeParse(req.body);
+    if (!parsed.success) {
+      sendValidationError(res, parsed.error);
+      return;
+    }
 
     const body = parsed.data;
     const nextDest =
@@ -1211,12 +1209,6 @@ export function createV1Router(deps: V1RouterDeps): Router {
 
   // POST /v1/sync/:code/host (Host-only manual host transfer)
   router.post("/sync/:code/host", (req, res) => {
-    const parsed = transferHostSchema.safeParse(req.body);
-    if (!parsed.success) {
-      sendValidationError(res, parsed.error);
-      return;
-    }
-
     const now = nowMs();
     const code = String(req.params.code ?? "")
       .trim()
@@ -1228,6 +1220,12 @@ export function createV1Router(deps: V1RouterDeps): Router {
     }
     const actorId = requireHost(res, session, req);
     if (!actorId) return;
+
+    const parsed = transferHostSchema.safeParse(req.body);
+    if (!parsed.success) {
+      sendValidationError(res, parsed.error);
+      return;
+    }
 
     const nextHost = session.riders.find((r) => r.id === parsed.data.nextHostRiderId);
     if (!nextHost) {
@@ -1258,12 +1256,6 @@ export function createV1Router(deps: V1RouterDeps): Router {
 
   // PATCH /v1/sync/:code/riders/:riderId (Self-only rider station/name/time edit)
   router.patch("/sync/:code/riders/:riderId", (req, res) => {
-    const parsed = patchRiderSchema.safeParse(req.body);
-    if (!parsed.success) {
-      sendValidationError(res, parsed.error);
-      return;
-    }
-
     const now = nowMs();
     const code = String(req.params.code ?? "")
       .trim()
@@ -1274,12 +1266,19 @@ export function createV1Router(deps: V1RouterDeps): Router {
       res.status(404).json({ error: `Sync session "${code}" not found or expired` });
       return;
     }
+    if (!requireSelf(res, session, targetRiderId, req)) return;
+
     const existingRider = session.riders.find((r) => r.id === targetRiderId);
     if (!existingRider) {
       res.status(404).json({ error: `Rider "${targetRiderId}" not found in sync` });
       return;
     }
-    if (!requireSelf(res, session, targetRiderId, req)) return;
+
+    const parsed = patchRiderSchema.safeParse(req.body);
+    if (!parsed.success) {
+      sendValidationError(res, parsed.error);
+      return;
+    }
 
     const nextOrigin = parsed.data.origin?.trim().toUpperCase() ?? existingRider.origin;
     if (!validateSyncStations(res, { origin: nextOrigin })) {
@@ -1380,13 +1379,14 @@ export function createV1Router(deps: V1RouterDeps): Router {
       res.status(404).json({ error: `Sync session "${code}" not found or expired` });
       return;
     }
+    const actorId = requireSelfOrHost(res, session, targetRiderId, req);
+    if (!actorId) return;
+
     const targetRider = session.riders.find((r) => r.id === targetRiderId);
     if (!targetRider) {
       res.status(404).json({ error: `Rider "${targetRiderId}" not found in sync` });
       return;
     }
-    const actorId = requireSelfOrHost(res, session, targetRiderId, req);
-    if (!actorId) return;
 
     const isKick = actorId === session.hostRiderId && actorId !== targetRiderId;
     const actorLabel = session.riders.find((r) => r.id === actorId)?.label ?? "Host";
@@ -1462,12 +1462,6 @@ export function createV1Router(deps: V1RouterDeps): Router {
 
   // POST /v1/sync/:code/requests (Non-host rider suggests destination change)
   router.post("/sync/:code/requests", (req, res) => {
-    const parsed = createRequestSchema.safeParse(req.body);
-    if (!parsed.success) {
-      sendValidationError(res, parsed.error);
-      return;
-    }
-
     const now = nowMs();
     const code = String(req.params.code ?? "")
       .trim()
@@ -1481,6 +1475,12 @@ export function createV1Router(deps: V1RouterDeps): Router {
     if (!actorId) return;
     if (actorId === session.hostRiderId) {
       res.status(400).json({ error: "Host can update the destination directly" });
+      return;
+    }
+
+    const parsed = createRequestSchema.safeParse(req.body);
+    if (!parsed.success) {
+      sendValidationError(res, parsed.error);
       return;
     }
 
@@ -1576,12 +1576,6 @@ export function createV1Router(deps: V1RouterDeps): Router {
 
   // POST /v1/sync/:code/requests/:requestId/resolve (Host approve/decline)
   router.post("/sync/:code/requests/:requestId/resolve", (req, res) => {
-    const parsed = resolveRequestSchema.safeParse(req.body);
-    if (!parsed.success) {
-      sendValidationError(res, parsed.error);
-      return;
-    }
-
     const now = nowMs();
     const code = String(req.params.code ?? "")
       .trim()
@@ -1594,6 +1588,12 @@ export function createV1Router(deps: V1RouterDeps): Router {
     }
     const actorId = requireHost(res, session, req);
     if (!actorId) return;
+
+    const parsed = resolveRequestSchema.safeParse(req.body);
+    if (!parsed.success) {
+      sendValidationError(res, parsed.error);
+      return;
+    }
 
     const target = (session.pendingRequests ?? []).find((r) => r.id === requestId);
     if (!target) {
@@ -1661,12 +1661,18 @@ export function createV1Router(deps: V1RouterDeps): Router {
       res.status(404).json({ error: `Sync session "${code}" not found or expired` });
       return;
     }
+    const actorId = authenticateRider(res, code, req);
+    if (!actorId) return;
+
     const target = (session.pendingRequests ?? []).find((r) => r.id === requestId);
     if (!target) {
       res.status(404).json({ error: `Change request "${requestId}" not found` });
       return;
     }
-    if (!requireSelf(res, session, target.riderId, req)) return;
+    if (actorId !== target.riderId) {
+      res.status(403).json({ error: "You can only cancel your own destination suggestion" });
+      return;
+    }
 
     const summary = `${target.riderLabel} canceled their destination suggestion`;
     const saved = sessionStore.save({
@@ -1691,12 +1697,6 @@ export function createV1Router(deps: V1RouterDeps): Router {
 
   // POST /v1/sync/:code/plan
   router.post("/sync/:code/plan", (req, res) => {
-    const parsed = planSyncBodySchema.safeParse(req.body);
-    if (!parsed.success) {
-      sendValidationError(res, parsed.error);
-      return;
-    }
-
     const now = nowMs();
     const code = String(req.params.code ?? "")
       .trim()
@@ -1706,12 +1706,26 @@ export function createV1Router(deps: V1RouterDeps): Router {
       res.status(404).json({ error: `Sync session "${code}" not found or expired` });
       return;
     }
+    const actorId = authenticateRider(res, code, req);
+    if (!actorId) return;
+
+    const parsed = planSyncBodySchema.safeParse(req.body);
+    if (!parsed.success) {
+      sendValidationError(res, parsed.error);
+      return;
+    }
     if (session.riders.length < 2) {
       res.status(400).json({ error: "At least 2 riders must join before planning sync" });
       return;
     }
 
     const body = parsed.data ?? {};
+    const overridesRoomSettings =
+      body.destination !== undefined || body.nexusHint !== undefined || body.padding !== undefined;
+    if (overridesRoomSettings && actorId !== session.hostRiderId) {
+      res.status(403).json({ error: "Only the host can change room destination or buffer" });
+      return;
+    }
     const destination =
       body.destination !== undefined ? body.destination.trim().toUpperCase() : session.destination;
     const nexusHint =

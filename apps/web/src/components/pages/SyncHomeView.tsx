@@ -19,12 +19,18 @@ import {
   getSyncSession,
   joinSyncSession,
   planSyncSession,
+  removeSyncRider,
 } from "@/lib/api";
 import { formatEpochClockTime, formatShareCode, normalizeShareCodeInput } from "@/lib/format";
 import { SAMPLE_DATA_ONLY, SYNC_PREVIEW_LINKS } from "@/lib/mock-data";
 import { useActiveSync, usePreferences } from "@/lib/preferences";
 import { unregisterSyncPush } from "@/lib/push";
-import { clearStoredRiderCredentials, writeStoredRiderCredentials } from "@/lib/sync-storage";
+import {
+  clearStoredRiderCredentials,
+  readStoredRiderId,
+  readStoredRiderToken,
+  writeStoredRiderCredentials,
+} from "@/lib/sync-storage";
 import type { SyncSession } from "@/lib/types";
 import { useSyncAvailabilityCheck } from "@/lib/use-sync-check";
 
@@ -181,8 +187,8 @@ export function SyncHomeView() {
       });
       writeStoredRiderCredentials(normalizedCode, joined.riderId, joined.riderToken);
       setActiveSync(joined.session.code, joined.session.expiresAtMs);
-      if (joined.session.riders.length >= 2 && !joined.session.itinerary) {
-        await planSyncSession(normalizedCode);
+      if (joined.session.status === "WAITING" && joined.session.riders.length >= 2) {
+        await planSyncSession(normalizedCode, undefined, joined.riderToken);
       }
       router.push(`/sync/${normalizedCode}`);
     } catch (err) {
@@ -223,6 +229,11 @@ export function SyncHomeView() {
               onClick={() => {
                 if (!SAMPLE_DATA_ONLY) {
                   void unregisterSyncPush(activeSync.code);
+                  const rId = readStoredRiderId(activeSync.code);
+                  const rTok = readStoredRiderToken(activeSync.code);
+                  if (rId && rTok) {
+                    void removeSyncRider(activeSync.code, rId, rTok).catch(() => {});
+                  }
                 }
                 clearStoredRiderCredentials(activeSync.code);
                 clearActiveSync(activeSync.code);
@@ -267,7 +278,7 @@ export function SyncHomeView() {
 
           <TextInput
             label="Your name"
-            placeholder="Shown to your friend"
+            placeholder="Shown to the group"
             value={startName}
             onChange={(e) => setStartName(e.target.value)}
           />
@@ -383,7 +394,7 @@ export function SyncHomeView() {
 
               <TextInput
                 label="Your name"
-                placeholder="Shown to your friend"
+                placeholder="Shown to the group"
                 value={joinName}
                 onChange={(e) => setJoinName(e.target.value)}
               />

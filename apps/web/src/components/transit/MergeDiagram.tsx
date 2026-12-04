@@ -62,7 +62,7 @@ export function MergeDiagram({
   const labelsX = xLast + 28;
   const bendSize = Math.max(8, Math.round((xLast - xFirst) / 2));
 
-  const rowStep = n <= 2 ? 62 : 52;
+  const rowStep = n <= 2 ? 62 : 58;
   const yStartByIdx = riders.map((_, idx) => 46 + idx * rowStep);
   const yMeetPre = yStartByIdx[n - 1]! + 44;
   const yMeet = yMeetPre + bendSize;
@@ -163,7 +163,7 @@ export function MergeDiagram({
               x={labelsX}
               y={yStart - 12}
               width={svgWidth - labelsX}
-              height={28}
+              height={46}
             >
               <div className={styles.nodeLabelRow}>
                 <ChangedValue
@@ -214,7 +214,7 @@ export function MergeDiagram({
         </foreignObject>
 
         {hasSharedLeg && destName && (
-          <foreignObject x={labelsX} y={yDest - 12} width={svgWidth - labelsX} height={28}>
+          <foreignObject x={labelsX} y={yDest - 12} width={svgWidth - labelsX} height={46}>
             <div className={styles.nodeLabelRow}>
               <ChangedValue
                 changed={changedFields?.arrivalTime}

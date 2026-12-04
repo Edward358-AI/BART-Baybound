@@ -402,5 +402,68 @@ describe("planSync & replanSync (real BART dataset invariants)", () => {
       expect(r.legs.length).toBeGreaterThanOrEqual(1);
       expect(r.legs[r.legs.length - 1]!.destinationStationId).toBe("EMBR");
     }
+
+    // lockedTrip with maxTransfersPerRider: 1 transferring at MCAR onto cross-branch rider + replanSync
+    const crossBase = planSync(realData, EMPTY_OVERLAY, {
+      riders: [
+        { id: "A", origin: "RICH" },
+        { id: "B", origin: "ROCK" },
+      ],
+      destination: "EMBR",
+      serviceDate,
+      timeSec: 8 * 3600 + 30 * 60,
+    });
+    expect(crossBase).not.toBeNull();
+    const legA = crossBase!.riders[0]!.legs[0]!;
+    const transferLocked = planSync(realData, EMPTY_OVERLAY, {
+      riders: [
+        {
+          id: "A",
+          origin: "RICH",
+          lockedTrip: { tripId: legA.tripId, currentStopIndex: legA.originStopIndex + 1 },
+        },
+        { id: "B", origin: "ROCK", earliestDepartureSec: 8 * 3600 + 35 * 60 },
+      ],
+      destination: "EMBR",
+      serviceDate,
+      timeSec: 8 * 3600 + 30 * 60,
+      maxTransfersPerRider: 1,
+    });
+    expect(transferLocked).not.toBeNull();
+    expect(transferLocked!.riders[0]!.legs[0]!.tripId).toBe(legA.tripId);
+
+    // If a locked rider waits at meetStationId (`approachLegs: []`, `transfers: [meetXfer]`) and a massive
+    // delay hits their locked train so they miss `sharedTripId`, replanSync detects MISSED_MEET_TRAIN
+    const meetIdx = legA.destinationStopIndex;
+    const lockedAtMeet = planSync(realData, EMPTY_OVERLAY, {
+      riders: [
+        {
+          id: "A",
+          origin: "RICH",
+          lockedTrip: { tripId: legA.tripId, currentStopIndex: meetIdx },
+        },
+        { id: "B", origin: "ROCK", earliestDepartureSec: 8 * 3600 + 35 * 60 },
+      ],
+      destination: "EMBR",
+      serviceDate,
+      timeSec: 8 * 3600 + 30 * 60,
+      maxTransfersPerRider: 1,
+    });
+    if (
+      lockedAtMeet &&
+      lockedAtMeet.kind === "nexus-board" &&
+      lockedAtMeet.riders[0]!.approachLegs.length === 0 &&
+      lockedAtMeet.riders[0]!.transfers.length > 0
+    ) {
+      const brokenMeet = replanSync(
+        realData,
+        { trips: { [legA.tripId]: { tripId: legA.tripId, delaySec: 2400 } } },
+        lockedAtMeet,
+      );
+      expect(brokenMeet.status).toBe("BROKEN");
+      if (brokenMeet.status === "BROKEN") {
+        expect(brokenMeet.reasons.some((r) => r.kind === "MISSED_MEET_TRAIN")).toBe(true);
+      }
+    }
   });
 });
