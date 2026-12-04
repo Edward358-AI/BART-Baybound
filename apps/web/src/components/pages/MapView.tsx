@@ -86,9 +86,10 @@ export function MapView() {
   const [showList, setShowList] = useState(false);
   const [showAlarm, setShowAlarm] = useState(false);
   const [showDisruptionsMenu, setShowDisruptionsMenu] = useState(false);
-  const [focusDisruptionReq, setFocusDisruptionReq] = useState<{ id: string; nonce: number } | null>(
-    null,
-  );
+  const [focusDisruptionReq, setFocusDisruptionReq] = useState<{
+    id: string;
+    nonce: number;
+  } | null>(null);
 
   const { train: detailedTrain, estimated: detailEstimated } = useLiveTrainDetail(selectedTripId, {
     liveSocket: selectedTripId !== null && (followedTripId === selectedTripId || showAlarm),
@@ -345,7 +346,10 @@ export function MapView() {
   }, [allTrains, detailedTrain, selectedTripId]);
 
   const selectedDisruption = useMemo(
-    () => (selectedDisruptionId ? (disruptions.find((d) => d.id === selectedDisruptionId) ?? null) : null),
+    () =>
+      selectedDisruptionId
+        ? (disruptions.find((d) => d.id === selectedDisruptionId) ?? null)
+        : null,
     [disruptions, selectedDisruptionId],
   );
 
@@ -569,7 +573,10 @@ export function MapView() {
           </div>
         )}
 
-        <Link href={alertsHref} className={`type-small hairline-link ${styles.disruptionAlertsLink}`}>
+        <Link
+          href={alertsHref}
+          className={`type-small hairline-link ${styles.disruptionAlertsLink}`}
+        >
           See all alerts
         </Link>
       </div>
@@ -762,6 +769,17 @@ export function MapView() {
             <span className={styles.mapKeyItem}>
               <svg width="14" height="14" viewBox="-7 -7 14 14" aria-hidden="true">
                 <circle r="6" fill="var(--surface-2)" stroke="var(--text-1)" strokeWidth="1" />
+                <polygon points="0,-4.2 2.1,-1.1 -2.1,-1.1" fill="var(--text-1)" />
+                <polygon points="0,4.2 2.1,1.1 -2.1,1.1" fill="var(--text-1)" />
+                <line
+                  x1="3.6"
+                  y1="-3.6"
+                  x2="-3.6"
+                  y2="3.6"
+                  stroke="var(--surface-2)"
+                  strokeWidth="2.1"
+                  strokeLinecap="butt"
+                />
                 <line
                   x1="4"
                   y1="-4"

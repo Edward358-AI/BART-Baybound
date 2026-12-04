@@ -309,10 +309,10 @@ function resolveMissingMapImage(m: MapLibreMap, id: string) {
   }
 }
 
-/** 14 px circular elevator badge with up/down arrows and top-right to bottom-left slash. */
+/** 14 px circular elevator badge with centered up/down triangles and top-right to bottom-left slash. */
 function drawElevatorBadge(fill: string, stroke: string) {
   const box = 16;
-  const ratio = Math.ceil(window.devicePixelRatio || 1);
+  const ratio = Math.max(2, Math.ceil(window.devicePixelRatio || 1));
   const canvas = document.createElement("canvas");
   canvas.width = box * ratio;
   canvas.height = box * ratio;
@@ -330,27 +330,36 @@ function drawElevatorBadge(fill: string, stroke: string) {
   ctx.strokeStyle = stroke;
   ctx.stroke();
 
-  // Compact up + down arrows inside
+  // Centered up + down elevator triangles
   ctx.fillStyle = stroke;
   ctx.beginPath();
-  ctx.moveTo(-2, -3.5);
-  ctx.lineTo(-0.3, -0.5);
-  ctx.lineTo(-3.7, -0.5);
+  ctx.moveTo(0, -4.5);
+  ctx.lineTo(2.3, -1.2);
+  ctx.lineTo(-2.3, -1.2);
   ctx.closePath();
   ctx.fill();
 
   ctx.beginPath();
-  ctx.moveTo(2, 3.5);
-  ctx.lineTo(0.3, 0.5);
-  ctx.lineTo(3.7, 0.5);
+  ctx.moveTo(0, 4.5);
+  ctx.lineTo(2.3, 1.2);
+  ctx.lineTo(-2.3, 1.2);
   ctx.closePath();
   ctx.fill();
 
-  // Top-right to bottom-left "no" diagonal slash
+  // Top-right to bottom-left "no" diagonal slash with a thin halo cutout so
+  // the triangles read cleanly and don't fuse into the diagonal stroke.
   ctx.beginPath();
-  ctx.moveTo(4.4, -4.4);
-  ctx.lineTo(-4.4, 4.4);
-  ctx.lineWidth = 1.4;
+  ctx.moveTo(3.8, -3.8);
+  ctx.lineTo(-3.8, 3.8);
+  ctx.lineWidth = 2.3;
+  ctx.lineCap = "butt";
+  ctx.strokeStyle = fill;
+  ctx.stroke();
+
+  ctx.beginPath();
+  ctx.moveTo(4.2, -4.2);
+  ctx.lineTo(-4.2, 4.2);
+  ctx.lineWidth = 1.25;
   ctx.lineCap = "round";
   ctx.strokeStyle = stroke;
   ctx.stroke();
