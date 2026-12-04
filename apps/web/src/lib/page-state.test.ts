@@ -59,13 +59,12 @@ describe("page-state persistence & URL precedence", () => {
     const storage = makeMemoryStorage();
     writePageSlice(
       "stations",
-      { query: "oak", viewMode: "line", selectedLineId: "red", reversed: true },
+      { viewMode: "line", selectedLineId: "red", reversed: true },
       baseNow,
       storage,
     );
 
     expect(readPageSlice("stations", baseNow + PAGE_STATE_TTL_MS - 1, storage)).toEqual({
-      query: "oak",
       viewMode: "line",
       selectedLineId: "red",
       reversed: true,
@@ -77,6 +76,62 @@ describe("page-state persistence & URL precedence", () => {
 
     clearPageState(storage);
     expect(storage.store.has(STORAGE_KEYS.pageState)).toBe(false);
+  });
+
+  it("strips any legacy text box fields from stations, syncHome, and syncRoom slices", () => {
+    const storage = makeMemoryStorage();
+    storage.setItem(
+      STORAGE_KEYS.pageState,
+      JSON.stringify({
+        stations: {
+          updatedAtMs: baseNow,
+          data: { query: "oak", viewMode: "line", selectedLineId: "red", reversed: true },
+        },
+        syncHome: {
+          updatedAtMs: baseNow,
+          data: {
+            mobileTab: "join",
+            startOrigin: "FRMT",
+            startName: "Edward",
+            startDest: "EMBR",
+            moreOpen: true,
+            nexusHint: null,
+            padding: { minMinutes: 5, maxMinutes: 10 },
+            rawCode: "ABC123",
+            joinOrigin: "HAYW",
+            joinName: "Maya",
+          },
+        },
+        syncRoom: {
+          updatedAtMs: baseNow,
+          data: {
+            byCode: {
+              ABC123: { joinOrigin: "HAYW", joinName: "Maya", watchOnly: true },
+            },
+          },
+        },
+      }),
+    );
+
+    expect(readPageSlice("stations", baseNow + 1_000, storage)).toEqual({
+      viewMode: "line",
+      selectedLineId: "red",
+      reversed: true,
+    });
+    expect(readPageSlice("syncHome", baseNow + 1_000, storage)).toEqual({
+      mobileTab: "join",
+      startOrigin: "FRMT",
+      startDest: "EMBR",
+      moreOpen: true,
+      nexusHint: null,
+      padding: { minMinutes: 5, maxMinutes: 10 },
+      joinOrigin: "HAYW",
+    });
+    expect(readPageSlice("syncRoom", baseNow + 1_000, storage)).toEqual({
+      byCode: {
+        ABC123: { joinOrigin: "HAYW", watchOnly: true },
+      },
+    });
   });
 
   it("restores PlanView state on bare /plan while letting explicit URL params override", () => {

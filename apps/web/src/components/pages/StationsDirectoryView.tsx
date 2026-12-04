@@ -37,7 +37,6 @@ export function StationsDirectoryView({
   useEffect(() => {
     const saved = readPageSlice("stations");
     if (saved) {
-      if (typeof saved.query === "string") setQuery(saved.query);
       if (saved.viewMode === "az" || saved.viewMode === "line") setViewMode(saved.viewMode);
       if (typeof saved.selectedLineId === "string" && lineOrders[saved.selectedLineId]) {
         setSelectedLineId(saved.selectedLineId);
@@ -49,8 +48,8 @@ export function StationsDirectoryView({
 
   useEffect(() => {
     if (!stateRestored) return;
-    writePageSlice("stations", { query, viewMode, selectedLineId, reversed });
-  }, [query, reversed, selectedLineId, stateRestored, viewMode]);
+    writePageSlice("stations", { viewMode, selectedLineId, reversed });
+  }, [reversed, selectedLineId, stateRestored, viewMode]);
 
   const groupedStations = useMemo(() => {
     const filtered = allStations.filter((st) => matchesStationQuery(st, query));

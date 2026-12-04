@@ -88,7 +88,6 @@ export function SyncHomeView() {
       } else if (saved.startOrigin === null) {
         setStartOrigin(null);
       }
-      if (typeof saved.startName === "string") setStartName(saved.startName);
       if (saved.startDest && stationById.has(saved.startDest)) {
         setStartDest(saved.startDest);
       } else if (saved.startDest === null) {
@@ -107,13 +106,11 @@ export function SyncHomeView() {
       ) {
         setPadding(clampSyncPadding(saved.padding.minMinutes, saved.padding.maxMinutes, "min"));
       }
-      if (typeof saved.rawCode === "string") setRawCode(saved.rawCode);
       if (saved.joinOrigin && stationById.has(saved.joinOrigin)) {
         setJoinOrigin(saved.joinOrigin);
       } else if (saved.joinOrigin === null) {
         setJoinOrigin(null);
       }
-      if (typeof saved.joinName === "string") setJoinName(saved.joinName);
     }
     setStateRestored(true);
   }, []);
@@ -123,28 +120,13 @@ export function SyncHomeView() {
     writePageSlice("syncHome", {
       mobileTab,
       startOrigin,
-      startName,
       startDest,
       moreOpen,
       nexusHint,
       padding,
-      rawCode,
       joinOrigin,
-      joinName,
     });
-  }, [
-    joinName,
-    joinOrigin,
-    mobileTab,
-    moreOpen,
-    nexusHint,
-    padding,
-    rawCode,
-    startDest,
-    startName,
-    startOrigin,
-    stateRestored,
-  ]);
+  }, [joinOrigin, mobileTab, moreOpen, nexusHint, padding, startDest, startOrigin, stateRestored]);
 
   const normalizedCode = normalizeShareCodeInput(rawCode);
   const codeValid = normalizedCode.length === 6;

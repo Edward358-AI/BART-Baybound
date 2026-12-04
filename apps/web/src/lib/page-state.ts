@@ -28,19 +28,15 @@ export interface HomePageState {
 export interface SyncHomePageState {
   mobileTab: "start" | "join";
   startOrigin: StationId | null;
-  startName: string;
   startDest: StationId | null;
   moreOpen: boolean;
   nexusHint: StationId | null;
   padding: SyncPadding;
-  rawCode: string;
   joinOrigin: StationId | null;
-  joinName: string;
 }
 
 export interface SyncRoomJoinDraft {
   joinOrigin: StationId | null;
-  joinName: string;
   watchOnly: boolean;
 }
 
@@ -84,7 +80,6 @@ export interface AlertsPageState {
 }
 
 export interface StationsDirectoryPageState {
-  query: string;
   viewMode: "az" | "line";
   selectedLineId: string;
   reversed: boolean;
@@ -143,6 +138,44 @@ function readEnvelope(storage: StorageLike | null): StoredEnvelope {
   }
 }
 
+function sanitizePageSlice<K extends PageStateKey>(
+  key: K,
+  rawData: PageStateMap[K],
+): PageStateMap[K] {
+  if (key === "stations") {
+    const { viewMode, selectedLineId, reversed } = rawData as StationsDirectoryPageState;
+    return { viewMode, selectedLineId, reversed } as PageStateMap[K];
+  }
+  if (key === "syncHome") {
+    const { mobileTab, startOrigin, startDest, moreOpen, nexusHint, padding, joinOrigin } =
+      rawData as SyncHomePageState;
+    return {
+      mobileTab,
+      startOrigin,
+      startDest,
+      moreOpen,
+      nexusHint,
+      padding,
+      joinOrigin,
+    } as PageStateMap[K];
+  }
+  if (key === "syncRoom") {
+    const rawByCode = (rawData as SyncRoomPageState).byCode;
+    const cleanedByCode: Record<string, SyncRoomJoinDraft> = {};
+    if (rawByCode && typeof rawByCode === "object") {
+      for (const [code, draft] of Object.entries(rawByCode)) {
+        if (!draft || typeof draft !== "object") continue;
+        cleanedByCode[code] = {
+          joinOrigin: draft.joinOrigin ?? null,
+          watchOnly: Boolean(draft.watchOnly),
+        };
+      }
+    }
+    return { byCode: cleanedByCode } as PageStateMap[K];
+  }
+  return rawData;
+}
+
 export function readPageSlice<K extends PageStateKey>(
   key: K,
   nowMs: number = Date.now(),
@@ -157,7 +190,7 @@ export function readPageSlice<K extends PageStateKey>(
   if (entry.data === undefined || entry.data === null || typeof entry.data !== "object") {
     return null;
   }
-  return entry.data;
+  return sanitizePageSlice(key, entry.data);
 }
 
 export function writePageSlice<K extends PageStateKey>(
@@ -169,6 +202,7 @@ export function writePageSlice<K extends PageStateKey>(
   const store = resolveStorage(storage);
   if (!store) return;
   try {
+    const sanitized = sanitizePageSlice(key, data);
     const env = readEnvelope(store);
     const next: StoredEnvelope = {};
     for (const [k, entry] of Object.entries(env) as Array<
@@ -183,7 +217,7 @@ export function writePageSlice<K extends PageStateKey>(
         (next as Record<string, unknown>)[k] = entry;
       }
     }
-    (next as Record<string, unknown>)[key] = { updatedAtMs: nowMs, data };
+    (next as Record<string, unknown>)[key] = { updatedAtMs: nowMs, data: sanitized };
     store.setItem(STORAGE_KEYS.pageState, JSON.stringify(next));
   } catch {
     // Ignore quota / private browsing errors.

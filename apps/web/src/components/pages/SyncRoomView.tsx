@@ -169,10 +169,10 @@ export function SyncRoomView({ code }: { code: string }) {
     writePageSlice("syncRoom", {
       byCode: {
         ...prev,
-        [normalized]: { joinOrigin, joinName, watchOnly },
+        [normalized]: { joinOrigin, watchOnly },
       },
     });
-  }, [joinName, joinOrigin, normalized, roomDraftRestored, watchOnly]);
+  }, [joinOrigin, normalized, roomDraftRestored, watchOnly]);
 
   // Inline self-edit & host/rider controls (Slice B)
   const [editingSelf, setEditingSelf] = useState(false);
@@ -289,7 +289,7 @@ export function SyncRoomView({ code }: { code: string }) {
           ? null
           : "HAYW",
     );
-    setJoinName(typeof savedDraft?.joinName === "string" ? savedDraft.joinName : "");
+    setJoinName("");
     setWatchOnly(Boolean(savedDraft?.watchOnly));
     setRoomDraftRestored(true);
     setEditingSelf(false);
