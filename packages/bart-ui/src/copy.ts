@@ -110,7 +110,11 @@ export const SYNC_GLOSSARY = {
 } as const;
 
 export type SyncBreakReasonKind =
-  "TRIP_CANCELED" | "STOP_SKIPPED" | "MISSED_TRANSFER" | "MISSED_MEET_TRAIN";
+  | "TRIP_CANCELED"
+  | "TRIP_UNCONFIRMED_LIVE"
+  | "STOP_SKIPPED"
+  | "MISSED_TRANSFER"
+  | "MISSED_MEET_TRAIN";
 
 export function formatSyncBreakReason(
   kind: SyncBreakReasonKind,
@@ -127,6 +131,8 @@ export function formatSyncBreakReason(
   switch (kind) {
     case "TRIP_CANCELED":
       return `${trainSubject} was canceled.`;
+    case "TRIP_UNCONFIRMED_LIVE":
+      return `${trainSubject} isn't reporting live arrivals.`;
     case "STOP_SKIPPED":
       return `${trainSubject} will skip ${station}.`;
     case "MISSED_TRANSFER":
@@ -161,6 +167,7 @@ export const STORAGE_KEYS = {
   fareCategory: "tidebound.fareCategory",
   syncRiders: "tidebound.syncRiders",
   syncTokens: "tidebound.syncTokens",
+  syncProgressQueue: "tidebound.syncProgressQueue",
   activeSync: "tidebound.activeSync",
   stopAlarms: "tidebound.stopAlarms",
   heroPlayed: "tidebound.heroPlayed",

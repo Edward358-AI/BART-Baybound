@@ -27,15 +27,18 @@ import {
   endSyncSession,
   getSyncSession,
   joinSyncSession,
+  nudgeSyncRider,
   planSyncSession,
   removeSyncRider,
   resolveSyncChangeRequest,
+  submitSyncRiderProgress,
   transferSyncHost,
   updateSyncRider,
   updateSyncSession,
+  type SyncRiderProgressAction,
 } from "@/lib/api";
 import { getStationName } from "@/lib/bart-static";
-import { formatShareCode } from "@/lib/format";
+import { formatClockTime, formatShareCode } from "@/lib/format";
 import { useLiveData } from "@/lib/live-data";
 import {
   MOCK_NOW_SEC,
@@ -53,6 +56,7 @@ import {
   type PushEnvironment,
 } from "@/lib/push";
 import { diffItineraryFields, pickLocalRiderPlan } from "@/lib/sync-perspective";
+import { enqueueSyncProgress, flushSyncProgressQueue } from "@/lib/sync-progress-queue";
 import {
   clearStoredRiderCredentials,
   readStoredRiderId,
@@ -88,8 +92,14 @@ export function SyncRoomView({ code }: { code: string }) {
   const [myRiderToken, setMyRiderToken] = useState<string | null>(null);
   const myRiderIdRef = useRef<string | null>(null);
   myRiderIdRef.current = myRiderId;
+  const myRiderTokenRef = useRef<string | null>(null);
+  myRiderTokenRef.current = myRiderToken;
   const [triggerKey, setTriggerKey] = useState(0);
   const [terminatedMessage, setTerminatedMessage] = useState<string | null>(null);
+  const [expiredRoom, setExpiredRoom] = useState(false);
+  const [progressBusy, setProgressBusy] = useState(false);
+  const [nudgeBusyRiderId, setNudgeBusyRiderId] = useState<string | null>(null);
+  const [incomingNudgeFrom, setIncomingNudgeFrom] = useState<string | null>(null);
 
   // Join form for non-riders (supports joining 2..5 rider rooms in progress unless locked/full)
   const [joinOrigin, setJoinOrigin] = useState<StationId | null>("HAYW");
@@ -157,6 +167,33 @@ export function SyncRoomView({ code }: { code: string }) {
     setLoading(true);
     setJoinError(null);
     setTerminatedMessage(null);
+    setExpiredRoom(false);
+
+    const replayOfflineQueue = () => {
+      const token = myRiderTokenRef.current;
+      if (!token) return;
+      void flushSyncProgressQueue(normalized, async (entry) => {
+        try {
+          const res = await submitSyncRiderProgress(entry.code, entry.riderId, token, {
+            action: entry.action,
+            tripId: entry.tripId,
+          });
+          reportSnapshot(res.snapshot);
+          writeStoredSyncSession(res.session);
+          setSession((cur) => mergeByRevision(cur, res.session));
+          return "sent";
+        } catch (err) {
+          if (err instanceof ApiError && err.status >= 400 && err.status < 500) {
+            return "drop";
+          }
+          return "retry";
+        }
+      }).then((count) => {
+        if (count > 0) {
+          showToast("Synced queued check-in");
+        }
+      });
+    };
 
     let cancelled = false;
     const controller = new AbortController();
@@ -185,8 +222,10 @@ export function SyncRoomView({ code }: { code: string }) {
       .catch((err: unknown) => {
         if (cancelled) return;
         if (err instanceof ApiError && err.status === 404) {
+          const hadLocalRoom = Boolean(storedRider || readStoredSyncSession(normalized));
           clearActiveSync(normalized);
           clearStoredRiderCredentials(normalized);
+          setExpiredRoom(hadLocalRoom);
           setSession(null);
           setLoading(false);
           return;
@@ -207,10 +246,16 @@ export function SyncRoomView({ code }: { code: string }) {
 
     const socket = getRealtimeSocket();
     const onDisconnect = () => setSocketDisconnected(true);
-    const onConnect = () => setSocketDisconnected(false);
+    const onConnect = () => {
+      setSocketDisconnected(false);
+      replayOfflineQueue();
+    };
     socket?.on("disconnect", onDisconnect);
     socket?.on("connect_error", onDisconnect);
     socket?.on("connect", onConnect);
+    if (typeof window !== "undefined") {
+      window.addEventListener("online", replayOfflineQueue);
+    }
 
     const unsub = subscribeSyncSession(normalized, {
       onState: (payload) => {
@@ -306,12 +351,17 @@ export function SyncRoomView({ code }: { code: string }) {
           writeStoredSyncSession(next);
           return next;
         });
+        if (payload.nudgedRiderId && payload.nudgedRiderId === myRiderIdRef.current) {
+          setIncomingNudgeFrom(payload.nudgedByLabel ?? "Host");
+        }
         setTriggerKey((k) => k + 1);
       },
       onError: () => {
         if (cancelled) return;
+        const hadLocalRoom = Boolean(storedRider || readStoredSyncSession(normalized));
         clearActiveSync(normalized);
         clearStoredRiderCredentials(normalized);
+        setExpiredRoom(hadLocalRoom);
         setSession(null);
         setLoading(false);
       },
@@ -323,9 +373,12 @@ export function SyncRoomView({ code }: { code: string }) {
       socket?.off("disconnect", onDisconnect);
       socket?.off("connect_error", onDisconnect);
       socket?.off("connect", onConnect);
+      if (typeof window !== "undefined") {
+        window.removeEventListener("online", replayOfflineQueue);
+      }
       unsub();
     };
-  }, [clearActiveSync, normalized, reportSnapshot, setActiveSync, setOffline]);
+  }, [clearActiveSync, normalized, reportSnapshot, setActiveSync, setOffline, showToast]);
 
   const activeItinerary = useMemo(
     () =>
@@ -384,6 +437,10 @@ export function SyncRoomView({ code }: { code: string }) {
       document.title = `Plan updated, board in ${boardInMinutes} min | Tidebound`;
     } else if (session.status === "NO_SERVICE") {
       document.title = "No service right now | Tidebound";
+    } else if (session.status === "NO_SERVICE_REMAINING") {
+      document.title = "No trains left tonight | Tidebound";
+    } else if (session.status === "COMPLETED") {
+      document.title = "Everyone arrived | Tidebound";
     } else if (session.status === "BROKEN") {
       document.title = "Plan no longer works | Tidebound";
     }
@@ -630,6 +687,47 @@ export function SyncRoomView({ code }: { code: string }) {
     }
   };
 
+  const handleProgressAction = async (action: SyncRiderProgressAction, tripId?: string) => {
+    if (!myRider || !myRiderToken || SAMPLE_DATA_ONLY) return;
+    setProgressBusy(true);
+    try {
+      const res = await submitSyncRiderProgress(normalized, myRider.id, myRiderToken, {
+        action,
+        tripId,
+      });
+      reportSnapshot(res.snapshot);
+      writeStoredSyncSession(res.session);
+      setSession((cur) => mergeByRevision(cur, res.session));
+      setIncomingNudgeFrom(null);
+      setTriggerKey((k) => k + 1);
+    } catch (err) {
+      if (!(err instanceof ApiError) || offline) {
+        enqueueSyncProgress({ code: normalized, riderId: myRider.id, action, tripId });
+        showToast("Saved offline — will sync when signal returns");
+      } else {
+        showToast(err.message);
+      }
+    } finally {
+      setProgressBusy(false);
+    }
+  };
+
+  const handleNudgeRider = async (targetRiderId: string) => {
+    if (!myRiderToken || SAMPLE_DATA_ONLY) return;
+    setNudgeBusyRiderId(targetRiderId);
+    try {
+      const res = await nudgeSyncRider(normalized, targetRiderId, myRiderToken);
+      reportSnapshot(res.snapshot);
+      writeStoredSyncSession(res.session);
+      setSession((cur) => mergeByRevision(cur, res.session));
+      showToast("Nudge sent");
+    } catch (err) {
+      showToast(err instanceof ApiError ? err.message : "Could not nudge rider.");
+    } finally {
+      setNudgeBusyRiderId(null);
+    }
+  };
+
   const handleFindNewPlan = async () => {
     if (SAMPLE_DATA_ONLY) {
       const recovered = MOCK_SYNC_SESSIONS["A4D9R3"]!;
@@ -686,18 +784,18 @@ export function SyncRoomView({ code }: { code: string }) {
     );
   }
 
-  // Unknown or expired code (§11.7)
+  // Unknown or expired code (§11.7 & §12.4 #16)
   if (!session) {
     return (
       <div className={`container ${styles.page}`}>
         <div className={styles.expiredBox}>
-          <h1 className="type-title">Sync unavailable</h1>
+          <h1 className="type-title">{expiredRoom ? "Sync expired" : "Sync unavailable"}</h1>
           <p className="type-body" style={{ color: "var(--text-2)" }}>
-            {ERROR_COPY.invalidOrExpiredSyncCode}
+            {expiredRoom ? "This sync expired after 4 hours." : ERROR_COPY.invalidOrExpiredSyncCode}
           </p>
           <div>
             <Link href="/sync" className="type-small-strong hairline-link">
-              Go to Train Sync
+              {expiredRoom ? "Start a new sync" : "Go to Train Sync"}
             </Link>
           </div>
         </div>
@@ -784,6 +882,17 @@ export function SyncRoomView({ code }: { code: string }) {
             myRiderId={myRiderId}
             boardInMinutes={boardInMinutes}
             onFindNewPlan={handleFindNewPlan}
+            onChangeOrigin={
+              isRecognizedRider && myRider && myRiderToken
+                ? () => {
+                    setEditOrigin(myRider.origin);
+                    setEditLabel(myRider.label);
+                    setEditError(null);
+                    setEditingSelf(true);
+                  }
+                : undefined
+            }
+            onLeaveSync={isRecognizedRider && !SAMPLE_DATA_ONLY ? handleLeaveSync : undefined}
           />
 
           {session.lastChangeSummary && (
@@ -791,6 +900,122 @@ export function SyncRoomView({ code }: { code: string }) {
               {session.lastChangeSummary}
             </p>
           )}
+
+          {incomingNudgeFrom && myRider && (
+            <div className={`${styles.controlCard} ${styles.attentionCard}`} role="status">
+              <p className="type-small-strong">
+                {incomingNudgeFrom} nudged you — did you make your train?
+              </p>
+              <div className={styles.rightActions}>
+                <Button
+                  variant="primary"
+                  disabled={progressBusy}
+                  onClick={() => void handleProgressAction("BOARDED", firstLeg?.tripId)}
+                >
+                  Boarded
+                </Button>
+                <Button
+                  variant="secondary"
+                  disabled={progressBusy}
+                  onClick={() => void handleProgressAction("MISSED", firstLeg?.tripId)}
+                >
+                  Missed
+                </Button>
+                <Button variant="quiet" onClick={() => setIncomingNudgeFrom(null)}>
+                  Dismiss
+                </Button>
+              </div>
+            </div>
+          )}
+
+          {myRider?.progress === "ASSUMED_MISSED" && (
+            <div className={`${styles.controlCard} ${styles.attentionCard}`} role="status">
+              <p className="type-small-strong">
+                Looks like you missed the{" "}
+                {firstLeg ? `${formatClockTime(firstLeg.departureSec)} ` : ""}train
+              </p>
+              <p className="type-small" style={{ color: "var(--text-2)" }}>
+                Confirm so we can switch the group to the next train, or let us know if you made it
+                aboard.
+              </p>
+              <div className={styles.rightActions}>
+                <Button
+                  variant="primary"
+                  disabled={progressBusy}
+                  onClick={() => void handleProgressAction("MADE_IT")}
+                >
+                  I actually made it
+                </Button>
+                <Button
+                  variant="secondary"
+                  disabled={progressBusy}
+                  onClick={() => void handleProgressAction("SWITCH_TO_STANDBY")}
+                >
+                  Switch to next train
+                </Button>
+              </div>
+            </div>
+          )}
+
+          {myRider &&
+            myRider.progress !== "ASSUMED_MISSED" &&
+            myRider.assumedMissedTripId &&
+            myRider.undoDeadlineMs != null &&
+            nowMs > 0 &&
+            nowMs <= myRider.undoDeadlineMs && (
+              <div className={styles.controlCard} role="status">
+                <div className={styles.rightActions}>
+                  <span className="type-small" style={{ color: "var(--text-2)" }}>
+                    Switched to next train
+                  </span>
+                  <Button
+                    variant="quiet"
+                    disabled={progressBusy}
+                    onClick={() => void handleProgressAction("MADE_IT")}
+                  >
+                    I made the earlier train
+                  </Button>
+                </div>
+              </div>
+            )}
+
+          {myRider?.progress === "MISSED_STOP" && (
+            <div className={`${styles.controlCard} ${styles.attentionCard}`} role="status">
+              <p className="type-small-strong">Missed your stop</p>
+              <p className="type-small" style={{ color: "var(--text-2)" }}>
+                {myRider.missedStopRecovery
+                  ? `Get off at ${getStationName(myRider.missedStopRecovery.overshootStationId)} and take the ${myRider.missedStopRecovery.returnHeadsign} train (Platform ${myRider.missedStopRecovery.returnPlatformCode}) at ${formatClockTime(myRider.missedStopRecovery.departureSec)} back toward ${getStationName(myRider.missedStopRecovery.targetStationId)}.`
+                  : `Get off at the next station and take the opposite-direction train back toward ${getStationName(session.destination ?? session.itinerary?.meetStationId ?? myRider.origin)}.`}
+              </p>
+              <div>
+                <Button
+                  variant="secondary"
+                  disabled={progressBusy}
+                  onClick={() => void handleProgressAction("UNDO_TRANSFER")}
+                >
+                  I&apos;m back on track
+                </Button>
+              </div>
+            </div>
+          )}
+
+          {myRider?.progress === "LIKELY_ARRIVED" &&
+            (!myRider.undoDeadlineMs || nowMs === 0 || nowMs <= myRider.undoDeadlineMs) && (
+              <div className={styles.controlCard} role="status">
+                <div className={styles.rightActions}>
+                  <span className="type-small" style={{ color: "var(--text-2)" }}>
+                    Looks like you arrived
+                  </span>
+                  <Button
+                    variant="quiet"
+                    disabled={progressBusy}
+                    onClick={() => void handleProgressAction("UNDO_TRANSFER")}
+                  >
+                    Undo
+                  </Button>
+                </div>
+              </div>
+            )}
 
           {!isRecognizedRider && !SAMPLE_DATA_ONLY && (
             <div className={styles.controlCard}>
@@ -897,6 +1122,81 @@ export function SyncRoomView({ code }: { code: string }) {
                   />
                 </div>
               )}
+
+              {isRecognizedRider &&
+                myRider &&
+                !SAMPLE_DATA_ONLY &&
+                session.status !== "COMPLETED" &&
+                session.status !== "NO_SERVICE_REMAINING" &&
+                firstLeg && (
+                  <div className={styles.planCardSection}>
+                    {(myRider.progress === "BOARDING_PROMPT" ||
+                      ((!myRider.progress || myRider.progress === "WAITING") &&
+                        boardInMinutes !== null &&
+                        boardInMinutes <= 15)) && (
+                      <div className={styles.checkinBar}>
+                        <Button
+                          variant="primary"
+                          disabled={progressBusy}
+                          onClick={() => void handleProgressAction("BOARDED", firstLeg.tripId)}
+                        >
+                          Boarded
+                        </Button>
+                        <Button
+                          variant="secondary"
+                          disabled={progressBusy}
+                          onClick={() => void handleProgressAction("MISSED", firstLeg.tripId)}
+                        >
+                          Missed
+                        </Button>
+                      </div>
+                    )}
+
+                    {myRider.progress === "BOARDED" && (
+                      <div className={styles.checkinBar}>
+                        <span className="type-small-strong" style={{ color: "var(--signal-fine)" }}>
+                          On board
+                          {myRider.liveTrainStatus?.nextStationId
+                            ? ` · ${myRider.liveTrainStatus.status === "AT_STATION" ? "At" : "Next"} ${getStationName(myRider.liveTrainStatus.nextStationId)}`
+                            : ""}
+                        </span>
+                        <Button
+                          variant="quiet"
+                          disabled={progressBusy}
+                          onClick={() => void handleProgressAction("UNDO_BOARDED")}
+                        >
+                          Not on this train?
+                        </Button>
+                        <Button
+                          variant="quiet"
+                          disabled={progressBusy}
+                          onClick={() => void handleProgressAction("MISSED_STOP")}
+                        >
+                          Missed stop
+                        </Button>
+                      </div>
+                    )}
+
+                    {myRider.progress === "ARRIVAL_PROMPT" && (
+                      <div className={styles.checkinBar}>
+                        <Button
+                          variant="primary"
+                          disabled={progressBusy}
+                          onClick={() => void handleProgressAction("ARRIVED")}
+                        >
+                          Arrived
+                        </Button>
+                        <Button
+                          variant="secondary"
+                          disabled={progressBusy}
+                          onClick={() => void handleProgressAction("MISSED_STOP")}
+                        >
+                          Missed stop
+                        </Button>
+                      </div>
+                    )}
+                  </div>
+                )}
             </div>
           )}
         </div>
@@ -928,6 +1228,11 @@ export function SyncRoomView({ code }: { code: string }) {
               }
               onRemoveRider={isHost && myRiderToken ? handleRemoveRider : undefined}
               onTransferHost={isHost && myRiderToken ? handleTransferHost : undefined}
+              onNudgeRider={
+                isHost && myRiderToken && !SAMPLE_DATA_ONLY ? handleNudgeRider : undefined
+              }
+              nudgeBusyRiderId={nudgeBusyRiderId}
+              nowMs={nowMs}
             />
 
             {editingSelf && myRider && (

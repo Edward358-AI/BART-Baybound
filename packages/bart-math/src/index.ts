@@ -15,6 +15,7 @@ export * from "./departures";
 export * from "./resolve";
 export * from "./sync";
 export * from "./sync-availability";
+export * from "./sync-progress";
 export * from "./line-order";
 export * from "./disruptions";
 export * from "./disruption-alerts";

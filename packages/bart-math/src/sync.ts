@@ -118,7 +118,12 @@ export interface SyncItinerary {
 
 export interface SyncBreakReason {
   riderId: string;
-  kind: "TRIP_CANCELED" | "STOP_SKIPPED" | "MISSED_TRANSFER" | "MISSED_MEET_TRAIN";
+  kind:
+    | "TRIP_CANCELED"
+    | "TRIP_UNCONFIRMED_LIVE"
+    | "STOP_SKIPPED"
+    | "MISSED_TRANSFER"
+    | "MISSED_MEET_TRAIN";
   stationId?: StationId;
   tripId?: string;
   marginSec?: number;
@@ -1207,6 +1212,13 @@ function planSyncWithTransferCap(
       // Rider needs a feeder itinerary from rider.origin (or locked anchor) -> nexusId to board `rt` at `meetStop`
       const locked = lockedByRider[rIdx];
       if (!locked && rider.origin === nexusId) {
+        if (
+          meetStop.departureSec < rider.earliestDepartureSec ||
+          meetStop.departureSec > rider.earliestDepartureSec + searchWindowSec
+        ) {
+          candidateValid = false;
+          break;
+        }
         // Starts right at nexusId and boards `rt` directly
         const legEndIdx = params.destination ? destStopIdx : mIdx;
         const sharedLeg = buildTripLeg(rt, meetStop.stopIndex, activeStops[legEndIdx]!.stopIndex);

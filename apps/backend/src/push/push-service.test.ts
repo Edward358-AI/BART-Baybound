@@ -637,6 +637,95 @@ describe("WebPushService", () => {
     const r3Kicked = groupSent.find((s) => s.endpoint.endsWith("/g3"));
     expect(r3Kicked?.payload.title).toBe("Removed from Train Sync");
 
+    // Slice C payloads: BOARDING_5M (skips BOARDED riders), NUDGE (targeted), COMPLETED, NO_SERVICE_REMAINING
+    const boardingGroupService = new WebPushService({
+      staticData,
+      snapshotStore: new InMemorySnapshotStore(),
+      nowMs: () => nowMs,
+      sendFn: async (sub, raw) => {
+        groupSent.push({
+          endpoint: sub.endpoint,
+          payload: JSON.parse(raw) as PushNotificationPayload,
+        });
+      },
+    });
+    boardingGroupService.registerSyncWatcher({
+      code: "SLICE3",
+      riderId: "rider-1",
+      subscription: makeSubscription("s1"),
+      expiresAtMs: nowMs + 300_000,
+    });
+    boardingGroupService.registerSyncWatcher({
+      code: "SLICE3",
+      riderId: "rider-2",
+      subscription: makeSubscription("s2"),
+      expiresAtMs: nowMs + 300_000,
+    });
+    const sliceSession: SyncSession = {
+      ...grpSession,
+      code: "SLICE3",
+      status: "SYNC_OK",
+      riders: [
+        { id: "rider-1", label: "Alex", origin: "ROCK", joinedAtMs: nowMs, progress: "BOARDED" },
+        {
+          id: "rider-2",
+          label: "Bob",
+          origin: "19TH",
+          joinedAtMs: nowMs,
+          progress: "BOARDING_PROMPT",
+        },
+      ],
+    };
+
+    groupSent.length = 0;
+    await boardingGroupService.notifySyncEvent({
+      event: "RIDER_PROGRESS",
+      code: "SLICE3",
+      session: sliceSession,
+      itinerary: null,
+      targetRiderId: "rider-2",
+      pushSubKind: "BOARDING_5M",
+    });
+    expect(groupSent).toHaveLength(1);
+    expect(groupSent[0]!.endpoint).toContain("/s2");
+    expect(groupSent[0]!.payload.title).toContain("arriving soon");
+
+    groupSent.length = 0;
+    await boardingGroupService.notifySyncEvent({
+      event: "RIDER_PROGRESS",
+      code: "SLICE3",
+      session: sliceSession,
+      itinerary: null,
+      nudgedRiderId: "rider-2",
+      nudgedByLabel: "Alex",
+      changeSummary: "Alex nudged Bob",
+      pushSubKind: "NUDGE",
+    });
+    expect(groupSent).toHaveLength(1);
+    expect(groupSent[0]!.endpoint).toContain("/s2");
+    expect(groupSent[0]!.payload.title).toBe("Did you make the train?");
+    expect(groupSent[0]!.payload.body).toContain("Alex");
+
+    groupSent.length = 0;
+    await boardingGroupService.notifySyncEvent({
+      event: "COMPLETED",
+      code: "SLICE3",
+      session: { ...sliceSession, status: "COMPLETED" },
+      itinerary: null,
+    });
+    expect(groupSent).toHaveLength(2);
+    expect(groupSent[0]!.payload.title).toBe("Everyone arrived");
+
+    groupSent.length = 0;
+    await boardingGroupService.notifySyncEvent({
+      event: "NO_SERVICE_REMAINING",
+      code: "SLICE3",
+      session: { ...sliceSession, status: "NO_SERVICE_REMAINING" },
+      itinerary: null,
+    });
+    expect(groupSent).toHaveLength(2);
+    expect(groupSent[0]!.payload.title).toBe("No trains remaining tonight");
+
     // Corrupt state file never throws on startup
     const corruptFilePath = path.join(dir, "corrupt-push.json");
     writeFileSync(corruptFilePath, "{broken", "utf8");

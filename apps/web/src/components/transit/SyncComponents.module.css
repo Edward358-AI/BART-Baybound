@@ -91,6 +91,20 @@
   flex-wrap: wrap;
 }
 
+.riderMetaCol {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.bannerActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-top: 4px;
+}
+
 .riderRight {
   display: flex;
   align-items: center;

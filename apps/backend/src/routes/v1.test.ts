@@ -1086,4 +1086,260 @@ describe("REST /v1 routes", () => {
       await server.close();
     }
   });
+
+  it("handles Slice C rider progress check-ins, dynamic rollback, missed-stop recovery, nudge guards, and completion", async () => {
+    let currentMs = baseEpochMs;
+    const server = createBackendServer({
+      config: loadConfig({ PORT: "0", RAW_LOG_DIR: "off", SESSION_TTL_MS: "14400000" }),
+      staticData,
+      nowMs: () => currentMs,
+      enablePoller: false,
+    });
+    const port = await server.start(0);
+    const baseUrl = `http://127.0.0.1:${port}`;
+    try {
+      const created = (await (
+        await fetch(`${baseUrl}/v1/sync`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ origin: "ROCK", destination: "EMBR", label: "Alex" }),
+        })
+      ).json()) as { session: { code: string }; riderId: string; riderToken: string };
+      const code = created.session.code;
+
+      const joined = (await (
+        await fetch(`${baseUrl}/v1/sync/${code}/join`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ origin: "19TH", label: "Sam" }),
+        })
+      ).json()) as {
+        session: {
+          itinerary: {
+            meetStationId: string;
+            riders: Array<{
+              riderId: string;
+              legs: Array<{ tripId: string; departureSec: number }>;
+            }>;
+          };
+        };
+        riderId: string;
+        riderToken: string;
+      };
+
+      const samInitialTrip = joined.session.itinerary.riders.find(
+        (r) => r.riderId === joined.riderId,
+      )!.legs[0]!.tripId;
+
+      // Non-self progress mutation rejected
+      const forbiddenProgress = await fetch(
+        `${baseUrl}/v1/sync/${code}/riders/${joined.riderId}/progress`,
+        {
+          method: "POST",
+          headers: { "content-type": "application/json", "x-rider-token": created.riderToken },
+          body: JSON.stringify({ action: "BOARDED" }),
+        },
+      );
+      expect(forbiddenProgress.status).toBe(403);
+
+      // Nudge before boarding window rejected with 409; self-nudge rejected with 400
+      const selfNudge = await fetch(`${baseUrl}/v1/sync/${code}/riders/${created.riderId}/nudge`, {
+        method: "POST",
+        headers: { "x-rider-token": created.riderToken },
+      });
+      expect(selfNudge.status).toBe(400);
+      const earlyNudge = await fetch(`${baseUrl}/v1/sync/${code}/riders/${joined.riderId}/nudge`, {
+        method: "POST",
+        headers: { "x-rider-token": created.riderToken },
+      });
+      expect(earlyNudge.status).toBe(409);
+
+      // Sam marks BOARDED -> persists across replan
+      const boardedRes = await fetch(
+        `${baseUrl}/v1/sync/${code}/riders/${joined.riderId}/progress`,
+        {
+          method: "POST",
+          headers: { "content-type": "application/json", "x-rider-token": joined.riderToken },
+          body: JSON.stringify({ action: "BOARDED" }),
+        },
+      );
+      expect(boardedRes.status).toBe(200);
+      const boardedBody = (await boardedRes.json()) as {
+        session: {
+          riders: Array<{ id: string; progress?: string; boardedTripId?: string | null }>;
+        };
+      };
+      const samBoarded = boardedBody.session.riders.find((r) => r.id === joined.riderId);
+      expect(samBoarded?.progress).toBe("BOARDED");
+      expect(samBoarded?.boardedTripId).toBe(samInitialTrip);
+
+      // Explicit replan keeps BOARDED rider locked
+      const replanRes = await fetch(`${baseUrl}/v1/sync/${code}/plan`, {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-rider-token": created.riderToken },
+        body: JSON.stringify({}),
+      });
+      expect(replanRes.status).toBe(200);
+      const replanBody = (await replanRes.json()) as {
+        session: {
+          riders: Array<{ id: string; progress?: string; boardedTripId?: string | null }>;
+          itinerary: { riders: Array<{ riderId: string; legs: Array<{ tripId: string }> }> };
+        };
+      };
+      expect(replanBody.session.riders.find((r) => r.id === joined.riderId)?.progress).toBe(
+        "BOARDED",
+      );
+      expect(
+        replanBody.session.itinerary.riders.find((r) => r.riderId === joined.riderId)?.legs[0]
+          ?.tripId,
+      ).toBe(samInitialTrip);
+
+      // MISSED while BOARDED returns 409 until UNDO_BOARDED
+      const blockedMissed = await fetch(
+        `${baseUrl}/v1/sync/${code}/riders/${joined.riderId}/progress`,
+        {
+          method: "POST",
+          headers: { "content-type": "application/json", "x-rider-token": joined.riderToken },
+          body: JSON.stringify({ action: "MISSED" }),
+        },
+      );
+      expect(blockedMissed.status).toBe(409);
+
+      const undoBoarded = await fetch(
+        `${baseUrl}/v1/sync/${code}/riders/${joined.riderId}/progress`,
+        {
+          method: "POST",
+          headers: { "content-type": "application/json", "x-rider-token": joined.riderToken },
+          body: JSON.stringify({ action: "UNDO_BOARDED" }),
+        },
+      );
+      expect(undoBoarded.status).toBe(200);
+
+      // Mark MISSED -> replans onto later train with 5-minute undo window
+      const missedRes = await fetch(
+        `${baseUrl}/v1/sync/${code}/riders/${joined.riderId}/progress`,
+        {
+          method: "POST",
+          headers: { "content-type": "application/json", "x-rider-token": joined.riderToken },
+          body: JSON.stringify({ action: "MISSED" }),
+        },
+      );
+      expect(missedRes.status).toBe(200);
+      const missedBody = (await missedRes.json()) as {
+        session: {
+          riders: Array<{
+            id: string;
+            assumedMissedTripId?: string | null;
+            undoDeadlineMs?: number | null;
+          }>;
+          itinerary: { riders: Array<{ riderId: string; legs: Array<{ tripId: string }> }> };
+        };
+      };
+      expect(
+        missedBody.session.riders.find((r) => r.id === joined.riderId)?.assumedMissedTripId,
+      ).toBe(samInitialTrip);
+      expect(
+        missedBody.session.itinerary.riders.find((r) => r.riderId === joined.riderId)?.legs[0]
+          ?.tripId,
+      ).not.toBe(samInitialTrip);
+
+      // Tap MADE_IT inside 5-min window -> dynamically rolls group back onto samInitialTrip
+      currentMs += 60_000;
+      const madeItRes = await fetch(
+        `${baseUrl}/v1/sync/${code}/riders/${joined.riderId}/progress`,
+        {
+          method: "POST",
+          headers: { "content-type": "application/json", "x-rider-token": joined.riderToken },
+          body: JSON.stringify({ action: "MADE_IT" }),
+        },
+      );
+      expect(madeItRes.status).toBe(200);
+      const madeItBody = (await madeItRes.json()) as {
+        session: {
+          riders: Array<{ id: string; progress?: string; boardedTripId?: string | null }>;
+          itinerary: { riders: Array<{ riderId: string; legs: Array<{ tripId: string }> }> };
+        };
+      };
+      expect(madeItBody.session.riders.find((r) => r.id === joined.riderId)?.progress).toBe(
+        "BOARDED",
+      );
+      expect(
+        madeItBody.session.itinerary.riders.find((r) => r.riderId === joined.riderId)?.legs[0]
+          ?.tripId,
+      ).toBe(samInitialTrip);
+
+      // MISSED_STOP computes return guidance, UNDO_TRANSFER restores BOARDED
+      const missedStopRes = await fetch(
+        `${baseUrl}/v1/sync/${code}/riders/${joined.riderId}/progress`,
+        {
+          method: "POST",
+          headers: { "content-type": "application/json", "x-rider-token": joined.riderToken },
+          body: JSON.stringify({ action: "MISSED_STOP" }),
+        },
+      );
+      expect(missedStopRes.status).toBe(200);
+      const missedStopBody = (await missedStopRes.json()) as {
+        session: {
+          riders: Array<{
+            id: string;
+            progress?: string;
+            missedStopRecovery?: { targetStationId: string } | null;
+          }>;
+        };
+      };
+      expect(missedStopBody.session.riders.find((r) => r.id === joined.riderId)?.progress).toBe(
+        "MISSED_STOP",
+      );
+      expect(
+        missedStopBody.session.riders.find((r) => r.id === joined.riderId)?.missedStopRecovery
+          ?.targetStationId,
+      ).toBeTruthy();
+
+      const undoTransfer = await fetch(
+        `${baseUrl}/v1/sync/${code}/riders/${joined.riderId}/progress`,
+        {
+          method: "POST",
+          headers: { "content-type": "application/json", "x-rider-token": joined.riderToken },
+          body: JSON.stringify({ action: "UNDO_TRANSFER" }),
+        },
+      );
+      expect(undoTransfer.status).toBe(200);
+
+      // Changing origin resets BOARDED progress cleanly back to WAITING
+      const patchOriginRes = await fetch(`${baseUrl}/v1/sync/${code}/riders/${joined.riderId}`, {
+        method: "PATCH",
+        headers: { "content-type": "application/json", "x-rider-token": joined.riderToken },
+        body: JSON.stringify({ origin: "12TH" }),
+      });
+      expect(patchOriginRes.status).toBe(200);
+      const patchOriginBody = (await patchOriginRes.json()) as {
+        session: {
+          riders: Array<{ id: string; progress?: string; boardedTripId?: string | null }>;
+        };
+      };
+      expect(patchOriginBody.session.riders.find((r) => r.id === joined.riderId)?.progress).toBe(
+        "WAITING",
+      );
+
+      // Both riders arrive -> room status transitions to COMPLETED
+      await fetch(`${baseUrl}/v1/sync/${code}/riders/${created.riderId}/progress`, {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-rider-token": created.riderToken },
+        body: JSON.stringify({ action: "ARRIVED" }),
+      });
+      const samArriveRes = await fetch(
+        `${baseUrl}/v1/sync/${code}/riders/${joined.riderId}/progress`,
+        {
+          method: "POST",
+          headers: { "content-type": "application/json", "x-rider-token": joined.riderToken },
+          body: JSON.stringify({ action: "ARRIVED" }),
+        },
+      );
+      expect(samArriveRes.status).toBe(200);
+      const samArriveBody = (await samArriveRes.json()) as { session: { status: string } };
+      expect(samArriveBody.session.status).toBe("COMPLETED");
+    } finally {
+      await server.close();
+    }
+  });
 });

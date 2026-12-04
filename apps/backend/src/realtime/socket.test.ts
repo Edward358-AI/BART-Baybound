@@ -1,11 +1,19 @@
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
+
 import { deriveTrainPositions, EMPTY_OVERLAY, serviceClockToEpochSec } from "@tidebound/bart-math";
+import express from "express";
 import { io as createClient, type Socket } from "socket.io-client";
 import { describe, expect, it } from "vitest";
 
 import { loadConfig } from "../config";
+import { createV1Router } from "../routes/v1";
 import { createBackendServer } from "../server";
 import { getStaticData } from "../static-data";
+import { InMemorySessionStore } from "../stores/session-store";
+import { InMemorySnapshotStore } from "../stores/snapshot-store";
 import { findActiveWeekday } from "../test-helpers";
+import { attachRealtime } from "./socket";
 
 function waitForEvent<T>(socket: Socket, event: string, timeoutMs = 4_000): Promise<T> {
   return new Promise<T>((resolve, reject) => {
@@ -371,6 +379,177 @@ describe("socket.io realtime sync & train tracking", () => {
     } finally {
       c1?.disconnect();
       await server.close();
+    }
+  });
+
+  it("drives boarding prompts, ASSUMED_MISSED auto-commit, host nudge rate limits, and NO_SERVICE_REMAINING recovery", async () => {
+    let currentMs = baseEpochMs;
+    const sessionStore = new InMemorySessionStore({ nowMs: () => currentMs });
+    const snapshotStore = new InMemorySnapshotStore();
+    const broadcastRef: { fn?: Parameters<typeof createV1Router>[0]["onSessionPlanned"] } = {};
+
+    const app = express();
+    app.use(express.json());
+    app.use(
+      "/v1",
+      createV1Router({
+        staticData,
+        snapshotStore,
+        sessionStore,
+        sessionTtlMs: 14_400_000,
+        nowMs: () => currentMs,
+        onSessionPlanned: (s, snap, meta) => broadcastRef.fn?.(s, snap, meta),
+      }),
+    );
+    const httpServer = createServer(app);
+    const realtime = attachRealtime(httpServer, {
+      staticData,
+      snapshotStore,
+      sessionStore,
+      corsOrigin: true,
+      nowMs: () => currentMs,
+      progressIntervalMs: 600_000,
+    });
+    broadcastRef.fn = realtime.broadcastPlanned;
+
+    await new Promise<void>((resolve) => httpServer.listen(0, "127.0.0.1", () => resolve()));
+    const port = (httpServer.address() as AddressInfo).port;
+    const baseUrl = `http://127.0.0.1:${port}`;
+    let client: Socket | undefined;
+
+    try {
+      const created = (await (
+        await fetch(`${baseUrl}/v1/sync`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ origin: "ROCK", destination: "EMBR", label: "Alex" }),
+        })
+      ).json()) as { session: { code: string }; riderId: string; riderToken: string };
+      const code = created.session.code;
+
+      const joined = (await (
+        await fetch(`${baseUrl}/v1/sync/${code}/join`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ origin: "19TH", label: "Sam" }),
+        })
+      ).json()) as {
+        session: {
+          itinerary: {
+            riders: Array<{
+              riderId: string;
+              legs: Array<{ tripId: string; departureSec: number }>;
+            }>;
+          };
+        };
+        riderId: string;
+        riderToken: string;
+      };
+
+      client = createClient(baseUrl, { transports: ["websocket"] });
+      await waitForConnect(client);
+      const initP = waitForEvent(client, "sync:state");
+      client.emit("sync:subscribe", { code });
+      await initP;
+
+      const samDepSec = joined.session.itinerary.riders.find((r) => r.riderId === joined.riderId)!
+        .legs[0]!.departureSec;
+      const samTripId = joined.session.itinerary.riders.find((r) => r.riderId === joined.riderId)!
+        .legs[0]!.tripId;
+
+      // Advance into BOARDING_PROMPT window (2 min before departure)
+      currentMs = serviceClockToEpochSec({ serviceDate, timeSec: samDepSec - 120 }) * 1000;
+      await fetch(`${baseUrl}/v1/sync/${code}/riders/${created.riderId}/progress`, {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-rider-token": created.riderToken },
+        body: JSON.stringify({ action: "BOARDED" }),
+      });
+
+      const boardingPromptP = waitForEvent<{
+        event: string;
+        session: { riders: Array<{ id: string; progress?: string }> };
+      }>(client, "sync:update");
+      realtime.evaluateNow();
+      const boardingEvt = await boardingPromptP;
+      expect(boardingEvt.event).toBe("RIDER_PROGRESS");
+      expect(boardingEvt.session.riders.find((r) => r.id === joined.riderId)?.progress).toBe(
+        "BOARDING_PROMPT",
+      );
+
+      // Advance past departure +2m -> ASSUMED_MISSED + standbyItinerary computed
+      currentMs = serviceClockToEpochSec({ serviceDate, timeSec: samDepSec + 130 }) * 1000;
+      const assumedP = waitForEvent<{
+        event: string;
+        session: {
+          riders: Array<{ id: string; progress?: string; assumedMissedTripId?: string | null }>;
+          standbyItinerary?: unknown;
+        };
+      }>(client, "sync:update");
+      realtime.evaluateNow();
+      const assumedEvt = await assumedP;
+      expect(assumedEvt.session.riders.find((r) => r.id === joined.riderId)?.progress).toBe(
+        "ASSUMED_MISSED",
+      );
+      expect(
+        assumedEvt.session.riders.find((r) => r.id === joined.riderId)?.assumedMissedTripId,
+      ).toBe(samTripId);
+      expect(assumedEvt.session.standbyItinerary).toBeTruthy();
+
+      // Host nudge allowed during ASSUMED_MISSED; second immediate nudge rate-limited (429)
+      const nudgeEventP = waitForEvent<{ nudgedRiderId?: string; nudgedByLabel?: string }>(
+        client,
+        "sync:update",
+      );
+      const nudge1 = await fetch(`${baseUrl}/v1/sync/${code}/riders/${joined.riderId}/nudge`, {
+        method: "POST",
+        headers: { "x-rider-token": created.riderToken },
+      });
+      expect(nudge1.status).toBe(200);
+      const nudgeEvt = await nudgeEventP;
+      expect(nudgeEvt.nudgedRiderId).toBe(joined.riderId);
+      expect(nudgeEvt.nudgedByLabel).toBe("Alex");
+
+      const nudge2 = await fetch(`${baseUrl}/v1/sync/${code}/riders/${joined.riderId}/nudge`, {
+        method: "POST",
+        headers: { "x-rider-token": created.riderToken },
+      });
+      expect(nudge2.status).toBe(429);
+
+      // Advance past 75s grace period -> auto-commits next-train plan (ADJUSTED or RIDER_PROGRESS)
+      currentMs += 80_000;
+      const commitP = waitForEvent<{
+        session: {
+          riders: Array<{ id: string; progress?: string }>;
+          itinerary: { riders: Array<{ riderId: string; legs: Array<{ tripId: string }> }> };
+        };
+      }>(client, "sync:update");
+      realtime.evaluateNow();
+      const commitEvt = await commitP;
+      expect(
+        commitEvt.session.itinerary.riders.find((r) => r.riderId === joined.riderId)?.legs[0]
+          ?.tripId,
+      ).not.toBe(samTripId);
+
+      // Simulate went-dark NO_SERVICE_REMAINING recovering when clock returns to active service
+      const curSession = sessionStore.get(code, currentMs)!;
+      sessionStore.save({
+        ...curSession,
+        status: "NO_SERVICE_REMAINING",
+        itinerary: null,
+        lastReevalAtMs: currentMs - 65_000,
+      });
+      const recoveredP = waitForEvent<{ event: string; session: { status: string } }>(
+        client,
+        "sync:update",
+      );
+      realtime.evaluateNow();
+      const recoveredEvt = await recoveredP;
+      expect(recoveredEvt.event).toBe("PLANNED");
+      expect(recoveredEvt.session.status).toBe("SYNC_OK");
+    } finally {
+      client?.disconnect();
+      await realtime.dispose();
+      await new Promise<void>((resolve) => httpServer.close(() => resolve()));
     }
   });
 });

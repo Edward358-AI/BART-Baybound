@@ -206,3 +206,14 @@
   align-items: center;
   gap: 8px;
 }
+
+.attentionCard {
+  border-color: var(--signal-attention);
+}
+
+.checkinBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}

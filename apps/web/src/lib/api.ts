@@ -493,6 +493,46 @@ export async function cancelSyncChangeRequest(
   );
 }
 
+export type SyncRiderProgressAction =
+  | "BOARDED"
+  | "MISSED"
+  | "UNDO_BOARDED"
+  | "MADE_IT"
+  | "SWITCH_TO_STANDBY"
+  | "ARRIVED"
+  | "MISSED_STOP"
+  | "UNDO_TRANSFER";
+
+export async function submitSyncRiderProgress(
+  code: string,
+  riderId: string,
+  riderToken: string,
+  payload: { action: SyncRiderProgressAction; tripId?: string },
+): Promise<{ session: SyncSession; snapshot: SnapshotMeta }> {
+  return requestJson<{ session: SyncSession; snapshot: SnapshotMeta }>(
+    `/v1/sync/${encodeCode(code)}/riders/${encodeURIComponent(riderId)}/progress`,
+    {
+      method: "POST",
+      headers: tokenHeaders(riderToken),
+      body: JSON.stringify(payload),
+    },
+  );
+}
+
+export async function nudgeSyncRider(
+  code: string,
+  targetRiderId: string,
+  riderToken: string,
+): Promise<{ session: SyncSession; snapshot: SnapshotMeta }> {
+  return requestJson<{ session: SyncSession; snapshot: SnapshotMeta }>(
+    `/v1/sync/${encodeCode(code)}/riders/${encodeURIComponent(targetRiderId)}/nudge`,
+    {
+      method: "POST",
+      headers: tokenHeaders(riderToken),
+    },
+  );
+}
+
 export async function planSyncSession(
   code: string,
   params?: {

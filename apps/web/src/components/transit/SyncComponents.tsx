@@ -13,7 +13,7 @@ import { getStationName, lineById } from "@/lib/bart-static";
 import { formatClockTime, formatEpochClockTime, formatShareCode } from "@/lib/format";
 import { usePreferences } from "@/lib/preferences";
 import { pickLocalRiderPlan, resolveBreakBannerActor } from "@/lib/sync-perspective";
-import type { SyncSession } from "@/lib/types";
+import type { SyncSession, SyncSessionRider } from "@/lib/types";
 
 import styles from "./SyncComponents.module.css";
 
@@ -22,11 +22,15 @@ export function SyncStatusBanner({
   myRiderId,
   boardInMinutes,
   onFindNewPlan,
+  onChangeOrigin,
+  onLeaveSync,
 }: {
   session: SyncSession;
   myRiderId?: string | null;
   boardInMinutes?: number | null;
   onFindNewPlan?: () => void;
+  onChangeOrigin?: () => void;
+  onLeaveSync?: () => void;
 }) {
   const localPlan = pickLocalRiderPlan(session.itinerary, myRiderId);
   const firstLeg = localPlan?.legs[0];
@@ -88,6 +92,20 @@ export function SyncStatusBanner({
     headline = "No service right now";
     supporting =
       session.unplannableReason?.message ?? "No matching trains are running for this sync.";
+  } else if (session.status === "NO_SERVICE_REMAINING") {
+    tone = "critical";
+    borderColor = "var(--signal-critical)";
+    headline = "No trains left tonight";
+    supporting =
+      session.unplannableReason?.message ??
+      "No compatible trains remain for today's service. Try another station or leave the sync.";
+  } else if (session.status === "COMPLETED") {
+    tone = "fine";
+    borderColor = "var(--border-strong)";
+    headline = "Everyone arrived";
+    supporting = session.destination
+      ? `All riders reached ${getStationName(session.destination)}.`
+      : "All riders reached the meeting station.";
   }
 
   return (
@@ -96,7 +114,11 @@ export function SyncStatusBanner({
       style={{ borderColor }}
       role="status"
       aria-live={
-        session.status === "BROKEN" || session.status === "NO_SERVICE" ? "assertive" : "polite"
+        session.status === "BROKEN" ||
+        session.status === "NO_SERVICE" ||
+        session.status === "NO_SERVICE_REMAINING"
+          ? "assertive"
+          : "polite"
       }
     >
       <div className={styles.bannerTop}>
@@ -115,6 +137,20 @@ export function SyncStatusBanner({
             </Button>
           </div>
         )}
+      {session.status === "NO_SERVICE_REMAINING" && (onChangeOrigin || onLeaveSync) && (
+        <div className={styles.bannerActions}>
+          {onChangeOrigin && (
+            <Button variant="primary" onClick={onChangeOrigin}>
+              Change my station
+            </Button>
+          )}
+          {onLeaveSync && (
+            <Button variant="secondary" onClick={onLeaveSync}>
+              Leave sync
+            </Button>
+          )}
+        </div>
+      )}
     </div>
   );
 }
@@ -235,12 +271,38 @@ export function ShareCard({
   );
 }
 
+function formatRiderProgressText(rider: SyncSessionRider): {
+  text: string | null;
+  tone: SignalTone;
+} {
+  const status = rider.progress;
+  if (!status || status === "WAITING") return { text: null, tone: "muted" };
+  if (status === "BOARDING_PROMPT") return { text: "Boarding soon", tone: "attention" };
+  if (status === "ASSUMED_MISSED") return { text: "Missed train?", tone: "attention" };
+  if (status === "MISSED") return { text: "Missed train · replanning", tone: "attention" };
+  if (status === "MISSED_STOP") return { text: "Missed stop · heading back", tone: "attention" };
+  if (status === "ARRIVED" || status === "LIKELY_ARRIVED") {
+    return { text: "Arrived", tone: "fine" };
+  }
+  const live = rider.liveTrainStatus;
+  if (live?.nextStationId) {
+    const nextName = getStationName(live.nextStationId);
+    const delayLabel = live.delaySec >= 60 ? ` · +${Math.round(live.delaySec / 60)}m` : "";
+    const verb = live.status === "AT_STATION" ? "At" : "Approaching";
+    return { text: `On train · ${verb} ${nextName}${delayLabel}`, tone: "fine" };
+  }
+  return { text: "On board", tone: "fine" };
+}
+
 export function RiderList({
   session,
   myRiderId,
   onEditSelf,
   onRemoveRider,
   onTransferHost,
+  onNudgeRider,
+  nudgeBusyRiderId,
+  nowMs = 0,
   busyRiderId,
 }: {
   session: SyncSession;
@@ -248,6 +310,9 @@ export function RiderList({
   onEditSelf?: () => void;
   onRemoveRider?: (riderId: string) => void;
   onTransferHost?: (riderId: string) => void;
+  onNudgeRider?: (riderId: string) => void;
+  nudgeBusyRiderId?: string | null;
+  nowMs?: number;
   busyRiderId?: string | null;
 }) {
   const [confirmRemoveId, setConfirmRemoveId] = useState<string | null>(null);
@@ -261,23 +326,56 @@ export function RiderList({
         const isRiderHost = rider.id === session.hostRiderId;
         const confirming = confirmRemoveId === rider.id;
         const isBusy = busyRiderId === rider.id;
+        const { text: progressText, tone: progressTone } = formatRiderProgressText(rider);
+        const canNudge =
+          isHost &&
+          !isSelf &&
+          onNudgeRider &&
+          (rider.progress === "BOARDING_PROMPT" || rider.progress === "ASSUMED_MISSED");
+        const nudgeCooldown =
+          rider.lastNudgedAtMs != null && nowMs > 0 && nowMs - rider.lastNudgedAtMs < 120_000;
 
         return (
           <div key={rider.id} className={styles.riderRow} role="listitem">
-            <div className={styles.riderLeft}>
-              <SignalGlyph tone={isSelf ? "fine" : "muted"} size={9} />
-              <span className="type-body-strong">{rider.label || "Rider"}</span>
-              {isRiderHost && <span className={`type-small ${styles.roleBadge}`}>Host</span>}
-              {isSelf && <span className={`type-small ${styles.youBadge}`}>You</span>}
-              <span className="type-small" style={{ color: "var(--text-2)" }}>
-                {getStationName(rider.origin)}
-              </span>
+            <div className={styles.riderMetaCol}>
+              <div className={styles.riderLeft}>
+                <SignalGlyph
+                  tone={progressText ? progressTone : isSelf ? "fine" : "muted"}
+                  size={9}
+                />
+                <span className="type-body-strong">{rider.label || "Rider"}</span>
+                {isRiderHost && <span className={`type-small ${styles.roleBadge}`}>Host</span>}
+                {isSelf && <span className={`type-small ${styles.youBadge}`}>You</span>}
+                <span className="type-small" style={{ color: "var(--text-2)" }}>
+                  {getStationName(rider.origin)}
+                </span>
+              </div>
+              {progressText && (
+                <p
+                  className="type-small"
+                  style={{
+                    color:
+                      progressTone === "attention" ? "var(--signal-attention)" : "var(--text-2)",
+                  }}
+                >
+                  {progressText}
+                </p>
+              )}
             </div>
 
             <div className={styles.riderRight}>
               {isSelf && onEditSelf && (
                 <Button variant="quiet" onClick={onEditSelf}>
                   Edit
+                </Button>
+              )}
+              {canNudge && (
+                <Button
+                  variant="secondary"
+                  disabled={nudgeBusyRiderId === rider.id || nudgeCooldown}
+                  onClick={() => onNudgeRider(rider.id)}
+                >
+                  {nudgeCooldown ? "Nudged" : "Nudge"}
                 </Button>
               )}
               {isHost && !isSelf && confirming && onRemoveRider && (

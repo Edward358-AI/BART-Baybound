@@ -63,8 +63,10 @@ const SECTIONS: readonly LegalSection[] = [
           updates and routine server restarts don&apos;t drop your ride. It keeps the sync&apos;s
           six-character code, and each rider&apos;s starting station and the name they entered (or
           &quot;Rider 1&quot;, &quot;Rider 2&quot;). It also keeps the destination, the meeting
-          station and buffer time if you chose them, and the planned trip. Every sync is deleted
-          automatically 4 hours after it starts, with no accounts or long-term history.
+          station and buffer time if you chose them, the planned trip, and ephemeral check-in
+          details (such as boarded or arrived status, optional train car position, and pending
+          destination suggestions). Every sync is deleted automatically 4 hours after it starts,
+          with no accounts or long-term history.
         </p>
         <p>
           Anyone who has a sync&apos;s code can see its riders, stations, and plan. Share a code

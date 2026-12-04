@@ -1,6 +1,9 @@
 import type { StationId } from "@tidebound/bart-data";
 import type {
   FareCategoryKey,
+  MissedStopRecovery,
+  RiderLegStatus,
+  RiderLiveTrainStatus,
   SyncAvailabilityIssue,
   SyncBreakReason,
   SyncItinerary,
@@ -94,6 +97,16 @@ export interface SyncSessionRider {
   origin: StationId;
   earliestDepartureSec?: number;
   joinedAtMs: number;
+  activeLegIndex?: number;
+  progress?: RiderLegStatus;
+  boardedTripId?: string | null;
+  progressUpdatedAtMs?: number;
+  assumedMissedAtMs?: number | null;
+  assumedMissedTripId?: string | null;
+  undoDeadlineMs?: number | null;
+  missedStopRecovery?: MissedStopRecovery | null;
+  liveTrainStatus?: RiderLiveTrainStatus | null;
+  lastNudgedAtMs?: number | null;
 }
 
 export interface SyncDestinationRequest {
@@ -106,7 +119,14 @@ export interface SyncDestinationRequest {
   compatible: boolean;
 }
 
-export type SyncSessionStatus = "WAITING" | "SYNC_OK" | "ADJUSTED" | "BROKEN" | "NO_SERVICE";
+export type SyncSessionStatus =
+  | "WAITING"
+  | "SYNC_OK"
+  | "ADJUSTED"
+  | "BROKEN"
+  | "NO_SERVICE"
+  | "NO_SERVICE_REMAINING"
+  | "COMPLETED";
 
 export interface SyncChangedFields {
   departureTime?: boolean;
@@ -139,6 +159,8 @@ export interface SyncSession {
   maxTimeShiftSec?: number;
   changedFields?: SyncChangedFields;
   brokenReplacementItinerary?: SyncItinerary | null;
+  standbyItinerary?: SyncItinerary | null;
+  lastReevalAtMs?: number | null;
 }
 
 export interface StopAlarm {

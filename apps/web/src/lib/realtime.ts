@@ -29,6 +29,9 @@ export interface SyncUpdateEvent {
     | "SETTINGS_UPDATED"
     | "CHANGE_REQUESTED"
     | "CHANGE_REQUEST_RESOLVED"
+    | "RIDER_PROGRESS"
+    | "NO_SERVICE_REMAINING"
+    | "COMPLETED"
     | "ROOM_ENDED";
   code: string;
   session: SyncSession;
@@ -39,6 +42,9 @@ export interface SyncUpdateEvent {
   reasons?: SyncBreakReason[];
   kickedRiderId?: string;
   kickedByLabel?: string;
+  nudgedRiderId?: string;
+  nudgedByLabel?: string;
+  targetRiderId?: string;
   actorLabel?: string;
   changeSummary?: string;
   snapshot: SnapshotMeta;

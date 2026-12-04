@@ -27,6 +27,12 @@ export function formatActiveSyncSummary(
   if (session.status === "NO_SERVICE") {
     return { tone: "critical", line: "No service right now" };
   }
+  if (session.status === "NO_SERVICE_REMAINING") {
+    return { tone: "critical", line: "No trains left tonight" };
+  }
+  if (session.status === "COMPLETED") {
+    return { tone: "fine", line: "Arrived" };
+  }
   if (session.status === "BROKEN") {
     return {
       tone: "critical",

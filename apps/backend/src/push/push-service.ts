@@ -71,6 +71,9 @@ export type SyncUpdateKind =
   | "SETTINGS_UPDATED"
   | "CHANGE_REQUESTED"
   | "CHANGE_REQUEST_RESOLVED"
+  | "RIDER_PROGRESS"
+  | "NO_SERVICE_REMAINING"
+  | "COMPLETED"
   | "ROOM_ENDED";
 
 export type PushSyncEvent =
@@ -103,6 +106,10 @@ export type PushSyncEvent =
       itinerary: SyncItinerary | null;
       kickedRiderId?: string;
       kickedByLabel?: string;
+      nudgedRiderId?: string;
+      nudgedByLabel?: string;
+      targetRiderId?: string;
+      pushSubKind?: "BOARDING_5M" | "NUDGE" | "STATUS";
       actorLabel?: string;
       changeSummary?: string;
     };
@@ -196,6 +203,8 @@ function formatSyncBreakPushText(
   switch (reason.kind) {
     case "TRIP_CANCELED":
       return `${trainSubject} was canceled.`;
+    case "TRIP_UNCONFIRMED_LIVE":
+      return `${trainSubject} disappeared from live arrivals.`;
     case "STOP_SKIPPED":
       return `${trainSubject} will skip ${station}.`;
     case "MISSED_TRANSFER":
@@ -946,14 +955,63 @@ export class WebPushService {
       }
     }
 
-    if (evt.session.status === "NO_SERVICE") {
+    if (evt.event === "NO_SERVICE_REMAINING" || evt.session.status === "NO_SERVICE") {
+      const noRem =
+        evt.event === "NO_SERVICE_REMAINING" || evt.session.status === "NO_SERVICE_REMAINING";
       return {
-        title: "No service right now",
-        body: evt.session.unplannableReason?.message ?? "No matching trains are running right now.",
+        title: noRem ? "No trains remaining tonight" : "No service right now",
+        body:
+          evt.session.unplannableReason?.message ??
+          ("changeSummary" in evt ? evt.changeSummary : undefined) ??
+          evt.session.lastChangeSummary ??
+          "No matching trains are running right now.",
         url,
         tag,
         kind: "sync",
       };
+    }
+
+    if (evt.event === "COMPLETED") {
+      return {
+        title: "Everyone arrived",
+        body: evt.changeSummary ?? "All riders reached the destination.",
+        url,
+        tag,
+        kind: "sync",
+      };
+    }
+
+    if (evt.event === "RIDER_PROGRESS") {
+      if (evt.nudgedRiderId) {
+        if (riderId && riderId !== evt.nudgedRiderId) return null;
+        return {
+          title: "Did you make the train?",
+          body: evt.changeSummary ?? "Your host checked in on you.",
+          url,
+          tag,
+          kind: "sync",
+        };
+      }
+      if (evt.pushSubKind === "BOARDING_5M" && evt.targetRiderId) {
+        if (riderId && riderId !== evt.targetRiderId) return null;
+        return {
+          title: "Train arriving soon",
+          body: evt.changeSummary ?? "Your train is about 5 minutes away.",
+          url,
+          tag,
+          kind: "sync",
+        };
+      }
+      if (evt.pushSubKind === "STATUS" && evt.changeSummary) {
+        return {
+          title: "Train Sync check-in",
+          body: evt.changeSummary,
+          url,
+          tag,
+          kind: "sync",
+        };
+      }
+      return null;
     }
 
     const itinerary = evt.itinerary;

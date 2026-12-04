@@ -180,6 +180,27 @@ See [`OFFLINE.md`](OFFLINE.md).
   - Pass if the streets around BART still draw, and the BART lines and trains draw wherever
     the saved map doesn't cover.
 
+## Train Sync live check-ins (`T-52`, `T-53`)
+
+- [ ] **Missed train auto-detection vs. BART platform ETD disappearance** 🚆
+  - Wait on a platform past the scheduled departure of your assigned sync train without tapping
+    `Boarded`. Confirm BART drops the leaving ETD before `ASSUMED_MISSED` triggers around +2 min,
+    that a 60–90 s amber grace prompt appears, and that tapping `I actually made it` rolls any
+    unboarded riders back to your train.
+- [ ] **Transbay Tube check-in offline queue replay** 🚆
+  - Tap `Boarded` or `Arrived` inside the Tube while signal is lost.
+  - Pass if the UI confirms the queued tap locally and syncs it automatically as soon as
+    `socket.io` reconnects outside the Tube.
+- [ ] **Late-night last-train transition (`NO_SERVICE_REMAINING`)** 🏠
+  - On the last sync departure of the night, mark `Missed` (or let `+2m` auto-miss commit).
+  - Pass if the room enters `NO_SERVICE_REMAINING` with clear recovery actions rather than
+    spinning forever or breaking the group UI.
+- [ ] **Host nudge background push wake-up** 🏠🚆
+  - With background Train Sync notifications enabled and a rider in `BOARDING_PROMPT` or
+    `ASSUMED_MISSED`, tap `Nudge` from the Host phone.
+  - Pass if the target phone receives the push notification (`"Did you make the train?"`) and
+    subsequent nudges within 2 minutes are rate-limited.
+
 ## Hosting
 
 - [ ] **The backend stays up for a whole day** 🏠
