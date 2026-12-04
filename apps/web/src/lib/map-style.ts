@@ -103,7 +103,6 @@ export interface MapOverlayState {
   activeLineIds: readonly string[];
   selectedTripId: string | null;
   selectedStationId?: string | null;
-  selectedDisruptionId?: string | null;
   followedTripId: string | null;
   disruptions?: readonly Disruption[];
   elevatorStationIds?: readonly string[];

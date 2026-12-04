@@ -188,6 +188,34 @@ describe("deriveDisruptions: held trains", () => {
     const slow = new Map([["H", [sample(300_000, 200), sample(0, 300)]]]);
     expect(live([stuck], { now, delayHistory: slow })).toEqual([]);
   });
+
+  it("ignores a sudden +3 min delay jump over 10 seconds, and still catches mid-trip stalls", () => {
+    const spike = new Map([["H", [sample(10_000, 0), sample(0, 300)]]]);
+    expect(live([stuck], { now, delayHistory: spike })).toEqual([]);
+
+    const midTrip = new Map([
+      ["H", [sample(290_000, 30, "19TH"), sample(210_000, 60), sample(0, 300)]],
+    ]);
+    const [d, ...rest] = live([stuck], { now, delayHistory: midTrip });
+    expect(rest).toEqual([]);
+    expect(d).toMatchObject({ cause: "held-train", stationIds: ["WOAK", "EMBR"] });
+  });
+
+  it("marks the true two-station stretch even when a shuttle runs opposite directionId order", () => {
+    const shuttle = train("SH", { previousStationId: "DALY", nextStationId: "EMBR", delaySec: 300 });
+    const delayHistory = new Map([
+      [
+        "SH",
+        [
+          { atMs: nowMs - 240_000, delaySec: 60, previousStationId: "DALY", nextStationId: "EMBR" },
+          { atMs: nowMs, delaySec: 300, previousStationId: "DALY", nextStationId: "EMBR" },
+        ],
+      ],
+    ]);
+    const [d, ...rest] = live([shuttle], { now, delayHistory });
+    expect(rest).toEqual([]);
+    expect(d).toMatchObject({ cause: "held-train", stationIds: ["EMBR", "DALY"] });
+  });
 });
 
 /** The synthetic data plus one service that runs only on Thanksgiving. */

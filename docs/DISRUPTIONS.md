@@ -321,8 +321,8 @@ already polls this endpoint every 10 s.
 ### 4.8 Drawing it (web)
 
 - `fetchTrains` / `useLiveTrains` pass `disruptions` through, using `[]` when it's missing.
-- `MapOverlayState` gains `disruptions`, `selectedDisruptionId`, and `elevatorStationIds` (derived
-  in `MapView` from alerts with `source === "elevator"`).
+- `MapOverlayState` gains `disruptions` and `elevatorStationIds` (derived in `MapView` from alerts
+  with `source === "elevator"`).
 - **Stretch geometry (`apps/web/src/lib/map-disruptions.ts`).** `sliceLineBetween` cuts `MAP_LINES`
   between two stations by mapping stations onto stitched tracks (`track-snap.ts`), keeping each
   feature's direction and `offset`. Closed stretches are cut out of the base `bart-lines` source via
@@ -350,10 +350,11 @@ already polls this endpoint every 10 s.
   - `bart-disruption-chips`: symbol on `bart-disruptions` (`Point`), filtered by `activeLineIds`
     when filtering, stretchable `chip:<surface2>:<borderStrong>` pill
   - `bart-station-labels`, `bart-trains`, `bart-trains-top`
-- **Style updates & tap priority.** `MapCanvas` keys style rebuilds on `JSON.stringify(disruptions)`
-  and `elevatorStationIds.join(",")` so 10 s train polls don't call `setStyle` needlessly.
-  `resolveMapTap` resolves direct train > station label > disruption chip > finger-reach train >
-  station circle / elevator badge > marked stretch.
+- **Style updates & tap priority.** `MapCanvas` keys style rebuilds on `activeLineIds.join(",")`,
+  `JSON.stringify(disruptions)`, and `elevatorStationIds.join(",")` so 10 s train polls don't
+  call `setStyle` needlessly. When a line filter is active, glow/ghost taps ignore filtered-out
+  lines. `resolveMapTap` resolves direct train > station label > disruption chip > finger-reach
+  train > station circle / elevator badge > marked stretch.
 - The marks follow Neon's mobile map layout (`T-30`). Chips are map symbols, so they move with
   the map and stay under the bottom sheets.
 

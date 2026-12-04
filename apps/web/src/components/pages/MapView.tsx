@@ -253,7 +253,10 @@ export function MapView() {
     return [...ids];
   }, [globalAlerts]);
 
-  const activeLines = selectedLineFilter ? [selectedLineFilter] : [];
+  const activeLines = useMemo(
+    () => (selectedLineFilter ? [selectedLineFilter] : []),
+    [selectedLineFilter],
+  );
 
   const handleSelectTrain = (tripId: string) => {
     setSelectedTripId(tripId);
@@ -711,7 +714,6 @@ export function MapView() {
         activeLineIds={activeLines}
         selectedTripId={selectedTripId}
         selectedStationId={selectedStationId}
-        selectedDisruptionId={selectedDisruptionId}
         followedTripId={followedTripId}
         desktopPanelWidth={desktopCollapsed ? 0 : desktopWidth}
         onMapClick={handleMapClick}

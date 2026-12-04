@@ -103,4 +103,21 @@ describe("matchDisruptionAlerts", () => {
     );
     expect(d!.alertIds).toEqual([]);
   });
+
+  it("ignores elevator alerts and alerts for the opposite direction on the same line", () => {
+    const [d] = matchDisruptionAlerts(
+      data,
+      [mark({ directionId: 1 })],
+      [
+        {
+          id: "e1",
+          header: "Elevator outage",
+          description: "Yellow line delay at Embarcadero elevator.",
+          source: "elevator",
+        },
+        alert("a2", "There is a 10-minute delay on the Yellow line toward Rockridge."),
+      ],
+    );
+    expect(d!.alertIds).toEqual([]);
+  });
 });

@@ -453,8 +453,10 @@ function delayedStretches(
     const prev = lines.pos(train.lineId, dir, train.previousStationId);
     const next = lines.pos(train.lineId, dir, train.nextStationId);
     if (prev === undefined && next === undefined) continue;
-    const lo = prev ?? next!;
-    const hi = next ?? prev!;
+    const a = prev ?? next!;
+    const b = next ?? prev!;
+    const lo = Math.min(a, b);
+    const hi = Math.max(a, b);
     const key = `${train.lineId}:${dir}`;
     const list = groups.get(key) ?? [];
     list.push({ train, lo, hi, at: lo + (hi - lo) * train.progress });
@@ -504,18 +506,29 @@ function delayedStretches(
     }
     flush();
 
-    // Held trains: delay grew 3+ minutes in 5 minutes while between the same two stations.
+    // Held trains: delay grew 3+ minutes over 3+ minutes while staying between the same two stations.
     for (const p of placed) {
       const samples = (params.delayHistory?.get(p.train.tripId) ?? []).filter(
         (s) => s.atMs >= nowMs - T.heldWindowMs,
       );
-      const first = samples[0];
-      const stayed = samples.every(
-        (s) =>
-          s.previousStationId === p.train.previousStationId &&
-          s.nextStationId === p.train.nextStationId,
-      );
-      if (!first || !stayed || p.train.delaySec - first.delaySec < T.heldGrowthSec) continue;
+      let stayFirst: TrainDelaySample | undefined;
+      for (let i = samples.length - 1; i >= 0; i--) {
+        const s = samples[i]!;
+        if (
+          s.previousStationId !== p.train.previousStationId ||
+          s.nextStationId !== p.train.nextStationId
+        ) {
+          break;
+        }
+        stayFirst = s;
+      }
+      if (
+        !stayFirst ||
+        nowMs - stayFirst.atMs < T.heldGrowthSec * 1000 ||
+        p.train.delaySec - stayFirst.delaySec < T.heldGrowthSec
+      ) {
+        continue;
+      }
       const inside = marks.find((m) => {
         const [lo, hi] = range.get(m)!;
         return m.lineId === lineId && m.directionId === dir && lo <= p.lo && p.hi <= hi;

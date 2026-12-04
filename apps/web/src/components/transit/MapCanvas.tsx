@@ -38,7 +38,6 @@ export interface MapCanvasProps {
   activeLineIds: readonly string[];
   selectedTripId: string | null;
   selectedStationId?: string | null;
-  selectedDisruptionId?: string | null;
   followedTripId: string | null;
   /** Width of the desktop side panel (0 when collapsed) so camera padding adapts cleanly. */
   desktopPanelWidth?: number;
@@ -254,7 +253,6 @@ export function MapCanvas({
   activeLineIds,
   selectedTripId,
   selectedStationId = null,
-  selectedDisruptionId = null,
   followedTripId,
   desktopPanelWidth = DEFAULT_DESKTOP_PANEL_WIDTH_PX,
   onMapClick,
@@ -281,7 +279,6 @@ export function MapCanvas({
     activeLineIds,
     selectedTripId,
     selectedStationId,
-    selectedDisruptionId,
     followedTripId,
     disruptions,
     elevatorStationIds,
@@ -291,7 +288,6 @@ export function MapCanvas({
     activeLineIds,
     selectedTripId,
     selectedStationId,
-    selectedDisruptionId,
     followedTripId,
     disruptions,
     elevatorStationIds,
@@ -392,7 +388,12 @@ export function MapCanvas({
             point,
           );
 
-        const queryFeatureProp = (layerId: string, radiusPx: number, prop: string): string | null => {
+        const queryFeatureProp = (
+          layerId: string,
+          radiusPx: number,
+          prop: string,
+          lineFilter?: readonly string[],
+        ): string | null => {
           if (!m.getLayer(layerId)) return null;
           const features = m.queryRenderedFeatures(
             [
@@ -401,8 +402,15 @@ export function MapCanvas({
             ],
             { layers: [layerId] },
           );
-          const raw = features[0]?.properties?.[prop];
-          return typeof raw === "string" && raw.length > 0 ? raw : null;
+          for (const f of features) {
+            if (lineFilter && lineFilter.length > 0) {
+              const lid = f.properties?.id;
+              if (typeof lid !== "string" || !lineFilter.includes(lid)) continue;
+            }
+            const raw = f.properties?.[prop];
+            if (typeof raw === "string" && raw.length > 0) return raw;
+          }
+          return null;
         };
 
         let activePoint = { x: 0, y: 0 };
@@ -415,15 +423,30 @@ export function MapCanvas({
 
         const featureHitsAt = (point: { x: number; y: number }) => {
           activePoint = point;
+          const activeLines = overlayRef.current.activeLineIds;
           const labelStationId = queryFeatureProp("bart-station-labels", 4, "id");
           const circleStationId =
             queryFeatureProp("bart-stations", 10, "id") ??
             queryFeatureProp("bart-elevator-badges", 8, "id");
           const chipDisruptionId = queryFeatureProp("bart-disruption-chips", 4, "disruptionId");
           const stretchDisruptionId =
-            queryFeatureProp("bart-disruption-glow", 6, "disruptionId") ??
-            queryFeatureProp("bart-disruption-ghost", 6, "closedBy");
+            queryFeatureProp("bart-disruption-glow", 6, "disruptionId", activeLines) ??
+            queryFeatureProp("bart-disruption-ghost", 6, "closedBy", activeLines);
           return { labelStationId, circleStationId, chipDisruptionId, stretchDisruptionId };
+        };
+
+        const hasAnyHoverHit = (point: { x: number; y: number }): boolean => {
+          if (trainHitsAt(point).reach.length > 0) return true;
+          activePoint = point;
+          const activeLines = overlayRef.current.activeLineIds;
+          return (
+            queryFeatureProp("bart-station-labels", 4, "id") !== null ||
+            queryFeatureProp("bart-stations", 10, "id") !== null ||
+            queryFeatureProp("bart-elevator-badges", 8, "id") !== null ||
+            queryFeatureProp("bart-disruption-chips", 4, "disruptionId") !== null ||
+            queryFeatureProp("bart-disruption-glow", 6, "disruptionId", activeLines) !== null ||
+            queryFeatureProp("bart-disruption-ghost", 6, "closedBy", activeLines) !== null
+          );
         };
 
         // MapLibre only fires click when the pointer barely moved, so a drag never counts.
@@ -472,16 +495,7 @@ export function MapCanvas({
           onClickRef.current(null);
         });
         m.on("mousemove", (e) => {
-          const { reach } = trainHitsAt(e.point);
-          const { labelStationId, circleStationId, chipDisruptionId, stretchDisruptionId } =
-            featureHitsAt(e.point);
-          const hit =
-            reach.length > 0 ||
-            labelStationId !== null ||
-            circleStationId !== null ||
-            chipDisruptionId !== null ||
-            stretchDisruptionId !== null;
-          m.getCanvas().style.cursor = hit ? "pointer" : "";
+          m.getCanvas().style.cursor = hasAnyHoverHit(e.point) ? "pointer" : "";
         });
         // The list points at where the trains were; once the map moves, it's stale.
         m.on("movestart", () => {
@@ -500,20 +514,21 @@ export function MapCanvas({
     };
   }, []);
 
+  const activeLinesKey = activeLineIds.join(",");
   const disruptionsKey = JSON.stringify(disruptions);
   const elevatorKey = elevatorStationIds.join(",");
 
   // MapLibre diffs the new style against the old one; train coordinates stream via GeoJSON setData.
   useEffect(() => {
+    const lines = overlayRef.current.activeLineIds;
     // A new line filter changes what's drawn before the next train update arrives.
-    shownRef.current = visibleTrains(renderedTrainsRef.current, activeLineIds);
+    shownRef.current = visibleTrains(renderedTrainsRef.current, lines);
     map?.setStyle(
       buildMapStyle(resolvedTheme, window.location.origin, {
         trains: renderedTrainsRef.current,
-        activeLineIds,
+        activeLineIds: lines,
         selectedTripId,
         selectedStationId,
-        selectedDisruptionId,
         followedTripId,
         disruptions: overlayRef.current.disruptions,
         elevatorStationIds: overlayRef.current.elevatorStationIds,
@@ -522,10 +537,9 @@ export function MapCanvas({
   }, [
     map,
     resolvedTheme,
-    activeLineIds,
+    activeLinesKey,
     selectedTripId,
     selectedStationId,
-    selectedDisruptionId,
     followedTripId,
     disruptionsKey,
     elevatorKey,
