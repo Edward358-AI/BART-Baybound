@@ -12,12 +12,15 @@ import { IconButton } from "@/components/ui/Button";
 import { LineTag } from "@/components/ui/LineTag";
 import { MAP_BOUNDS } from "@/generated/map-geo";
 import { getStationName } from "@/lib/bart-static";
+import type { CalloutCorner, DelayRingTier } from "@/lib/map-disruptions";
 import {
   buildMapStyle,
   buildTrainsGeoJson,
   classifyTrainHitsAtPoint,
   MAP_TILE_BOUNDS,
+  parseCalloutImageId,
   parseChipImageId,
+  parseDelayRingImageId,
   parseElevatorBadgeId,
   parseTrainIconId,
   resolveMapTap,
@@ -140,7 +143,7 @@ function drawTrainArrow(fill: string, ring: string, selectRing: string | null) {
   return { image: ctx.getImageData(0, 0, canvas.width, canvas.height), pixelRatio: ratio };
 }
 
-/** Stretchable rounded pill background for disruption chips and train minutes badges. */
+/** Stretchable rounded pill background for train minutes badges. */
 function drawChipPill(fill: string, stroke: string) {
   const w = 24;
   const h = 20;
@@ -171,6 +174,89 @@ function drawChipPill(fill: string, stroke: string) {
       number,
     ],
   };
+}
+
+/**
+ * Stretchable chatbox callout with three rounded corners and one sharp corner pointing at
+ * the track stretch (anchored via MapLibre `text-anchor`).
+ */
+function drawCalloutChip(fill: string, stroke: string, corner: CalloutCorner) {
+  const w = 36;
+  const h = 30;
+  const ratio = Math.ceil(window.devicePixelRatio || 1);
+  const canvas = document.createElement("canvas");
+  canvas.width = w * ratio;
+  canvas.height = h * ratio;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return null;
+
+  const flipX = corner === "bottom-right" || corner === "top-right";
+  const flipY = corner === "top-left" || corner === "top-right";
+  ctx.scale(ratio, ratio);
+  ctx.translate(flipX ? w : 0, flipY ? h : 0);
+  ctx.scale(flipX ? -1 : 1, flipY ? -1 : 1);
+
+  ctx.beginPath();
+  ctx.moveTo(7, 1);
+  ctx.lineTo(29, 1);
+  ctx.arcTo(35, 1, 35, 7, 6);
+  ctx.lineTo(35, 17);
+  ctx.arcTo(35, 23, 29, 23, 6);
+  ctx.lineTo(11, 23);
+  ctx.lineTo(1, 28.5);
+  ctx.lineTo(1, 7);
+  ctx.arcTo(1, 1, 7, 1, 6);
+  ctx.closePath();
+
+  ctx.fillStyle = fill;
+  ctx.fill();
+  ctx.lineWidth = 1;
+  ctx.lineJoin = "round";
+  ctx.strokeStyle = stroke;
+  ctx.stroke();
+
+  return {
+    image: ctx.getImageData(0, 0, canvas.width, canvas.height),
+    pixelRatio: ratio,
+    stretchX: (flipX ? [[9 * ratio, 22 * ratio]] : [[14 * ratio, 27 * ratio]]) as Array<
+      [number, number]
+    >,
+    stretchY: (flipY ? [[14 * ratio, 22 * ratio]] : [[8 * ratio, 16 * ratio]]) as Array<
+      [number, number]
+    >,
+    content: (flipY
+      ? [8 * ratio, 11 * ratio, 28 * ratio, 25 * ratio]
+      : [8 * ratio, 5 * ratio, 28 * ratio, 19 * ratio]) as [number, number, number, number],
+  };
+}
+
+/** Zoomed-out ring around a late train arrow, scaled in stroke weight by delay tier (1–3). */
+function drawDelayRing(color: string, tier: DelayRingTier) {
+  const box = 36;
+  const ratio = Math.ceil(window.devicePixelRatio || 1);
+  const canvas = document.createElement("canvas");
+  canvas.width = box * ratio;
+  canvas.height = box * ratio;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return null;
+
+  const cfg =
+    tier === 3
+      ? { radius: 13, lineWidth: 4.8, alpha: 1.0 }
+      : tier === 2
+        ? { radius: 12, lineWidth: 3.0, alpha: 0.95 }
+        : { radius: 11, lineWidth: 1.6, alpha: 0.9 };
+
+  ctx.scale(ratio, ratio);
+  ctx.translate(box / 2, box / 2);
+  ctx.beginPath();
+  ctx.arc(0, 0, cfg.radius, 0, Math.PI * 2);
+  ctx.globalAlpha = cfg.alpha;
+  ctx.lineWidth = cfg.lineWidth;
+  ctx.strokeStyle = color;
+  ctx.stroke();
+
+  return { image: ctx.getImageData(0, 0, canvas.width, canvas.height), pixelRatio: ratio };
 }
 
 /** 14 px circular elevator badge with up/down arrows and top-right to bottom-left slash. */
@@ -370,6 +456,25 @@ export function MapCanvas({
                 content: pill.content,
               });
             }
+            return;
+          }
+          const callout = parseCalloutImageId(id);
+          if (callout) {
+            const box = drawCalloutChip(callout.fill, callout.stroke, callout.corner);
+            if (box) {
+              m.addImage(id, box.image, {
+                pixelRatio: box.pixelRatio,
+                stretchX: box.stretchX,
+                stretchY: box.stretchY,
+                content: box.content,
+              });
+            }
+            return;
+          }
+          const delayRing = parseDelayRingImageId(id);
+          if (delayRing) {
+            const ring = drawDelayRing(delayRing.color, delayRing.tier);
+            if (ring) m.addImage(id, ring.image, { pixelRatio: ring.pixelRatio });
             return;
           }
           const elevColors = parseElevatorBadgeId(id);

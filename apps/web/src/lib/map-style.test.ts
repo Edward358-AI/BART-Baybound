@@ -6,6 +6,11 @@ import { getOrderedStationsForLine } from "./bart-timetable";
 import {
   buildMapStyle,
   buildTrainsGeoJson,
+  calloutImageId,
+  DELAY_BADGE_MIN_ZOOM,
+  delayRingImageId,
+  parseCalloutImageId,
+  parseDelayRingImageId,
   parseTrainIconId,
   resolveMapTap,
   trainArrowOffset,
@@ -21,6 +26,7 @@ const CANVAS_IMAGE_LAYERS = [
   ...TRAIN_LAYERS,
   "bart-disruption-chips",
   "bart-train-delays",
+  "bart-train-delay-rings",
   "bart-elevator-badges",
 ];
 
@@ -303,6 +309,7 @@ describe("disruptions on the map", () => {
       "bart-disruption-ghost",
       "bart-disruption-chips",
       "bart-train-delays",
+      "bart-train-delay-rings",
       "bart-elevator-badges",
     ]) {
       expect(at(id), id).toBeGreaterThan(-1);
@@ -310,8 +317,11 @@ describe("disruptions on the map", () => {
     expect(at("bart-disruption-glow")).toBeLessThan(at("bart-lines"));
     expect(at("bart-disruption-ghost")).toBeGreaterThan(at("bart-lines"));
     expect(at("bart-disruption-chips")).toBeGreaterThan(at("bart-disruption-ghost"));
+    expect(at("bart-disruption-chips")).toBeGreaterThan(at("bart-station-labels"));
+    expect(at("bart-disruption-chips")).toBeLessThan(at("bart-trains"));
     expect(at("bart-elevator-badges")).toBeGreaterThan(at("bart-stations"));
     expect(at("bart-train-delays")).toBeLessThan(at("bart-trains"));
+    expect(at("bart-train-delay-rings")).toBeLessThan(at("bart-trains"));
   });
 
   it("cuts a closed stretch out of the solid line and draws it as the ghost", () => {
@@ -384,5 +394,59 @@ describe("disruptions on the map", () => {
       data.features.map((f) => [f.properties.tripId, (f.properties as { delay?: string }).delay]),
     );
     expect(delays).toEqual({ late: "+12", ontime: undefined, scheduled: undefined });
+  });
+
+  it("gates +N delay badges at DELAY_BADGE_MIN_ZOOM and uses tiered rings below it", () => {
+    const style = buildMapStyle("dark", origin, state);
+    expect(layer(style, "bart-train-delays").minzoom).toBe(DELAY_BADGE_MIN_ZOOM);
+    expect(layer(style, "bart-train-delay-rings").maxzoom).toBe(DELAY_BADGE_MIN_ZOOM);
+
+    expect(parseCalloutImageId(calloutImageId("#161A20", "#38414E", "top-left"))).toEqual({
+      fill: "#161A20",
+      stroke: "#38414E",
+      corner: "top-left",
+    });
+    expect(parseCalloutImageId("callout:#161A20:#38414E:invalid")).toBeNull();
+    expect(parseDelayRingImageId(delayRingImageId("#A88BFF", 2))).toEqual({
+      color: "#A88BFF",
+      tier: 2,
+    });
+    expect(parseDelayRingImageId("delay-ring:#A88BFF:9")).toBeNull();
+
+    const base = {
+      routeId: "yellow",
+      lineId: "yellow",
+      headsign: "Antioch",
+      directionId: 0 as const,
+      lat: 37.8,
+      lng: -122.27,
+      bearingDeg: 45,
+      status: "IN_TRANSIT" as const,
+      previousStationId: "12TH",
+      nextStationId: "19TH",
+      nextPlatformStopId: "19TH_1",
+      nextPlatformCode: "1",
+      progress: 0.5,
+      etaNextSec: 60,
+      approximate: true as const,
+      cars: 8,
+      upcomingStops: [],
+    };
+    const data = buildTrainsGeoJson("dark", {
+      ...state,
+      trains: [
+        { ...base, tripId: "t1", delaySec: 240, realtime: true },
+        { ...base, tripId: "t2", delaySec: 420, realtime: true },
+        { ...base, tripId: "t3", delaySec: 720, realtime: true },
+        { ...base, tripId: "ok", delaySec: 60, realtime: true },
+      ],
+    });
+    const tiers = Object.fromEntries(
+      data.features.map((f) => [
+        f.properties.tripId,
+        (f.properties as { delayTier?: number }).delayTier,
+      ]),
+    );
+    expect(tiers).toEqual({ t1: 1, t2: 2, t3: 3, ok: undefined });
   });
 });

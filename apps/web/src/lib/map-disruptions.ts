@@ -216,6 +216,9 @@ export function splitLinesForClosures(disruptions: readonly Disruption[]): {
   return { type: "FeatureCollection", features };
 }
 
+export type CalloutCorner = "bottom-left" | "bottom-right" | "top-left" | "top-right";
+export type DelayRingTier = 1 | 2 | 3;
+
 export interface DisruptionFeatureProperties {
   disruptionId: string;
   kind: Disruption["kind"];
@@ -223,6 +226,54 @@ export interface DisruptionFeatureProperties {
   id: string;
   offset: number;
   label: string;
+  anchor?: CalloutCorner;
+}
+
+const CHIP_ANCHOR_FRACTIONS = [0.5, 0.42, 0.58, 0.34, 0.66, 0.26, 0.74, 0.18, 0.82] as const;
+const SOLO_TRACK_CLEARANCE_M = 120;
+
+let railTracksCache: Array<[string, StitchedTrack]> | null = null;
+function getRailTracks(): Array<[string, StitchedTrack]> {
+  if (!railTracksCache) {
+    railTracksCache = [...getStitchedTracks().entries()].filter(([id]) => id !== "grey");
+  }
+  return railTracksCache;
+}
+
+function pickCalloutCorner(bearingDeg: number): CalloutCorner {
+  const theta = ((bearingDeg % 180) + 180) % 180;
+  // SW–NE corridors look clearer with the box SE of the track (pointing top-left at it).
+  return theta >= 15 && theta < 65 ? "top-left" : "bottom-left";
+}
+
+function pickChipAnchor(
+  lineId: string,
+  range: { geo: LineGeometry; lo: number; hi: number },
+): { lat: number; lng: number; segBearingFwd: number } {
+  const span = range.hi - range.lo;
+  const railTracks = getRailTracks();
+  let best = sampleTrackAtDistance(range.geo.track, (range.lo + range.hi) / 2);
+  let bestScore = -Infinity;
+
+  for (const frac of CHIP_ANCHOR_FRACTIONS) {
+    const pt = sampleTrackAtDistance(range.geo.track, range.lo + frac * span);
+    const isSolo = !railTracks.some(([otherId, otherTrack]) => {
+      if (otherId === lineId) return false;
+      const proj = projectOntoTrack(otherTrack, pt.lat, pt.lng);
+      return proj !== null && proj.perpDistM <= SOLO_TRACK_CLEARANCE_M;
+    });
+    let nearestStationM = Infinity;
+    for (const stCoord of stationPoints.values()) {
+      const d = distM([pt.lng, pt.lat], stCoord);
+      if (d < nearestStationM) nearestStationM = d;
+    }
+    const score = (isSolo ? 1000 : 0) + Math.min(nearestStationM, 1500) - Math.abs(frac - 0.5) * 600;
+    if (score > bestScore) {
+      bestScore = score;
+      best = pt;
+    }
+  }
+  return best;
 }
 
 /** Glow lines under delayed stretches, and one chip point at the middle of every stretch. */
@@ -249,11 +300,11 @@ export function buildDisruptionsGeoJson(disruptions: readonly Disruption[]) {
         });
       }
     }
-    const mid = sampleTrackAtDistance(range.geo.track, (range.lo + range.hi) / 2);
+    const anchorPt = pickChipAnchor(d.lineId, range);
     features.push({
       type: "Feature",
-      properties: { ...base, offset: 0 },
-      geometry: { type: "Point", coordinates: [mid.lng, mid.lat] },
+      properties: { ...base, offset: 0, anchor: pickCalloutCorner(anchorPt.segBearingFwd) },
+      geometry: { type: "Point", coordinates: [anchorPt.lng, anchorPt.lat] },
     });
   }
   return { type: "FeatureCollection" as const, features };
@@ -311,4 +362,20 @@ export function trainDelayText(train: { delaySec: number; realtime: boolean }): 
     isPlausibleDelay(train.delaySec)
     ? `+${Math.round(train.delaySec / 60)}`
     : null;
+}
+
+/** Zoomed-out ring weight tier (1 = 3–5m, 2 = 6–9m, 3 = 10+m) for live late trains, or null. */
+export function trainDelayTier(train: {
+  delaySec: number;
+  realtime: boolean;
+}): DelayRingTier | null {
+  if (
+    !train.realtime ||
+    train.delaySec < DISRUPTION_THRESHOLDS.badgeDelaySec ||
+    !isPlausibleDelay(train.delaySec)
+  ) {
+    return null;
+  }
+  const min = Math.round(train.delaySec / 60);
+  return min >= 10 ? 3 : min >= 6 ? 2 : 1;
 }

@@ -18,7 +18,14 @@ import type {
 
 import { MAP_STATIONS } from "../generated/map-geo";
 import { lineById } from "./bart-static";
-import { buildDisruptionsGeoJson, splitLinesForClosures, trainDelayText } from "./map-disruptions";
+import {
+  buildDisruptionsGeoJson,
+  splitLinesForClosures,
+  trainDelayText,
+  trainDelayTier,
+  type CalloutCorner,
+  type DelayRingTier,
+} from "./map-disruptions";
 import type { TrackedTrain } from "./types";
 
 // The tile file lives on Cloudflare R2 in production (NEXT_PUBLIC_MAP_TILES_URL, see
@@ -110,6 +117,9 @@ export interface MapOverlayState {
 
 // Crowding (DESIGN.md §11.5): the style draws trains with these numbers and the canvas's tap
 // test reads them back, so what a rider sees is exactly what a tap hits.
+
+/** Zoom threshold at which train delay rings switch to numeric "+N" badges. */
+export const DELAY_BADGE_MIN_ZOOM = 12;
 
 /** Arrow scale by zoom: smaller across the whole network, full size from street level. */
 const TRAIN_SIZE_ZOOMS = [9, 13] as const;
@@ -243,6 +253,7 @@ export function buildTrainsGeoJson(
   const trainFeatures = visibleTrains(trains, activeLineIds).map((train) => {
     const selected = train.tripId === selectedTripId;
     const delay = trainDelayText(train);
+    const delayTier = trainDelayTier(train);
     return {
       type: "Feature" as const,
       properties: {
@@ -255,7 +266,13 @@ export function buildTrainsGeoJson(
           t.bg,
           selected ? t.text1 : null,
         ),
-        ...(delay ? { delay } : {}),
+        ...(delay && delayTier
+          ? {
+              delay,
+              delayTier,
+              delayRing: delayRingImageId(t.signalAttention, delayTier),
+            }
+          : {}),
       },
       geometry: { type: "Point" as const, coordinates: [train.lng, train.lat] },
     };
@@ -283,9 +300,19 @@ export function buildMapStyle(
   const lineOpacity: ExpressionSpecification | number = filtering
     ? ["case", ["in", ["get", "id"], ["literal", [...activeLineIds]]], 1, 0.18]
     : 1;
-  const glowOpacity: ExpressionSpecification | number = filtering
-    ? ["case", ["in", ["get", "id"], ["literal", [...activeLineIds]]], 0.6, 0.12]
-    : 0.6;
+  const hiGlow = theme === "light" ? 0.72 : 0.85;
+  const loGlow = theme === "light" ? 0.58 : 0.7;
+  const glowOpacity: ExpressionSpecification = filtering
+    ? [
+        "interpolate",
+        ["linear"],
+        ["zoom"],
+        9,
+        ["case", ["in", ["get", "id"], ["literal", [...activeLineIds]]], hiGlow, 0.14],
+        12.5,
+        ["case", ["in", ["get", "id"], ["literal", [...activeLineIds]]], loGlow, 0.12],
+      ]
+    : ["interpolate", ["linear"], ["zoom"], 9, hiGlow, 12.5, loGlow];
   const ghostOpacity: ExpressionSpecification | number = filtering
     ? ["case", ["in", ["get", "id"], ["literal", [...activeLineIds]]], 0.35, 0.1]
     : 0.35;
@@ -359,8 +386,8 @@ export function buildMapStyle(
       layout: { "line-cap": "round", "line-join": "round" },
       paint: {
         "line-color": t.signalAttention,
-        "line-width": ["step", ["zoom"], 10, 11, 14],
-        "line-blur": 6,
+        "line-width": ["interpolate", ["linear"], ["zoom"], 8, 16, 11, 17, 14, 19],
+        "line-blur": ["interpolate", ["linear"], ["zoom"], 8, 5, 13, 6.5],
         "line-offset": lineOffset,
         "line-opacity": glowOpacity,
       },
@@ -452,6 +479,7 @@ export function buildMapStyle(
       id: "bart-train-delays",
       type: "symbol",
       source: "bart-trains",
+      minzoom: DELAY_BADGE_MIN_ZOOM,
       filter: ["has", "delay"],
       layout: {
         "text-field": ["get", "delay"],
@@ -464,24 +492,6 @@ export function buildMapStyle(
         "icon-text-fit-padding": [2, 5, 2, 5],
       },
       paint: { "text-color": t.signalAttention },
-    },
-    {
-      id: "bart-disruption-chips",
-      type: "symbol",
-      source: "bart-disruptions",
-      filter: chipFilter,
-      layout: {
-        "text-field": ["get", "label"],
-        "text-font": [FONT_BOLD],
-        "text-size": 11.5,
-        "text-variable-anchor": ["left", "right", "top", "bottom"],
-        "text-radial-offset": 0.9,
-        "text-max-width": 18,
-        "icon-image": chipImageId(t.surface2, t.borderStrong),
-        "icon-text-fit": "both",
-        "icon-text-fit-padding": [3, 7, 3, 7],
-      },
-      paint: { "text-color": t.text1 },
     },
     {
       // Transfer stations are always labeled; the rest from zoom 11 (DESIGN.md §11.5).
@@ -502,6 +512,72 @@ export function buildMapStyle(
         "text-radial-offset": 0.8,
       },
       paint: { "text-color": t.text1, "text-halo-color": t.bg, "text-halo-width": 2 },
+    },
+    {
+      id: "bart-disruption-chips",
+      type: "symbol",
+      source: "bart-disruptions",
+      filter: chipFilter,
+      layout: {
+        "text-field": ["get", "label"],
+        "text-font": [FONT_BOLD],
+        "text-size": 11.5,
+        "text-anchor": ["get", "anchor"],
+        "text-offset": [
+          "match",
+          ["get", "anchor"],
+          "bottom-left",
+          ["literal", [0.85, -1.05]],
+          "bottom-right",
+          ["literal", [-0.85, -1.05]],
+          "top-left",
+          ["literal", [0.85, 1.05]],
+          "top-right",
+          ["literal", [-0.85, 1.05]],
+          ["literal", [0.85, -1.05]],
+        ],
+        "text-max-width": 18,
+        "icon-image": [
+          "match",
+          ["get", "anchor"],
+          "bottom-left",
+          calloutImageId(t.surface2, t.borderStrong, "bottom-left"),
+          "bottom-right",
+          calloutImageId(t.surface2, t.borderStrong, "bottom-right"),
+          "top-left",
+          calloutImageId(t.surface2, t.borderStrong, "top-left"),
+          "top-right",
+          calloutImageId(t.surface2, t.borderStrong, "top-right"),
+          calloutImageId(t.surface2, t.borderStrong, "bottom-left"),
+        ],
+        "icon-text-fit": "both",
+        "icon-text-fit-padding": [0, 0, 0, 0],
+      },
+      paint: { "text-color": t.text1 },
+    },
+    {
+      id: "bart-train-delay-rings",
+      type: "symbol",
+      source: "bart-trains",
+      maxzoom: DELAY_BADGE_MIN_ZOOM,
+      filter: ["has", "delayRing"],
+      layout: {
+        "icon-image": ["get", "delayRing"],
+        "icon-rotate": ["get", "bearing"],
+        "icon-rotation-alignment": "map",
+        "icon-size": [
+          "interpolate",
+          ["linear"],
+          ["zoom"],
+          TRAIN_SIZE_ZOOMS[0],
+          TRAIN_SIZES[0],
+          TRAIN_SIZE_ZOOMS[1],
+          TRAIN_SIZES[1],
+        ],
+        "icon-offset": [TRAIN_LANE_OFFSET, 0],
+        "icon-allow-overlap": true,
+        "icon-ignore-placement": true,
+      },
     },
     {
       // An arrow pointing the way the train is heading (DESIGN.md §7), drawn by the canvas.
@@ -543,6 +619,50 @@ export function buildMapStyle(
     },
     layers: [...basemapLayers(theme), ...overlay],
   };
+}
+
+const CALLOUT_CORNERS: readonly CalloutCorner[] = [
+  "bottom-left",
+  "bottom-right",
+  "top-left",
+  "top-right",
+];
+
+/** Image id for a pointed chatbox disruption callout (`callout:<fill>:<stroke>:<corner>`). */
+export function calloutImageId(fill: string, stroke: string, corner: CalloutCorner): string {
+  return `callout:${fill}:${stroke}:${corner}`;
+}
+
+export function parseCalloutImageId(
+  id: string,
+): { fill: string; stroke: string; corner: CalloutCorner } | null {
+  const [kind, fill, stroke, corner] = id.split(":");
+  if (
+    kind === "callout" &&
+    fill &&
+    stroke &&
+    corner &&
+    CALLOUT_CORNERS.includes(corner as CalloutCorner)
+  ) {
+    return { fill, stroke, corner: corner as CalloutCorner };
+  }
+  return null;
+}
+
+/** Image id for a zoomed-out train delay ring (`delay-ring:<color>:<tier>`). */
+export function delayRingImageId(color: string, tier: DelayRingTier): string {
+  return `delay-ring:${color}:${tier}`;
+}
+
+export function parseDelayRingImageId(
+  id: string,
+): { color: string; tier: DelayRingTier } | null {
+  const [kind, color, rawTier] = id.split(":");
+  const tier = Number(rawTier);
+  if (kind === "delay-ring" && color && (tier === 1 || tier === 2 || tier === 3)) {
+    return { color, tier };
+  }
+  return null;
 }
 
 /** Image id for a stretchable pill chip background (`chip:<fill>:<stroke>`). */

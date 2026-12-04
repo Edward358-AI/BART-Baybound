@@ -9,6 +9,7 @@ import {
   sliceLineBetween,
   splitLinesForClosures,
   trainDelayText,
+  trainDelayTier,
 } from "./map-disruptions";
 import { getStitchedTracks, projectOntoTrack } from "./track-snap";
 
@@ -166,6 +167,28 @@ describe("buildDisruptionsGeoJson", () => {
     );
   });
 
+  it("places Blue stretch chip anchors on solo eastbound track when spanning Bay Fair trunk and West Dublin", () => {
+    const data = buildDisruptionsGeoJson([
+      disruption({
+        id: "blue-delay",
+        kind: "delayed",
+        cause: "late-trains",
+        lineId: "blue",
+        directionId: 0,
+        stationIds: ["LAKE", "FTVL", "COLS", "SANL", "BAYF", "CAST", "WDUB"],
+        delaySec: 300,
+      }),
+    ]);
+    const chip = data.features.find((f) => f.geometry.type === "Point");
+    expect(chip).toBeDefined();
+    if (!chip || chip.geometry.type !== "Point") throw new Error("chip missing");
+    // Must land east of Bay Fair (-122.114) on the solo Blue branch and carry a valid callout corner.
+    expect(chip.geometry.coordinates[0]).toBeGreaterThan(-122.114);
+    expect(["bottom-left", "bottom-right", "top-left", "top-right"]).toContain(
+      chip.properties.anchor,
+    );
+  });
+
   it("skips a disruption whose stations aren't on the map", () => {
     expect(
       buildDisruptionsGeoJson([disruption({ stationIds: ["NOPE", "ALSO"] })]).features,
@@ -242,5 +265,21 @@ describe("trainDelayText", () => {
     expect(trainDelayText(train(600, false))).toBeNull();
     expect(trainDelayText(train(10_801))).toBeNull();
     expect(trainDelayText(train(-300))).toBeNull();
+  });
+});
+
+describe("trainDelayTier", () => {
+  const train = (delaySec: number, realtime = true) => ({ delaySec, realtime });
+
+  it("assigns tiers 1 (3-5m), 2 (6-9m), and 3 (10+m) for live late trains", () => {
+    expect(trainDelayTier(train(179))).toBeNull();
+    expect(trainDelayTier(train(180))).toBe(1);
+    expect(trainDelayTier(train(320))).toBe(1);
+    expect(trainDelayTier(train(360))).toBe(2);
+    expect(trainDelayTier(train(540))).toBe(2);
+    expect(trainDelayTier(train(600))).toBe(3);
+    expect(trainDelayTier(train(1800))).toBe(3);
+    expect(trainDelayTier(train(600, false))).toBeNull();
+    expect(trainDelayTier(train(10_801))).toBeNull();
   });
 });
