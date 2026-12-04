@@ -47,7 +47,7 @@ import {
   updateSyncSession,
   type SyncRiderProgressAction,
 } from "@/lib/api";
-import { getStationName } from "@/lib/bart-static";
+import { getStationName, stationById } from "@/lib/bart-static";
 import { formatClockTime, formatShareCode } from "@/lib/format";
 import { useLiveData } from "@/lib/live-data";
 import {
@@ -61,13 +61,10 @@ import {
   readStoredSyncSession,
   writeStoredSyncSession,
 } from "@/lib/offline-store";
+import { readPageSlice, writePageSlice } from "@/lib/page-state";
 import { useClockNowMs, usePreferences } from "@/lib/preferences";
 import { getRealtimeSocket, subscribeSyncSession } from "@/lib/realtime";
-import {
-  detectPushEnvironment,
-  registerSyncPush,
-  unregisterSyncPush,
-} from "@/lib/push";
+import { detectPushEnvironment, registerSyncPush, unregisterSyncPush } from "@/lib/push";
 import { canShowMissedStop, diffItineraryFields, pickLocalRiderPlan } from "@/lib/sync-perspective";
 import {
   enqueueSyncProgress,
@@ -159,6 +156,18 @@ export function SyncRoomView({ code }: { code: string }) {
   const [joinBusy, setJoinBusy] = useState(false);
   const [isParticipant, setIsParticipant] = useState(SAMPLE_DATA_ONLY);
   const [watchOnly, setWatchOnly] = useState(false);
+  const [roomDraftRestored, setRoomDraftRestored] = useState(false);
+
+  useEffect(() => {
+    if (!roomDraftRestored || SAMPLE_DATA_ONLY || !normalized) return;
+    const prev = readPageSlice("syncRoom")?.byCode ?? {};
+    writePageSlice("syncRoom", {
+      byCode: {
+        ...prev,
+        [normalized]: { joinOrigin, joinName, watchOnly },
+      },
+    });
+  }, [joinName, joinOrigin, normalized, roomDraftRestored, watchOnly]);
 
   // Inline self-edit & host/rider controls (Slice B)
   const [editingSelf, setEditingSelf] = useState(false);
@@ -264,7 +273,17 @@ export function SyncRoomView({ code }: { code: string }) {
     const storedToken = readStoredRiderToken(normalized);
     const cached = readStoredSyncSession(normalized);
     const hasFreshCache = Boolean(cached && cached.expiresAtMs > Date.now());
-    setWatchOnly(false);
+    const savedDraft = readPageSlice("syncRoom")?.byCode?.[normalized];
+    setJoinOrigin(
+      savedDraft?.joinOrigin && stationById.has(savedDraft.joinOrigin)
+        ? savedDraft.joinOrigin
+        : savedDraft?.joinOrigin === null
+          ? null
+          : "HAYW",
+    );
+    setJoinName(typeof savedDraft?.joinName === "string" ? savedDraft.joinName : "");
+    setWatchOnly(Boolean(savedDraft?.watchOnly));
+    setRoomDraftRestored(true);
     setEditingSelf(false);
     setHostControlsOpen(false);
     setBufferModalOpen(false);
@@ -368,9 +387,7 @@ export function SyncRoomView({ code }: { code: string }) {
       .catch((err: unknown) => {
         if (cancelled) return;
         if (err instanceof ApiError && err.status === 404) {
-          const hadLocalRoom = Boolean(
-            myRiderIdRef.current || readStoredSyncSession(normalized),
-          );
+          const hadLocalRoom = Boolean(myRiderIdRef.current || readStoredSyncSession(normalized));
           clearActiveSync(normalized);
           clearStoredRiderCredentials(normalized);
           clearStoredSyncSession(normalized);
@@ -543,9 +560,7 @@ export function SyncRoomView({ code }: { code: string }) {
       },
       onError: () => {
         if (cancelled) return;
-        const hadLocalRoom = Boolean(
-          myRiderIdRef.current || readStoredSyncSession(normalized),
-        );
+        const hadLocalRoom = Boolean(myRiderIdRef.current || readStoredSyncSession(normalized));
         clearActiveSync(normalized);
         clearStoredRiderCredentials(normalized);
         clearStoredSyncSession(normalized);
@@ -1353,31 +1368,31 @@ export function SyncRoomView({ code }: { code: string }) {
           {incomingNudgeFrom &&
             myRider &&
             (myRider.progress === "BOARDING_PROMPT" || myRider.progress === "ASSUMED_MISSED") && (
-            <div className={`${styles.controlCard} ${styles.attentionCard}`} role="status">
-              <p className="type-small-strong">
-                {incomingNudgeFrom} nudged you — did you make your train?
-              </p>
-              <div className={styles.rightActions}>
-                <Button
-                  variant="primary"
-                  disabled={progressBusy}
-                  onClick={() => void handleProgressAction("BOARDED", activeDisplayLeg?.tripId)}
-                >
-                  Boarded
-                </Button>
-                <Button
-                  variant="secondary"
-                  disabled={progressBusy}
-                  onClick={() => void handleProgressAction("MISSED", activeDisplayLeg?.tripId)}
-                >
-                  Missed
-                </Button>
-                <Button variant="quiet" onClick={() => setIncomingNudgeFrom(null)}>
-                  Dismiss
-                </Button>
+              <div className={`${styles.controlCard} ${styles.attentionCard}`} role="status">
+                <p className="type-small-strong">
+                  {incomingNudgeFrom} nudged you — did you make your train?
+                </p>
+                <div className={styles.rightActions}>
+                  <Button
+                    variant="primary"
+                    disabled={progressBusy}
+                    onClick={() => void handleProgressAction("BOARDED", activeDisplayLeg?.tripId)}
+                  >
+                    Boarded
+                  </Button>
+                  <Button
+                    variant="secondary"
+                    disabled={progressBusy}
+                    onClick={() => void handleProgressAction("MISSED", activeDisplayLeg?.tripId)}
+                  >
+                    Missed
+                  </Button>
+                  <Button variant="quiet" onClick={() => setIncomingNudgeFrom(null)}>
+                    Dismiss
+                  </Button>
+                </div>
               </div>
-            </div>
-          )}
+            )}
 
           {myRider?.progress === "ASSUMED_MISSED" && (
             <div className={`${styles.controlCard} ${styles.attentionCard}`} role="status">
@@ -1451,7 +1466,9 @@ export function SyncRoomView({ code }: { code: string }) {
           )}
 
           {myRider?.progress === "LIKELY_ARRIVED" &&
-            (!myRider.undoDeadlineMs || coarseNowMs === 0 || coarseNowMs <= myRider.undoDeadlineMs) && (
+            (!myRider.undoDeadlineMs ||
+              coarseNowMs === 0 ||
+              coarseNowMs <= myRider.undoDeadlineMs) && (
               <div className={styles.controlCard} role="status">
                 <div className={styles.rightActions}>
                   <span className="type-small" style={{ color: "var(--text-2)" }}>
@@ -1704,7 +1721,9 @@ export function SyncRoomView({ code }: { code: string }) {
                                   value={encodeCarPosition(myRider.carPosition)}
                                   disabled={carBusy}
                                   onChange={(e) =>
-                                    void handleSelectCar(decodeCarPosition(e.target.value, carLength))
+                                    void handleSelectCar(
+                                      decodeCarPosition(e.target.value, carLength),
+                                    )
                                   }
                                 >
                                   <option value="">Not set</option>

@@ -15,6 +15,7 @@ import { StationPicker } from "@/components/ui/StationPicker";
 import { getStationName, lineById, stationById } from "@/lib/bart-static";
 import { useLiveDepartures } from "@/lib/live-data";
 import { MOCK_NOW_SEC, SAMPLE_DATA_ONLY } from "@/lib/mock-data";
+import { readPageSlice, resolveDeparturesStation, writePageSlice } from "@/lib/page-state";
 import { useClockNowMs, useElapsedTickSec, usePreferences } from "@/lib/preferences";
 
 import styles from "./DeparturesView.module.css";
@@ -57,19 +58,28 @@ export function DeparturesView() {
   const { hydrated, savedStations, addSavedStation } = usePreferences();
 
   const [selectedStation, setSelectedStation] = useState<StationId | null>(null);
+  const [stateRestored, setStateRestored] = useState(false);
   const [editMode, setEditMode] = useState(false);
   const [mobileSheetOpen, setMobileSheetOpen] = useState(false);
 
   useEffect(() => {
     if (!hydrated) return;
-    if (savedStations.length === 0) {
-      setSelectedStation(null);
+    if (!stateRestored) {
+      const saved = readPageSlice("departures");
+      setSelectedStation(resolveDeparturesStation(saved?.selectedStation, savedStations));
+      setStateRestored(true);
       return;
     }
-    if (!selectedStation || !savedStations.includes(selectedStation)) {
-      setSelectedStation(savedStations[0]!);
+    const next = resolveDeparturesStation(selectedStation, savedStations);
+    if (next !== selectedStation) {
+      setSelectedStation(next);
     }
-  }, [hydrated, savedStations, selectedStation]);
+  }, [hydrated, savedStations, selectedStation, stateRestored]);
+
+  useEffect(() => {
+    if (!hydrated || !stateRestored) return;
+    writePageSlice("departures", { selectedStation });
+  }, [hydrated, selectedStation, stateRestored]);
 
   // Avoid flashing the empty state before client preferences hydrate from localStorage.
   if (!hydrated) {

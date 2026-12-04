@@ -5,7 +5,7 @@ import { toServiceClock } from "@tidebound/bart-math";
 import { EMPTY_COPY } from "@tidebound/bart-ui";
 import { Bookmark, Check, Clock, Route } from "lucide-react";
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import { AlertCard } from "@/components/transit/AlertCard";
 import { DepartureBoard } from "@/components/transit/DepartureBoard";
@@ -17,6 +17,7 @@ import type { PlatformLineUsage, StationTimetableGroup } from "@/lib/bart-timeta
 import { formatClockTime } from "@/lib/format";
 import { useLiveData } from "@/lib/live-data";
 import { SAMPLE_DATA_ONLY } from "@/lib/mock-data";
+import { readPageSlice, resolveStationDetailSelection, writePageSlice } from "@/lib/page-state";
 import { useClockNowMs, usePreferences } from "@/lib/preferences";
 
 import styles from "./StationDetailView.module.css";
@@ -57,6 +58,26 @@ export function StationDetailView({
   const [selectedDestKey, setSelectedDestKey] = useState<string>(
     currentGroup?.destinations[0] ? destKey(currentGroup.destinations[0]) : "",
   );
+  const [stateRestored, setStateRestored] = useState(false);
+
+  useEffect(() => {
+    const saved = readPageSlice("stationDetail")?.byStationId?.[station.id];
+    const resolved = resolveStationDetailSelection(saved, timetableGroups);
+    setDayType(resolved.dayType);
+    setSelectedDestKey(resolved.selectedDestKey);
+    setStateRestored(true);
+  }, [station.id, timetableGroups]);
+
+  useEffect(() => {
+    if (!stateRestored) return;
+    const prev = readPageSlice("stationDetail")?.byStationId ?? {};
+    writePageSlice("stationDetail", {
+      byStationId: {
+        ...prev,
+        [station.id]: { dayType, selectedDestKey },
+      },
+    });
+  }, [dayType, selectedDestKey, stateRestored, station.id]);
 
   const activeDest =
     currentGroup?.destinations.find((d) => destKey(d) === selectedDestKey) ??

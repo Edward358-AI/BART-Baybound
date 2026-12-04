@@ -58,6 +58,12 @@ import {
   type OfflineMapStatus,
 } from "@/lib/offline-map";
 import { readStoredSyncSession, writeStoredSyncSession } from "@/lib/offline-store";
+import {
+  readPageSlice,
+  resolveMapInitialState,
+  writePageSlice,
+  type MapViewportState,
+} from "@/lib/page-state";
 import { useActiveSync, usePreferences } from "@/lib/preferences";
 import { subscribeSyncSession } from "@/lib/realtime";
 import { resolveMapSheetSnap, type MapSheetSnap } from "@/lib/sheet-drag";
@@ -135,6 +141,8 @@ export function MapView() {
   const [desktopWidth, setDesktopWidth] = useState(DESKTOP_PANEL_DEFAULT_PX);
   const [resizingDesktop, setResizingDesktop] = useState(false);
   const desktopResizeDrag = useRef<{ startX: number; startWidth: number } | null>(null);
+  const viewportRef = useRef<MapViewportState | null>(null);
+  const [stateRestored, setStateRestored] = useState(false);
 
   const [offlineStatus, setOfflineStatus] = useState<OfflineMapStatus>({
     saved: false,
@@ -220,6 +228,39 @@ export function MapView() {
     const maxW = Math.min(DESKTOP_PANEL_MAX_PX, viewportCap);
     return Math.round(Math.min(maxW, Math.max(DESKTOP_PANEL_MIN_PX, rawWidth)));
   };
+
+  useEffect(() => {
+    const resolved = resolveMapInitialState(
+      {
+        line: initialLine,
+        train: initialTrain ?? null,
+        station: initialStation,
+        follow: initialFollow,
+      },
+      readPageSlice("map"),
+      clampDesktopWidth,
+    );
+    setSelectedLineFilter(
+      resolved.selectedLineFilter && lineById.has(resolved.selectedLineFilter)
+        ? resolved.selectedLineFilter
+        : null,
+    );
+    setSelectedTripId(resolved.selectedTripId);
+    setSelectedStationId(
+      resolved.selectedStationId && stationById.has(resolved.selectedStationId)
+        ? resolved.selectedStationId
+        : null,
+    );
+    setSelectedDisruptionId(resolved.selectedDisruptionId);
+    setFollowedTripId(resolved.followedTripId);
+    setShowList(resolved.showList);
+    setShowAlarm(resolved.showAlarm);
+    setSheetSnap(resolved.sheetSnap);
+    setDesktopCollapsed(resolved.desktopCollapsed);
+    setDesktopWidth(resolved.desktopWidth);
+    viewportRef.current = resolved.viewport;
+    setStateRestored(true);
+  }, []);
 
   const startDesktopResize = (e: PointerEvent<HTMLDivElement>) => {
     if (e.pointerType === "mouse" && e.button !== 0) return;
@@ -415,9 +456,22 @@ export function MapView() {
     [syncSession, syncMyRiderId, mapTrains],
   );
 
-  // Sync persistent URL state (`/map?line=<lineId>&sync=<code>`); keep ephemeral train/station
-  // selections out of history so returning to `/map` never auto-selects an old train.
+  // Persist map UI/selection state and sync persistent URL state (`/map?line=<lineId>&sync=<code>`).
   useEffect(() => {
+    if (!stateRestored) return;
+    writePageSlice("map", {
+      selectedLineFilter,
+      selectedTripId,
+      selectedStationId,
+      selectedDisruptionId,
+      followedTripId,
+      showList,
+      showAlarm,
+      sheetSnap,
+      desktopCollapsed,
+      desktopWidth,
+      viewport: viewportRef.current,
+    });
     const target = buildMapSyncUrl({
       line: selectedLineFilter,
       sync: initialSyncCode,
@@ -425,7 +479,38 @@ export function MapView() {
     if (window.location.pathname + window.location.search !== target) {
       window.history.replaceState(null, "", target);
     }
-  }, [initialSyncCode, selectedLineFilter]);
+  }, [
+    desktopCollapsed,
+    desktopWidth,
+    followedTripId,
+    initialSyncCode,
+    selectedDisruptionId,
+    selectedLineFilter,
+    selectedStationId,
+    selectedTripId,
+    sheetSnap,
+    showAlarm,
+    showList,
+    stateRestored,
+  ]);
+
+  const handleViewportChange = (viewport: MapViewportState) => {
+    viewportRef.current = viewport;
+    if (!stateRestored) return;
+    writePageSlice("map", {
+      selectedLineFilter,
+      selectedTripId,
+      selectedStationId,
+      selectedDisruptionId,
+      followedTripId,
+      showList,
+      showAlarm,
+      sheetSnap,
+      desktopCollapsed,
+      desktopWidth,
+      viewport,
+    });
+  };
 
   const filteredTrains = useMemo(
     () =>
@@ -1205,6 +1290,8 @@ export function MapView() {
         desktopPanelWidth={desktopCollapsed ? 0 : desktopWidth}
         focusDisruption={focusDisruptionReq}
         focusStation={focusStationReq}
+        skipSavedViewport={Boolean(initialTrain || initialStation)}
+        onViewportChange={handleViewportChange}
         onMapClick={handleMapClick}
         onStationClick={handleSelectStation}
         onDisruptionClick={handleSelectDisruption}

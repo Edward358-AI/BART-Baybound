@@ -20,9 +20,11 @@ import {
   joinSyncSession,
   removeSyncRider,
 } from "@/lib/api";
+import { stationById } from "@/lib/bart-static";
 import { formatEpochClockTime, formatShareCode, normalizeShareCodeInput } from "@/lib/format";
 import { SAMPLE_DATA_ONLY, SYNC_PREVIEW_LINKS } from "@/lib/mock-data";
 import { clearStoredSyncSession, writeStoredSyncSession } from "@/lib/offline-store";
+import { readPageSlice, writePageSlice } from "@/lib/page-state";
 import { useActiveSync, usePreferences } from "@/lib/preferences";
 import { unregisterSyncPush } from "@/lib/push";
 import {
@@ -73,6 +75,76 @@ export function SyncHomeView() {
     "idle",
   );
   const [previewSession, setPreviewSession] = useState<SyncSession | null>(null);
+  const [stateRestored, setStateRestored] = useState(false);
+
+  useEffect(() => {
+    const saved = readPageSlice("syncHome");
+    if (saved) {
+      if (saved.mobileTab === "start" || saved.mobileTab === "join") {
+        setMobileTab(saved.mobileTab);
+      }
+      if (saved.startOrigin && stationById.has(saved.startOrigin)) {
+        setStartOrigin(saved.startOrigin);
+      } else if (saved.startOrigin === null) {
+        setStartOrigin(null);
+      }
+      if (typeof saved.startName === "string") setStartName(saved.startName);
+      if (saved.startDest && stationById.has(saved.startDest)) {
+        setStartDest(saved.startDest);
+      } else if (saved.startDest === null) {
+        setStartDest(null);
+      }
+      if (typeof saved.moreOpen === "boolean") setMoreOpen(saved.moreOpen);
+      if (saved.nexusHint && stationById.has(saved.nexusHint)) {
+        setNexusHint(saved.nexusHint);
+      } else if (saved.nexusHint === null) {
+        setNexusHint(null);
+      }
+      if (
+        saved.padding &&
+        typeof saved.padding.minMinutes === "number" &&
+        typeof saved.padding.maxMinutes === "number"
+      ) {
+        setPadding(clampSyncPadding(saved.padding.minMinutes, saved.padding.maxMinutes, "min"));
+      }
+      if (typeof saved.rawCode === "string") setRawCode(saved.rawCode);
+      if (saved.joinOrigin && stationById.has(saved.joinOrigin)) {
+        setJoinOrigin(saved.joinOrigin);
+      } else if (saved.joinOrigin === null) {
+        setJoinOrigin(null);
+      }
+      if (typeof saved.joinName === "string") setJoinName(saved.joinName);
+    }
+    setStateRestored(true);
+  }, []);
+
+  useEffect(() => {
+    if (!stateRestored) return;
+    writePageSlice("syncHome", {
+      mobileTab,
+      startOrigin,
+      startName,
+      startDest,
+      moreOpen,
+      nexusHint,
+      padding,
+      rawCode,
+      joinOrigin,
+      joinName,
+    });
+  }, [
+    joinName,
+    joinOrigin,
+    mobileTab,
+    moreOpen,
+    nexusHint,
+    padding,
+    rawCode,
+    startDest,
+    startName,
+    startOrigin,
+    stateRestored,
+  ]);
 
   const normalizedCode = normalizeShareCodeInput(rawCode);
   const codeValid = normalizedCode.length === 6;
@@ -193,7 +265,9 @@ export function SyncHomeView() {
       if (existingRiderId) {
         const currentSession =
           previewSession ??
-          (await getSyncSession(normalizedCode).then((res) => res.session).catch(() => null));
+          (await getSyncSession(normalizedCode)
+            .then((res) => res.session)
+            .catch(() => null));
         if (currentSession && currentSession.riders.some((r) => r.id === existingRiderId)) {
           writeStoredSyncSession(currentSession);
           setActiveSync(currentSession.code, currentSession.expiresAtMs);

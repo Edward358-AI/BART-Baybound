@@ -1,0 +1,219 @@
+import { STORAGE_KEYS } from "@tidebound/bart-ui";
+import { describe, expect, it } from "vitest";
+
+import {
+  clearPageState,
+  PAGE_STATE_TTL_MS,
+  readPageSlice,
+  resolveAlertsInitialState,
+  resolveDeparturesStation,
+  resolveMapInitialState,
+  resolvePlanInitialState,
+  resolveStationDetailSelection,
+  writePageSlice,
+  type StorageLike,
+} from "./page-state";
+
+function makeMemoryStorage(): StorageLike & { store: Map<string, string> } {
+  const store = new Map<string, string>();
+  return {
+    store,
+    getItem(key) {
+      return store.get(key) ?? null;
+    },
+    setItem(key, value) {
+      store.set(key, value);
+    },
+    removeItem(key) {
+      store.delete(key);
+    },
+  };
+}
+
+describe("page-state persistence & URL precedence", () => {
+  const baseNow = 1_764_000_000_000;
+
+  it("saves independent page slices without clobbering sibling pages", () => {
+    const storage = makeMemoryStorage();
+
+    writePageSlice("departures", { selectedStation: "EMBR" }, baseNow, storage);
+    writePageSlice(
+      "alerts",
+      { sourceFilter: "elevator", lineFilter: "yellow", stationFilter: "POWL" },
+      baseNow + 1_000,
+      storage,
+    );
+
+    expect(storage.store.has(STORAGE_KEYS.pageState)).toBe(true);
+    expect(readPageSlice("departures", baseNow + 2_000, storage)).toEqual({
+      selectedStation: "EMBR",
+    });
+    expect(readPageSlice("alerts", baseNow + 2_000, storage)).toEqual({
+      sourceFilter: "elevator",
+      lineFilter: "yellow",
+      stationFilter: "POWL",
+    });
+  });
+
+  it("expires stale slices past PAGE_STATE_TTL_MS and ignores corrupt JSON", () => {
+    const storage = makeMemoryStorage();
+    writePageSlice(
+      "stations",
+      { query: "oak", viewMode: "line", selectedLineId: "red", reversed: true },
+      baseNow,
+      storage,
+    );
+
+    expect(readPageSlice("stations", baseNow + PAGE_STATE_TTL_MS - 1, storage)).toEqual({
+      query: "oak",
+      viewMode: "line",
+      selectedLineId: "red",
+      reversed: true,
+    });
+    expect(readPageSlice("stations", baseNow + PAGE_STATE_TTL_MS + 1, storage)).toBeNull();
+
+    storage.setItem(STORAGE_KEYS.pageState, "{not-valid-json");
+    expect(readPageSlice("stations", baseNow, storage)).toBeNull();
+
+    clearPageState(storage);
+    expect(storage.store.has(STORAGE_KEYS.pageState)).toBe(false);
+  });
+
+  it("restores PlanView state on bare /plan while letting explicit URL params override", () => {
+    const fallback = { date: "2026-12-04", time: "15:00" };
+    const saved = {
+      fromStation: "POWL" as const,
+      toStation: "OAKL" as const,
+      mode: "depart" as const,
+      dateInput: "2026-12-04",
+      timeInput: "17:45",
+      laterOffsetSec: 1800,
+      laterFromSec: 63_900,
+      mobileFormOpen: true,
+    };
+
+    // Bare navigation restores everything including scheduled time & pagination
+    expect(
+      resolvePlanInitialState({ from: null, to: null, mode: null, time: null }, saved, fallback),
+    ).toEqual({
+      fromStation: "POWL",
+      toStation: "OAKL",
+      mode: "depart",
+      dateInput: "2026-12-04",
+      timeInput: "17:45",
+      laterOffsetSec: 1800,
+      laterFromSec: 63_900,
+      mobileFormOpen: true,
+      hasScheduledTimeOverride: true,
+    });
+
+    // Explicit URL query params (e.g. "Plan from EMBR" link) take precedence over saved state
+    const fromLink = resolvePlanInitialState(
+      { from: "EMBR", to: "MONT", mode: "now", time: null },
+      saved,
+      fallback,
+    );
+    expect(fromLink.fromStation).toBe("EMBR");
+    expect(fromLink.toStation).toBe("MONT");
+    expect(fromLink.mode).toBe("now");
+    expect(fromLink.dateInput).toBe("2026-12-04");
+    expect(fromLink.timeInput).toBe("15:00");
+    expect(fromLink.laterOffsetSec).toBe(0);
+    expect(fromLink.hasScheduledTimeOverride).toBe(false);
+  });
+
+  it("restores AlertsView filters unless URL query params specify them", () => {
+    const saved = {
+      sourceFilter: "elevator" as const,
+      lineFilter: "blue",
+      stationFilter: "BAYF" as const,
+    };
+
+    expect(resolveAlertsInitialState({ type: null, line: null, station: null }, saved)).toEqual(
+      saved,
+    );
+
+    expect(
+      resolveAlertsInitialState({ type: "gtfs-rt", line: "red", station: null }, saved),
+    ).toEqual({
+      sourceFilter: "gtfs-rt",
+      lineFilter: "red",
+      stationFilter: "BAYF",
+    });
+  });
+
+  it("restores MapView state & viewport on bare /map and lets train/station links override", () => {
+    const saved = {
+      selectedLineFilter: "yellow",
+      selectedTripId: "TRIP-99",
+      selectedStationId: "12TH" as const,
+      selectedDisruptionId: null,
+      followedTripId: "TRIP-99",
+      showList: true,
+      showAlarm: false,
+      sheetSnap: "full" as const,
+      desktopCollapsed: true,
+      desktopWidth: 420,
+      viewport: { center: [-122.27, 37.8] as [number, number], zoom: 12.5 },
+    };
+    const clamp = (w: number) => Math.max(280, Math.min(480, w));
+
+    const bare = resolveMapInitialState(
+      { line: null, train: null, station: null, follow: false },
+      saved,
+      clamp,
+    );
+    expect(bare.selectedLineFilter).toBe("yellow");
+    expect(bare.selectedTripId).toBe("TRIP-99");
+    expect(bare.selectedStationId).toBe("12TH");
+    expect(bare.followedTripId).toBe("TRIP-99");
+    expect(bare.showList).toBe(true);
+    expect(bare.sheetSnap).toBe("full");
+    expect(bare.desktopCollapsed).toBe(true);
+    expect(bare.desktopWidth).toBe(420);
+    expect(bare.viewport).toEqual({ center: [-122.27, 37.8], zoom: 12.5 });
+
+    // Explicit ?station=EMBR must focus that station cleanly instead of restoring saved train/viewport
+    const stationLink = resolveMapInitialState(
+      { line: null, train: null, station: "EMBR", follow: false },
+      saved,
+      clamp,
+    );
+    expect(stationLink.selectedStationId).toBe("EMBR");
+    expect(stationLink.selectedTripId).toBeNull();
+    expect(stationLink.followedTripId).toBeNull();
+    expect(stationLink.sheetSnap).toBe("half");
+    expect(stationLink.viewport).toBeNull();
+    expect(stationLink.selectedLineFilter).toBe("yellow");
+  });
+
+  it("validates DeparturesView & StationDetailView saved selections against available options", () => {
+    expect(resolveDeparturesStation("EMBR", ["FRMT", "EMBR", "POWL"])).toBe("EMBR");
+    expect(resolveDeparturesStation("DELN", ["FRMT", "EMBR"])).toBe("FRMT");
+    expect(resolveDeparturesStation("EMBR", [])).toBeNull();
+
+    const groups = [
+      {
+        dayType: "weekday" as const,
+        destinations: [
+          { headsign: "Antioch", lineId: "yellow" },
+          { headsign: "Millbrae", lineId: "yellow" },
+        ],
+      },
+      {
+        dayType: "saturday" as const,
+        destinations: [{ headsign: "Daly City", lineId: "blue" }],
+      },
+    ];
+    expect(
+      resolveStationDetailSelection(
+        { dayType: "saturday", selectedDestKey: "Daly City::blue" },
+        groups,
+      ),
+    ).toEqual({ dayType: "saturday", selectedDestKey: "Daly City::blue" });
+
+    expect(
+      resolveStationDetailSelection({ dayType: "sunday", selectedDestKey: "Unknown::red" }, groups),
+    ).toEqual({ dayType: "weekday", selectedDestKey: "Antioch::yellow" });
+  });
+});

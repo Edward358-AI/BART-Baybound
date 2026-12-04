@@ -30,6 +30,7 @@ import {
 } from "@/lib/map-style";
 import { useHydratedReducedMotion } from "@/lib/motion";
 import { createFallbackPmtilesHandler, onOfflineMapChange } from "@/lib/offline-map";
+import { readPageSlice, type MapViewportState } from "@/lib/page-state";
 import { usePreferences } from "@/lib/preferences";
 import { approxDistM, evalTrainTween, prepareTrainTween, snapTrainToTrack } from "@/lib/track-snap";
 import { TRAIN_ARROW_PATH, TRAIN_ARROW_RING } from "@/lib/train-arrow";
@@ -58,6 +59,10 @@ export interface MapCanvasProps {
   focusDisruption?: { id: string; nonce: number } | null;
   /** Optional request to pan/zoom the camera onto a station. */
   focusStation?: { id: string; nonce: number } | null;
+  /** Skip restoring persisted viewport when a deep-link station/train drives the camera. */
+  skipSavedViewport?: boolean;
+  /** Called whenever the map camera settles (used to preserve zoom & pan across routes). */
+  onViewportChange?: (viewport: MapViewportState) => void;
 }
 
 const stationCoordById = new Map(
@@ -409,6 +414,8 @@ export function MapCanvas({
   onDisruptionClick,
   focusDisruption = null,
   focusStation = null,
+  skipSavedViewport = false,
+  onViewportChange,
 }: MapCanvasProps) {
   const { resolvedTheme } = usePreferences();
   const { offline } = useLiveData();
@@ -417,6 +424,10 @@ export function MapCanvas({
   const onClickRef = useRef(onMapClick);
   const onStationClickRef = useRef(onStationClick);
   const onDisruptionClickRef = useRef(onDisruptionClick);
+  const skipSavedViewportRef = useRef(skipSavedViewport);
+  skipSavedViewportRef.current = skipSavedViewport;
+  const onViewportChangeRef = useRef(onViewportChange);
+  onViewportChangeRef.current = onViewportChange;
   const desktopPanelWidthRef = useRef(desktopPanelWidth);
   desktopPanelWidthRef.current = desktopPanelWidth;
   const prevCollapsedRef = useRef(desktopPanelWidth === 0);
@@ -484,13 +495,30 @@ export function MapCanvas({
         pmtilesRegistered = true;
       }
 
+      const savedViewport = !skipSavedViewportRef.current
+        ? (readPageSlice("map")?.viewport ?? null)
+        : null;
+      const validSavedViewport =
+        savedViewport &&
+        Array.isArray(savedViewport.center) &&
+        savedViewport.center.length === 2 &&
+        savedViewport.center.every((n) => typeof n === "number" && Number.isFinite(n)) &&
+        typeof savedViewport.zoom === "number" &&
+        Number.isFinite(savedViewport.zoom)
+          ? savedViewport
+          : null;
+
       const m = new maplibregl.Map({
         container,
         style: { version: 8, sources: {}, layers: [] },
-        bounds: MAP_BOUNDS,
-        fitBoundsOptions: {
-          padding: panelPadding(desktopPanelWidthRef.current, container.clientWidth),
-        },
+        ...(validSavedViewport
+          ? { center: validSavedViewport.center, zoom: validSavedViewport.zoom }
+          : {
+              bounds: MAP_BOUNDS,
+              fitBoundsOptions: {
+                padding: panelPadding(desktopPanelWidthRef.current, container.clientWidth),
+              },
+            }),
         // Never pan or zoom out past the street data, so no empty strip shows.
         maxBounds: MAP_TILE_BOUNDS,
         minZoom: 8,
@@ -638,7 +666,12 @@ export function MapCanvas({
         chooserRef.current = null;
         setChooser(null);
       });
+      m.on("moveend", () => {
+        const c = m.getCenter();
+        onViewportChangeRef.current?.({ center: [c.lng, c.lat], zoom: m.getZoom() });
+      });
 
+      prevCollapsedRef.current = desktopPanelWidthRef.current === 0;
       instance = m;
       setMap(m);
     });

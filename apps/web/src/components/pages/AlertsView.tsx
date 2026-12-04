@@ -16,6 +16,7 @@ import { StationPicker } from "@/components/ui/StationPicker";
 import { getStationName, railLines, stationById } from "@/lib/bart-static";
 import { formatEpochClockTime, splitAdvisoryTitle } from "@/lib/format";
 import { useLiveData } from "@/lib/live-data";
+import { readPageSlice, resolveAlertsInitialState, writePageSlice } from "@/lib/page-state";
 import { usePreferences } from "@/lib/preferences";
 import type { PlannedAdvisory } from "@/lib/types";
 
@@ -56,11 +57,29 @@ export function AlertsView() {
   const [stationFilter, setStationFilter] = useState<StationId | null>(
     paramStation && stationById.has(paramStation) ? paramStation : null,
   );
+  const [stateRestored, setStateRestored] = useState(false);
   const [filterSheetOpen, setFilterSheetOpen] = useState(false);
+
+  useEffect(() => {
+    const resolved = resolveAlertsInitialState(
+      {
+        type: paramType === "gtfs-rt" || paramType === "elevator" ? paramType : null,
+        line: paramLine,
+        station: paramStation && stationById.has(paramStation) ? paramStation : null,
+      },
+      readPageSlice("alerts"),
+    );
+    setSourceFilter(resolved.sourceFilter);
+    setLineFilter(resolved.lineFilter);
+    setStationFilter(resolved.stationFilter);
+    setStateRestored(true);
+  }, []);
 
   const activeFilterCount = (lineFilter ? 1 : 0) + (stationFilter ? 1 : 0);
 
   useEffect(() => {
+    if (!stateRestored) return;
+    writePageSlice("alerts", { sourceFilter, lineFilter, stationFilter });
     const params = new URLSearchParams();
     if (sourceFilter !== "all") params.set("type", sourceFilter);
     if (lineFilter) params.set("line", lineFilter);
@@ -70,7 +89,7 @@ export function AlertsView() {
     if (window.location.pathname + window.location.search !== target) {
       window.history.replaceState(null, "", target);
     }
-  }, [lineFilter, sourceFilter, stationFilter]);
+  }, [lineFilter, sourceFilter, stateRestored, stationFilter]);
 
   const filteredAlerts = useMemo(() => {
     return alerts

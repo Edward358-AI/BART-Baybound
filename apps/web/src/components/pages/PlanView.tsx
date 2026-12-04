@@ -26,6 +26,7 @@ import { useLiveData, useLiveTrainDetail } from "@/lib/live-data";
 import { MOCK_NOW_SEC, SAMPLE_DATA_ONLY, getMockItineraries } from "@/lib/mock-data";
 import { loadOfflineEngine } from "@/lib/offline-loader";
 import { readStoredOverlay, resolveOfflineOverlay } from "@/lib/offline-store";
+import { readPageSlice, resolvePlanInitialState, writePageSlice } from "@/lib/page-state";
 import { useClockNowMs, usePreferences } from "@/lib/preferences";
 import { serverNowMs } from "@/lib/server-clock";
 import type { ItineraryWithWarnings, TrackedTrain } from "@/lib/types";
@@ -109,6 +110,7 @@ export function PlanView() {
     ageMs: number | null;
   } | null>(null);
   const [onlineTick, setOnlineTick] = useState(0);
+  const [stateRestored, setStateRestored] = useState(false);
 
   useEffect(() => {
     const onOnline = () => setOnlineTick((t) => t + 1);
@@ -120,16 +122,54 @@ export function PlanView() {
     SAMPLE_DATA_ONLY ? null : (alarmLeg?.tripId ?? null),
   );
 
-  // Initialize Pacific date/time cleanly on client mount (avoids SSR hydration mismatch).
+  // Restore saved planner state (with URL params taking precedence) and fill current Pacific time when needed.
   useEffect(() => {
-    if (SAMPLE_DATA_ONLY || paramTime) return;
-    const initial = formatPacificDateTime(serverNowMs());
-    setDateInput(initial.date);
-    setTimeInput(initial.time);
-  }, [paramTime]);
+    const fallback = SAMPLE_DATA_ONLY
+      ? { date: "2026-12-02", time: "17:42" }
+      : formatPacificDateTime(serverNowMs());
+    const rawParamMode = searchParams.get("mode");
+    const explicitMode: SearchMode | null =
+      rawParamMode === "now" || rawParamMode === "depart" || rawParamMode === "arrive"
+        ? rawParamMode
+        : null;
+    const resolved = resolvePlanInitialState(
+      {
+        from: paramFrom && stationById.has(paramFrom) ? paramFrom : null,
+        to: paramTo && stationById.has(paramTo) ? paramTo : null,
+        mode: explicitMode,
+        time: paramTime,
+      },
+      readPageSlice("plan"),
+      fallback,
+    );
+    setFromStation(
+      resolved.fromStation && stationById.has(resolved.fromStation) ? resolved.fromStation : "FRMT",
+    );
+    setToStation(
+      resolved.toStation && stationById.has(resolved.toStation) ? resolved.toStation : "WOAK",
+    );
+    setMode(resolved.mode);
+    setDateInput(resolved.dateInput);
+    setTimeInput(resolved.timeInput);
+    setLaterOffsetSec(resolved.laterOffsetSec);
+    setLaterFromSec(resolved.laterFromSec);
+    setMobileFormOpen(resolved.mobileFormOpen);
+    setStateRestored(true);
+  }, []);
 
-  // Sync URL query params whenever form changes cleanly.
+  // Persist page state and sync URL query params whenever form changes cleanly.
   useEffect(() => {
+    if (!stateRestored) return;
+    writePageSlice("plan", {
+      fromStation,
+      toStation,
+      mode,
+      dateInput,
+      timeInput,
+      laterOffsetSec,
+      laterFromSec,
+      mobileFormOpen,
+    });
     const next = new URLSearchParams();
     if (fromStation) next.set("from", fromStation);
     if (toStation) next.set("to", toStation);
@@ -142,12 +182,22 @@ export function PlanView() {
     if (window.location.pathname + window.location.search !== target) {
       window.history.replaceState(null, "", target);
     }
-  }, [dateInput, fromStation, mode, timeInput, toStation]);
+  }, [
+    dateInput,
+    fromStation,
+    laterFromSec,
+    laterOffsetSec,
+    mobileFormOpen,
+    mode,
+    stateRestored,
+    timeInput,
+    toStation,
+  ]);
 
   const sameStation = Boolean(fromStation && toStation && fromStation === toStation);
 
   useEffect(() => {
-    if (SAMPLE_DATA_ONLY) return;
+    if (SAMPLE_DATA_ONLY || !stateRestored) return;
     if (!fromStation || !toStation || sameStation) {
       setLiveItineraries([]);
       setOfflineEstimate(null);
@@ -269,6 +319,7 @@ export function PlanView() {
     reportSnapshot,
     sameStation,
     setOffline,
+    stateRestored,
     timeInput,
     toStation,
   ]);

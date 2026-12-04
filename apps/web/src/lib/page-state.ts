@@ -1,0 +1,376 @@
+import type { StationId } from "@tidebound/bart-data";
+import type { SyncPadding } from "@tidebound/bart-math";
+import { STORAGE_KEYS } from "@tidebound/bart-ui";
+
+import type { MapSheetSnap } from "./sheet-drag";
+
+export interface StorageLike {
+  getItem(key: string): string | null;
+  setItem(key: string, value: string): void;
+  removeItem(key: string): void;
+}
+
+export const PAGE_STATE_TTL_MS = 4 * 60 * 60 * 1000;
+
+export interface MapViewportState {
+  center: [number, number];
+  zoom: number;
+}
+
+export interface HomePageState {
+  fromStation: StationId | null;
+  toStation: StationId | null;
+  activeTabId: "arrivals" | "tracking" | "alarms" | "sync";
+  carouselIndex: number;
+  previewStationId: StationId | null;
+}
+
+export interface SyncHomePageState {
+  mobileTab: "start" | "join";
+  startOrigin: StationId | null;
+  startName: string;
+  startDest: StationId | null;
+  moreOpen: boolean;
+  nexusHint: StationId | null;
+  padding: SyncPadding;
+  rawCode: string;
+  joinOrigin: StationId | null;
+  joinName: string;
+}
+
+export interface SyncRoomJoinDraft {
+  joinOrigin: StationId | null;
+  joinName: string;
+  watchOnly: boolean;
+}
+
+export interface SyncRoomPageState {
+  byCode: Record<string, SyncRoomJoinDraft>;
+}
+
+export interface PlanPageState {
+  fromStation: StationId | null;
+  toStation: StationId | null;
+  mode: "now" | "depart" | "arrive";
+  dateInput: string;
+  timeInput: string;
+  laterOffsetSec: number;
+  laterFromSec: number | null;
+  mobileFormOpen: boolean;
+}
+
+export interface DeparturesPageState {
+  selectedStation: StationId | null;
+}
+
+export interface MapPageState {
+  selectedLineFilter: string | null;
+  selectedTripId: string | null;
+  selectedStationId: StationId | null;
+  selectedDisruptionId: string | null;
+  followedTripId: string | null;
+  showList: boolean;
+  showAlarm: boolean;
+  sheetSnap: MapSheetSnap;
+  desktopCollapsed: boolean;
+  desktopWidth: number;
+  viewport: MapViewportState | null;
+}
+
+export interface AlertsPageState {
+  sourceFilter: "all" | "gtfs-rt" | "elevator";
+  lineFilter: string | null;
+  stationFilter: StationId | null;
+}
+
+export interface StationsDirectoryPageState {
+  query: string;
+  viewMode: "az" | "line";
+  selectedLineId: string;
+  reversed: boolean;
+}
+
+export interface StationDetailEntry {
+  dayType: "weekday" | "saturday" | "sunday";
+  selectedDestKey: string;
+}
+
+export interface StationDetailPageState {
+  byStationId: Record<string, StationDetailEntry>;
+}
+
+export interface PageStateMap {
+  home: HomePageState;
+  syncHome: SyncHomePageState;
+  syncRoom: SyncRoomPageState;
+  plan: PlanPageState;
+  departures: DeparturesPageState;
+  map: MapPageState;
+  alerts: AlertsPageState;
+  stations: StationsDirectoryPageState;
+  stationDetail: StationDetailPageState;
+}
+
+export type PageStateKey = keyof PageStateMap;
+
+interface StoredEntry<T> {
+  updatedAtMs: number;
+  data: T;
+}
+
+type StoredEnvelope = Partial<{ [K in PageStateKey]: StoredEntry<PageStateMap[K]> }>;
+
+function resolveStorage(storage?: StorageLike): StorageLike | null {
+  if (storage) return storage;
+  if (typeof window === "undefined") return null;
+  try {
+    return window.localStorage;
+  } catch {
+    return null;
+  }
+}
+
+function readEnvelope(storage: StorageLike | null): StoredEnvelope {
+  if (!storage) return {};
+  try {
+    const raw = storage.getItem(STORAGE_KEYS.pageState);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as unknown;
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
+    return parsed as StoredEnvelope;
+  } catch {
+    return {};
+  }
+}
+
+export function readPageSlice<K extends PageStateKey>(
+  key: K,
+  nowMs: number = Date.now(),
+  storage?: StorageLike,
+): PageStateMap[K] | null {
+  const store = resolveStorage(storage);
+  const env = readEnvelope(store);
+  const entry = env[key];
+  if (!entry || typeof entry !== "object") return null;
+  if (typeof entry.updatedAtMs !== "number" || !Number.isFinite(entry.updatedAtMs)) return null;
+  if (nowMs - entry.updatedAtMs > PAGE_STATE_TTL_MS) return null;
+  if (entry.data === undefined || entry.data === null || typeof entry.data !== "object") {
+    return null;
+  }
+  return entry.data;
+}
+
+export function writePageSlice<K extends PageStateKey>(
+  key: K,
+  data: PageStateMap[K],
+  nowMs: number = Date.now(),
+  storage?: StorageLike,
+): void {
+  const store = resolveStorage(storage);
+  if (!store) return;
+  try {
+    const env = readEnvelope(store);
+    const next: StoredEnvelope = {};
+    for (const [k, entry] of Object.entries(env) as Array<
+      [PageStateKey, StoredEntry<PageStateMap[PageStateKey]> | undefined]
+    >) {
+      if (k === key || !entry) continue;
+      if (
+        typeof entry.updatedAtMs === "number" &&
+        Number.isFinite(entry.updatedAtMs) &&
+        nowMs - entry.updatedAtMs <= PAGE_STATE_TTL_MS
+      ) {
+        (next as Record<string, unknown>)[k] = entry;
+      }
+    }
+    (next as Record<string, unknown>)[key] = { updatedAtMs: nowMs, data };
+    store.setItem(STORAGE_KEYS.pageState, JSON.stringify(next));
+  } catch {
+    // Ignore quota / private browsing errors.
+  }
+}
+
+export function clearPageState(storage?: StorageLike): void {
+  const store = resolveStorage(storage);
+  if (!store) return;
+  try {
+    store.removeItem(STORAGE_KEYS.pageState);
+  } catch {
+    // Ignore storage removal errors.
+  }
+}
+
+export function resolvePlanInitialState(
+  urlParams: {
+    from: StationId | null;
+    to: StationId | null;
+    mode: "now" | "depart" | "arrive" | null;
+    time: string | null;
+  },
+  saved: Partial<PlanPageState> | null,
+  fallbackDateTime: { date: string; time: string },
+): PlanPageState & { hasScheduledTimeOverride: boolean } {
+  const hasExplicitStation = Boolean(urlParams.from || urlParams.to);
+  const mode = urlParams.mode ?? saved?.mode ?? "now";
+
+  const paramDate = urlParams.time?.split("T")[0];
+  const paramClock = urlParams.time?.split("T")[1];
+  const validParamDate = paramDate && /^\d{4}-\d{2}-\d{2}$/.test(paramDate) ? paramDate : null;
+  const validParamClock = paramClock && /^\d{2}:\d{2}$/.test(paramClock) ? paramClock : null;
+
+  const validSavedDate =
+    saved?.dateInput && /^\d{4}-\d{2}-\d{2}$/.test(saved.dateInput) ? saved.dateInput : null;
+  const validSavedClock =
+    saved?.timeInput && /^\d{2}:\d{2}$/.test(saved.timeInput) ? saved.timeInput : null;
+
+  const restoreScheduledSaved = mode !== "now" && !validParamDate && !validParamClock;
+  const dateInput =
+    validParamDate ?? (restoreScheduledSaved ? validSavedDate : null) ?? fallbackDateTime.date;
+  const timeInput =
+    validParamClock ?? (restoreScheduledSaved ? validSavedClock : null) ?? fallbackDateTime.time;
+
+  const hasScheduledTimeOverride = Boolean(
+    validParamDate ||
+    validParamClock ||
+    (restoreScheduledSaved && validSavedDate && validSavedClock),
+  );
+
+  const sameTripAsSaved = !hasExplicitStation && !urlParams.mode && !urlParams.time;
+
+  return {
+    fromStation: urlParams.from ?? saved?.fromStation ?? "FRMT",
+    toStation: urlParams.to ?? saved?.toStation ?? "WOAK",
+    mode,
+    dateInput,
+    timeInput,
+    laterOffsetSec:
+      sameTripAsSaved && typeof saved?.laterOffsetSec === "number" && saved.laterOffsetSec > 0
+        ? saved.laterOffsetSec
+        : 0,
+    laterFromSec: sameTripAsSaved ? (saved?.laterFromSec ?? null) : null,
+    mobileFormOpen: saved?.mobileFormOpen ?? false,
+    hasScheduledTimeOverride,
+  };
+}
+
+export function resolveAlertsInitialState(
+  urlParams: {
+    type: "gtfs-rt" | "elevator" | null;
+    line: string | null;
+    station: StationId | null;
+  },
+  saved: Partial<AlertsPageState> | null,
+): AlertsPageState {
+  return {
+    sourceFilter: urlParams.type ?? saved?.sourceFilter ?? "all",
+    lineFilter: urlParams.line ?? saved?.lineFilter ?? null,
+    stationFilter: urlParams.station ?? saved?.stationFilter ?? null,
+  };
+}
+
+export function resolveMapInitialState(
+  urlParams: {
+    line: string | null;
+    train: string | null;
+    station: StationId | null;
+    follow: boolean;
+  },
+  saved: Partial<MapPageState> | null,
+  clampDesktopWidth: (width: number) => number,
+): MapPageState {
+  const desktopWidth =
+    typeof saved?.desktopWidth === "number" && Number.isFinite(saved.desktopWidth)
+      ? clampDesktopWidth(saved.desktopWidth)
+      : clampDesktopWidth(340);
+  const selectedLineFilter = urlParams.line ?? saved?.selectedLineFilter ?? null;
+
+  if (urlParams.train) {
+    return {
+      selectedLineFilter,
+      selectedTripId: urlParams.train,
+      selectedStationId: null,
+      selectedDisruptionId: null,
+      followedTripId: urlParams.follow ? urlParams.train : null,
+      showList: saved?.showList ?? false,
+      showAlarm: false,
+      sheetSnap: "half",
+      desktopCollapsed: saved?.desktopCollapsed ?? false,
+      desktopWidth,
+      viewport: null,
+    };
+  }
+
+  if (urlParams.station) {
+    return {
+      selectedLineFilter,
+      selectedTripId: null,
+      selectedStationId: urlParams.station,
+      selectedDisruptionId: null,
+      followedTripId: null,
+      showList: saved?.showList ?? false,
+      showAlarm: false,
+      sheetSnap: "half",
+      desktopCollapsed: saved?.desktopCollapsed ?? false,
+      desktopWidth,
+      viewport: null,
+    };
+  }
+
+  const validViewport =
+    saved?.viewport &&
+    Array.isArray(saved.viewport.center) &&
+    saved.viewport.center.length === 2 &&
+    saved.viewport.center.every((n) => typeof n === "number" && Number.isFinite(n)) &&
+    typeof saved.viewport.zoom === "number" &&
+    Number.isFinite(saved.viewport.zoom)
+      ? saved.viewport
+      : null;
+
+  return {
+    selectedLineFilter,
+    selectedTripId: saved?.selectedTripId ?? null,
+    selectedStationId: saved?.selectedStationId ?? null,
+    selectedDisruptionId: saved?.selectedDisruptionId ?? null,
+    followedTripId: saved?.followedTripId ?? null,
+    showList: saved?.showList ?? false,
+    showAlarm: saved?.showAlarm ?? false,
+    sheetSnap: saved?.sheetSnap ?? "peek",
+    desktopCollapsed: saved?.desktopCollapsed ?? false,
+    desktopWidth,
+    viewport: validViewport,
+  };
+}
+
+export function resolveDeparturesStation(
+  savedStation: StationId | null | undefined,
+  savedStations: readonly StationId[],
+): StationId | null {
+  if (savedStations.length === 0) return null;
+  if (savedStation && savedStations.includes(savedStation)) return savedStation;
+  return savedStations[0] ?? null;
+}
+
+export function resolveStationDetailSelection(
+  saved: Partial<StationDetailEntry> | null | undefined,
+  timetableGroups: readonly {
+    dayType: "weekday" | "saturday" | "sunday";
+    destinations: readonly { headsign: string; lineId: string }[];
+  }[],
+): StationDetailEntry {
+  const defaultGroup = timetableGroups[0];
+  const matchedGroup =
+    (saved?.dayType ? timetableGroups.find((g) => g.dayType === saved.dayType) : undefined) ??
+    defaultGroup;
+  if (!matchedGroup) {
+    return { dayType: "weekday", selectedDestKey: "" };
+  }
+  const destKey = (d: { headsign: string; lineId: string }) => `${d.headsign}::${d.lineId}`;
+  const validDest = saved?.selectedDestKey
+    ? matchedGroup.destinations.find((d) => destKey(d) === saved.selectedDestKey)
+    : undefined;
+  const fallbackDest = matchedGroup.destinations[0];
+  return {
+    dayType: matchedGroup.dayType,
+    selectedDestKey: validDest ? destKey(validDest) : fallbackDest ? destKey(fallbackDest) : "",
+  };
+}

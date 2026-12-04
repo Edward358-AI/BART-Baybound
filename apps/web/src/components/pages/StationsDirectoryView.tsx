@@ -2,7 +2,7 @@
 
 import { EMPTY_COPY, getLineCssColor } from "@tidebound/bart-ui";
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import { Button } from "@/components/ui/Button";
 import { FilterChip } from "@/components/ui/FilterChip";
@@ -11,6 +11,7 @@ import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { TextInput } from "@/components/ui/TextInput";
 import { allStations, lineById, matchesStationQuery, railLines } from "@/lib/bart-static";
 import type { LineStationOrder } from "@/lib/bart-timetable";
+import { readPageSlice, writePageSlice } from "@/lib/page-state";
 import { usePreferences } from "@/lib/preferences";
 
 import styles from "./StationsDirectoryView.module.css";
@@ -31,6 +32,25 @@ export function StationsDirectoryView({
   const [viewMode, setViewMode] = useState<"az" | "line">("az");
   const [selectedLineId, setSelectedLineId] = useState<string>(railLines[0]?.id ?? "yellow");
   const [reversed, setReversed] = useState(false);
+  const [stateRestored, setStateRestored] = useState(false);
+
+  useEffect(() => {
+    const saved = readPageSlice("stations");
+    if (saved) {
+      if (typeof saved.query === "string") setQuery(saved.query);
+      if (saved.viewMode === "az" || saved.viewMode === "line") setViewMode(saved.viewMode);
+      if (typeof saved.selectedLineId === "string" && lineOrders[saved.selectedLineId]) {
+        setSelectedLineId(saved.selectedLineId);
+      }
+      if (typeof saved.reversed === "boolean") setReversed(saved.reversed);
+    }
+    setStateRestored(true);
+  }, [lineOrders]);
+
+  useEffect(() => {
+    if (!stateRestored) return;
+    writePageSlice("stations", { query, viewMode, selectedLineId, reversed });
+  }, [query, reversed, selectedLineId, stateRestored, viewMode]);
 
   const groupedStations = useMemo(() => {
     const filtered = allStations.filter((st) => matchesStationQuery(st, query));
