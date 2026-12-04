@@ -24,6 +24,7 @@ import { applyResolvedTheme, usePreferences } from "@/lib/preferences";
 import {
   detectPushEnvironment,
   ensurePushSubscription,
+  ensurePushSubscriptionWithResult,
   registerAlarmPush,
   registerSyncPush,
   sendTestPushNotification,
@@ -72,7 +73,14 @@ interface SwitchRowProps {
   onToggle: () => void;
 }
 
-function SwitchRow({ id, label, description, checked, disabled = false, onToggle }: SwitchRowProps) {
+function SwitchRow({
+  id,
+  label,
+  description,
+  checked,
+  disabled = false,
+  onToggle,
+}: SwitchRowProps) {
   return (
     <div className={styles.row}>
       <div className={styles.rowCopy}>
@@ -274,47 +282,38 @@ export function SettingsView() {
   const handleToggleMasterNotifications = async () => {
     if (SAMPLE_DATA_ONLY || pushBusy) return;
     setPushFeedback(null);
-
-    if (notificationPrefs.enabled) {
-      setPushBusy(true);
-      setNotificationPrefs((cur) => ({ ...cur, enabled: false }));
-      await syncArmedAlarmsPush(false);
-      await syncActiveRoomPush({
-        enabled: false,
-        syncCritical: notificationPrefs.syncCritical,
-        syncUpdates: notificationPrefs.syncUpdates,
-      });
-      await unsubscribePushSubscription();
-      setPushBusy(false);
-      setPushEnv(detectPushEnvironment());
-      showToast("Background alerts turned off");
-      return;
-    }
-
     setPushBusy(true);
-    const sub = await ensurePushSubscription({ requestPermission: true });
-    const nextEnv = detectPushEnvironment();
-    setPushEnv(nextEnv);
-    if (!sub) {
-      setPushBusy(false);
-      setPushFeedback({
-        tone: "err",
-        text:
-          nextEnv === "denied"
-            ? "Notifications were blocked. Allow notifications for Tidebound in your browser settings."
-            : "Could not turn on background notifications right now.",
-      });
-      return;
-    }
 
-    const nextPrefs = { ...notificationPrefs, enabled: true };
-    setNotificationPrefs(nextPrefs);
-    await Promise.all([
-      syncArmedAlarmsPush(nextPrefs.stopAlarms),
-      syncActiveRoomPush(nextPrefs),
-    ]);
-    setPushBusy(false);
-    setPushFeedback({ tone: "ok", text: "Background alerts active on this device." });
+    try {
+      if (notificationPrefs.enabled) {
+        setNotificationPrefs((cur) => ({ ...cur, enabled: false }));
+        await syncArmedAlarmsPush(false);
+        await syncActiveRoomPush({
+          enabled: false,
+          syncCritical: notificationPrefs.syncCritical,
+          syncUpdates: notificationPrefs.syncUpdates,
+        });
+        await unsubscribePushSubscription();
+        setPushEnv(detectPushEnvironment());
+        showToast("Background alerts turned off");
+        return;
+      }
+
+      const result = await ensurePushSubscriptionWithResult({ requestPermission: true });
+      const nextEnv = detectPushEnvironment();
+      setPushEnv(nextEnv);
+      if (!result.ok) {
+        setPushFeedback({ tone: "err", text: result.reason });
+        return;
+      }
+
+      const nextPrefs = { ...notificationPrefs, enabled: true };
+      setNotificationPrefs(nextPrefs);
+      await Promise.all([syncArmedAlarmsPush(nextPrefs.stopAlarms), syncActiveRoomPush(nextPrefs)]);
+      setPushFeedback({ tone: "ok", text: "Background alerts active on this device." });
+    } finally {
+      setPushBusy(false);
+    }
   };
 
   const handleToggleCategory = async (key: "stopAlarms" | "syncCritical" | "syncUpdates") => {
@@ -331,16 +330,19 @@ export function SettingsView() {
   const handleSendTestPush = async () => {
     setPushBusy(true);
     setPushFeedback(null);
-    const res = await sendTestPushNotification();
-    setPushBusy(false);
-    setPushEnv(detectPushEnvironment());
-    if (res.ok) {
-      setPushFeedback({
-        tone: "ok",
-        text: "Test alert sent. Lock your screen or switch apps to verify.",
-      });
-    } else {
-      setPushFeedback({ tone: "err", text: res.reason });
+    try {
+      const res = await sendTestPushNotification();
+      setPushEnv(detectPushEnvironment());
+      if (res.ok) {
+        setPushFeedback({
+          tone: "ok",
+          text: "Test alert sent. Lock your screen or switch apps to verify.",
+        });
+      } else {
+        setPushFeedback({ tone: "err", text: res.reason });
+      }
+    } finally {
+      setPushBusy(false);
     }
   };
 
@@ -494,7 +496,11 @@ export function SettingsView() {
       </header>
 
       {/* 1. Notifications */}
-      <section id="notifications" className={styles.section} aria-labelledby="settings-notif-heading">
+      <section
+        id="notifications"
+        className={styles.section}
+        aria-labelledby="settings-notif-heading"
+      >
         <h2 id="settings-notif-heading" className={`type-subheading ${styles.sectionTitle}`}>
           Notifications
         </h2>
@@ -539,7 +545,11 @@ export function SettingsView() {
 
         {!SAMPLE_DATA_ONLY && masterChecked && (
           <div className={styles.actionsRow}>
-            <Button variant="secondary" onClick={() => void handleSendTestPush()} disabled={pushBusy}>
+            <Button
+              variant="secondary"
+              onClick={() => void handleSendTestPush()}
+              disabled={pushBusy}
+            >
               {pushBusy ? "Sending..." : "Send test alert"}
             </Button>
           </div>
@@ -785,11 +795,7 @@ export function SettingsView() {
             className={styles.importInput}
           />
           <div className={styles.actionsRow}>
-            <Button
-              variant="secondary"
-              disabled={!importText.trim()}
-              onClick={handlePreviewImport}
-            >
+            <Button variant="secondary" disabled={!importText.trim()} onClick={handlePreviewImport}>
               Preview import
             </Button>
           </div>

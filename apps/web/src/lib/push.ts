@@ -129,42 +129,142 @@ export async function unsubscribePushSubscription(): Promise<void> {
   }
 }
 
-export async function ensurePushSubscription(opts?: {
+export type PushSubscriptionResult =
+  { ok: true; subscription: SerializedPushSubscription } | { ok: false; reason: string };
+
+const SW_READY_TIMEOUT_MS = 5_000;
+
+async function resolvePushServiceWorkerRegistration(
+  allowRegister: boolean,
+): Promise<ServiceWorkerRegistration | null> {
+  try {
+    let registration = await navigator.serviceWorker.getRegistration("/");
+    if (!registration && allowRegister) {
+      const version = encodeURIComponent(process.env.NEXT_PUBLIC_SW_VERSION || "v3");
+      registration = await navigator.serviceWorker.register(`/sw.js?v=${version}`, { scope: "/" });
+    }
+    if (!registration) return null;
+    if (registration.active) return registration;
+
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      return await Promise.race([
+        navigator.serviceWorker.ready,
+        new Promise<null>((resolve) => {
+          timer = setTimeout(() => resolve(null), SW_READY_TIMEOUT_MS);
+        }),
+      ]);
+    } finally {
+      if (timer !== undefined) clearTimeout(timer);
+    }
+  } catch {
+    return null;
+  }
+}
+
+export async function ensurePushSubscriptionWithResult(opts?: {
   requestPermission?: boolean;
-}): Promise<SerializedPushSubscription | null> {
-  if (detectPushEnvironment() !== "supported") return null;
+}): Promise<PushSubscriptionResult> {
+  const env = detectPushEnvironment();
+  if (env === "ios-install-required") {
+    return { ok: false, reason: "Add Tidebound to your Home Screen first on iPhone or iPad." };
+  }
+  if (env === "denied") {
+    return {
+      ok: false,
+      reason:
+        "Notifications were blocked. Allow notifications for Tidebound in your browser settings.",
+    };
+  }
+  if (env === "unsupported") {
+    return { ok: false, reason: "Push notifications are not supported in this browser." };
+  }
 
   if (Notification.permission === "default") {
-    if (!opts?.requestPermission) return null;
-    const perm = await Notification.requestPermission();
-    if (perm !== "granted") return null;
+    if (!opts?.requestPermission) {
+      return { ok: false, reason: "Notification permission has not been granted yet." };
+    }
+    try {
+      const perm = await Notification.requestPermission();
+      if (perm !== "granted") {
+        return {
+          ok: false,
+          reason:
+            perm === "denied"
+              ? "Notifications were blocked. Allow notifications for Tidebound in your browser settings."
+              : "Notification permission was dismissed.",
+        };
+      }
+    } catch {
+      return { ok: false, reason: "Could not request notification permission in this browser." };
+    }
   } else if (Notification.permission !== "granted") {
-    return null;
+    return { ok: false, reason: "Notifications are not permitted in this browser." };
   }
 
   const config = await fetchPushConfig();
-  if (!config?.enabled || !config.publicKey) return null;
-
-  const registration = await navigator.serviceWorker.ready;
-  let existing = await registration.pushManager.getSubscription();
-
-  if (existing) {
-    const rawKey = existing.options?.applicationServerKey;
-    const existingKey = rawKey ? uint8ArrayToBase64Url(new Uint8Array(rawKey)) : null;
-    if (existingKey !== config.publicKey) {
-      await existing.unsubscribe().catch(() => false);
-      existing = null;
-    }
+  if (!config) {
+    return { ok: false, reason: "Could not reach Tidebound server to configure push alerts." };
+  }
+  if (!config.enabled || !config.publicKey) {
+    return { ok: false, reason: "Background web push is not configured on this server." };
   }
 
-  const sub =
-    existing ??
-    (await registration.pushManager.subscribe({
-      userVisibleOnly: true,
-      applicationServerKey: urlBase64ToUint8Array(config.publicKey),
-    }));
+  const registration = await resolvePushServiceWorkerRegistration(Boolean(opts?.requestPermission));
+  if (!registration) {
+    return {
+      ok: false,
+      reason: "Service worker is not active yet. Reload the page and try again.",
+    };
+  }
 
-  return serializePushSubscription(sub);
+  try {
+    let existing = await registration.pushManager.getSubscription();
+
+    if (existing) {
+      const rawKey = existing.options?.applicationServerKey;
+      const existingKey = rawKey ? uint8ArrayToBase64Url(new Uint8Array(rawKey)) : null;
+      if (existingKey !== config.publicKey) {
+        await existing.unsubscribe().catch(() => false);
+        existing = null;
+      }
+    }
+
+    const sub =
+      existing ??
+      (await registration.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: urlBase64ToUint8Array(config.publicKey),
+      }));
+
+    const serialized = serializePushSubscription(sub);
+    if (!serialized) {
+      return { ok: false, reason: "Browser returned an incomplete push subscription." };
+    }
+    return { ok: true, subscription: serialized };
+  } catch (err) {
+    const message = err instanceof Error ? err.message : "";
+    if (/push service|abort/i.test(message)) {
+      return {
+        ok: false,
+        reason:
+          'Browser push service failed. In Brave, enable "Use Google services for push messaging" in Privacy settings; private/incognito windows also block push.',
+      };
+    }
+    return {
+      ok: false,
+      reason: message
+        ? `Could not subscribe to background notifications: ${message}`
+        : "Could not subscribe to background notifications right now.",
+    };
+  }
+}
+
+export async function ensurePushSubscription(opts?: {
+  requestPermission?: boolean;
+}): Promise<SerializedPushSubscription | null> {
+  const res = await ensurePushSubscriptionWithResult(opts);
+  return res.ok ? res.subscription : null;
 }
 
 export async function registerAlarmPush(
@@ -227,11 +327,7 @@ export async function registerSyncPush(
   },
 ): Promise<boolean> {
   try {
-    if (
-      opts?.syncCategories &&
-      !opts.syncCategories.critical &&
-      !opts.syncCategories.updates
-    ) {
+    if (opts?.syncCategories && !opts.syncCategories.critical && !opts.syncCategories.updates) {
       await unregisterSyncPush(code);
       return false;
     }
@@ -279,26 +375,15 @@ export async function unregisterSyncPush(code: string): Promise<void> {
 export async function sendTestPushNotification(): Promise<
   { ok: true } | { ok: false; reason: string }
 > {
-  const env = detectPushEnvironment();
-  if (env === "ios-install-required") {
-    return { ok: false, reason: "Add Tidebound to your Home Screen first on iPhone or iPad." };
-  }
-  if (env === "denied") {
-    return { ok: false, reason: "Notifications are blocked in your browser settings." };
-  }
-  if (env === "unsupported") {
-    return { ok: false, reason: "Push notifications are not supported in this browser." };
-  }
-
   try {
-    const subscription = await ensurePushSubscription({ requestPermission: true });
-    if (!subscription) {
-      return { ok: false, reason: "Could not register push notifications right now." };
+    const subResult = await ensurePushSubscriptionWithResult({ requestPermission: true });
+    if (!subResult.ok) {
+      return subResult;
     }
     const res = await fetch(`${getApiBaseUrl()}/v1/push/test`, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ subscription }),
+      body: JSON.stringify({ subscription: subResult.subscription }),
     });
     if (!res.ok) {
       const body = (await res.json().catch(() => null)) as { error?: string } | null;
