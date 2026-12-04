@@ -872,6 +872,13 @@ export function SyncRoomView({ code }: { code: string }) {
     }
   };
 
+  function formatClockSecToInput(clockSec: number): string {
+    const daySec = ((Math.floor(clockSec) % 86_400) + 86_400) % 86_400;
+    const hh = String(Math.floor(daySec / 3600)).padStart(2, "0");
+    const mm = String(Math.floor((daySec % 3600) / 60)).padStart(2, "0");
+    return `${hh}:${mm}`;
+  }
+
   const handleCustomReadySubmit = (e: React.FormEvent) => {
     e.preventDefault();
     const match = /^(\d{2}):(\d{2})$/.exec(customReadyTime.trim());
@@ -1533,7 +1540,15 @@ export function SyncRoomView({ code }: { code: string }) {
                           <FilterChip
                             selected={customReadyOpen}
                             disabled={readyBusy}
-                            onClick={() => setCustomReadyOpen((open) => !open)}
+                            onClick={() => {
+                              const nextOpen = !customReadyOpen;
+                              if (nextOpen && !customReadyTime) {
+                                setCustomReadyTime(
+                                  formatClockSecToInput(getCurrentClockSec() + 15 * 60),
+                                );
+                              }
+                              setCustomReadyOpen(nextOpen);
+                            }}
                           >
                             Custom
                           </FilterChip>
@@ -1556,10 +1571,13 @@ export function SyncRoomView({ code }: { code: string }) {
                             )}
                         </div>
                         {customReadyOpen && (
-                          <form onSubmit={handleCustomReadySubmit} className={styles.chipRow}>
+                          <form
+                            onSubmit={handleCustomReadySubmit}
+                            className={styles.customTimeForm}
+                          >
                             <input
                               type="time"
-                              className={styles.timeInput}
+                              className={`${styles.timeInput} tnum`}
                               aria-label="Custom ready time"
                               value={customReadyTime}
                               onChange={(e) => setCustomReadyTime(e.target.value)}

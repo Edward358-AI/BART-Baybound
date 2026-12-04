@@ -241,13 +241,32 @@
   gap: 10px 8px;
 }
 
+.customTimeForm {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+}
+
 .timeInput {
-  background-color: var(--surface-2);
-  color: var(--text-1);
-  border: 1px solid var(--border-strong);
+  flex: 1;
+  min-width: 132px;
+  max-width: 220px;
+  height: 44px;
+  padding-inline: 12px;
   border-radius: var(--radius-control);
-  padding: 6px 10px;
-  font: inherit;
+  background-color: var(--surface-2);
+  border: 1px solid var(--border-control);
+  color: var(--text-1);
+  font-size: 16px;
+  line-height: 24px;
+  transition: border-color var(--dur-1) var(--ease-out);
+}
+
+.timeInput:focus {
+  border-color: var(--text-1);
+  outline: 2px solid var(--text-1);
+  outline-offset: 2px;
 }
 
 .modalScrim {
