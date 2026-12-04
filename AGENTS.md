@@ -20,7 +20,7 @@ See **PLAN.md §1 (Status)** for the current state. In short: Phases 0, 1a (`bar
 
 Offline mode is specified in [`docs/OFFLINE.md`](docs/OFFLINE.md) and split into T-17 to T-24.
 
-Both halves are live: the web app at https://tidebound-1.vercel.app (Vercel, map tiles on
+Both halves are live: the web app at https://tidebound.org (Vercel, map tiles on
 Cloudflare R2) and `apps/backend` on Northflank's free Sandbox, which Vercel's
 `NEXT_PUBLIC_API_URL` points at. The backend's deploy settings are in
 [`apps/backend/README.md`](apps/backend/README.md). A push that touches the backend's

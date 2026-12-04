@@ -46,7 +46,7 @@ pmtiles extract public/map/bay-area.pmtiles public/map/bay-area-offline.pmtiles 
 
 ## Deploy (Vercel + Cloudflare R2)
 
-The site runs on Vercel at https://tidebound-1.vercel.app. The tile file is too big for git, so it lives on Cloudflare R2, which serves the byte ranges MapLibre asks for and doesn't charge for bandwidth. Until the app reads live data, every page shows a "Sample data only" bar (`SAMPLE_DATA_ONLY` in `src/lib/mock-data.ts`).
+The site runs on Vercel at https://tidebound.org. The tile file is too big for git, so it lives on Cloudflare R2, which serves the byte ranges MapLibre asks for and doesn't charge for bandwidth. Until the app reads live data, every page shows a "Sample data only" bar (`SAMPLE_DATA_ONLY` in `src/lib/mock-data.ts`).
 
 **Map tiles on R2:**
 

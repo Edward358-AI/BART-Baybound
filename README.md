@@ -11,7 +11,7 @@ same train.
 
 Tidebound is not affiliated with or endorsed by BART.
 
-**Plan, status, and decisions:** [`docs/PLAN.md`](docs/PLAN.md) · **Design spec:**
+**Live app:** [tidebound.org](https://tidebound.org) · **Plan, status, and decisions:** [`docs/PLAN.md`](docs/PLAN.md) · **Design spec:**
 [`docs/DESIGN.md`](docs/DESIGN.md) · **Contributing as an agent:** [`AGENTS.md`](AGENTS.md)
 
 ## Monorepo layout
@@ -56,7 +56,7 @@ pnpm dev
 | Command             | What it does                                                                                                   |
 | ------------------- | -------------------------------------------------------------------------------------------------------------- |
 | `pnpm dev`          | Run every app's dev server via Turborepo                                                                       |
-| `pnpm dev:host`     | Run `@tidebound/web` dev server bound to `0.0.0.0:3000` (LAN-accessible)                                        |
+| `pnpm dev:host`     | Run `@tidebound/web` dev server bound to `0.0.0.0:3000` (LAN-accessible)                                       |
 | `pnpm build`        | Build all packages/apps                                                                                        |
 | `pnpm test`         | Run all Vitest suites                                                                                          |
 | `pnpm lint`         | ESLint across the workspace                                                                                    |
@@ -80,7 +80,7 @@ APIs directly.
 
 - [x] **Phase 0** — monorepo scaffold (Turborepo, shared configs, CI)
 - [x] **Phase 1** — `bart-data` pipeline ✅ (BART's `_v04` schedule file), `bart-math` core ✅, `apps/backend` polling engine + REST + `socket.io` sync ✅ _(verified against live BART feeds)_
-- [ ] **Phase 2** — web portal (`bart-ui` ✅ + `apps/web` wired to `apps/backend` REST + `socket.io` ✅ + self-hosted street map ✅ + live at [tidebound-1.vercel.app](https://tidebound-1.vercel.app) ✅ + backend on Northflank ✅; offline mode next, see [`docs/OFFLINE.md`](docs/OFFLINE.md))
+- [ ] **Phase 2** — web portal (`bart-ui` ✅ + `apps/web` wired to `apps/backend` REST + `socket.io` ✅ + self-hosted street map ✅ + live at [tidebound.org](https://tidebound.org) ✅ + backend on Northflank ✅ + offline mode ✅; ride verification pending, see [`docs/OFFLINE.md`](docs/OFFLINE.md))
 - [ ] **Phase 3** — mobile app (background geofencing, automated sync, push)
 - [ ] **Phase 4** — optimization (field tuning, learned data from logged feeds)
 
