@@ -1,6 +1,6 @@
 # Tidebound — Project Plan
 
-**Last updated:** 2026-12-03 · **Canonical:** this file is the source of truth for scope, architecture,
+**Last updated:** 2026-12-04 · **Canonical:** this file is the source of truth for scope, architecture,
 status, and decisions. The maintainer's published plan page renders the same content from
 [`docs/plan.html`](plan.html); keep the two in sync. The original 2026-08-10 plan is preserved
 in git history.
@@ -14,19 +14,19 @@ meet at a transfer station, and re-plans live as delays happen.
 
 ## 1. Status
 
-| Workstream                                  | State                                                                                                                                                                                           | Commit / date                       |
-| ------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------- |
-| Phase 0: monorepo scaffold                  | ✅ done                                                                                                                                                                                         | `dec7651` · 2026-08-10              |
-| Node 24 toolchain                           | ✅ done                                                                                                                                                                                         | `0aff20b` · 2026-08-27              |
-| Phase 1a: GTFS data pipeline (`bart-data`)  | ✅ done (BART's `_v04` file, service through `2027-01-10`)                                                                                                                                      | `97a3bb6` · 2026-09-22 / 2026-12-03 |
-| Phase 1b: transit logic (`bart-math`)       | ✅ done (added `deriveUpcomingStops`, `deriveDisruptions` / `matchDisruptionAlerts`, and `deriveHeldTrains` / `annotateHeldTrains` for `T-32`)                                                   | `05a217a` · 2026-11-19 / 2026-12-03 |
-| Phase 1c: backend engine (`apps/backend`)   | ✅ done (verified against live BART GTFS-RT & legacy feeds; `upcomingStops`, `DisruptionWatcher`, and 15-min held-train `heldSec`/`heldSinceMs` detection wired)                                  | 2026-12-03                          |
-| Phase 2: web portal (`apps/web`)            | ✅ live (`apps/backend` REST + `socket.io`, stop alarms, 10s map tweening, T-09–T-15 visual fixes, shared-track offsets, peak crowding, map disruptions `T-29`, `Held (+Nm)` `T-32`, and offline mode `T-17`–`T-23`) | 2026-12-03                          |
-| Web deploy                                  | ✅ live at https://tidebound.org with live BART data (Vercel; map tiles on Cloudflare R2)                                                                                                       | 2026-12-03                          |
-| Backend deploy                              | ✅ live on Northflank's free Sandbox, one always-on instance (settings in `apps/backend/README.md`)                                                                                             | `a55974b` · 2026-12-03              |
-| Design spec ([`docs/DESIGN.md`](DESIGN.md)) | ✅ settled (`2026-12-02`); `/` dashboard + footer slogan + typography draft (`2026-12-03`) pending build                                                                                        | 2026-12-03                          |
-| Brand kit / logo (`packages/bart-ui`)       | ✅ scaffolded (`tokens.css`, `tokens.ts`, `copy.ts`, optimized SVGs)                                                                                                                            | 2026-12-02                          |
-| Sync-flow UX                                | ✅ settled in `docs/DESIGN.md` §11.2 (auto-plan on join confirmed)                                                                                                                              | 2026-12-02                          |
+| Workstream                                  | State                                                                                                                                                                                                                                       | Commit / date                       |
+| ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------- |
+| Phase 0: monorepo scaffold                  | ✅ done                                                                                                                                                                                                                                     | `dec7651` · 2026-08-10              |
+| Node 24 toolchain                           | ✅ done                                                                                                                                                                                                                                     | `0aff20b` · 2026-08-27              |
+| Phase 1a: GTFS data pipeline (`bart-data`)  | ✅ done (BART's `_v04` file, service through `2027-01-10`)                                                                                                                                                                                  | `97a3bb6` · 2026-09-22 / 2026-12-03 |
+| Phase 1b: transit logic (`bart-math`)       | ✅ done (`deriveUpcomingStops`, `deriveDisruptions` / `matchDisruptionAlerts` `T-29`, `deriveHeldTrains` `T-32`, `diagnoseSyncAvailability`, `lockedTrip`, and `sync-progress` live check-in state machine `T-50`–`T-53`)                   | `05a217a` · 2026-11-19 / 2026-12-04 |
+| Phase 1c: backend engine (`apps/backend`)   | ✅ done (live BART feeds verified; `upcomingStops`, `DisruptionWatcher`, held-train detection, Web Push, and Train Sync v2 5-rider Host/check-in engine on `neon` awaiting push review)                                                     | 2026-12-04                          |
+| Phase 2: web portal (`apps/web`)            | ✅ live (`apps/backend` REST + `socket.io`, stop alarms, 10s map tweening, T-09–T-15 visual fixes, shared-track offsets, map disruptions `T-29`, `Held (+Nm)` `T-32`, offline mode `T-17`–`T-23`; Train Sync v2 Slices A–D ready on `neon`) | 2026-12-04                          |
+| Web deploy                                  | ✅ live at https://tidebound.org with live BART data (Vercel; map tiles on Cloudflare R2)                                                                                                                                                   | 2026-12-03                          |
+| Backend deploy                              | ✅ live on Northflank's free Sandbox, one always-on instance (settings in `apps/backend/README.md`)                                                                                                                                         | `a55974b` · 2026-12-03              |
+| Design spec ([`docs/DESIGN.md`](DESIGN.md)) | ✅ settled (`2026-12-02`); `/` dashboard + footer slogan + typography draft (`2026-12-03`) pending build                                                                                                                                    | 2026-12-03                          |
+| Brand kit / logo (`packages/bart-ui`)       | ✅ scaffolded (`tokens.css`, `tokens.ts`, `copy.ts`, optimized SVGs)                                                                                                                                                                        | 2026-12-02                          |
+| Sync-flow UX                                | ✅ settled in `docs/DESIGN.md` §11.2 (auto-plan on join confirmed)                                                                                                                                                                          | 2026-12-02                          |
 
 CI is green on every commit. No work happened between 2026-09-22 and 2026-11-19, so the
 September/October timeline below was missed and has been revised.
@@ -399,6 +399,14 @@ Next.js App Router, consuming `bart-math`, `bart-data`, and `bart-ui`.
 ## 12. Decision log
 
 Newest first. Record new decisions here when they're made.
+
+**2026-12-04**
+
+- Implemented **Train Sync v2 rework** (Slices A–D, [`docs/sync-rework.md`](sync-rework.md), ready for maintainer review on branch `neon`):
+  - **Slice A (`T-50`, `3a31f44` / `f5959a4`):** added pure `diagnoseSyncAvailability` (closed origin/destination, missing direction, bus-bridge +10m buffer & unscheduled bridge far-station redirect, `nexusHint` direct-tail & backtracking checks), `GET /v1/sync/check`, pre-flight enforcement on create/join, and debounced 6-char Join Code Preview cards on `/sync` & `/sync/[code]`.
+  - **Slice B (`T-51`, `0bf1889` / `9e08a3a`):** raised room cap to `MAX_RIDERS_PER_SYNC_SESSION = 5`, added `lockedTrip` support in `planSync`/`replanSync`, invisible ephemeral per-rider `riderToken` (`x-rider-token`) auth with Host role (`hostRiderId`) + auto-succession + `Transfer host`, `PATCH`/`DELETE /v1/sync/:code`, `Remove` kick, destination suggestion requests with live impact preview, real `Leave sync`, and 2–5 track `MergeDiagram`.
+  - **Slice C (`T-52`, `dacb87e` / `546a682`):** added pure `sync-progress.ts` state machine (`WAITING`, `BOARDING_PROMPT` at T-5m, `ASSUMED_MISSED` at +2m live ETD departure with 75s grace & 5-min dynamic group rollback on `"I actually made it"`, transfer auto-advance, `ARRIVAL_PROMPT`/`LIKELY_ARRIVED`, `MISSED_STOP` overshoot finder, `isGhostUnconfirmedLeg`), server-authoritative 10s evaluator + 60s `NO_SERVICE_REMAINING` went-dark recovery, canceled boarded train unlock (§12.4 #13), rate-limited Host `Nudge`, offline check-in tap queue (`localStorage`), and updated `/privacy` + `docs/REAL-WORLD.md`.
+  - **Slice D (`T-53`, folding in `T-37`, `8813b18` / `e7b2950`):** added `Now / +5m / +10m / Custom` readiness chips (with transfer-leg origin sync), manual `Skip this train` before T-5m, 1-tap `Front / Middle / Back` + numbered `#1..#N` Car Picker (from live ETD `trainLength` persisted across ticks), and 1-tap `Sync the ride back` on `COMPLETED` rooms.
 
 **2026-12-03**
 

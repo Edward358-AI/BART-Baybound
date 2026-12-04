@@ -305,20 +305,18 @@
     <div class="eyebrow">Tidebound · Plan of Record</div>
     <h1>Tidebound Implementation Plan</h1>
     <p class="meta">
-      Last updated December 3, 2026 · Canonical copy lives in the repo at <code>docs/PLAN.md</code>;
+      Last updated December 4, 2026 · Canonical copy lives in the repo at <code>docs/PLAN.md</code>;
       this page renders the same content from <code>docs/plan.html</code>. The original August 10
       plan is preserved in git history.
     </p>
     <div class="status-strip">
       <span
         ><strong>Done:</strong> Phase 0, Phase 1a (<code>97a3bb6</code>, BART's
-        <code>_v04</code> file), Phase 1b (<code>05a217a</code>), Phase 1c (live-verified),
-        <code>bart-ui</code> + <code>apps/web</code> wired to backend</span
+        <code>_v04</code> file), Phase 1b (<code>05a217a</code> + Train Sync v2), Phase 1c
+        (live-verified), <code>bart-ui</code> + <code>apps/web</code> (offline mode + Train Sync v2
+        Slices A–D on <code>neon</code>)</span
       >
-      <span
-        ><strong>Next:</strong> Choose backend host &amp; set <code>NEXT_PUBLIC_API_URL</code> +
-        Playwright visual review</span
-      >
+      <span><strong>Next:</strong> Maintainer final Privacy / Terms read &amp; merge review</span>
       <span><strong>Target:</strong> web app live by Jan 10, 2027</span>
     </div>
 
@@ -393,30 +391,32 @@
         <tr>
           <td>Phase 1b: transit logic (<code>bart-math</code>)</td>
           <td class="state-done">
-            Done (added <code>deriveUpcomingStops</code>, <code>deriveDisruptions</code> /
-            <code>matchDisruptionAlerts</code>, and <code>deriveHeldTrains</code> /
-            <code>annotateHeldTrains</code> for <code>T-32</code>)
+            Done (<code>deriveUpcomingStops</code>, <code>deriveDisruptions</code> /
+            <code>matchDisruptionAlerts</code>, <code>deriveHeldTrains</code> <code>T-32</code>,
+            <code>diagnoseSyncAvailability</code>, <code>lockedTrip</code>, and
+            <code>sync-progress</code> <code>T-50</code>–<code>T-53</code>)
           </td>
-          <td><code>05a217a</code> · Nov 19 / Dec 3, 2026</td>
+          <td><code>05a217a</code> · Nov 19 / Dec 4, 2026</td>
         </tr>
         <tr>
           <td>Phase 1c: backend engine</td>
           <td class="state-done">
             Done (live BART feeds verified; <code>upcomingStops</code>,
-            <code>DisruptionWatcher</code>, and 15-min held-train
-            <code>heldSec</code>/<code>heldSinceMs</code> detection wired)
+            <code>DisruptionWatcher</code>, held-train detection, Web Push, and Train Sync v2
+            5-rider Host/check-in engine on <code>neon</code>)
           </td>
-          <td>Dec 3, 2026</td>
+          <td>Dec 4, 2026</td>
         </tr>
         <tr>
           <td>Phase 2: web portal (<code>apps/web</code>)</td>
           <td class="state-done">
             Live (<code>apps/backend</code> REST + <code>socket.io</code>, stop alarms, 10s map
             tweening, T-09–T-15 visual fixes, shared-track offsets, peak crowding, map disruptions
-            <code>T-29</code>, <code>Held (+Nm)</code> <code>T-32</code>, and offline mode
-            <code>T-17</code>–<code>T-23</code>)
+            <code>T-29</code>, <code>Held (+Nm)</code> <code>T-32</code>, offline mode
+            <code>T-17</code>–<code>T-23</code>; Train Sync v2 Slices A–D ready on
+            <code>neon</code>)
           </td>
-          <td>Dec 3, 2026</td>
+          <td>Dec 4, 2026</td>
         </tr>
         <tr>
           <td>Web deploy</td>
@@ -1035,6 +1035,57 @@
   </ul>
 
   <h2>12. Decision log</h2>
+  <div class="log-date">Dec 4, 2026</div>
+  <ul>
+    <li>
+      Implemented <strong>Train Sync v2 rework</strong> (Slices A–D,
+      <code>docs/sync-rework.md</code>, ready for maintainer review on branch <code>neon</code>):
+      <ul>
+        <li>
+          <strong>Slice A (<code>T-50</code>, <code>3a31f44</code> / <code>f5959a4</code>):</strong>
+          added pure <code>diagnoseSyncAvailability</code> (closed origin/destination, missing
+          direction, bus-bridge +10m buffer &amp; unscheduled bridge far-station redirect,
+          <code>nexusHint</code> direct-tail &amp; backtracking checks),
+          <code>GET /v1/sync/check</code>, pre-flight enforcement on create/join, and debounced
+          6-char Join Code Preview cards on <code>/sync</code> &amp; <code>/sync/[code]</code>.
+        </li>
+        <li>
+          <strong>Slice B (<code>T-51</code>, <code>0bf1889</code> / <code>9e08a3a</code>):</strong>
+          raised room cap to <code>MAX_RIDERS_PER_SYNC_SESSION = 5</code>, added
+          <code>lockedTrip</code> support in <code>planSync</code>/<code>replanSync</code>,
+          invisible ephemeral per-rider <code>riderToken</code> (<code>x-rider-token</code>) auth
+          with Host role (<code>hostRiderId</code>) + auto-succession + <code>Transfer host</code>,
+          <code>PATCH</code>/<code>DELETE /v1/sync/:code</code>, <code>Remove</code> kick,
+          destination suggestion requests with live impact preview, real <code>Leave sync</code>,
+          and 2–5 track <code>MergeDiagram</code>.
+        </li>
+        <li>
+          <strong>Slice C (<code>T-52</code>, <code>dacb87e</code> / <code>546a682</code>):</strong>
+          added pure <code>sync-progress.ts</code> state machine (<code>WAITING</code>,
+          <code>BOARDING_PROMPT</code> at T-5m, <code>ASSUMED_MISSED</code> at +2m live ETD
+          departure with 75s grace &amp; 5-min dynamic group rollback on
+          <code>"I actually made it"</code>, transfer auto-advance,
+          <code>ARRIVAL_PROMPT</code>/<code>LIKELY_ARRIVED</code>,
+          <code>MISSED_STOP</code> overshoot finder, <code>isGhostUnconfirmedLeg</code>),
+          server-authoritative 10s evaluator + 60s <code>NO_SERVICE_REMAINING</code> went-dark
+          recovery, canceled boarded train unlock (§12.4 #13), rate-limited Host <code>Nudge</code>,
+          offline check-in tap queue (<code>localStorage</code>), and updated
+          <code>/privacy</code> + <code>docs/REAL-WORLD.md</code>.
+        </li>
+        <li>
+          <strong
+            >Slice D (<code>T-53</code>, folding in <code>T-37</code>, <code>8813b18</code> /
+            <code>e7b2950</code>):</strong
+          >
+          added <code>Now / +5m / +10m / Custom</code> readiness chips (with transfer-leg origin
+          sync), manual <code>Skip this train</code> before T-5m, 1-tap
+          <code>Front / Middle / Back</code> + numbered <code>#1..#N</code> Car Picker (from live
+          ETD <code>trainLength</code> persisted across ticks), and 1-tap
+          <code>Sync the ride back</code> on <code>COMPLETED</code> rooms.
+        </li>
+      </ul>
+    </li>
+  </ul>
   <div class="log-date">Dec 3, 2026</div>
   <ul>
     <li>
