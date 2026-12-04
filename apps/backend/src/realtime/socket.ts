@@ -10,6 +10,7 @@ import {
 import { Server as SocketIOServer } from "socket.io";
 
 import type { BackendConfig } from "../config";
+import type { PushSyncEvent } from "../push/push-service";
 import { buildSnapshotMeta } from "../stores/snapshot-store";
 import type { RealtimeSnapshot, SessionStore, SnapshotStore, SyncSession } from "../stores/types";
 
@@ -19,6 +20,7 @@ export interface AttachRealtimeDeps {
   sessionStore: SessionStore;
   corsOrigin?: BackendConfig["corsOrigin"];
   nowMs?: () => number;
+  onSyncEvent?: (event: PushSyncEvent) => void;
 }
 
 export interface RealtimeHandle {
@@ -133,6 +135,12 @@ export function attachRealtime(httpServer: HttpServer, deps: AttachRealtimeDeps)
       itinerary: session.itinerary,
       snapshot: buildSnapshotMeta(snapshot, now, snapshot.tripUpdatesUpdatedAtMs),
     });
+    deps.onSyncEvent?.({
+      event: "PLANNED",
+      code: session.code,
+      session,
+      itinerary: session.itinerary,
+    });
   };
 
   let lastOverlay = snapshotStore.get().overlay;
@@ -199,6 +207,14 @@ export function attachRealtime(httpServer: HttpServer, deps: AttachRealtimeDeps)
           scoreImprovementSec: result.scoreImprovementSec,
           snapshot: snapshotMeta,
         });
+        deps.onSyncEvent?.({
+          event: "ADJUSTED",
+          code: saved.code,
+          session: saved,
+          itinerary: result.itinerary,
+          planChanged: result.planChanged,
+          maxTimeShiftSec: result.maxTimeShiftSec,
+        });
       } else {
         const saved = sessionStore.save({
           ...session,
@@ -217,6 +233,14 @@ export function attachRealtime(httpServer: HttpServer, deps: AttachRealtimeDeps)
           brokenItinerary: result.brokenItinerary,
           reasons: result.reasons,
           snapshot: snapshotMeta,
+        });
+        deps.onSyncEvent?.({
+          event: "BROKEN",
+          code: saved.code,
+          session: saved,
+          itinerary: result.newItinerary,
+          brokenItinerary: result.brokenItinerary,
+          reasons: result.reasons,
         });
       }
     }

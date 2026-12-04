@@ -10,6 +10,7 @@ import { loadConfig, type BackendConfig } from "./config";
 import { DisruptionWatcher } from "./disruptions/watcher";
 import { BartPoller } from "./poller/bart-poller";
 import { FileRawFeedLogger, NoopRawFeedLogger, type RawFeedLogger } from "./poller/raw-logger";
+import { WebPushService } from "./push/push-service";
 import { attachRealtime } from "./realtime/socket";
 import { getStaticData } from "./static-data";
 import { InMemorySessionStore } from "./stores/session-store";
@@ -26,6 +27,7 @@ export interface BackendServerOptions {
   nowMs?: () => number;
   enablePoller?: boolean;
   disruptionWatcher?: DisruptionWatcher;
+  pushService?: WebPushService;
 }
 
 export interface BackendServer {
@@ -35,6 +37,7 @@ export interface BackendServer {
   snapshotStore: SnapshotStore;
   sessionStore: SessionStore;
   poller: BartPoller;
+  pushService: WebPushService;
   port: () => number;
   start: (port?: number) => Promise<number>;
   close: () => Promise<void>;
@@ -58,6 +61,19 @@ export function createBackendServer(options: BackendServerOptions = {}): Backend
     options.disruptionWatcher ?? new DisruptionWatcher({ staticData, snapshotStore, nowMs });
   disruptionWatcher.start();
 
+  const pushService =
+    options.pushService ??
+    new WebPushService({
+      staticData,
+      snapshotStore,
+      nowMs,
+      enabled: config.pushEnabled,
+      vapidPublicKey: config.vapidPublicKey,
+      vapidPrivateKey: config.vapidPrivateKey,
+      vapidSubject: config.vapidSubject,
+    });
+  pushService.start();
+
   const app = createApp({
     staticData,
     snapshotStore,
@@ -66,6 +82,7 @@ export function createBackendServer(options: BackendServerOptions = {}): Backend
     corsOrigin: config.corsOrigin,
     nowMs,
     disruptionWatcher,
+    pushService,
     onSessionPlanned: (session, snapshot) => {
       broadcastRef.fn?.(session, snapshot);
     },
@@ -78,6 +95,9 @@ export function createBackendServer(options: BackendServerOptions = {}): Backend
     sessionStore,
     corsOrigin: config.corsOrigin,
     nowMs,
+    onSyncEvent: (evt) => {
+      void pushService.notifySyncEvent(evt);
+    },
   });
   broadcastRef.fn = realtime.broadcastPlanned;
 
@@ -91,7 +111,9 @@ export function createBackendServer(options: BackendServerOptions = {}): Backend
   });
 
   const pruneInterval = setInterval(() => {
-    sessionStore.pruneExpired(nowMs());
+    const now = nowMs();
+    sessionStore.pruneExpired(now);
+    pushService.pruneExpired(now);
   }, 60_000);
   pruneInterval.unref?.();
 
@@ -126,6 +148,7 @@ export function createBackendServer(options: BackendServerOptions = {}): Backend
   const close = async (): Promise<void> => {
     poller.stop();
     disruptionWatcher.stop();
+    pushService.stop();
     clearInterval(pruneInterval);
     await realtime.dispose();
     if (httpServer.listening) {
@@ -142,6 +165,7 @@ export function createBackendServer(options: BackendServerOptions = {}): Backend
     snapshotStore,
     sessionStore,
     poller,
+    pushService,
     port,
     start,
     close,

@@ -5,6 +5,7 @@ import express, { type Express } from "express";
 import type { BackendConfig } from "./config";
 import { DisruptionWatcher } from "./disruptions/watcher";
 import { buildHealthPayload } from "./health";
+import type { WebPushService } from "./push/push-service";
 import { createV1Router } from "./routes/v1";
 import { getStaticData } from "./static-data";
 import { InMemorySessionStore } from "./stores/session-store";
@@ -21,6 +22,7 @@ export interface CreateAppOptions {
   onSessionPlanned?: (session: SyncSession, snapshot: RealtimeSnapshot) => void;
   /** Started by the caller. Without one, the app starts its own. */
   disruptionWatcher?: DisruptionWatcher;
+  pushService?: WebPushService;
 }
 
 export function createApp(options: CreateAppOptions = {}): Express {
@@ -52,6 +54,7 @@ export function createApp(options: CreateAppOptions = {}): Express {
       nowMs: options.nowMs,
       onSessionPlanned: options.onSessionPlanned,
       disruptions: () => disruptionWatcher.current(),
+      pushService: options.pushService,
     }),
   );
 

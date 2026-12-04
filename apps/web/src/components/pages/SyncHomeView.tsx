@@ -16,6 +16,7 @@ import { ApiError, createSyncSession, joinSyncSession, planSyncSession } from "@
 import { formatEpochClockTime, formatShareCode, normalizeShareCodeInput } from "@/lib/format";
 import { SAMPLE_DATA_ONLY, SYNC_PREVIEW_LINKS } from "@/lib/mock-data";
 import { useActiveSync, usePreferences } from "@/lib/preferences";
+import { unregisterSyncPush } from "@/lib/push";
 import { clearStoredRiderId, writeStoredRiderId } from "@/lib/sync-storage";
 
 import styles from "./SyncHomeView.module.css";
@@ -157,6 +158,9 @@ export function SyncHomeView() {
             <Button
               variant="quiet"
               onClick={() => {
+                if (!SAMPLE_DATA_ONLY) {
+                  void unregisterSyncPush(activeSync.code);
+                }
                 clearStoredRiderId(activeSync.code);
                 clearActiveSync(activeSync.code);
                 showToast("Left sync");

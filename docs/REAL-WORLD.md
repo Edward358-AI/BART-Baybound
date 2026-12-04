@@ -128,11 +128,12 @@ These have a date attached, so do them first.
 - [ ] **The alarm goes off before your stop** 🚆
   - Set an alarm, ride, and keep the tab open.
   - Pass if it chimes and notifies early enough to get ready, and not after the doors open.
-- [ ] **Locked screen and installed app** 🚆
-  - Repeat on iPhone Safari and on Android Chrome, each with the screen locked, and with
-    Tidebound added to the home screen and not.
-  - Note what happens. iPhone shows website notifications only for sites added to the home
-    screen.
+- [ ] **Locked screen and installed PWA Web Push** (`T-49`) 🚆
+  - Repeat on iPhone Safari (added to Home Screen; Safari browser tab alone cannot receive iOS
+    Web Push) and Android Chrome, each with the screen locked after tapping `"Enable & test"` on
+    `/alerts`, arming a stop alarm on `/map`, or joining a Train Sync.
+  - Pass if push notifications arrive on the lock screen and tapping the notification opens
+    `/map?train=...` or `/sync/<code>`. Note any OS-specific delivery delay.
 
 ## Disruptions on the map (after T-29 lands)
 

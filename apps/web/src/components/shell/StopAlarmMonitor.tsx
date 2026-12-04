@@ -11,6 +11,7 @@ import { loadOfflineEngine } from "@/lib/offline-loader";
 import { readStoredOverlay, resolveOfflineOverlay } from "@/lib/offline-store";
 import { useClockNowMs, usePreferences } from "@/lib/preferences";
 import { getRealtimeSocket, subscribeTrain } from "@/lib/realtime";
+import { unregisterAlarmPush } from "@/lib/push";
 import { serverNowMs } from "@/lib/server-clock";
 import { evaluateStopAlarms } from "@/lib/stop-alarm-logic";
 
@@ -45,11 +46,11 @@ function playAlarmChime(): void {
   }
 }
 
-function sendStopNotification(title: string, body: string): void {
+function sendStopNotification(title: string, body: string, tag: string): void {
   if (typeof window === "undefined" || typeof Notification === "undefined") return;
   if (Notification.permission !== "granted") return;
   try {
-    new Notification(title, { body, tag: "tidebound-stop-alarm" });
+    new Notification(title, { body, tag });
   } catch {
     // Ignore browser notification errors.
   }
@@ -195,7 +196,11 @@ export function StopAlarmMonitor() {
 
     const { expiredTripIds, dueAlarms } = evaluateStopAlarms(armedAlarms, nowMs);
     for (const tripId of expiredTripIds) {
+      const expired = armedAlarms.find((a) => a.tripId === tripId);
       cancelStopAlarm(tripId, { silent: true });
+      if (expired?.pushRegistrationId) {
+        void unregisterAlarmPush({ id: expired.pushRegistrationId, tripId });
+      }
     }
     for (const alarm of dueAlarms) {
       const stationName = getStationName(alarm.stationId);
@@ -206,6 +211,7 @@ export function StopAlarmMonitor() {
       sendStopNotification(
         `Get ready for ${stationName}`,
         `${alarm.leadMinutes} min before ${stationName} (toward ${alarm.headsign})`,
+        `tidebound-alarm-${alarm.tripId}`,
       );
     }
   }, [armedAlarms, cancelStopAlarm, nowMs, updateStopAlarm]);
@@ -237,7 +243,15 @@ export function StopAlarmMonitor() {
                 ? `Stop alarm canceled for ${stationName}: ${alarm.cancelReason ?? "Service updated."}`
                 : `Stop alarm: approaching ${stationName} in ~${alarm.leadMinutes} min (toward ${alarm.headsign}).`}
             </span>
-            <Button variant="quiet" onClick={() => cancelStopAlarm(alarm.tripId, { silent: true })}>
+            <Button
+              variant="quiet"
+              onClick={() => {
+                cancelStopAlarm(alarm.tripId, { silent: true });
+                if (alarm.pushRegistrationId) {
+                  void unregisterAlarmPush({ id: alarm.pushRegistrationId, tripId: alarm.tripId });
+                }
+              }}
+            >
               Dismiss
             </Button>
           </div>

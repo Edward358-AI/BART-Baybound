@@ -37,8 +37,9 @@ in the repo, including the worktree each agent works in.
 
 ## In progress
 
-| ID  | Task | Owner | Notes |
-| --- | ---- | ----- | ----- |
+| ID   | Task                                                                                                                                                                                                                                                              | Owner | Notes                                                                                      |
+| ---- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----- | ------------------------------------------------------------------------------------------ |
+| T-49 | Web Push / background PWA notifications for installed Home-Screen web apps (`apps/backend` ephemeral in-memory `WebPushService` + `/v1/push/*`, `sw.js` push/click handlers, `StopAlarmCard`, `SyncRoomView`, `/alerts` enable & test card, Privacy/README docs). | Neon  | Native-only items (`T-44`–`T-47`) stay deferred to Phase 3. Building & shipping on `main`. |
 
 ## Blocked
 

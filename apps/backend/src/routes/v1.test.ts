@@ -7,6 +7,7 @@ import { describe, expect, it } from "vitest";
 
 import { loadConfig } from "../config";
 import { DisruptionWatcher } from "../disruptions/watcher";
+import { WebPushService, type PushNotificationPayload } from "../push/push-service";
 import { createBackendServer } from "../server";
 import { getStaticData } from "../static-data";
 import { InMemorySessionStore } from "../stores/session-store";
@@ -480,6 +481,115 @@ describe("REST /v1 routes", () => {
       expect(res.status).toBe(200);
       const body = (await res.json()) as { count: number };
       expect(body.count).toBeGreaterThan(10);
+    } finally {
+      await server.close();
+    }
+  });
+
+  it("handles /v1/push config, test rate-limits, alarm registration, and sync watcher lifecycle", async () => {
+    const snapshotStore = new InMemorySnapshotStore();
+    const delivered: PushNotificationPayload[] = [];
+    const pushService = new WebPushService({
+      staticData,
+      snapshotStore,
+      nowMs: () => baseEpochMs,
+      sendFn: async (_sub, raw) => {
+        delivered.push(JSON.parse(raw) as PushNotificationPayload);
+      },
+    });
+
+    const server = createBackendServer({
+      config: loadConfig({ PORT: "0", RAW_LOG_DIR: "off", SESSION_TTL_MS: "14400000" }),
+      staticData,
+      snapshotStore,
+      pushService,
+      nowMs: () => baseEpochMs,
+      enablePoller: false,
+    });
+    const boundPort = await server.start(0);
+    const baseUrl = `http://127.0.0.1:${boundPort}`;
+    const subscription = {
+      endpoint: "https://push.example.test/sub/route-test",
+      keys: { p256dh: "p256dh-test-key", auth: "auth-test-key" },
+    };
+
+    try {
+      const cfgRes = await fetch(`${baseUrl}/v1/push/config`);
+      expect(cfgRes.status).toBe(200);
+      expect(cfgRes.headers.get("cache-control")).toBe("no-store");
+      const cfgBody = (await cfgRes.json()) as { enabled: boolean; publicKey: string | null };
+      expect(cfgBody.enabled).toBe(true);
+      expect(typeof cfgBody.publicKey).toBe("string");
+
+      const alarmRes = await fetch(`${baseUrl}/v1/push/alarms`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          subscription,
+          tripId: "trip-push-1",
+          stationId: "POWL",
+          leadMinutes: 2,
+          lineId: "yellow",
+          headsign: "SFO",
+        }),
+      });
+      expect(alarmRes.status).toBe(201);
+      const alarmBody = (await alarmRes.json()) as { id: string; expiresAtMs: number };
+      expect(pushService.alarmCount()).toBe(1);
+
+      const delAlarmRes = await fetch(`${baseUrl}/v1/push/alarms/${alarmBody.id}`, {
+        method: "DELETE",
+      });
+      expect(delAlarmRes.status).toBe(200);
+      expect(pushService.alarmCount()).toBe(0);
+
+      // Create a sync session, register a watcher, plan it, and verify push delivery
+      const createSyncRes = await fetch(`${baseUrl}/v1/sync`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ origin: "EMBR", label: "Alice", destination: "DALY" }),
+      });
+      const created = (await createSyncRes.json()) as {
+        session: { code: string };
+        riderId: string;
+      };
+      await fetch(`${baseUrl}/v1/sync/${created.session.code}/join`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ origin: "MONT", label: "Bob" }),
+      });
+
+      const syncPushRes = await fetch(`${baseUrl}/v1/push/sync/${created.session.code}`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ subscription, riderId: created.riderId }),
+      });
+      expect(syncPushRes.status).toBe(201);
+      expect(pushService.syncWatcherCount(created.session.code)).toBe(1);
+
+      await fetch(`${baseUrl}/v1/sync/${created.session.code}/plan`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ serviceDate, timeSec: nowSec }),
+      });
+      await new Promise((r) => setTimeout(r, 20));
+      expect(delivered.some((p) => p.kind === "sync")).toBe(true);
+
+      const delSyncPushRes = await fetch(`${baseUrl}/v1/push/sync/${created.session.code}`, {
+        method: "DELETE",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ endpoint: subscription.endpoint }),
+      });
+      expect(delSyncPushRes.status).toBe(200);
+      expect(pushService.syncWatcherCount(created.session.code)).toBe(0);
+
+      const testRes = await fetch(`${baseUrl}/v1/push/test`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ subscription }),
+      });
+      expect(testRes.status).toBe(200);
+      expect(delivered.some((p) => p.kind === "test")).toBe(true);
     } finally {
       await server.close();
     }

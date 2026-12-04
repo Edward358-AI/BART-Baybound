@@ -12,6 +12,10 @@ export interface BackendConfig {
   fastPollMs: number;
   slowPollMs: number;
   sessionTtlMs: number;
+  pushEnabled: boolean;
+  vapidPublicKey: string | null;
+  vapidPrivateKey: string | null;
+  vapidSubject: string;
 }
 
 function tryLoadEnvFiles(): void {
@@ -69,5 +73,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): BackendConfig 
     fastPollMs: parsePositiveInt(env.FAST_POLL_MS, 10_000),
     slowPollMs: parsePositiveInt(env.SLOW_POLL_MS, 60_000),
     sessionTtlMs: parsePositiveInt(env.SESSION_TTL_MS, 4 * 3600 * 1000),
+    pushEnabled: env.WEB_PUSH_ENABLED?.trim().toLowerCase() !== "false",
+    vapidPublicKey: env.VAPID_PUBLIC_KEY?.trim() || null,
+    vapidPrivateKey: env.VAPID_PRIVATE_KEY?.trim() || null,
+    vapidSubject: env.VAPID_SUBJECT?.trim() || "https://tidebound.org",
   };
 }

@@ -45,8 +45,17 @@ const SECTIONS: readonly LegalSection[] = [
           To show departures, trips, alerts, and trains, your browser asks our server for them. A
           trip request names the two stations, the time, and your fare type, so the fares come back
           right. While you follow a train or have a stop alarm set, your browser tells the server
-          which train to send updates for. It never sends your stop. The server answers these
-          requests and doesn&apos;t record them.
+          which train to send updates for. It never sends your stop unless you enable background
+          stop-alarm notifications. The server answers these requests and doesn&apos;t record them.
+        </p>
+        <p>
+          If you enable background notifications on your device, your browser creates a random Web
+          Push endpoint through your browser maker&apos;s push service (Apple, Google, or Mozilla).
+          While a stop alarm or Train Sync alert is active, our server keeps that push endpoint, its
+          encryption keys, and the active trip/stop or sync code in memory (never written to disk)
+          so it can wake your phone&apos;s installed home-screen app when your stop approaches or
+          your sync changes. Registrations are deleted as soon as the alarm fires, you cancel or
+          leave, or after 4 hours (or sooner if the server restarts).
         </p>
         <p>
           When you start or join a Train Sync, the server holds that sync in memory. It keeps the
@@ -86,9 +95,11 @@ const SECTIONS: readonly LegalSection[] = [
       <>
         <p>Tidebound never asks for your location. Stop alarms follow your train, not you.</p>
         <p>
-          When you set your first stop alarm, your browser may ask whether Tidebound can show
-          notifications. Your browser keeps that choice, and alarms run in your browser tab, not on
-          our server.
+          When you set a stop alarm or join a Train Sync, your browser may ask whether Tidebound can
+          show notifications. Your browser keeps that choice. With background notifications enabled
+          (including when added to your Home Screen on iOS), Tidebound&apos;s service worker can
+          receive push alerts from our server even while your screen is locked; otherwise, alarms
+          run in your browser tab only.
         </p>
       </>
     ),

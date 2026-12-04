@@ -1035,6 +1035,17 @@
   <div class="log-date">Dec 3, 2026</div>
   <ul>
     <li>
+      Implemented Web Push background PWA notifications (<code>T-49</code> across
+      <code>apps/backend</code> and <code>apps/web</code>): added ephemeral in-memory
+      <code>WebPushService</code> (using <code>web-push</code> with optional or generated in-memory
+      VAPID keys, zero database/disk storage, 4h max TTL), <code>/v1/push/*</code> REST endpoints
+      for stop alarms, Train Sync watchers, and rate-limited test alerts, service worker
+      <code>push</code> / <code>notificationclick</code> handlers (<code>sw.js</code> v2), and
+      frontend wiring across <code>StopAlarmCard</code>, <code>SyncRoomView</code>, and
+      <code>/alerts</code> (including iOS Home Screen PWA detection). Native-only mobile items
+      (<code>T-44</code>–<code>T-47</code>) stay deferred to Phase 3.
+    </li>
+    <li>
       Phase 3 mobile dashboard nearest-station default (<code>PLAN.md</code> §9): in the future
       native mobile app only—once on-device GPS data is available—automatically show the nearest
       BART station in the home dashboard&apos;s <code>Live departures</code> card (computed

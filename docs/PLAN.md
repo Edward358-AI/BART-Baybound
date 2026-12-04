@@ -402,6 +402,19 @@ Newest first. Record new decisions here when they're made.
 
 **2026-12-03**
 
+- Implemented Web Push background PWA notifications (`T-49` across `apps/backend` and `apps/web`):
+  - Added ephemeral in-memory `WebPushService` (`apps/backend/src/push/push-service.ts`, using
+    `web-push` via `createRequire` for Node 24 ESM) supporting optional `VAPID_PUBLIC_KEY` /
+    `VAPID_PRIVATE_KEY` (or automatic in-memory VAPID keypair generation), `/v1/push/*` routes
+    (`config`, `alarms`, `sync/:code`, `test` with per-endpoint rate limiting), background 10s stop-alarm
+    evaluation (fire, delay shift >= 3 min, skip, cancel), and personalized Train Sync pushes
+    (`PLANNED`, `ADJUSTED` >= 60s/planChanged, `BROKEN`) with automatic `410`/`404` cleanup and 4h TTL.
+  - Upgraded `apps/web/public/sw.js` (`v2`) with `push` display and `notificationclick` navigation,
+    built `apps/web/src/lib/push.ts` (including iOS Add-to-Home-Screen detection and automatic
+    re-subscription if the backend VAPID key rotates), and wired background alerts into `StopAlarmCard`,
+    `StopAlarmMonitor`, `SyncRoomView`, `SyncHomeView`, and a test/enable card on `/alerts`.
+  - Native-only mobile features (`T-44` Live Activities, `T-45` GPS walk pacing, `T-46` Doze/Tube
+    alarms, `T-47` home-screen & watch widgets) remain deferred to Phase 3.
 - Phase 3 mobile dashboard nearest-station default (`PLAN.md` §9): in the future native mobile app
   only—once on-device GPS data is available—automatically show the nearest BART station in the
   home dashboard's `Live departures` card (computed on-device; web stays location-free).

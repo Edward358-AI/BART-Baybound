@@ -46,15 +46,24 @@ function loadServiceWorker({
   version = "abc123",
   initialCaches = {},
   fetchImpl,
+  clientsList = [],
 }: {
   version?: string;
   initialCaches?: Record<string, Record<string, Response>>;
   fetchImpl: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
+  clientsList?: Array<{
+    url: string;
+    focus?: () => Promise<unknown>;
+    navigate?: (url: string) => Promise<unknown>;
+  }>;
 }) {
   const listeners = new Map<string, Array<(event: unknown) => void>>();
   const cacheStorage = createMockCacheStorage(initialCaches);
   const skipWaiting = vi.fn();
   const claim = vi.fn().mockResolvedValue(undefined);
+  const showNotification = vi.fn().mockResolvedValue(undefined);
+  const matchAll = vi.fn().mockResolvedValue(clientsList);
+  const openWindow = vi.fn().mockResolvedValue(undefined);
 
   const selfObj = {
     location: {
@@ -62,7 +71,8 @@ function loadServiceWorker({
       origin: "https://tidebound.org",
     },
     skipWaiting,
-    clients: { claim },
+    registration: { showNotification },
+    clients: { claim, matchAll, openWindow },
     addEventListener(type: string, cb: (event: unknown) => void) {
       const list = listeners.get(type) ?? [];
       list.push(cb);
@@ -121,7 +131,46 @@ function loadServiceWorker({
     return { handled: true, response: await responsePromise };
   }
 
-  return { cacheStorage, skipWaiting, claim, dispatchLifecycle, dispatchFetch };
+  async function dispatchPush(data?: { json?: () => unknown; text?: () => string }) {
+    const promises: Promise<unknown>[] = [];
+    for (const cb of listeners.get("push") ?? []) {
+      cb({
+        data,
+        waitUntil(p: Promise<unknown>) {
+          promises.push(p);
+        },
+      });
+    }
+    await Promise.all(promises);
+  }
+
+  async function dispatchNotificationClick(notificationData?: Record<string, unknown>) {
+    const close = vi.fn();
+    const promises: Promise<unknown>[] = [];
+    for (const cb of listeners.get("notificationclick") ?? []) {
+      cb({
+        notification: { close, data: notificationData },
+        waitUntil(p: Promise<unknown>) {
+          promises.push(p);
+        },
+      });
+    }
+    await Promise.all(promises);
+    return { close };
+  }
+
+  return {
+    cacheStorage,
+    skipWaiting,
+    claim,
+    showNotification,
+    matchAll,
+    openWindow,
+    dispatchLifecycle,
+    dispatchFetch,
+    dispatchPush,
+    dispatchNotificationClick,
+  };
 }
 
 describe("manifest", () => {
@@ -199,9 +248,9 @@ describe("service worker (public/sw.js)", () => {
     expect((await sw.dispatchFetch({ url: "https://api.tidebound.org/v1/trains" })).handled).toBe(
       false,
     );
-    expect((await sw.dispatchFetch({ url: "https://tidebound.org/v1/departures/EMBR" })).handled).toBe(
-      false,
-    );
+    expect(
+      (await sw.dispatchFetch({ url: "https://tidebound.org/v1/departures/EMBR" })).handled,
+    ).toBe(false);
     expect(
       (
         await sw.dispatchFetch({
@@ -294,5 +343,55 @@ describe("service worker (public/sw.js)", () => {
       headers: { rsc: "1" },
     });
     expect(offlineUncachedRsc.response!.type).toBe("error");
+  });
+
+  it("displays web push notifications and handles notification clicks cleanly", async () => {
+    const focusExisting = vi.fn().mockResolvedValue(undefined);
+    const navigateExisting = vi.fn().mockResolvedValue(undefined);
+
+    const sw = loadServiceWorker({
+      fetchImpl: async () => new Response("ok", { status: 200 }),
+      clientsList: [
+        {
+          url: "https://tidebound.org/",
+          focus: focusExisting,
+          navigate: navigateExisting,
+        },
+      ],
+    });
+
+    await sw.dispatchPush({
+      json: () => ({
+        title: "Get ready for Powell St",
+        body: "~2 min before Powell St",
+        url: "/map?train=123",
+        tag: "tidebound-alarm-123",
+        kind: "stop-alarm",
+      }),
+    });
+
+    expect(sw.showNotification).toHaveBeenCalledWith(
+      "Get ready for Powell St",
+      expect.objectContaining({
+        body: "~2 min before Powell St",
+        tag: "tidebound-alarm-123",
+        requireInteraction: true,
+        data: { url: "/map?train=123" },
+      }),
+    );
+
+    const { close } = await sw.dispatchNotificationClick({ url: "/map?train=123" });
+    expect(close).toHaveBeenCalledTimes(1);
+    expect(navigateExisting).toHaveBeenCalledWith("https://tidebound.org/map?train=123");
+    expect(focusExisting).toHaveBeenCalledTimes(1);
+    expect(sw.openWindow).not.toHaveBeenCalled();
+
+    // When no existing window client is open, opens a new window
+    const coldSw = loadServiceWorker({
+      fetchImpl: async () => new Response("ok", { status: 200 }),
+      clientsList: [],
+    });
+    await coldSw.dispatchNotificationClick({ url: "/sync/K7P4M2" });
+    expect(coldSw.openWindow).toHaveBeenCalledWith("https://tidebound.org/sync/K7P4M2");
   });
 });

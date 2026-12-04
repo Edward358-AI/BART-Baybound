@@ -162,3 +162,75 @@ self.addEventListener("fetch", (event) => {
     event.respondWith(networkFirstWithCache(request, rscKey, true));
   }
 });
+
+self.addEventListener("push", (event) => {
+  let payload = {};
+  if (event.data) {
+    try {
+      payload = event.data.json();
+    } catch {
+      try {
+        payload = { body: event.data.text() };
+      } catch {
+        payload = {};
+      }
+    }
+  }
+
+  const title = typeof payload.title === "string" && payload.title ? payload.title : "Tidebound";
+  const body = typeof payload.body === "string" ? payload.body : "";
+  const url = typeof payload.url === "string" && payload.url ? payload.url : "/";
+  const tag = typeof payload.tag === "string" && payload.tag ? payload.tag : "tidebound-push";
+  const kind = payload.kind;
+
+  event.waitUntil(
+    self.registration.showNotification(title, {
+      body,
+      icon: "/manifest-icon/192",
+      badge: "/manifest-icon/192",
+      tag,
+      renotify: true,
+      requireInteraction: kind === "stop-alarm",
+      data: { url },
+    }),
+  );
+});
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const rawUrl =
+    event.notification.data && typeof event.notification.data.url === "string"
+      ? event.notification.data.url
+      : "/";
+
+  let targetUrl = `${self.location.origin}/`;
+  try {
+    const resolved = new URL(rawUrl, self.location.origin);
+    if (resolved.origin === self.location.origin) {
+      targetUrl = resolved.href;
+    }
+  } catch {
+    // Keep safe root URL fallback.
+  }
+
+  event.waitUntil(
+    self.clients
+      .matchAll({ type: "window", includeUncontrolled: true })
+      .then(async (clientList) => {
+        for (const client of clientList) {
+          if (typeof client.url === "string" && client.url.startsWith(self.location.origin)) {
+            if (client.url !== targetUrl && typeof client.navigate === "function") {
+              await client.navigate(targetUrl).catch(() => {});
+            }
+            if (typeof client.focus === "function") {
+              return client.focus();
+            }
+          }
+        }
+        if (typeof self.clients.openWindow === "function") {
+          return self.clients.openWindow(targetUrl);
+        }
+        return undefined;
+      }),
+  );
+});

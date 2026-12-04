@@ -1,0 +1,421 @@
+import {
+  deriveUpcomingStops,
+  getTransitIndex,
+  serviceClockToEpochSec,
+  type SyncItinerary,
+  type TripLeg,
+} from "@tidebound/bart-math";
+import { describe, expect, it } from "vitest";
+
+import { getStaticData } from "../static-data";
+import { InMemorySnapshotStore } from "../stores/snapshot-store";
+import type { SyncSession } from "../stores/types";
+import { findActiveTripOnCorridor, findActiveWeekday } from "../test-helpers";
+import {
+  PushRateLimitError,
+  TEST_PUSH_MAX_PER_WINDOW,
+  WebPushService,
+  type PushNotificationPayload,
+  type PushSubscriptionData,
+} from "./push-service";
+
+function makeSubscription(suffix = "1"): PushSubscriptionData {
+  return {
+    endpoint: `https://push.example.test/sub/${suffix}`,
+    keys: {
+      p256dh: `p256dh-key-${suffix}`,
+      auth: `auth-key-${suffix}`,
+    },
+  };
+}
+
+describe("WebPushService", () => {
+  const staticData = getStaticData();
+  const serviceDate = findActiveWeekday(staticData);
+  const startSec = 8 * 3600 + 30 * 60;
+  const activeTrip = findActiveTripOnCorridor(
+    staticData,
+    serviceDate,
+    "EMBR",
+    "POWL",
+    startSec + 60,
+  );
+  const index = getTransitIndex(staticData);
+  const rawTrip = index.tripById.get(activeTrip.tripId)!;
+  const destStopIdx = rawTrip.stopTimes.findIndex(
+    ([pi]) => index.platformByIndex[pi]?.stationId === "POWL",
+  );
+  const powlArrSec = rawTrip.stopTimes[destStopIdx]![1];
+
+  it("generates an ephemeral VAPID public key when none is configured", () => {
+    const snapshotStore = new InMemorySnapshotStore();
+    const service = new WebPushService({
+      staticData,
+      snapshotStore,
+      sendFn: async () => {},
+    });
+    expect(service.isEnabled()).toBe(true);
+    expect(typeof service.getPublicKey()).toBe("string");
+    expect(service.getPublicKey()!.length).toBeGreaterThan(20);
+  });
+
+  it("fires a stop alarm inside the lead window and cleans up once delivered", async () => {
+    let nowMs = serviceClockToEpochSec({ serviceDate, timeSec: powlArrSec - 300 }) * 1000;
+    const snapshotStore = new InMemorySnapshotStore();
+    const sent: Array<{ sub: PushSubscriptionData; payload: PushNotificationPayload }> = [];
+
+    const service = new WebPushService({
+      staticData,
+      snapshotStore,
+      nowMs: () => nowMs,
+      sendFn: async (sub, raw) => {
+        sent.push({ sub, payload: JSON.parse(raw) as PushNotificationPayload });
+      },
+    });
+
+    const sub = makeSubscription("alarm");
+    service.registerAlarm({
+      subscription: sub,
+      tripId: activeTrip.tripId,
+      stationId: "POWL",
+      leadMinutes: 2,
+      lineId: activeTrip.lineId,
+      headsign: activeTrip.terminusStationId,
+      serviceDate,
+      arrivalSec: powlArrSec,
+    });
+    expect(service.alarmCount()).toBe(1);
+
+    // 5 min before arrival: too early to fire (2 min lead)
+    await service.evaluateAlarms();
+    expect(sent).toHaveLength(0);
+    expect(service.alarmCount()).toBe(1);
+
+    // Advance clock to 90s before arrival: inside 2 min lead window
+    nowMs = serviceClockToEpochSec({ serviceDate, timeSec: powlArrSec - 90 }) * 1000;
+    await service.evaluateAlarms();
+    expect(sent).toHaveLength(1);
+    expect(sent[0]!.payload.kind).toBe("stop-alarm");
+    expect(sent[0]!.payload.title).toContain("Powell St");
+    expect(sent[0]!.payload.url).toContain(encodeURIComponent(activeTrip.tripId));
+    expect(service.alarmCount()).toBe(0);
+
+    // Subsequent evaluations do not re-fire
+    await service.evaluateAlarms();
+    expect(sent).toHaveLength(1);
+  });
+
+  it("notifies when a delayed trip shifts a stop alarm by >= 3 minutes", async () => {
+    const nowSec = powlArrSec - 600;
+    const nowMs = serviceClockToEpochSec({ serviceDate, timeSec: nowSec }) * 1000;
+    const snapshotStore = new InMemorySnapshotStore();
+    const sent: PushNotificationPayload[] = [];
+
+    const service = new WebPushService({
+      staticData,
+      snapshotStore,
+      nowMs: () => nowMs,
+      sendFn: async (_sub, raw) => {
+        sent.push(JSON.parse(raw) as PushNotificationPayload);
+      },
+    });
+
+    service.registerAlarm({
+      subscription: makeSubscription("shift"),
+      tripId: activeTrip.tripId,
+      stationId: "POWL",
+      leadMinutes: 2,
+      lineId: activeTrip.lineId,
+      headsign: activeTrip.terminusStationId,
+      serviceDate,
+      arrivalSec: powlArrSec,
+    });
+
+    snapshotStore.update((cur) => ({
+      ...cur,
+      version: 2,
+      overlay: {
+        updatedAtMs: nowMs,
+        trips: {
+          [activeTrip.tripId]: {
+            tripId: activeTrip.tripId,
+            serviceDate,
+            delaySec: 240,
+          },
+        },
+      },
+    }));
+
+    await service.evaluateAlarms();
+    expect(sent).toHaveLength(1);
+    expect(sent[0]!.title).toBe("Stop alarm shifted");
+    expect(sent[0]!.body).toContain("Powell St");
+    expect(service.alarmCount()).toBe(1);
+  });
+
+  it("notifies and removes stop alarm when stop is skipped or trip is canceled", async () => {
+    const stops = deriveUpcomingStops(
+      staticData,
+      { updatedAtMs: 0, trips: {} },
+      activeTrip.tripId,
+      new Date(serviceClockToEpochSec({ serviceDate, timeSec: powlArrSec - 600 }) * 1000),
+    );
+    expect(stops).not.toBeNull();
+
+    const nowMs = serviceClockToEpochSec({ serviceDate, timeSec: powlArrSec - 600 }) * 1000;
+    const snapshotStore = new InMemorySnapshotStore();
+    const sent: PushNotificationPayload[] = [];
+
+    const service = new WebPushService({
+      staticData,
+      snapshotStore,
+      nowMs: () => nowMs,
+      sendFn: async (_sub, raw) => {
+        sent.push(JSON.parse(raw) as PushNotificationPayload);
+      },
+    });
+
+    service.registerAlarm({
+      subscription: makeSubscription("skip"),
+      tripId: activeTrip.tripId,
+      stationId: "POWL",
+      leadMinutes: 2,
+      serviceDate,
+      arrivalSec: powlArrSec,
+    });
+
+    snapshotStore.update((cur) => ({
+      ...cur,
+      version: 3,
+      overlay: {
+        updatedAtMs: nowMs,
+        trips: {
+          [activeTrip.tripId]: {
+            tripId: activeTrip.tripId,
+            serviceDate,
+            canceled: true,
+          },
+        },
+      },
+    }));
+
+    await service.evaluateAlarms();
+    expect(sent).toHaveLength(1);
+    expect(sent[0]!.title).toContain("canceled");
+    expect(service.alarmCount()).toBe(0);
+  });
+
+  it("delivers personalized Train Sync pushes and suppresses <60s timing jitter", async () => {
+    const nowMs = serviceClockToEpochSec({ serviceDate, timeSec: startSec }) * 1000;
+    const snapshotStore = new InMemorySnapshotStore();
+    const sent: Array<{ endpoint: string; payload: PushNotificationPayload }> = [];
+
+    const service = new WebPushService({
+      staticData,
+      snapshotStore,
+      nowMs: () => nowMs,
+      sendFn: async (sub, raw) => {
+        sent.push({ endpoint: sub.endpoint, payload: JSON.parse(raw) as PushNotificationPayload });
+      },
+    });
+
+    const r1Leg: TripLeg = {
+      tripId: activeTrip.tripId,
+      routeId: activeTrip.routeId,
+      lineId: activeTrip.lineId,
+      headsign: "Daly City",
+      directionId: 1,
+      originStationId: "EMBR",
+      originPlatformStopId: "M16-1",
+      originPlatformCode: "1",
+      originStopIndex: 0,
+      destinationStationId: "POWL",
+      destinationPlatformStopId: "M20-1",
+      destinationPlatformCode: "1",
+      destinationStopIndex: 2,
+      departureSec: startSec + 240,
+      arrivalSec: startSec + 360,
+      scheduledDepartureSec: startSec + 240,
+      scheduledArrivalSec: startSec + 360,
+      departureDelaySec: 0,
+      arrivalDelaySec: 0,
+      stopCount: 2,
+      realtime: true,
+    };
+
+    const r2Leg: TripLeg = {
+      ...r1Leg,
+      originStationId: "MONT",
+      originPlatformCode: "2",
+      departureSec: startSec + 300,
+      scheduledDepartureSec: startSec + 300,
+    };
+
+    const itinerary: SyncItinerary = {
+      kind: "same-train",
+      serviceDate,
+      meetStationId: "POWL",
+      sharedTripId: activeTrip.tripId,
+      sharedLineId: activeTrip.lineId,
+      meetTimeSec: startSec + 360,
+      destination: "DALY",
+      arrivalSpreadSec: 60,
+      totalWaitSec: 60,
+      withinPadding: true,
+      scoreSec: 60,
+      riders: [
+        {
+          riderId: "rider-1",
+          origin: "EMBR",
+          approachLegs: [],
+          approachTransfers: [],
+          sharedLeg: r1Leg,
+          legs: [r1Leg],
+          transfers: [],
+          departureSec: r1Leg.departureSec,
+          arrivalAtMeetSec: r1Leg.arrivalSec,
+          finalArrivalSec: r1Leg.arrivalSec + 600,
+          meetWaitSec: 0,
+          instructions: [],
+        },
+        {
+          riderId: "rider-2",
+          origin: "MONT",
+          approachLegs: [],
+          approachTransfers: [],
+          sharedLeg: r2Leg,
+          legs: [r2Leg],
+          transfers: [],
+          departureSec: r2Leg.departureSec,
+          arrivalAtMeetSec: r2Leg.arrivalSec,
+          finalArrivalSec: r2Leg.arrivalSec + 600,
+          meetWaitSec: 0,
+          instructions: [],
+        },
+      ],
+      request: {
+        riders: [
+          { id: "rider-1", origin: "EMBR", earliestDepartureSec: startSec },
+          { id: "rider-2", origin: "MONT", earliestDepartureSec: startSec },
+        ],
+        destination: "DALY",
+        serviceDate,
+        timeSec: startSec,
+        padding: { minMinutes: 5, maxMinutes: 8 },
+        maxTransfersPerRider: 1,
+        searchWindowSec: 3600,
+        fareCategory: "clipper",
+        allowRelaxedPadding: true,
+        includeBus: false,
+      },
+    };
+
+    const session: SyncSession = {
+      code: "K7P4M2",
+      createdAtMs: nowMs,
+      updatedAtMs: nowMs,
+      expiresAtMs: nowMs + 3600_000,
+      riders: [
+        { id: "rider-1", label: "Alex", origin: "EMBR", joinedAtMs: nowMs },
+        { id: "rider-2", label: "Sam", origin: "MONT", joinedAtMs: nowMs + 1000 },
+      ],
+      padding: { minMinutes: 5, maxMinutes: 8 },
+      status: "SYNC_OK",
+      itinerary,
+      lastSnapshotVersion: 1,
+      lastBreakReasons: [],
+    };
+
+    service.registerSyncWatcher({
+      code: "K7P4M2",
+      riderId: "rider-1",
+      subscription: makeSubscription("r1"),
+      expiresAtMs: session.expiresAtMs,
+    });
+    service.registerSyncWatcher({
+      code: "K7P4M2",
+      riderId: "rider-2",
+      subscription: makeSubscription("r2"),
+      expiresAtMs: session.expiresAtMs,
+    });
+
+    await service.notifySyncEvent({
+      event: "PLANNED",
+      code: "K7P4M2",
+      session,
+      itinerary,
+    });
+
+    expect(sent).toHaveLength(2);
+    expect(sent[0]!.payload.body).toContain("Embarcadero");
+    expect(sent[1]!.payload.body).toContain("Montgomery");
+
+    // Quiet <60s shift with planChanged=false is suppressed
+    await service.notifySyncEvent({
+      event: "ADJUSTED",
+      code: "K7P4M2",
+      session: { ...session, status: "ADJUSTED" },
+      itinerary,
+      planChanged: false,
+      maxTimeShiftSec: 45,
+    });
+    expect(sent).toHaveLength(2);
+
+    // Meaningful shift triggers notification
+    await service.notifySyncEvent({
+      event: "ADJUSTED",
+      code: "K7P4M2",
+      session: { ...session, status: "ADJUSTED" },
+      itinerary,
+      planChanged: true,
+      maxTimeShiftSec: 180,
+    });
+    expect(sent).toHaveLength(4);
+    expect(sent[2]!.payload.title).toBe("New Train Sync train");
+  });
+
+  it("prunes expired 410 endpoints and rate-limits test pushes", async () => {
+    const nowMs = 1_000_000;
+    const snapshotStore = new InMemorySnapshotStore();
+
+    const rateService = new WebPushService({
+      staticData,
+      snapshotStore,
+      nowMs: () => nowMs,
+      sendFn: async () => {},
+    });
+    const sub = makeSubscription("rl");
+    for (let i = 0; i < TEST_PUSH_MAX_PER_WINDOW; i++) {
+      await rateService.sendTestPush(sub);
+    }
+    await expect(rateService.sendTestPush(sub)).rejects.toBeInstanceOf(PushRateLimitError);
+
+    // Prune 410 endpoint
+    const deadService = new WebPushService({
+      staticData,
+      snapshotStore,
+      nowMs: () => nowMs,
+      sendFn: async () => {
+        const err = new Error("Gone") as Error & { statusCode: number };
+        err.statusCode = 410;
+        throw err;
+      },
+    });
+    deadService.registerAlarm({
+      subscription: sub,
+      tripId: activeTrip.tripId,
+      stationId: "POWL",
+      leadMinutes: 2,
+      serviceDate,
+      arrivalSec: powlArrSec,
+    });
+    deadService.registerSyncWatcher({
+      code: "K7P4M2",
+      subscription: sub,
+      expiresAtMs: nowMs + 60_000,
+    });
+    await expect(deadService.sendTestPush(sub)).rejects.toThrow("Gone");
+    expect(deadService.alarmCount()).toBe(0);
+    expect(deadService.syncWatcherCount()).toBe(0);
+  });
+});

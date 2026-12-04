@@ -31,6 +31,12 @@ import {
 import { readStoredSyncSession, writeStoredSyncSession } from "@/lib/offline-store";
 import { useClockNowMs, useElapsedTickSec, usePreferences } from "@/lib/preferences";
 import { getRealtimeSocket, subscribeSyncSession } from "@/lib/realtime";
+import {
+  detectPushEnvironment,
+  registerSyncPush,
+  unregisterSyncPush,
+  type PushEnvironment,
+} from "@/lib/push";
 import { diffItineraryFields, pickLocalRiderPlan } from "@/lib/sync-perspective";
 import { clearStoredRiderId, readStoredRiderId, writeStoredRiderId } from "@/lib/sync-storage";
 import type { SyncSession } from "@/lib/types";
@@ -61,6 +67,27 @@ export function SyncRoomView({ code }: { code: string }) {
   const [joinError, setJoinError] = useState<string | null>(null);
   const [joinBusy, setJoinBusy] = useState(false);
   const [isParticipant, setIsParticipant] = useState(SAMPLE_DATA_ONLY);
+  const [syncPushEnv, setSyncPushEnv] = useState<PushEnvironment>("unsupported");
+  const [syncPushActive, setSyncPushActive] = useState(false);
+
+  useEffect(() => {
+    setSyncPushEnv(detectPushEnvironment());
+  }, []);
+
+  useEffect(() => {
+    if (SAMPLE_DATA_ONLY || !isParticipant || !session) return;
+    const env = detectPushEnvironment();
+    setSyncPushEnv(env);
+    if (
+      env === "supported" &&
+      typeof Notification !== "undefined" &&
+      Notification.permission === "granted"
+    ) {
+      void registerSyncPush(normalized, myRiderId, { requestPermission: false }).then((ok) => {
+        if (ok) setSyncPushActive(true);
+      });
+    }
+  }, [isParticipant, myRiderId, normalized, session]);
 
   useEffect(() => {
     if (SAMPLE_DATA_ONLY) {
@@ -262,10 +289,25 @@ export function SyncRoomView({ code }: { code: string }) {
   }, [boardInMinutes, normalized, session]);
 
   const handleLeaveSync = () => {
+    if (!SAMPLE_DATA_ONLY) {
+      void unregisterSyncPush(normalized);
+    }
     clearStoredRiderId(normalized);
     clearActiveSync(normalized);
     showToast("Left sync");
     router.push("/sync");
+  };
+
+  const handleEnableSyncPush = () => {
+    void registerSyncPush(normalized, myRiderId, { requestPermission: true }).then((ok) => {
+      setSyncPushEnv(detectPushEnvironment());
+      if (ok) {
+        setSyncPushActive(true);
+        showToast("Background alerts enabled");
+      } else {
+        showToast("Could not enable background alerts");
+      }
+    });
   };
 
   const handleJoinRoom = async (e: React.FormEvent) => {
@@ -517,6 +559,20 @@ export function SyncRoomView({ code }: { code: string }) {
                 Preview friend join screen
               </Button>
             )}
+            {!SAMPLE_DATA_ONLY &&
+              (syncPushActive ? (
+                <span className="type-small" style={{ color: "var(--text-2)" }}>
+                  Background alerts on
+                </span>
+              ) : syncPushEnv === "supported" ? (
+                <Button variant="secondary" onClick={handleEnableSyncPush}>
+                  Enable background alerts
+                </Button>
+              ) : syncPushEnv === "ios-install-required" ? (
+                <span className="type-small" style={{ color: "var(--text-3)" }}>
+                  Add to Home Screen for iOS background alerts.
+                </span>
+              ) : null)}
             <Button variant="secondary" onClick={handleLeaveSync}>
               Leave sync
             </Button>

@@ -24,6 +24,12 @@ import { Router, type Response } from "express";
 import { z } from "zod";
 
 import { findAlertsForItinerary, findAlertsForStation } from "../alerts";
+import {
+  PushCapacityError,
+  PushRateLimitError,
+  pushSubscriptionSchema,
+  type WebPushService,
+} from "../push/push-service";
 import { ALERTS_STALE_SNAPSHOT_MS, buildSnapshotMeta } from "../stores/snapshot-store";
 import type { RealtimeSnapshot, SessionStore, SnapshotStore, SyncSession } from "../stores/types";
 import { generateShareCode } from "../stores/session-store";
@@ -37,6 +43,7 @@ export interface V1RouterDeps {
   onSessionPlanned?: (session: SyncSession, snapshot: RealtimeSnapshot) => void;
   /** The disruption watcher's current list (docs/DISRUPTIONS.md). */
   disruptions?: () => Disruption[];
+  pushService?: WebPushService;
 }
 
 const paddingSchema = z
@@ -127,6 +134,38 @@ const planSyncBodySchema = z
     includeBus: z.boolean().optional(),
   })
   .optional();
+
+const pushAlarmBodySchema = z.object({
+  subscription: pushSubscriptionSchema,
+  tripId: z.string().trim().min(1).max(128),
+  stationId: z.string().trim().min(1).max(16),
+  leadMinutes: z.union([z.literal(1), z.literal(2), z.literal(5)]),
+  lineId: z.string().trim().min(1).max(32).optional(),
+  headsign: z.string().trim().min(1).max(120).optional(),
+  serviceDate: z
+    .string()
+    .regex(/^\d{8}$/)
+    .optional(),
+  arrivalSec: z.number().int().nonnegative().optional(),
+});
+
+const pushAlarmDeleteBodySchema = z.object({
+  endpoint: z.string().trim().min(1).max(2048),
+  tripId: z.string().trim().min(1).max(128),
+});
+
+const pushSyncBodySchema = z.object({
+  subscription: pushSubscriptionSchema,
+  riderId: z.string().trim().min(1).max(64).optional(),
+});
+
+const pushSyncDeleteBodySchema = z.object({
+  endpoint: z.string().trim().min(1).max(2048),
+});
+
+const pushTestBodySchema = z.object({
+  subscription: pushSubscriptionSchema,
+});
 
 function sendValidationError(res: Response, error: z.ZodError): void {
   res.status(400).json({
@@ -397,7 +436,12 @@ export function createV1Router(deps: V1RouterDeps): Router {
       count: alerts.length,
       // Upcoming work from bart.gov's RSS. It carries no line or station data, so it's unfiltered.
       planned: snapshot.plannedAdvisories,
-      snapshot: buildSnapshotMeta(snapshot, now, snapshot.alertsUpdatedAtMs, ALERTS_STALE_SNAPSHOT_MS),
+      snapshot: buildSnapshotMeta(
+        snapshot,
+        now,
+        snapshot.alertsUpdatedAtMs,
+        ALERTS_STALE_SNAPSHOT_MS,
+      ),
     });
   });
 
@@ -622,6 +666,159 @@ export function createV1Router(deps: V1RouterDeps): Router {
     } catch (err) {
       res.status(400).json({
         error: err instanceof Error ? err.message : "Invalid sync plan request",
+      });
+    }
+  });
+
+  // GET /v1/push/config
+  router.get("/push/config", (_req, res) => {
+    res.set("Cache-Control", "no-store");
+    const pushService = deps.pushService;
+    res.json({
+      enabled: pushService?.isEnabled() ?? false,
+      publicKey: pushService?.getPublicKey() ?? null,
+    });
+  });
+
+  // POST /v1/push/alarms
+  router.post("/push/alarms", (req, res) => {
+    const pushService = deps.pushService;
+    if (!pushService || !pushService.isEnabled()) {
+      res.status(503).json({ error: "Background push notifications are unavailable." });
+      return;
+    }
+    const parsed = pushAlarmBodySchema.safeParse(req.body);
+    if (!parsed.success) {
+      sendValidationError(res, parsed.error);
+      return;
+    }
+    const stationId = parsed.data.stationId.toUpperCase();
+    if (!index.stationById.has(stationId)) {
+      res.status(400).json({ error: `Unknown station "${stationId}"` });
+      return;
+    }
+
+    try {
+      const registered = pushService.registerAlarm({
+        subscription: parsed.data.subscription,
+        tripId: parsed.data.tripId,
+        stationId,
+        leadMinutes: parsed.data.leadMinutes,
+        lineId: parsed.data.lineId,
+        headsign: parsed.data.headsign,
+        serviceDate: parsed.data.serviceDate,
+        arrivalSec: parsed.data.arrivalSec,
+      });
+      res.status(201).json(registered);
+    } catch (err) {
+      if (err instanceof PushCapacityError) {
+        res.status(503).json({ error: err.message });
+        return;
+      }
+      throw err;
+    }
+  });
+
+  // DELETE /v1/push/alarms/:id
+  router.delete("/push/alarms/:id", (req, res) => {
+    const id = String(req.params.id ?? "").trim();
+    const removed = deps.pushService?.removeAlarmById(id) ?? false;
+    res.json({ removed });
+  });
+
+  // DELETE /v1/push/alarms
+  router.delete("/push/alarms", (req, res) => {
+    const parsed = pushAlarmDeleteBodySchema.safeParse(req.body);
+    if (!parsed.success) {
+      sendValidationError(res, parsed.error);
+      return;
+    }
+    const removed =
+      deps.pushService?.removeAlarmByTrip(parsed.data.endpoint, parsed.data.tripId) ?? false;
+    res.json({ removed });
+  });
+
+  // POST /v1/push/sync/:code
+  router.post("/push/sync/:code", (req, res) => {
+    const pushService = deps.pushService;
+    if (!pushService || !pushService.isEnabled()) {
+      res.status(503).json({ error: "Background push notifications are unavailable." });
+      return;
+    }
+    const parsed = pushSyncBodySchema.safeParse(req.body);
+    if (!parsed.success) {
+      sendValidationError(res, parsed.error);
+      return;
+    }
+    const now = nowMs();
+    const code = String(req.params.code ?? "")
+      .trim()
+      .toUpperCase();
+    const session = sessionStore.get(code, now);
+    if (!session) {
+      res.status(404).json({ error: `Sync session "${code}" not found or expired` });
+      return;
+    }
+
+    try {
+      pushService.registerSyncWatcher({
+        code,
+        riderId: parsed.data.riderId,
+        subscription: parsed.data.subscription,
+        expiresAtMs: session.expiresAtMs,
+      });
+      res.status(201).json({ code, expiresAtMs: session.expiresAtMs });
+    } catch (err) {
+      if (err instanceof PushCapacityError) {
+        res.status(503).json({ error: err.message });
+        return;
+      }
+      throw err;
+    }
+  });
+
+  // DELETE /v1/push/sync/:code
+  router.delete("/push/sync/:code", (req, res) => {
+    const parsed = pushSyncDeleteBodySchema.safeParse(req.body);
+    if (!parsed.success) {
+      sendValidationError(res, parsed.error);
+      return;
+    }
+    const code = String(req.params.code ?? "")
+      .trim()
+      .toUpperCase();
+    const removed = deps.pushService?.removeSyncWatcher(code, parsed.data.endpoint) ?? false;
+    res.json({ removed });
+  });
+
+  // POST /v1/push/test
+  router.post("/push/test", async (req, res) => {
+    const pushService = deps.pushService;
+    if (!pushService || !pushService.isEnabled()) {
+      res.status(503).json({ error: "Background push notifications are unavailable." });
+      return;
+    }
+    const parsed = pushTestBodySchema.safeParse(req.body);
+    if (!parsed.success) {
+      sendValidationError(res, parsed.error);
+      return;
+    }
+    try {
+      await pushService.sendTestPush(parsed.data.subscription);
+      res.json({ sent: true });
+    } catch (err) {
+      if (err instanceof PushRateLimitError) {
+        res.status(429).json({ error: err.message });
+        return;
+      }
+      const status =
+        err && typeof err === "object" ? (err as { statusCode?: unknown }).statusCode : undefined;
+      if (status === 404 || status === 410) {
+        res.status(410).json({ error: "Push subscription expired. Re-enable notifications." });
+        return;
+      }
+      res.status(502).json({
+        error: err instanceof Error ? err.message : "Could not deliver test notification.",
       });
     }
   });

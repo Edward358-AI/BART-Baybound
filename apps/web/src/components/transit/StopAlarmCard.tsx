@@ -3,7 +3,7 @@
 import type { StationId } from "@tidebound/bart-data";
 import { STOP_ALARM_LIMIT_COPY } from "@tidebound/bart-ui";
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import { Button } from "@/components/ui/Button";
 import { ChangedValue } from "@/components/ui/ChangedValue";
@@ -15,6 +15,12 @@ import { formatClockTime } from "@/lib/format";
 import { useLiveData } from "@/lib/live-data";
 import { SAMPLE_DATA_ONLY } from "@/lib/mock-data";
 import { usePreferences } from "@/lib/preferences";
+import {
+  detectPushEnvironment,
+  registerAlarmPush,
+  unregisterAlarmPush,
+  type PushEnvironment,
+} from "@/lib/push";
 import type { TrackedTrain } from "@/lib/types";
 
 import styles from "./StopAlarmCard.module.css";
@@ -39,9 +45,15 @@ export function StopAlarmCard({
   previewDelayShiftSec,
   previewState,
 }: StopAlarmCardProps) {
-  const { stopAlarms, armStopAlarm, cancelStopAlarm, showToast } = usePreferences();
+  const { stopAlarms, armStopAlarm, updateStopAlarm, cancelStopAlarm, showToast } =
+    usePreferences();
   const { offline } = useLiveData();
   const timePrefix = offline ? "~" : "";
+  const [pushEnv, setPushEnv] = useState<PushEnvironment>("unsupported");
+
+  useEffect(() => {
+    setPushEnv(detectPushEnvironment());
+  }, []);
 
   const selectableStops = useMemo(
     () => train.upcomingStops.filter((s) => !s.skipped),
@@ -74,13 +86,6 @@ export function StopAlarmCard({
   const showPreviewDelayButton = SAMPLE_DATA_ONLY || previewDelayShiftSec !== undefined;
 
   const handleArm = () => {
-    if (
-      typeof window !== "undefined" &&
-      typeof Notification !== "undefined" &&
-      Notification.permission === "default"
-    ) {
-      void Notification.requestPermission();
-    }
     armStopAlarm({
       tripId: train.tripId,
       lineId: train.lineId,
@@ -91,6 +96,21 @@ export function StopAlarmCard({
       delaySec: train.delaySec + simulatedShiftSec,
       alarmSec,
     });
+    if (!SAMPLE_DATA_ONLY && selectableStops.length > 0) {
+      void registerAlarmPush({
+        tripId: train.tripId,
+        stationId: resolvedStopId,
+        leadMinutes,
+        lineId: train.lineId,
+        headsign: train.headsign,
+        arrivalSec,
+      }).then((reg) => {
+        setPushEnv(detectPushEnvironment());
+        if (reg) {
+          updateStopAlarm(train.tripId, (cur) => ({ ...cur, pushRegistrationId: reg.id }));
+        }
+      });
+    }
   };
 
   return (
@@ -187,7 +207,16 @@ export function StopAlarmCard({
 
       <div className={styles.actions}>
         {isArmed ? (
-          <Button variant="secondary" onClick={() => cancelStopAlarm(train.tripId)}>
+          <Button
+            variant="secondary"
+            onClick={() => {
+              const regId = existingAlarm?.pushRegistrationId;
+              cancelStopAlarm(train.tripId);
+              if (!SAMPLE_DATA_ONLY) {
+                void unregisterAlarmPush({ id: regId, tripId: train.tripId });
+              }
+            }}
+          >
             Cancel alarm
           </Button>
         ) : (
@@ -211,7 +240,11 @@ export function StopAlarmCard({
       </div>
 
       <p className="type-small" style={{ color: "var(--text-3)" }}>
-        {STOP_ALARM_LIMIT_COPY}
+        {existingAlarm?.pushRegistrationId
+          ? "Background alert active. Works even with screen locked."
+          : pushEnv === "ios-install-required"
+            ? "Add Tidebound to your Home Screen for locked-screen alerts. Otherwise keep this tab open."
+            : STOP_ALARM_LIMIT_COPY}
       </p>
     </section>
   );

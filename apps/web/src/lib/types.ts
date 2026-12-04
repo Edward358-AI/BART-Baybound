@@ -138,5 +138,6 @@ export interface StopAlarm {
   createdAtMs: number;
   movedFromSec?: number;
   cancelReason?: string;
+  pushRegistrationId?: string;
   state: "ARMED" | "FIRED" | "CANCELED";
 }
