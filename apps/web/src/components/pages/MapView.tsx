@@ -481,6 +481,9 @@ export function MapView() {
     const station = stationById.get(selectedStationId);
     const railLineIds = station?.lines.filter((lid) => lineById.get(lid)?.kind === "rail") ?? [];
     const saved = hydrated && isStationSaved(selectedStationId);
+    const stationElevatorAlerts = globalAlerts.filter(
+      (a) => a.source === "elevator" && a.affectedStationIds.includes(selectedStationId),
+    );
 
     return (
       <div className={styles.stationCard}>
@@ -532,6 +535,14 @@ export function MapView() {
             <span>Plan from here</span>
           </Link>
         </div>
+
+        {stationElevatorAlerts.length > 0 && (
+          <div className={styles.disruptionAlerts}>
+            {stationElevatorAlerts.map((alert) => (
+              <AlertCard key={alert.id} alert={alert} />
+            ))}
+          </div>
+        )}
 
         <DepartureBoard stationId={selectedStationId} embedded onSelectTrain={handleSelectTrain} />
       </div>
