@@ -16,14 +16,16 @@ import {
 } from "react";
 
 import { DepartureBoard } from "@/components/transit/DepartureBoard";
+import { AlertCard } from "@/components/transit/AlertCard";
 import { MapAttribution, MapCanvas, SHEET_HALF } from "@/components/transit/MapCanvas";
 import { StopAlarmCard } from "@/components/transit/StopAlarmCard";
 import { Button, IconButton } from "@/components/ui/Button";
 import { FilterChip } from "@/components/ui/FilterChip";
 import { LineTag } from "@/components/ui/LineTag";
 import { getStationName, lineById, railLines, stationById } from "@/lib/bart-static";
-import { formatDelay } from "@/lib/format";
-import { useLiveTrainDetail, useLiveTrains } from "@/lib/live-data";
+import { formatDelay, formatEpochClockTime } from "@/lib/format";
+import { useLiveData, useLiveTrainDetail, useLiveTrains } from "@/lib/live-data";
+import { disruptionLabel } from "@/lib/map-disruptions";
 import { usePreferences } from "@/lib/preferences";
 import { resolveMapSheetSnap, type MapSheetSnap } from "@/lib/sheet-drag";
 import { TRAIN_ARROW_PATH } from "@/lib/train-arrow";
@@ -39,7 +41,8 @@ const nextSnap = (s: MapSheetSnap): MapSheetSnap =>
 
 export function MapView() {
   const searchParams = useSearchParams();
-  const { trains: allTrains } = useLiveTrains(10_000);
+  const { trains: allTrains, disruptions } = useLiveTrains(10_000);
+  const { alerts: globalAlerts } = useLiveData();
 
   const initialTrain = searchParams.get("train");
   const initialStationParam = searchParams.get("station");
@@ -54,6 +57,7 @@ export function MapView() {
   const [selectedLineFilter, setSelectedLineFilter] = useState<string | null>(initialLine);
   const [selectedTripId, setSelectedTripId] = useState<string | null>(initialTrain ?? null);
   const [selectedStationId, setSelectedStationId] = useState<StationId | null>(initialStation);
+  const [selectedDisruptionId, setSelectedDisruptionId] = useState<string | null>(null);
   const [followedTripId, setFollowedTripId] = useState<string | null>(null);
   const [showList, setShowList] = useState(false);
   const [showAlarm, setShowAlarm] = useState(false);
@@ -235,11 +239,26 @@ export function MapView() {
     return allTrains.find((t) => t.tripId === selectedTripId) ?? null;
   }, [allTrains, detailedTrain, selectedTripId]);
 
+  const selectedDisruption = useMemo(
+    () => (selectedDisruptionId ? (disruptions.find((d) => d.id === selectedDisruptionId) ?? null) : null),
+    [disruptions, selectedDisruptionId],
+  );
+
+  const elevatorStationIds = useMemo(() => {
+    const ids = new Set<string>();
+    for (const alert of globalAlerts) {
+      if (alert.source !== "elevator") continue;
+      for (const stationId of alert.affectedStationIds) ids.add(stationId);
+    }
+    return [...ids];
+  }, [globalAlerts]);
+
   const activeLines = selectedLineFilter ? [selectedLineFilter] : [];
 
   const handleSelectTrain = (tripId: string) => {
     setSelectedTripId(tripId);
     setSelectedStationId(null);
+    setSelectedDisruptionId(null);
     setShowAlarm(false);
     setShowList(false);
     setDesktopCollapsed(false);
@@ -257,6 +276,25 @@ export function MapView() {
     }
     setSelectedStationId(stationId as StationId);
     setSelectedTripId(null);
+    setSelectedDisruptionId(null);
+    setFollowedTripId(null);
+    setShowAlarm(false);
+    setShowList(false);
+    setDesktopCollapsed(false);
+    setSheetSnap((prev) => (prev === "peek" ? "half" : prev));
+    setScrollToDetailNonce((n) => n + 1);
+  };
+
+  const handleSelectDisruption = (disruptionId: string) => {
+    if (disruptionId === selectedDisruptionId) {
+      setSelectedDisruptionId(null);
+      setSheetSnap("peek");
+      if (mobileScrollRef.current) mobileScrollRef.current.scrollTop = 0;
+      return;
+    }
+    setSelectedDisruptionId(disruptionId);
+    setSelectedStationId(null);
+    setSelectedTripId(null);
     setFollowedTripId(null);
     setShowAlarm(false);
     setShowList(false);
@@ -273,6 +311,7 @@ export function MapView() {
     }
     setSelectedTripId(null);
     setSelectedStationId(null);
+    setSelectedDisruptionId(null);
     setFollowedTripId(null);
     setShowAlarm(false);
     setSheetSnap("peek");
@@ -357,6 +396,48 @@ export function MapView() {
         </div>
 
         <DepartureBoard stationId={selectedStationId} embedded onSelectTrain={handleSelectTrain} />
+      </div>
+    );
+  };
+
+  const renderSelectedDisruptionCard = () => {
+    if (!selectedDisruption) return null;
+    const matchedAlerts = globalAlerts.filter((a) => selectedDisruption.alertIds.includes(a.id));
+    const alertsHref = matchedAlerts[0] ? `/alerts#${matchedAlerts[0].id}` : "/alerts";
+
+    return (
+      <div className={styles.disruptionCard}>
+        <div className={styles.stationCardHeader}>
+          <div className={styles.stationCardTitleWrap}>
+            <LineTag lineId={selectedDisruption.lineId} variant="full" />
+            <span className="type-subheading">{disruptionLabel(selectedDisruption)}</span>
+            <span className="type-small tnum" style={{ color: "var(--text-2)" }}>
+              Since {formatEpochClockTime(selectedDisruption.sinceMs)}
+            </span>
+          </div>
+          <IconButton
+            aria-label="Close disruption details"
+            onClick={() => {
+              setSelectedDisruptionId(null);
+              setSheetSnap("peek");
+              if (mobileScrollRef.current) mobileScrollRef.current.scrollTop = 0;
+            }}
+          >
+            <X size={16} strokeWidth={1.5} />
+          </IconButton>
+        </div>
+
+        {matchedAlerts.length > 0 && (
+          <div className={styles.disruptionAlerts}>
+            {matchedAlerts.map((alert) => (
+              <AlertCard key={alert.id} alert={alert} />
+            ))}
+          </div>
+        )}
+
+        <Link href={alertsHref} className={`type-small hairline-link ${styles.disruptionAlertsLink}`}>
+          See all alerts
+        </Link>
       </div>
     );
   };
@@ -516,6 +597,39 @@ export function MapView() {
               </svg>
               Station
             </span>
+            <span className={styles.mapKeyItem}>
+              <span className={styles.mapKeyGlow} aria-hidden="true" />
+              Delayed
+            </span>
+            <span className={styles.mapKeyItem}>
+              <svg width="16" height="6" viewBox="0 0 16 6" aria-hidden="true">
+                <line
+                  x1="1"
+                  y1="3"
+                  x2="15"
+                  y2="3"
+                  stroke="var(--text-2)"
+                  strokeWidth="2.5"
+                  strokeDasharray="3 3"
+                />
+              </svg>
+              No service
+            </span>
+            <span className={styles.mapKeyItem}>
+              <svg width="14" height="14" viewBox="-7 -7 14 14" aria-hidden="true">
+                <circle r="6" fill="var(--surface-2)" stroke="var(--text-1)" strokeWidth="1" />
+                <line
+                  x1="4"
+                  y1="-4"
+                  x2="-4"
+                  y2="4"
+                  stroke="var(--text-1)"
+                  strokeWidth="1.2"
+                  strokeLinecap="round"
+                />
+              </svg>
+              Elevator out
+            </span>
           </p>
 
           <div className={styles.chipsRow} role="group" aria-label="Filter trains by line">
@@ -559,7 +673,11 @@ export function MapView() {
           </div>
         ) : (
           <div ref={detailRef} className={styles.detailAnchor}>
-            {selectedStationId ? renderSelectedStationCard() : renderSelectedTrainCard()}
+            {selectedDisruption
+              ? renderSelectedDisruptionCard()
+              : selectedStationId
+                ? renderSelectedStationCard()
+                : renderSelectedTrainCard()}
           </div>
         )}
 
@@ -588,13 +706,17 @@ export function MapView() {
     <div className={styles.mapPage}>
       <MapCanvas
         trains={mapTrains}
+        disruptions={disruptions}
+        elevatorStationIds={elevatorStationIds}
         activeLineIds={activeLines}
         selectedTripId={selectedTripId}
         selectedStationId={selectedStationId}
+        selectedDisruptionId={selectedDisruptionId}
         followedTripId={followedTripId}
         desktopPanelWidth={desktopCollapsed ? 0 : desktopWidth}
         onMapClick={handleMapClick}
         onStationClick={handleSelectStation}
+        onDisruptionClick={handleSelectDisruption}
       />
 
       {/* Desktop floating collapsible & resizable panel */}

@@ -1,6 +1,7 @@
 "use client";
 
 import type { StationId } from "@tidebound/bart-data";
+import type { Disruption } from "@tidebound/bart-math";
 import {
   createContext,
   useCallback,
@@ -243,18 +244,21 @@ export function useLiveDepartures(
 
 export function useLiveTrains(intervalMs = 10_000): {
   trains: readonly TrackedTrain[];
+  disruptions: readonly Disruption[];
   loading: boolean;
 } {
   const { reportSnapshot, setOffline } = useLiveData();
   const [trains, setTrains] = useState<readonly TrackedTrain[]>(
     SAMPLE_DATA_ONLY ? MOCK_TRAINS : [],
   );
+  const [disruptions, setDisruptions] = useState<readonly Disruption[]>([]);
   const [loading, setLoading] = useState(false);
   const hasLoadedRef = useRef(false);
 
   useEffect(() => {
     if (SAMPLE_DATA_ONLY) {
       setTrains(MOCK_TRAINS);
+      setDisruptions([]);
       setLoading(false);
       return;
     }
@@ -282,6 +286,7 @@ export function useLiveTrains(intervalMs = 10_000): {
         hasLoadedRef.current = true;
         if (spinnerTimer !== null) window.clearTimeout(spinnerTimer);
         setTrains(res.trains);
+        setDisruptions(res.disruptions);
         setLoading(false);
         reportSnapshot(res.snapshot);
       } catch (err) {
@@ -313,7 +318,7 @@ export function useLiveTrains(intervalMs = 10_000): {
     };
   }, [intervalMs, reportSnapshot, setOffline]);
 
-  return { trains, loading };
+  return { trains, disruptions, loading };
 }
 
 export function useLiveTrainDetail(

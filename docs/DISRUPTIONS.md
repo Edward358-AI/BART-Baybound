@@ -1,9 +1,10 @@
 # Disruptions on the map
 
-**Status:** designed with the maintainer on 2026-12-03 (`T-29`). The look was picked from
-mockups in that session. Partly built: see §7 for what's done and what's left. [`PLAN.md`](PLAN.md) covers scope and status, and
-[`DESIGN.md`](DESIGN.md) covers the look of everything else. This file covers how the map shows
-closures and delays on its own.
+**Status:** designed with the maintainer on 2026-12-03 (`T-29`) and implemented across
+`bart-math`, `apps/backend`, and `apps/web` (awaiting maintainer review and off-peak landing
+before Sunday, Dec 6). [`PLAN.md`](PLAN.md) covers scope and status, and [`DESIGN.md`](DESIGN.md)
+covers the look of everything else. This file covers how the map shows closures and delays on its
+own.
 
 ## 1. Why
 
@@ -89,9 +90,13 @@ A Downtown Oakland sketch, with the Yellow line late toward SFO and an elevator 
 
 **Tapping:**
 
-- A chip or a marked stretch opens Alerts, scrolled to the matched alert if there is one.
-- An elevator badge opens that station's page, which already lists the elevator notice.
-- A train under a mark still opens its own card first. Trains win every tap.
+- A chip or a marked stretch opens that disruption's card in the map panel (raising the mobile
+  sheet to `half` or expanding the collapsed desktop panel), showing the chip label, `"Since <time>"`,
+  any matched alerts as `AlertCard`s, and a `"See all alerts"` link to Alerts.
+- An elevator badge selects that station's quickview card on the map (which lists its elevator
+  alert and links to the station page).
+- A train under a mark still opens its own card first. Tap priority: direct train > station label >
+  disruption chip > finger-reach train > station circle or elevator badge > marked stretch.
 
 **Crowding:** chips and minutes badges hide when they'd overlap something, like station labels
 do. Trains and elevator badges never hide. With a line filter on, marks on filtered-out lines
@@ -239,6 +244,10 @@ last 5 minutes while it stayed between the same two stations. It marks those two
 on its own, since one stuck train often means the line is blocked. If it sits inside a delayed
 stretch, it adds to that stretch (`cause: "held-train"`) instead of making a second mark.
 
+**Merging and steady IDs.** Closures merge both directions only when their station sets match
+exactly. Delayed stretches merge when they share 2 or more stations. Disruption `id`s carry over
+from `previous` by overlap so a moving delay keeps its original `sinceMs` start time.
+
 **Overlaps.** There's one disruption per line, direction, and stretch. A closure wins over a
 delay on the same stations.
 
@@ -247,9 +256,9 @@ delay on the same stations.
 `apps/backend/src/disruptions/watcher.ts` subscribes to the snapshot store. It holds no
 transit logic, only memory and timing:
 
-- **Runs once per trip-updates update** (every 10 s), not per request. It derives positions
-  once, appends each live-tracked train's sample to `delayHistory`, calls
-  `deriveDisruptions`, and keeps the result.
+- **Runs once per trip-updates update** (every 10 s), not per request, and reruns every 60 s while
+  the feed is stale so schedule closures don't freeze. It derives positions once, appends each
+  live-tracked train's sample to `delayHistory`, calls `deriveDisruptions`, and keeps the result.
 - **History is trimmed** to the last 10 minutes. Trips gone for 10 minutes are dropped.
 - **No flicker.** A live disruption that's missing from one result is kept until it's missing
   from 2 updates in a row.
@@ -257,7 +266,8 @@ transit logic, only memory and timing:
   threshold), the watcher keeps showing its last live disruptions for up to 2 minutes, then
   drops them. Schedule closures don't depend on the feed, so they stay.
 - **Errors.** If `deriveDisruptions` throws, the watcher logs it once and keeps the last good
-  result. `/v1/trains` never fails because of disruptions.
+  result. `/v1/trains` never fails because of disruptions. The trains router accepts a
+  `disruptions()` callback rather than coupling directly to the watcher class.
 - **After a restart,** schedule closures come back on the first run and live ones after one or
   two updates. `sinceMs` starts over. Nothing is stored on disk (AGENTS.md rule 3).
 
@@ -288,8 +298,9 @@ Everything that keeps a bad input from drawing a bad mark, in one place:
 The input is each alert's `id`, `header` and `description`, compared case-insensitively.
 Every name comes from `bart-data`:
 
-- **Line names:** each line's color name ("Yellow"), and its terminal names taken from route
-  long names ("Antioch", "Richmond", "Dublin/Pleasanton"), so "the Antioch line" matches Yellow.
+- **Line names:** each line's color name ("Yellow"), and its terminal names and codes (such as
+  `"SFO"`) taken from route long names ("Antioch", "Richmond", "Dublin/Pleasanton"), so "the
+  Antioch line" matches Yellow.
 - **Directions:** "in the SFO direction" and "toward Antioch" match the direction whose
   terminal has that name.
 - **Kind words:** delay words ("delay", "minute delay", "held", "single tracking") fit
@@ -297,8 +308,9 @@ Every name comes from `bart-data`:
   "Systemwide" fits every line.
 
 An alert attaches to a disruption only when it names that disruption's line (or says
-systemwide) **and** its kind words fit. If the alert also names stations, it goes only to the
-disruption whose stretch includes them. Elevator alerts never attach to stretches.
+systemwide) **and** its kind words fit, or when no line is named and the alert matches 2+ stations
+on the stretch. If the alert also names stations, it goes only to the disruption whose stretch
+includes them. Elevator alerts never attach to stretches.
 
 ### 4.7 API
 
@@ -309,20 +321,39 @@ already polls this endpoint every 10 s.
 ### 4.8 Drawing it (web)
 
 - `fetchTrains` / `useLiveTrains` pass `disruptions` through, using `[]` when it's missing.
-- `MapOverlayState` gains the disruptions plus the elevator-alert station ids. Those come from
-  the alerts the app already fetches.
-- **Stretch geometry.** A new helper slices `MAP_LINES` between two stations' points for one
-  line. Every line is drawn as several features, split where shared track begins and ends, and a
-  stretch can cross more than one of them. Slices keep each feature's `offset`, so they draw
-  with the same `line-offset` as the base line and sit exactly on it.
-- **New layers,** in `buildMapStyle`, all on one new `bart-disruptions` source plus the existing
-  train and station sources:
-  - glow: under the line casing, wide and blurred
-  - ghost: above `bart-lines`, a background-colored mask plus the dashed line
-  - chips: a symbol at each stretch's middle, using a stretchable chip image drawn on demand
-    (like the train arrows)
-  - minutes badges: on `bart-trains`
-  - elevator badges: on `bart-stations`, drawn on demand, offset to the circle's top-right
+- `MapOverlayState` gains `disruptions`, `selectedDisruptionId`, and `elevatorStationIds` (derived
+  in `MapView` from alerts with `source === "elevator"`).
+- **Stretch geometry (`apps/web/src/lib/map-disruptions.ts`).** `sliceLineBetween` cuts `MAP_LINES`
+  between two stations by mapping stations onto stitched tracks (`track-snap.ts`), keeping each
+  feature's direction and `offset`. Closed stretches are cut out of the base `bart-lines` source via
+  `splitLinesForClosures` (`closedBy: <disruption id>`) rather than masked with a background stripe,
+  which would show over land and water. `apps/web` keeps its own `getOrderedStationsForLine` so the
+  client never pulls full `BartStaticData` into its bundle.
+- **Chip wording (`disruptionLabel`).** Stations use their map label (the part before `"/"`), so
+  e.g. `"24th Street"` or `"San Francisco International Airport"`. Canceled-trip closures read
+  `"No trains A–B"` with no `"today"` or `"until"`. `"Held near X"` applies only to two-station
+  stretches (where `X` is the station the train left); held trains inside longer delayed stretches
+  use the run's delay label.
+- **Layers in `buildMapStyle`, bottom to top** (MapLibre symbol collision runs top-down, so labels
+  win over chips and chips over delay badges, while `bart-trains`/`bart-trains-top` stay last):
+  - `bart-disruption-glow`: line on `bart-disruptions` (`LineString`), `signalAttention` (opacity
+    0.6, width 10→14, blur 6, matching `line-offset`, faded to 0.12 when filtered out)
+  - `bart-lines-casing` and `bart-lines`: filtered with `["!", ["has", "closedBy"]]`
+  - `bart-disruption-ghost`: dashed line (`[2, 2]`, butt caps, opacity 0.35 faded to 0.1) on
+    `bart-lines` filtered to `["has", "closedBy"]`
+  - `bart-stations`, `bart-stations-selected`
+  - `bart-elevator-badges`: symbol on `bart-stations` filtered to `elevatorStationIds`, 14 px badge
+    drawn on demand (`elevator:<surface2>:<text1>`), offset `[6, -6]`, allow-overlap and
+    ignore-placement true
+  - `bart-train-delays`: symbol on `bart-trains` filtered to `["has", "delay"]` (live trains 3+ min
+    late), stretchable `chip:<surface2>:<signalAttention>` pill with `+N` text
+  - `bart-disruption-chips`: symbol on `bart-disruptions` (`Point`), filtered by `activeLineIds`
+    when filtering, stretchable `chip:<surface2>:<borderStrong>` pill
+  - `bart-station-labels`, `bart-trains`, `bart-trains-top`
+- **Style updates & tap priority.** `MapCanvas` keys style rebuilds on `JSON.stringify(disruptions)`
+  and `elevatorStationIds.join(",")` so 10 s train polls don't call `setStyle` needlessly.
+  `resolveMapTap` resolves direct train > station label > disruption chip > finger-reach train >
+  station circle / elevator badge > marked stretch.
 - The marks follow Neon's mobile map layout (`T-30`). Chips are map symbols, so they move with
   the map and stay under the bottom sheets.
 
@@ -382,125 +413,3 @@ only at timetable boundaries.
 it needs only the timetable. A "no trains seen where the schedule expects several" rule could
 catch unannounced shutdowns. It's left out for now because of the false-alarm risk; revisit
 with logged data.
-
-## 7. Build status (handoff from Claude to Neon, 2026-12-03)
-
-Delete this section once `T-29` lands, after moving anything still true into §4.
-
-**Where the work is:** branch `claude`, local only, not pushed (it waits for the maintainer's
-review). Every worktree shares one git repository, so from `Tidebound-neon/` run
-`git log --oneline origin/main..claude` to see the commits, then rebase onto `claude` or
-cherry-pick them. Commits, oldest first: the spec, `docs/REAL-WORLD.md`, `bart-math`, the
-backend, and the web helpers.
-
-**Done and tested:**
-
-- `bart-math`: `deriveDisruptions`, `matchDisruptionAlerts`, `getLineStationOrder`,
-  `isPlausibleDelay`, and `DISRUPTION_THRESHOLDS` (`src/disruptions.ts`,
-  `src/disruption-alerts.ts`, `src/line-order.ts`; 24 tests). README updated.
-- Backend: `DisruptionWatcher` (`src/disruptions/watcher.ts`, 5 tests) runs on each new
-  trip-updates feed, and every 60 s while the feed is stale. `GET /v1/trains` returns
-  `disruptions` (filtered by `?lineId=`) and still serves trains if the watcher throws (2 tests).
-  README updated.
-- Web: `apps/web/src/lib/map-disruptions.ts` (14 tests in `map-disruptions.test.ts`):
-  - `sliceLineBetween(lineId, from, to)` cuts `MAP_LINES` pieces between two stations. It maps
-    stations onto Neon's stitched tracks (`track-snap.ts`), and keeps each feature's direction
-    and `offset`.
-  - `splitLinesForClosures(disruptions)` returns `MAP_LINES` with closed stretches cut into
-    pieces marked `closedBy: <disruption id>`. It returns `MAP_LINES` itself when nothing is
-    closed.
-  - `buildDisruptionsGeoJson(disruptions)` makes glow LineStrings (delays only) plus one chip
-    Point per disruption, with properties `{ disruptionId, kind, id: lineId, offset, label }`.
-  - `disruptionLabel(d)` writes the §3 chip text.
-  - `trainDelayText(train)` returns `"+N"` for live trains 3+ min late, else null.
-
-**Failing on purpose:** `apps/web/src/lib/map-style.test.ts` has 6 new tests, written first,
-that spell out the `map-style.ts` work below. `pnpm check` is red until they pass.
-
-**Left to build:**
-
-1. `map-style.ts`:
-   - `MapOverlayState` gains optional `disruptions` and `elevatorStationIds` (default `[]`).
-   - `buildTrainsGeoJson` adds a `delay` property from `trainDelayText`, only when it isn't null.
-   - Sources: `bart-lines` becomes `splitLinesForClosures(disruptions)`. Add a new
-     `bart-disruptions` source from `buildDisruptionsGeoJson(disruptions)`.
-   - Layers, bottom to top:
-     - `bart-disruption-glow`: line, `bart-disruptions`, LineStrings only, `signalAttention`,
-       about 10–14 px wide with a 5–7 blur, opacity about 0.6, the same `line-offset` as the
-       lines.
-     - `bart-lines` and its casing: add `filter: ["!", ["has", "closedBy"]]`.
-     - `bart-disruption-ghost`: line, `bart-lines`, filter `["has", "closedBy"]`, line color,
-       dashed (`line-dasharray`, butt caps), opacity 0.35.
-     - stations, then the selected ring.
-     - `bart-elevator-badges`: symbol, `bart-stations`, filter `in` `elevatorStationIds`,
-       image `elevator:<surface2>:<text1>`, offset about `[6, -6]`, allow-overlap and
-       ignore-placement both true.
-     - `bart-train-delays`: symbol, `bart-trains`, filter `["has", "delay"]`, pill image
-       `chip:<surface2>:<signalAttention>`, `icon-text-fit: both`, `signalAttention` text,
-       variable anchor left or right.
-     - `bart-disruption-chips`: symbol, `bart-disruptions`, Points only, plus
-       `["in", ["get", "id"], ["literal", activeLineIds]]` when a line filter is on. Image
-       `chip:<surface2>:<borderStrong>` with `icon-text-fit`, `text1` text, variable anchor.
-     - labels, trains, then trains-top. The trains must stay last (an existing test checks).
-   - Placement runs top-down, so labels win over chips, and chips over badges (§3, crowding).
-   - Glow and ghost opacity fade on filtered-out lines, like `lineOpacity`.
-   - `resolveMapTap` gains `chipDisruptionId?` and `stretchDisruptionId?`, with result
-     `{ kind: "disruption", disruptionId }`. Priority: direct train, label, chip, train reach,
-     circle, stretch, empty (tested).
-2. `MapCanvas.tsx`:
-   - In `setMissingStyleImageResolver`, draw `chip:` ids as a rounded pill at
-     `devicePixelRatio`. Use `addImage` with `stretchX`, `stretchY` and `content` so
-     `icon-text-fit` stretches it. Draw `elevator:` ids as the §3 badge: a 14 px circle, a
-     1 px ring, up/down arrows, and a "no" line.
-   - Tap tests: query `bart-disruption-chips` (about 4 px), then `bart-disruption-glow` and
-     `bart-disruption-ghost` (about 6 px). Read `disruptionId` from the chip and glow features,
-     and `closedBy` from the ghost.
-   - Check `bart-elevator-badges` as a station circle hit, so it selects the station.
-   - Add an `onDisruptionClick(id)` prop, and show the pointer cursor over chips.
-   - Rebuild the style when the disruptions change. Key the effect on
-     `JSON.stringify(disruptions)` so the 10 s poll doesn't call `setStyle` for nothing.
-3. `api.ts`: `fetchTrains` returns `disruptions: res.disruptions ?? []`. `live-data.tsx`:
-   `useLiveTrains` returns `{ trains, disruptions, loading }`, with `[]` for sample data.
-4. `MapView.tsx`:
-   - Pass the disruptions in, plus `elevatorStationIds` from `useLiveData().alerts` (those
-     with `source === "elevator"`, using their `affectedStationIds`).
-   - A disruption tap selects it like a station. The panel shows a card with the chip label,
-     "Since <time>" (`formatEpochClockTime(sinceMs)`), the matched alerts (`alertIds`) as
-     `AlertCard`s, and a link to `/alerts`. Add a key entry and CSS to match.
-5. Check it by eye on the dev server, in dark and light, on desktop and phone width. The dev
-   backend sends `[]` until there's a disruption. To see marks, pass a fake disruption list in
-   while developing, and don't commit it.
-6. Docs:
-   - this file: status, and §3 "Tapping" now opens the map panel card instead of Alerts;
-   - `DESIGN.md` §11.5;
-   - `PLAN.md` §1 and §12, and `plan.html` to match;
-   - `AGENTS.md` status and `TASKS.md`;
-   - `REAL-WORLD.md`: add that `T-28` emails the maintainer 7 days before the schedule data
-     runs out.
-7. `pnpm check` green (restore `apps/web/src/generated` if the build rewrites it). Leave the dev
-   server up for review.
-
-**Calls Claude made (change them if they read wrong):**
-
-- Closures merge both directions only when the station sets match exactly. Delays merge when
-  they share 2+ stations.
-- Ids carry over from the previous update by overlap, so a delay keeps its start time while it
-  moves along the line.
-- Alert matching treats terminal names (and codes like SFO) as line names. It needs 2+ stations
-  when no line is named.
-- The watcher reruns every 60 s while the feed is stale, so schedule closures don't freeze.
-- The router takes a `disruptions()` function, not the watcher class.
-- The web keeps its own `getOrderedStationsForLine`. It builds no `BartStaticData`, so using
-  `bart-math`'s version would pull the whole schedule into the client.
-- Closed stretches are cut out of the base line, not masked. A background-colored mask would
-  show as a stripe over land and water.
-- Chips name stations by their map label (the part before "/"). So it's "24th Street", not the
-  spec's "24th St", and SFO reads as "San Francisco International Airport".
-- Canceled-trip closures say "No trains A–B" with no "today" or "until".
-- "Held near X" is used only for a two-station stretch, with X the station the train left. A
-  held train inside a longer late run reads as that run's delay.
-- The slice test allows for stations drawn off their line: SFIA's dot is about 42 m from the Red
-  line.
-
-**Landing:** the backend and `bart-math` commits restart Northflank. Land outside rush hour,
-and before Sunday, Dec 6, so the Red and Green closure that day shows (§5).

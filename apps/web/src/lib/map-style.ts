@@ -1,3 +1,4 @@
+import type { Disruption } from "@tidebound/bart-math";
 import {
   DARK_LINE_COLORS,
   getBasemapPalette,
@@ -15,8 +16,9 @@ import type {
   SymbolLayerSpecification,
 } from "maplibre-gl";
 
-import { MAP_LINES, MAP_STATIONS } from "../generated/map-geo";
+import { MAP_STATIONS } from "../generated/map-geo";
 import { lineById } from "./bart-static";
+import { buildDisruptionsGeoJson, splitLinesForClosures, trainDelayText } from "./map-disruptions";
 import type { TrackedTrain } from "./types";
 
 // The tile file lives on Cloudflare R2 in production (NEXT_PUBLIC_MAP_TILES_URL, see
@@ -101,7 +103,10 @@ export interface MapOverlayState {
   activeLineIds: readonly string[];
   selectedTripId: string | null;
   selectedStationId?: string | null;
+  selectedDisruptionId?: string | null;
   followedTripId: string | null;
+  disruptions?: readonly Disruption[];
+  elevatorStationIds?: readonly string[];
 }
 
 // Crowding (DESIGN.md §11.5): the style draws trains with these numbers and the canvas's tap
@@ -150,7 +155,10 @@ export function visibleTrains<T extends { lineId: string }>(
 }
 
 export type MapTapResult<T> =
-  { kind: "trains"; trains: T[] } | { kind: "station"; stationId: string } | { kind: "empty" };
+  | { kind: "trains"; trains: T[] }
+  | { kind: "station"; stationId: string }
+  | { kind: "disruption"; disruptionId: string }
+  | { kind: "empty" };
 
 /** Splits hit trains into direct arrow hits vs nearby finger-reach hits, nearest first. */
 export function classifyTrainHitsAtPoint<T extends { bearingDeg: number }>(
@@ -188,19 +196,24 @@ export function trainsAtPoint<T extends { bearingDeg: number }>(
 }
 
 /**
- * Resolves tap priority between train markers, station text labels, and station circles:
- * direct train arrow > station label > near-miss train reach > station circle > empty map.
+ * Resolves tap priority between train markers, station labels/circles, disruption chips/stretches:
+ * direct train > station label > disruption chip > near-miss train reach > station circle >
+ * marked stretch > empty map.
  */
 export function resolveMapTap<T>({
   directTrainHits,
   reachTrainHits,
   labelStationId,
   circleStationId,
+  chipDisruptionId = null,
+  stretchDisruptionId = null,
 }: {
   directTrainHits: readonly T[];
   reachTrainHits: readonly T[];
   labelStationId: string | null;
   circleStationId: string | null;
+  chipDisruptionId?: string | null;
+  stretchDisruptionId?: string | null;
 }): MapTapResult<T> {
   if (directTrainHits.length > 0) {
     return { kind: "trains", trains: [...directTrainHits] };
@@ -208,11 +221,17 @@ export function resolveMapTap<T>({
   if (labelStationId) {
     return { kind: "station", stationId: labelStationId };
   }
+  if (chipDisruptionId) {
+    return { kind: "disruption", disruptionId: chipDisruptionId };
+  }
   if (reachTrainHits.length > 0) {
     return { kind: "trains", trains: [...reachTrainHits] };
   }
   if (circleStationId) {
     return { kind: "station", stationId: circleStationId };
+  }
+  if (stretchDisruptionId) {
+    return { kind: "disruption", disruptionId: stretchDisruptionId };
   }
   return { kind: "empty" };
 }
@@ -224,6 +243,7 @@ export function buildTrainsGeoJson(
   const t = getThemeTokens(theme);
   const trainFeatures = visibleTrains(trains, activeLineIds).map((train) => {
     const selected = train.tripId === selectedTripId;
+    const delay = trainDelayText(train);
     return {
       type: "Feature" as const,
       properties: {
@@ -236,6 +256,7 @@ export function buildTrainsGeoJson(
           t.bg,
           selected ? t.text1 : null,
         ),
+        ...(delay ? { delay } : {}),
       },
       geometry: { type: "Point" as const, coordinates: [train.lng, train.lat] },
     };
@@ -253,12 +274,22 @@ export function buildMapStyle(
   origin: string,
   overlayState: MapOverlayState,
 ): StyleSpecification {
-  const { activeLineIds } = overlayState;
+  const {
+    activeLineIds,
+    disruptions = [],
+    elevatorStationIds = [],
+  } = overlayState;
   const t = getThemeTokens(theme);
   const filtering = activeLineIds.length > 0;
   const lineOpacity: ExpressionSpecification | number = filtering
     ? ["case", ["in", ["get", "id"], ["literal", [...activeLineIds]]], 1, 0.18]
     : 1;
+  const glowOpacity: ExpressionSpecification | number = filtering
+    ? ["case", ["in", ["get", "id"], ["literal", [...activeLineIds]]], 0.6, 0.12]
+    : 0.6;
+  const ghostOpacity: ExpressionSpecification | number = filtering
+    ? ["case", ["in", ["get", "id"], ["literal", [...activeLineIds]]], 0.35, 0.1]
+    : 0.35;
   // DESIGN.md §7 & §11.5: 2px route strokes below zoom 11, 3px above, with 1px gaps on
   // shared track (3px center-to-center pitch below zoom 11, 4px above).
   const lineWidth: ExpressionSpecification = ["step", ["zoom"], 2, 11, 3];
@@ -271,6 +302,16 @@ export function buildMapStyle(
   ];
 
   const trainsData = buildTrainsGeoJson(theme, overlayState);
+  const linesData = splitLinesForClosures(disruptions);
+  const disruptionsData = buildDisruptionsGeoJson(disruptions);
+
+  const chipFilter: ExpressionSpecification = filtering
+    ? [
+        "all",
+        ["==", ["geometry-type"], "Point"],
+        ["in", ["get", "id"], ["literal", [...activeLineIds]]],
+      ]
+    : ["==", ["geometry-type"], "Point"];
 
   const trainLayout: SymbolLayerSpecification["layout"] = {
     "icon-image": ["get", "icon"],
@@ -311,12 +352,27 @@ export function buildMapStyle(
   ];
 
   const overlay: LayerSpecification[] = [
+    {
+      id: "bart-disruption-glow",
+      type: "line",
+      source: "bart-disruptions",
+      filter: ["==", ["geometry-type"], "LineString"],
+      layout: { "line-cap": "round", "line-join": "round" },
+      paint: {
+        "line-color": t.signalAttention,
+        "line-width": ["step", ["zoom"], 10, 11, 14],
+        "line-blur": 6,
+        "line-offset": lineOffset,
+        "line-opacity": glowOpacity,
+      },
+    },
     ...(t.lineCasing
       ? [
           {
             id: "bart-lines-casing",
             type: "line",
             source: "bart-lines",
+            filter: ["!", ["has", "closedBy"]],
             layout: { "line-cap": "round", "line-join": "round" },
             paint: {
               "line-color": t.lineCasing,
@@ -331,12 +387,27 @@ export function buildMapStyle(
       id: "bart-lines",
       type: "line",
       source: "bart-lines",
+      filter: ["!", ["has", "closedBy"]],
       layout: { "line-cap": "round", "line-join": "round" },
       paint: {
         "line-color": lineColorExpression,
         "line-width": lineWidth,
         "line-offset": lineOffset,
         "line-opacity": lineOpacity,
+      },
+    },
+    {
+      id: "bart-disruption-ghost",
+      type: "line",
+      source: "bart-lines",
+      filter: ["has", "closedBy"],
+      layout: { "line-cap": "butt", "line-join": "round" },
+      paint: {
+        "line-color": lineColorExpression,
+        "line-width": lineWidth,
+        "line-dasharray": [2, 2],
+        "line-offset": lineOffset,
+        "line-opacity": ghostOpacity,
       },
     },
     {
@@ -366,6 +437,53 @@ export function buildMapStyle(
           } satisfies LayerSpecification,
         ]
       : []),
+    {
+      id: "bart-elevator-badges",
+      type: "symbol",
+      source: "bart-stations",
+      filter: ["in", ["get", "id"], ["literal", [...elevatorStationIds]]],
+      layout: {
+        "icon-image": elevatorBadgeId(t.surface2, t.text1),
+        "icon-offset": [7, -7],
+        "icon-allow-overlap": true,
+        "icon-ignore-placement": true,
+      },
+    },
+    {
+      id: "bart-train-delays",
+      type: "symbol",
+      source: "bart-trains",
+      filter: ["has", "delay"],
+      layout: {
+        "text-field": ["get", "delay"],
+        "text-font": [FONT_BOLD],
+        "text-size": 11,
+        "text-variable-anchor": ["left", "right"],
+        "text-radial-offset": 1.15,
+        "icon-image": chipImageId(t.surface2, t.signalAttention),
+        "icon-text-fit": "both",
+        "icon-text-fit-padding": [2, 5, 2, 5],
+      },
+      paint: { "text-color": t.signalAttention },
+    },
+    {
+      id: "bart-disruption-chips",
+      type: "symbol",
+      source: "bart-disruptions",
+      filter: chipFilter,
+      layout: {
+        "text-field": ["get", "label"],
+        "text-font": [FONT_BOLD],
+        "text-size": 11.5,
+        "text-variable-anchor": ["left", "right", "top", "bottom"],
+        "text-radial-offset": 0.9,
+        "text-max-width": 18,
+        "icon-image": chipImageId(t.surface2, t.borderStrong),
+        "icon-text-fit": "both",
+        "icon-text-fit-padding": [3, 7, 3, 7],
+      },
+      paint: { "text-color": t.text1 },
+    },
     {
       // Transfer stations are always labeled; the rest from zoom 11 (DESIGN.md §11.5).
       id: "bart-station-labels",
@@ -416,8 +534,9 @@ export function buildMapStyle(
         url: `pmtiles://${new URL(MAP_TILES_PATH, origin).href}`,
         attribution: OSM_ATTRIBUTION,
       },
-      "bart-lines": { type: "geojson", data: MAP_LINES },
+      "bart-lines": { type: "geojson", data: linesData },
       "bart-stations": { type: "geojson", data: MAP_STATIONS },
+      "bart-disruptions": { type: "geojson", data: disruptionsData },
       "bart-trains": {
         type: "geojson",
         data: trainsData,
@@ -425,6 +544,26 @@ export function buildMapStyle(
     },
     layers: [...basemapLayers(theme), ...overlay],
   };
+}
+
+/** Image id for a stretchable pill chip background (`chip:<fill>:<stroke>`). */
+export function chipImageId(fill: string, stroke: string): string {
+  return `chip:${fill}:${stroke}`;
+}
+
+export function parseChipImageId(id: string): { fill: string; stroke: string } | null {
+  const [kind, fill, stroke] = id.split(":");
+  return kind === "chip" && fill && stroke ? { fill, stroke } : null;
+}
+
+/** Image id for an elevator-outage corner badge (`elevator:<fill>:<stroke>`). */
+export function elevatorBadgeId(fill: string, stroke: string): string {
+  return `elevator:${fill}:${stroke}`;
+}
+
+export function parseElevatorBadgeId(id: string): { fill: string; stroke: string } | null {
+  const [kind, fill, stroke] = id.split(":");
+  return kind === "elevator" && fill && stroke ? { fill, stroke } : null;
 }
 
 /**

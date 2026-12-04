@@ -1002,6 +1002,16 @@ the empty Departures page, and the station picker's no-results state ("Browse al
       its lane.
     - **Never hidden:** no train is dropped to make room. A missing train is worse than a
       crowded map.
+  - **Disruptions and badges (`T-29`, [`docs/DISRUPTIONS.md`](DISRUPTIONS.md)):**
+    - `bart-disruption-glow` draws a soft `--signal-attention` glow under delayed stretches.
+    - `bart-disruption-ghost` cuts closed stretches out of `bart-lines` (`splitLinesForClosures`)
+      and renders them as a 35% opacity dashed line.
+    - `bart-disruption-chips` places one stretchable `--surface-2` label chip beside each marked
+      stretch (`--border-strong` outline), hidden when crowded by station labels.
+    - `bart-train-delays` shows a `+N` `--signal-attention` pill beside live-tracked trains 3+ min
+      late.
+    - `bart-elevator-badges` places a 14 px elevator-out circle + slash badge on the top-right
+      corner of affected station circles (`always` visible).
 - **Panel** (desktop `>= 768px`: collapsible and horizontally resizable side panel defaulting to
   `340px` [`280px` min, `480px` max] via right-edge drag handle or `←`/`→`, collapsing to a
   floating `<N> trains` pill at top-left so narrow desktop viewports stay clear; mobile `< 768px`: a
@@ -1014,8 +1024,9 @@ the empty Departures page, and the station picker's no-results state ("Browse al
   on the handle or the keyboard steps through them. On phones the camera centers the network above
   the 76px `peek` bar).
   - Line filter chips and "47 trains running" (`count`).
-  - A one-line key under the count, `micro` `--text-2`: a `--text-1` train arrow pointing
-    right, "Train and its direction", and a station ring, "Station".
+  - A key under the count, `micro` `--text-2`: a `--text-1` train arrow pointing right ("Train and
+    its direction"), a station ring ("Station"), plus swatches for "Delayed", "No service", and
+    "Elevator out".
   - A "Show as list" toggle that lists trains in text, for screen readers and keyboard users.
   - Privacy and Terms links at the bottom.
 - **Train card** (when a train is selected):
@@ -1036,12 +1047,16 @@ the empty Departures page, and the station picker's no-results state ("Browse al
   - Quick links: `Timetable & details` (`/stations/[id]`) and `Plan from here` (`/plan?from=[id]`).
   - Live `DepartureBoard` (`embedded`), where clicking a departing train row switches directly to
     that train's card on the map.
-- **Selecting:** click or tap a train or station to select it (on mobile `peek`, tapping either
-  pops the bottom sheet up to `half`; on desktop, it expands the collapsed sidebar pill). Clicking
-  the selected train or station again, or any empty part of the map, lets go of the selection (and
-  stops following). Dragging the map never changes the selection.
-  - Tap resolution priority: direct train arrow hit, then station text label hit, then finger-reach
-    (`16px`) train hit, then station circle hit. Trains hidden by the line filter can't be tapped.
+- **Disruption card** (when a disruption chip or marked stretch is clicked):
+  - Line tag, `disruptionLabel` heading, `"Since <time>"`, and a close `×` button.
+  - Matched `AlertCard`s (when `alertIds` match), plus a `"See all alerts"` link to `/alerts`.
+- **Selecting:** click or tap a train, station, or disruption mark to select it (on mobile `peek`,
+  tapping any of them pops the bottom sheet up to `half`; on desktop, it expands the collapsed
+  sidebar pill). Clicking the selected item again, or any empty part of the map, lets go of the
+  selection (and stops following). Dragging the map never changes the selection.
+  - Tap resolution priority: direct train arrow hit, then station text label hit, then disruption
+    chip hit, then finger-reach (`16px`) train hit, then station circle / elevator badge hit, then
+    marked disruption stretch hit. Trains hidden by the line filter can't be tapped.
   - When a tap lands on two or more trains, a small list opens just above the tap (below it
     near the top edge), clear of the desktop panel. It's `surface-1` with a hairline border,
     radius 12px, and 248px wide. It starts with "2 trains here" in `small` `--text-2`. Each

@@ -322,7 +322,9 @@ describe("disruptions on the map", () => {
       .features;
     expect(features.some((f) => f.properties.closedBy === closure.id)).toBe(true);
     expect(features.some((f) => f.properties.closedBy === delay.id)).toBe(false);
-    expect(JSON.stringify(layer(style, "bart-lines").filter)).toContain("closedBy");
+    const solidLines = layer(style, "bart-lines");
+    if (solidLines.type !== "line") throw new Error("bart-lines");
+    expect(JSON.stringify(solidLines.filter)).toContain("closedBy");
     const ghost = layer(style, "bart-disruption-ghost");
     if (ghost.type !== "line") throw new Error("ghost");
     expect(JSON.stringify(ghost.filter)).toContain("closedBy");
@@ -330,11 +332,14 @@ describe("disruptions on the map", () => {
   });
 
   it("hides chips on lines a filter leaves out", () => {
-    const chips = (activeLineIds: string[]) =>
-      layer(
+    const chips = (activeLineIds: string[]) => {
+      const l = layer(
         buildMapStyle("dark", origin, { ...state, activeLineIds, disruptions: [delay] }),
         "bart-disruption-chips",
       );
+      if (l.type !== "symbol") throw new Error("chips");
+      return l;
+    };
     expect(JSON.stringify(chips([]).filter)).not.toContain("yellow");
     expect(JSON.stringify(chips(["yellow"]).filter)).toContain('["literal",["yellow"]]');
   });

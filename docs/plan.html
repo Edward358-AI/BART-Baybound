@@ -392,13 +392,17 @@
         </tr>
         <tr>
           <td>Phase 1b: transit logic (<code>bart-math</code>)</td>
-          <td class="state-done">Done (added <code>deriveUpcomingStops</code>)</td>
+          <td class="state-done">
+            Done (added <code>deriveUpcomingStops</code> and <code>deriveDisruptions</code> /
+            <code>matchDisruptionAlerts</code>)
+          </td>
           <td><code>05a217a</code> · Nov 19 / Dec 3, 2026</td>
         </tr>
         <tr>
           <td>Phase 1c: backend engine</td>
           <td class="state-done">
-            Done (live BART feeds verified; <code>upcomingStops</code> wired)
+            Done (live BART feeds verified; <code>upcomingStops</code> and
+            <code>DisruptionWatcher</code> on <code>GET /v1/trains</code> wired)
           </td>
           <td>Dec 3, 2026</td>
         </tr>
@@ -406,8 +410,8 @@
           <td>Phase 2: web portal (<code>apps/web</code>)</td>
           <td class="state-done">
             Live (<code>apps/backend</code> REST + <code>socket.io</code>, stop alarms, 10s map
-            tweening, T-09–T-15 visual fixes, shared-track line offsets, and peak crowding verified
-            live)
+            tweening, T-09–T-15 visual fixes, shared-track offsets, peak crowding, and map
+            disruptions <code>T-29</code>)
           </td>
           <td>Dec 3, 2026</td>
         </tr>
@@ -999,6 +1003,30 @@
   <h2>12. Decision log</h2>
   <div class="log-date">Dec 3, 2026</div>
   <ul>
+    <li>
+      Disruptions on the map (<code>T-29</code>, <code>docs/DISRUPTIONS.md</code>):
+      <ul>
+        <li>
+          Pure <code>deriveDisruptions</code> and <code>matchDisruptionAlerts</code> in
+          <code>bart-math</code> detect schedule closures (with holiday service-addition exclusion),
+          canceled-trip closures, delayed runs (5-min start / 3-min keep hysteresis, 2+ trains),
+          and held trains (3+ min growth over 5 min), attaching BART alerts as labels only.
+        </li>
+        <li>
+          <code>DisruptionWatcher</code> in <code>apps/backend</code> runs per feed update (with
+          2-update anti-flicker, 2-min feed-gap retention, and 60 s stale reruns) and exposes
+          <code>disruptions</code> on <code>GET /v1/trains</code>.
+        </li>
+        <li>
+          <code>apps/web</code> cuts closed stretches out of <code>bart-lines</code>
+          (<code>splitLinesForClosures</code>) and draws <code>bart-disruption-glow</code>,
+          <code>bart-disruption-ghost</code>, stretchable <code>--surface-2</code> label chips,
+          <code>+N</code> train delay pills, and 14 px elevator-out badges, plus a map panel
+          disruption card and tap priority (direct train &gt; station label &gt; chip &gt;
+          finger-reach train &gt; station/elevator &gt; stretch).
+        </li>
+      </ul>
+    </li>
     <li>
       Ghost-train filtering &amp; terminal destination names (<code>T-31</code>): when
       <code>overlay.trips</code> is non-empty,

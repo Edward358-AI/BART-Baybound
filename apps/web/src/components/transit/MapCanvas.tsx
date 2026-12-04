@@ -2,6 +2,7 @@
 
 import "maplibre-gl/dist/maplibre-gl.css";
 
+import type { Disruption } from "@tidebound/bart-math";
 import { OSM_ATTRIBUTION } from "@tidebound/bart-ui";
 import { Minus, Plus } from "lucide-react";
 import type { GeoJSONSource, Map as MapLibreMap } from "maplibre-gl";
@@ -16,6 +17,8 @@ import {
   buildTrainsGeoJson,
   classifyTrainHitsAtPoint,
   MAP_TILE_BOUNDS,
+  parseChipImageId,
+  parseElevatorBadgeId,
   parseTrainIconId,
   resolveMapTap,
   visibleTrains,
@@ -30,9 +33,12 @@ import styles from "./MapCanvas.module.css";
 
 export interface MapCanvasProps {
   trains: readonly TrackedTrain[];
+  disruptions?: readonly Disruption[];
+  elevatorStationIds?: readonly string[];
   activeLineIds: readonly string[];
   selectedTripId: string | null;
   selectedStationId?: string | null;
+  selectedDisruptionId?: string | null;
   followedTripId: string | null;
   /** Width of the desktop side panel (0 when collapsed) so camera padding adapts cleanly. */
   desktopPanelWidth?: number;
@@ -40,6 +46,8 @@ export interface MapCanvasProps {
   onMapClick: (tripId: string | null) => void;
   /** Called when clicking a station circle or label on the map. */
   onStationClick?: (stationId: string) => void;
+  /** Called when clicking a disruption chip or marked stretch on the map. */
+  onDisruptionClick?: (disruptionId: string) => void;
 }
 
 let pmtilesRegistered = false;
@@ -128,6 +136,88 @@ function drawTrainArrow(fill: string, ring: string, selectRing: string | null) {
   return { image: ctx.getImageData(0, 0, canvas.width, canvas.height), pixelRatio: ratio };
 }
 
+/** Stretchable rounded pill background for disruption chips and train minutes badges. */
+function drawChipPill(fill: string, stroke: string) {
+  const w = 24;
+  const h = 20;
+  const r = 6;
+  const ratio = Math.ceil(window.devicePixelRatio || 1);
+  const canvas = document.createElement("canvas");
+  canvas.width = w * ratio;
+  canvas.height = h * ratio;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return null;
+  ctx.scale(ratio, ratio);
+  ctx.beginPath();
+  ctx.roundRect(0.75, 0.75, w - 1.5, h - 1.5, r);
+  ctx.fillStyle = fill;
+  ctx.fill();
+  ctx.lineWidth = 1;
+  ctx.strokeStyle = stroke;
+  ctx.stroke();
+  return {
+    image: ctx.getImageData(0, 0, canvas.width, canvas.height),
+    pixelRatio: ratio,
+    stretchX: [[r * ratio, (w - r) * ratio]] as Array<[number, number]>,
+    stretchY: [[r * ratio, (h - r) * ratio]] as Array<[number, number]>,
+    content: [3 * ratio, 3 * ratio, (w - 3) * ratio, (h - 3) * ratio] as [
+      number,
+      number,
+      number,
+      number,
+    ],
+  };
+}
+
+/** 14 px circular elevator badge with up/down arrows and top-right to bottom-left slash. */
+function drawElevatorBadge(fill: string, stroke: string) {
+  const box = 16;
+  const ratio = Math.ceil(window.devicePixelRatio || 1);
+  const canvas = document.createElement("canvas");
+  canvas.width = box * ratio;
+  canvas.height = box * ratio;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return null;
+  ctx.scale(ratio, ratio);
+  ctx.translate(box / 2, box / 2);
+
+  // Outer 14 px badge circle with 1 px ring
+  ctx.beginPath();
+  ctx.arc(0, 0, 6.5, 0, Math.PI * 2);
+  ctx.fillStyle = fill;
+  ctx.fill();
+  ctx.lineWidth = 1;
+  ctx.strokeStyle = stroke;
+  ctx.stroke();
+
+  // Compact up + down arrows inside
+  ctx.fillStyle = stroke;
+  ctx.beginPath();
+  ctx.moveTo(-2, -3.5);
+  ctx.lineTo(-0.3, -0.5);
+  ctx.lineTo(-3.7, -0.5);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.beginPath();
+  ctx.moveTo(2, 3.5);
+  ctx.lineTo(0.3, 0.5);
+  ctx.lineTo(3.7, 0.5);
+  ctx.closePath();
+  ctx.fill();
+
+  // Top-right to bottom-left "no" diagonal slash
+  ctx.beginPath();
+  ctx.moveTo(4.4, -4.4);
+  ctx.lineTo(-4.4, 4.4);
+  ctx.lineWidth = 1.4;
+  ctx.lineCap = "round";
+  ctx.strokeStyle = stroke;
+  ctx.stroke();
+
+  return { image: ctx.getImageData(0, 0, canvas.width, canvas.height), pixelRatio: ratio };
+}
+
 /** The basemap's required credit. Phones show it on the sheet (MapView), so it moves with it. */
 export function MapAttribution({ className }: { className?: string }) {
   return (
@@ -159,19 +249,24 @@ function approxDistanceMeters(latA: number, lngA: number, latB: number, lngB: nu
  */
 export function MapCanvas({
   trains,
+  disruptions = [],
+  elevatorStationIds = [],
   activeLineIds,
   selectedTripId,
   selectedStationId = null,
+  selectedDisruptionId = null,
   followedTripId,
   desktopPanelWidth = DEFAULT_DESKTOP_PANEL_WIDTH_PX,
   onMapClick,
   onStationClick,
+  onDisruptionClick,
 }: MapCanvasProps) {
   const { resolvedTheme } = usePreferences();
   const reduced = useHydratedReducedMotion();
   const containerRef = useRef<HTMLDivElement>(null);
   const onClickRef = useRef(onMapClick);
   const onStationClickRef = useRef(onStationClick);
+  const onDisruptionClickRef = useRef(onDisruptionClick);
   const desktopPanelWidthRef = useRef(desktopPanelWidth);
   desktopPanelWidthRef.current = desktopPanelWidth;
   const prevCollapsedRef = useRef(desktopPanelWidth === 0);
@@ -186,14 +281,20 @@ export function MapCanvas({
     activeLineIds,
     selectedTripId,
     selectedStationId,
+    selectedDisruptionId,
     followedTripId,
+    disruptions,
+    elevatorStationIds,
   });
   overlayRef.current = {
     resolvedTheme,
     activeLineIds,
     selectedTripId,
     selectedStationId,
+    selectedDisruptionId,
     followedTripId,
+    disruptions,
+    elevatorStationIds,
   };
   // The trains drawn right now (tweened, filtered), which is what a tap is tested against.
   const shownRef = useRef<readonly TrackedTrain[]>([]);
@@ -201,8 +302,9 @@ export function MapCanvas({
   useEffect(() => {
     onClickRef.current = onMapClick;
     onStationClickRef.current = onStationClick;
+    onDisruptionClickRef.current = onDisruptionClick;
     chooserRef.current = chooser;
-  }, [onMapClick, onStationClick, chooser]);
+  }, [onMapClick, onStationClick, onDisruptionClick, chooser]);
 
   useEffect(() => {
     chooserEl.current?.querySelector("button")?.focus();
@@ -253,13 +355,33 @@ export function MapCanvas({
         fitNetworkMinZoom();
         m.on("resize", fitNetworkMinZoom);
 
-        // Train arrows are drawn here the first time the style asks for a color pair.
-        // (The styleimagemissing event fires too late for some tiles, which then lose their arrows.)
+        // Train arrows, pill chips, and elevator badges are drawn on demand when requested.
         m.setMissingStyleImageResolver((id) => {
+          if (m.hasImage(id)) return;
           const colors = parseTrainIconId(id);
-          if (!colors || m.hasImage(id)) return;
-          const arrow = drawTrainArrow(colors.fill, colors.ring, colors.selectRing);
-          if (arrow) m.addImage(id, arrow.image, { pixelRatio: arrow.pixelRatio });
+          if (colors) {
+            const arrow = drawTrainArrow(colors.fill, colors.ring, colors.selectRing);
+            if (arrow) m.addImage(id, arrow.image, { pixelRatio: arrow.pixelRatio });
+            return;
+          }
+          const chipColors = parseChipImageId(id);
+          if (chipColors) {
+            const pill = drawChipPill(chipColors.fill, chipColors.stroke);
+            if (pill) {
+              m.addImage(id, pill.image, {
+                pixelRatio: pill.pixelRatio,
+                stretchX: pill.stretchX,
+                stretchY: pill.stretchY,
+                content: pill.content,
+              });
+            }
+            return;
+          }
+          const elevColors = parseElevatorBadgeId(id);
+          if (elevColors) {
+            const badge = drawElevatorBadge(elevColors.fill, elevColors.stroke);
+            if (badge) m.addImage(id, badge.image, { pixelRatio: badge.pixelRatio });
+          }
         });
 
         const trainHitsAt = (point: { x: number; y: number }) =>
@@ -270,34 +392,52 @@ export function MapCanvas({
             point,
           );
 
-        const stationHitAt = (point: { x: number; y: number }) => {
-          const queryLayerId = (layerId: string, radiusPx: number): string | null => {
-            if (!m.getLayer(layerId)) return null;
-            const features = m.queryRenderedFeatures(
-              [
-                [point.x - radiusPx, point.y - radiusPx],
-                [point.x + radiusPx, point.y + radiusPx],
-              ],
-              { layers: [layerId] },
-            );
-            const rawId = features[0]?.properties?.id;
-            return typeof rawId === "string" && rawId.length > 0 ? rawId : null;
-          };
-          return {
-            labelStationId: queryLayerId("bart-station-labels", 4),
-            circleStationId: queryLayerId("bart-stations", 10),
-          };
+        const queryFeatureProp = (layerId: string, radiusPx: number, prop: string): string | null => {
+          if (!m.getLayer(layerId)) return null;
+          const features = m.queryRenderedFeatures(
+            [
+              [pointBox(radiusPx).minX, pointBox(radiusPx).minY],
+              [pointBox(radiusPx).maxX, pointBox(radiusPx).maxY],
+            ],
+            { layers: [layerId] },
+          );
+          const raw = features[0]?.properties?.[prop];
+          return typeof raw === "string" && raw.length > 0 ? raw : null;
+        };
+
+        let activePoint = { x: 0, y: 0 };
+        const pointBox = (radiusPx: number) => ({
+          minX: activePoint.x - radiusPx,
+          minY: activePoint.y - radiusPx,
+          maxX: activePoint.x + radiusPx,
+          maxY: activePoint.y + radiusPx,
+        });
+
+        const featureHitsAt = (point: { x: number; y: number }) => {
+          activePoint = point;
+          const labelStationId = queryFeatureProp("bart-station-labels", 4, "id");
+          const circleStationId =
+            queryFeatureProp("bart-stations", 10, "id") ??
+            queryFeatureProp("bart-elevator-badges", 8, "id");
+          const chipDisruptionId = queryFeatureProp("bart-disruption-chips", 4, "disruptionId");
+          const stretchDisruptionId =
+            queryFeatureProp("bart-disruption-glow", 6, "disruptionId") ??
+            queryFeatureProp("bart-disruption-ghost", 6, "closedBy");
+          return { labelStationId, circleStationId, chipDisruptionId, stretchDisruptionId };
         };
 
         // MapLibre only fires click when the pointer barely moved, so a drag never counts.
         m.on("click", (e) => {
           const { direct, reach } = trainHitsAt(e.point);
-          const { labelStationId, circleStationId } = stationHitAt(e.point);
+          const { labelStationId, circleStationId, chipDisruptionId, stretchDisruptionId } =
+            featureHitsAt(e.point);
           const tap = resolveMapTap({
             directTrainHits: direct,
             reachTrainHits: reach,
             labelStationId,
             circleStationId,
+            chipDisruptionId,
+            stretchDisruptionId,
           });
           const wasChoosing = chooserRef.current !== null;
 
@@ -322,14 +462,25 @@ export function MapCanvas({
             return;
           }
 
+          if (tap.kind === "disruption") {
+            onDisruptionClickRef.current?.(tap.disruptionId);
+            return;
+          }
+
           // A click on empty map while the chooser list was open only closes the list.
           if (wasChoosing) return;
           onClickRef.current(null);
         });
         m.on("mousemove", (e) => {
           const { reach } = trainHitsAt(e.point);
-          const { labelStationId, circleStationId } = stationHitAt(e.point);
-          const hit = reach.length > 0 || labelStationId !== null || circleStationId !== null;
+          const { labelStationId, circleStationId, chipDisruptionId, stretchDisruptionId } =
+            featureHitsAt(e.point);
+          const hit =
+            reach.length > 0 ||
+            labelStationId !== null ||
+            circleStationId !== null ||
+            chipDisruptionId !== null ||
+            stretchDisruptionId !== null;
           m.getCanvas().style.cursor = hit ? "pointer" : "";
         });
         // The list points at where the trains were; once the map moves, it's stale.
@@ -349,6 +500,9 @@ export function MapCanvas({
     };
   }, []);
 
+  const disruptionsKey = JSON.stringify(disruptions);
+  const elevatorKey = elevatorStationIds.join(",");
+
   // MapLibre diffs the new style against the old one; train coordinates stream via GeoJSON setData.
   useEffect(() => {
     // A new line filter changes what's drawn before the next train update arrives.
@@ -359,10 +513,23 @@ export function MapCanvas({
         activeLineIds,
         selectedTripId,
         selectedStationId,
+        selectedDisruptionId,
         followedTripId,
+        disruptions: overlayRef.current.disruptions,
+        elevatorStationIds: overlayRef.current.elevatorStationIds,
       }),
     );
-  }, [map, resolvedTheme, activeLineIds, selectedTripId, selectedStationId, followedTripId]);
+  }, [
+    map,
+    resolvedTheme,
+    activeLineIds,
+    selectedTripId,
+    selectedStationId,
+    selectedDisruptionId,
+    followedTripId,
+    disruptionsKey,
+    elevatorKey,
+  ]);
 
   // Smoothly tween train markers along rendered track curves over 10s between polls/pushes.
   useEffect(() => {

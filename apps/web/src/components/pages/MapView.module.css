@@ -262,6 +262,15 @@
   gap: 6px;
 }
 
+.mapKeyGlow {
+  display: inline-block;
+  width: 14px;
+  height: 4px;
+  border-radius: 2px;
+  background-color: var(--signal-attention);
+  box-shadow: 0 0 6px var(--signal-attention);
+}
+
 .chipsRow {
   display: flex;
   flex-wrap: wrap;
@@ -281,7 +290,8 @@
 }
 
 .mobileSheet .stationCard,
-.mobileSheet .trainCard {
+.mobileSheet .trainCard,
+.mobileSheet .disruptionCard {
   box-sizing: border-box;
   min-height: 36dvh;
 }
@@ -416,6 +426,24 @@
 
 .trainListRowActive {
   background-color: var(--surface-2);
+}
+
+.disruptionCard {
+  border-top: 1px solid var(--border);
+  padding-top: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.disruptionAlerts {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.disruptionAlertsLink {
+  align-self: flex-start;
 }
 
 .trainListText {

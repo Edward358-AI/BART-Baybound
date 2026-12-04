@@ -2,6 +2,7 @@ import type { StationId } from "@tidebound/bart-data";
 import {
   calculateAllFares,
   toServiceClock,
+  type Disruption,
   type FareCategoryKey,
   type ScheduledDeparture,
   type SyncItinerary,
@@ -167,14 +168,16 @@ export async function fetchDepartures(
 export async function fetchTrains(
   lineId?: string,
   opts?: { signal?: AbortSignal },
-): Promise<{ trains: TrackedTrain[]; snapshot: SnapshotMeta }> {
+): Promise<{ trains: TrackedTrain[]; disruptions: Disruption[]; snapshot: SnapshotMeta }> {
   const qs = lineId ? `?lineId=${encodeURIComponent(lineId)}` : "";
-  const res = await requestJson<{ trains: TrainPosition[]; snapshot: SnapshotMeta }>(
-    `/v1/trains${qs}`,
-    { signal: opts?.signal },
-  );
+  const res = await requestJson<{
+    trains: TrainPosition[];
+    disruptions?: Disruption[];
+    snapshot: SnapshotMeta;
+  }>(`/v1/trains${qs}`, { signal: opts?.signal });
   return {
     trains: res.trains.map((t) => ({ ...t, upcomingStops: [] })),
+    disruptions: res.disruptions ?? [],
     snapshot: res.snapshot,
   };
 }

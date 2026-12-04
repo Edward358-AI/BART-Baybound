@@ -27,7 +27,9 @@ These have a date attached, so do them first.
   - Pass if no Red or Green trains appear anywhere, and other lines look normal.
 - [ ] **New schedule before Jan 10, 2027** 🏠
   - The checked-in timetable runs out on 2027-01-10. The daily `Refresh schedule` GitHub job
-    should land BART's next file on `main` by itself when BART posts it.
+    should land BART's next file on `main` by itself when BART posts it. Starting 7 days before
+    the schedule runs out, `T-28` fails the job (so GitHub emails the maintainer) if BART still
+    hasn't posted a newer file.
   - Check in late December that a new file has landed (`sourceFile` in
     `packages/bart-data/generated/meta.json`) and that its `calendarEndDate` is after
     `20270110`.
