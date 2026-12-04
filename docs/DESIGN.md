@@ -693,7 +693,7 @@ Tidebound link is part of the UI.
 
 | Link                                   | Title / description                                                                                         | Image                                                                                 |
 | -------------------------------------- | ----------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
-| Home and any page without its own card | "Tidebound" / "Stop guessing your BART commute. Ride smarter with Tidebound."                               | The six lines as parallel strokes, the way the tote draws them                        |
+| Home and any page without its own card | "Tidebound" / "Ride smarter with Tidebound."                                                                | The six lines as parallel strokes, the way the tote draws them                        |
 | `/sync/[code]`                         | "Join my Tidebound sync" / "Code K7P 4M2. Pick your station and Tidebound puts you both on the same train." | Two strokes merging into one (the merge-diagram motif), with the code in `numeric-xl` |
 | `/stations/[id]`                       | "{Station} departures" / "Live trains, platforms, and timetable."                                           | The station name, with line bars for the lines serving it                             |
 | `/plan?from&to`                        | "{Origin} to {Destination}" / "Trip times and fares on BART."                                               | The two station names joined by a stroke                                              |
@@ -715,13 +715,14 @@ Every page uses the shell (§10.1). The wireframes are desktop layouts unless ma
 └───────────────────────────────────────────────────────────────────────────┘
  [mark] tidebound   Sync  Plan  Departures  Map  Alerts              ( ● Live )
 
- Stop guessing                          ──────●───────●────╮
- your BART                                    ╲            │      live network,
- commute.                                      ●────●──────●──    drawn from GTFS
+ Track BART                             ──────●───────●────╮
+ trains and                                   ╲            │      live network,
+ sync rides.                                   ●────●──────●──    drawn from GTFS
                                           ●═══●            │      shapes, trains
- Ride smarter with Tidebound. Live arrival     ╲            ●      moving
- math, individual train tracking, delay-proof
- stop alarms, and multi-station train syncing.
+ Unofficial BART web app. Live arrival         ╲            ●      moving
+ predictions, individual train tracking,
+ delay-proof stop alarms, and multi-station
+ train syncing.
 
  ( Plan a trip )  ( Start a sync )
  ─────────────────────────────────────────────────────────────────────────────
@@ -749,12 +750,12 @@ Every page uses the shell (§10.1). The wireframes are desktop layouts unless ma
   side margins run off-screen), so it reads at the same scale as the rest of the page; on a
   tablet's single column it's capped at 760px wide. Changed 2026-12-02: it used to fill only
   the column's width, which left the network small on phones.
-- **Copy** (the maintainer's, 2026-12-02):
-  - Headline: "Stop guessing your BART commute."
-  - Sub-copy: "Ride smarter with Tidebound." followed by the four promises in one sentence, as
-    shown above.
-  - Buttons: "Plan a trip" (primary) and "Start a sync" (secondary). The headline is about the
-    whole commute, so the trip planner leads and Sync follows.
+- **Copy** (updated 2026-12-03):
+  - Headline: "Track BART trains and sync rides."
+  - Sub-copy: "Unofficial BART web app." followed by the four promises in one sentence, as shown
+    above.
+  - Buttons: "Plan a trip" (primary) and "Start a sync" (secondary).
+  - Link-preview / metadata tagline: "Ride smarter with Tidebound."
 - The network is an SVG generated at build time from `bart-data` shapes (§13). Live trains
   come from `GET /v1/trains`, projected the same way.
 - **Bay glow** (the maintainer's request, 2026-12-02, after Gemini's black-to-blue home

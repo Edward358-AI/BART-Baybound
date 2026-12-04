@@ -308,9 +308,9 @@ Next.js App Router, consuming `bart-math`, `bart-data`, and `bart-ui`.
     motion that shows what changed in live data. Reduced motion is respected.
   - **Logo:** locked 2026-12-02 (SVG masters in [`docs/design/`](design/)). Its blue and
     yellow are the exact Blue and Yellow line colors, so they appear only inside the mark.
-  - **Home copy:** "Stop guessing your BART commute. Ride smarter with Tidebound." The four
-    promises are live arrival math, individual train tracking, delay-proof stop alarms, and
-    multi-station train syncing.
+  - **Home copy:** "Track BART trains and sync rides." ("Unofficial BART web app." + the four
+    promises: live arrival math, individual train tracking, delay-proof stop alarms, and
+    multi-station train syncing). Link-preview tagline: "Ride smarter with Tidebound."
   - **Type:** Manrope via `next/font/google` (self-hosted at build). Tabular figures for every
     time and countdown.
   - **Color:** line colors from `bart-data` are the _only_ accent color, and each always means
@@ -398,6 +398,11 @@ Newest first. Record new decisions here when they're made.
 
 **2026-12-03**
 
+- Neutralized home hero & OG tagline copy (`packages/bart-ui/src/copy.ts`, `docs/DESIGN.md`):
+  changed `HOME_COPY` from `"Stop guessing your BART commute. Ride smarter with Tidebound."` to
+  `"Track BART trains and sync rides."` + `"Unofficial BART web app."`, and shortened
+  `SITE_METADATA.defaultDescription` (used on OpenGraph link-preview cards and `<meta>`) to
+  `"Ride smarter with Tidebound."`.
 - Phase 3 ride logging & Live Activities (`PLAN.md` §3, §9, §11):
   - Added **Start a ride** (Strava-style BART ride logging) as an on-device Phase 3 mobile feature:
     entering a station geofence can automatically suggest starting a ride; active rides snap to

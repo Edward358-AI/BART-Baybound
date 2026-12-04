@@ -892,9 +892,10 @@
           and yellow are the exact Blue and Yellow line colors, so they appear only inside the mark.
         </li>
         <li>
-          <strong>Home copy:</strong> "Stop guessing your BART commute. Ride smarter with
-          Tidebound." The four promises are live arrival math, individual train tracking,
-          delay-proof stop alarms, and multi-station train syncing.
+          <strong>Home copy:</strong> "Track BART trains and sync rides." ("Unofficial BART web
+          app." + the four promises: live arrival math, individual train tracking, delay-proof stop
+          alarms, and multi-station train syncing). Link-preview tagline: "Ride smarter with
+          Tidebound."
         </li>
         <li>
           <strong>Type:</strong> Manrope via <code>next/font/google</code>, with tabular figures for
@@ -1023,6 +1024,14 @@
   <h2>12. Decision log</h2>
   <div class="log-date">Dec 3, 2026</div>
   <ul>
+    <li>
+      Neutralized home hero &amp; OG tagline copy (<code>packages/bart-ui/src/copy.ts</code>,
+      <code>docs/DESIGN.md</code>): changed <code>HOME_COPY</code> from
+      <code>"Stop guessing your BART commute. Ride smarter with Tidebound."</code> to
+      <code>"Track BART trains and sync rides."</code> + <code>"Unofficial BART web app."</code>,
+      and shortened <code>SITE_METADATA.defaultDescription</code> (used on OpenGraph link-preview
+      cards and <code>&lt;meta&gt;</code>) to <code>"Ride smarter with Tidebound."</code>.
+    </li>
     <li>
       Phase 3 ride logging &amp; Live Activities (<code>PLAN.md</code> §3, §9, §11):
       <ul>

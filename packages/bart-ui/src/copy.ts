@@ -38,10 +38,10 @@ export interface HomePromiseTab {
 }
 
 export const HOME_COPY = {
-  headline: "Stop guessing your BART commute.",
-  lead: "Ride smarter with Tidebound.",
+  headline: "Track BART trains and sync rides.",
+  lead: "Unofficial BART web app.",
   subcopy:
-    "Live arrival math, individual train tracking, delay-proof stop alarms, and multi-station train syncing.",
+    "Live arrival predictions, individual train tracking, delay-proof stop alarms, and multi-station train syncing.",
   primaryAction: { label: "Plan a trip", href: "/plan" },
   secondaryAction: { label: "Start a sync", href: "/sync" },
   promises: [
@@ -166,7 +166,7 @@ export const STORAGE_KEYS = {
 
 export const SITE_METADATA = {
   defaultTitle: "Tidebound",
-  defaultDescription: "Stop guessing your BART commute. Ride smarter with Tidebound.",
+  defaultDescription: "Ride smarter with Tidebound.",
   syncTitle: "Join my Tidebound sync",
   syncDescription: (spacedCode: string) =>
     `Code ${spacedCode}. Pick your station and Tidebound puts you both on the same train.`,
