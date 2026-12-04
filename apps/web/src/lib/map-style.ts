@@ -490,7 +490,7 @@ export function buildMapStyle(
         "text-font": [FONT_BOLD],
         "text-size": 11,
         "text-variable-anchor": ["left", "right", "top", "bottom"],
-        "text-radial-offset": 1.05,
+        "text-radial-offset": 2.2,
         "symbol-sort-key": ["coalesce", ["get", "delaySortKey"], 0],
         "icon-image": [
           "case",
