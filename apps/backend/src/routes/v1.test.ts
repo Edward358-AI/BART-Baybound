@@ -1321,7 +1321,40 @@ describe("REST /v1 routes", () => {
         "WAITING",
       );
 
-      // Both riders arrive -> room status transitions to COMPLETED
+      // Premature ARRIVED while WAITING returns 409; idempotent repeat BOARDED does not bump revision
+      const prematureArrived = await fetch(
+        `${baseUrl}/v1/sync/${code}/riders/${created.riderId}/progress`,
+        {
+          method: "POST",
+          headers: { "content-type": "application/json", "x-rider-token": created.riderToken },
+          body: JSON.stringify({ action: "ARRIVED" }),
+        },
+      );
+      expect(prematureArrived.status).toBe(409);
+
+      const alexBoard1 = (await (
+        await fetch(`${baseUrl}/v1/sync/${code}/riders/${created.riderId}/progress`, {
+          method: "POST",
+          headers: { "content-type": "application/json", "x-rider-token": created.riderToken },
+          body: JSON.stringify({ action: "BOARDED" }),
+        })
+      ).json()) as { session: { revision: number } };
+      const alexBoard2 = (await (
+        await fetch(`${baseUrl}/v1/sync/${code}/riders/${created.riderId}/progress`, {
+          method: "POST",
+          headers: { "content-type": "application/json", "x-rider-token": created.riderToken },
+          body: JSON.stringify({ action: "BOARDED" }),
+        })
+      ).json()) as { session: { revision: number } };
+      expect(alexBoard2.session.revision).toBe(alexBoard1.session.revision);
+
+      await fetch(`${baseUrl}/v1/sync/${code}/riders/${joined.riderId}/progress`, {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-rider-token": joined.riderToken },
+        body: JSON.stringify({ action: "BOARDED" }),
+      });
+
+      // Both boarded riders arrive -> room status transitions to COMPLETED
       await fetch(`${baseUrl}/v1/sync/${code}/riders/${created.riderId}/progress`, {
         method: "POST",
         headers: { "content-type": "application/json", "x-rider-token": created.riderToken },

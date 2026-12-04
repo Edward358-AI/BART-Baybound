@@ -412,7 +412,7 @@ export function diagnoseSyncAvailability(
     throw new Error(`Unknown nexusHint station "${params.nexusHint}"`);
   }
 
-  const fromSec = params.earliestDepartureSec ?? params.timeSec;
+  const fromSec = Math.max(params.earliestDepartureSec ?? params.timeSec, params.timeSec);
   const searchWindowSec = params.searchWindowSec ?? DEFAULT_SYNC_SEARCH_WINDOW_SEC;
   const includeBus = params.includeBus ?? true;
   const padding = params.padding ?? DEFAULT_SYNC_PADDING;
@@ -614,7 +614,7 @@ export function diagnoseSyncAvailability(
 
     for (const r of params.existingRiders) {
       if (params.destination === r.origin) continue;
-      const rFromSec = r.earliestDepartureSec ?? params.timeSec;
+      const rFromSec = Math.max(r.earliestDepartureSec ?? params.timeSec, params.timeSec);
       const rWindowEnd = rFromSec + searchWindowSec;
       if (!stationHasDepartureInWindow(activeTrips, r.origin, rFromSec, rWindowEnd)) {
         const rOriginName = stationLabel(index, r.origin);

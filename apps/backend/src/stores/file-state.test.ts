@@ -140,4 +140,61 @@ describe("file state persistence", () => {
     const store = new InMemorySessionStore({ filePath, nowMs: () => nowMs });
     expect(store.get("EMPTY1", nowMs)).toBeNull();
   });
+
+  it("persists Slice C live check-in fields, recovery info, and NO_SERVICE_REMAINING across restart", () => {
+    const dir = makeTempDir();
+    const filePath = path.join(dir, "sessions.json");
+    const nowMs = 2_000_000;
+    const store1 = new InMemorySessionStore({ filePath, nowMs: () => nowMs });
+    store1.create({
+      ...makeSession("SLICE3", nowMs, 3600_000),
+      status: "NO_SERVICE_REMAINING",
+      lastReevalAtMs: nowMs - 10_000,
+      riders: [
+        {
+          id: "r1",
+          label: "Alex",
+          origin: "ROCK",
+          joinedAtMs: nowMs,
+          activeLegIndex: 1,
+          progress: "ASSUMED_MISSED",
+          boardedTripId: null,
+          progressUpdatedAtMs: nowMs - 5_000,
+          assumedMissedAtMs: nowMs - 5_000,
+          assumedMissedTripId: "TRIP-1",
+          undoDeadlineMs: nowMs + 240_000,
+          lastNudgedAtMs: nowMs - 3_000,
+          missedStopRecovery: {
+            overshootStationId: "12TH",
+            targetStationId: "19TH",
+            returnLineId: "orange",
+            returnHeadsign: "Richmond",
+            returnPlatformCode: "1",
+            departureSec: 36_000,
+            arrivalSec: 36_180,
+          },
+          liveTrainStatus: {
+            tripId: "TRIP-1",
+            lineId: "yellow",
+            headsign: "SFO",
+            status: "IN_TRANSIT",
+            nextStationId: "19TH",
+            etaNextSec: 35_000,
+            delaySec: 60,
+            stopIndex: 3,
+          },
+        },
+      ],
+    });
+    store1.flush();
+
+    const store2 = new InMemorySessionStore({ filePath, nowMs: () => nowMs + 1_000 });
+    const restored = store2.get("SLICE3", nowMs + 1_000);
+    expect(restored?.status).toBe("NO_SERVICE_REMAINING");
+    expect(restored?.riders[0]?.progress).toBe("ASSUMED_MISSED");
+    expect(restored?.riders[0]?.assumedMissedTripId).toBe("TRIP-1");
+    expect(restored?.riders[0]?.missedStopRecovery?.overshootStationId).toBe("12TH");
+    expect(restored?.riders[0]?.liveTrainStatus?.tripId).toBe("TRIP-1");
+    expect(restored?.riders[0]?.lastNudgedAtMs).toBe(nowMs - 3_000);
+  });
 });

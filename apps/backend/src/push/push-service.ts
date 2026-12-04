@@ -907,7 +907,7 @@ export class WebPushService {
 
     if (evt.event === "CHANGE_REQUESTED") {
       // Only notify the host's device of an incoming destination suggestion.
-      if (riderId && riderId !== evt.session.hostRiderId) {
+      if (!riderId || riderId !== evt.session.hostRiderId) {
         return null;
       }
       return {
@@ -983,7 +983,7 @@ export class WebPushService {
 
     if (evt.event === "RIDER_PROGRESS") {
       if (evt.nudgedRiderId) {
-        if (riderId && riderId !== evt.nudgedRiderId) return null;
+        if (!riderId || riderId !== evt.nudgedRiderId) return null;
         return {
           title: "Did you make the train?",
           body: evt.changeSummary ?? "Your host checked in on you.",
@@ -993,7 +993,7 @@ export class WebPushService {
         };
       }
       if (evt.pushSubKind === "BOARDING_5M" && evt.targetRiderId) {
-        if (riderId && riderId !== evt.targetRiderId) return null;
+        if (!riderId || riderId !== evt.targetRiderId) return null;
         return {
           title: "Train arriving soon",
           body: evt.changeSummary ?? "Your train is about 5 minutes away.",

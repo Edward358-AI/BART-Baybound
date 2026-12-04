@@ -11,7 +11,6 @@ import {
   planSync,
   replanSync,
   toServiceClock,
-  UNDO_WINDOW_MS,
   type BartStaticData,
   type Disruption,
   type HeldTrainInfo,
@@ -205,6 +204,34 @@ export function attachRealtime(httpServer: HttpServer, deps: AttachRealtimeDeps)
     }
   };
 
+  const resetUnboardedForNewPlan = (
+    riders: SyncSessionRider[],
+    now: number,
+    keepUndoRiderId?: string,
+  ): SyncSessionRider[] =>
+    riders.map((r) => {
+      if (
+        r.progress === "BOARDED" ||
+        r.progress === "ARRIVAL_PROMPT" ||
+        r.progress === "ARRIVED" ||
+        r.progress === "LIKELY_ARRIVED"
+      ) {
+        return r;
+      }
+      return {
+        ...r,
+        activeLegIndex: 0,
+        progress: "WAITING",
+        boardedTripId: null,
+        liveTrainStatus: null,
+        assumedMissedAtMs: null,
+        assumedMissedTripId: r.id === keepUndoRiderId ? (r.assumedMissedTripId ?? null) : null,
+        undoDeadlineMs: r.id === keepUndoRiderId ? (r.undoDeadlineMs ?? null) : null,
+        missedStopRecovery: null,
+        progressUpdatedAtMs: now,
+      };
+    });
+
   const evaluateRidersStep = (
     session: SyncSession,
     itinerary: SyncItinerary,
@@ -222,9 +249,9 @@ export function attachRealtime(httpServer: HttpServer, deps: AttachRealtimeDeps)
     assumedPrompts: Array<{ riderId: string; label: string }>;
   } => {
     const hasLiveEtd = Object.keys(snapshot.etdByStation).length > 0;
-    const anyUrgentWaiter = session.riders.some((r, idx) => {
+    const anyUrgentWaiter = session.riders.some((r) => {
       if (r.progress !== "WAITING" && r.progress !== "BOARDING_PROMPT") return false;
-      const plan = itinerary.riders[idx];
+      const plan = itinerary.riders.find((rp) => rp.riderId === r.id);
       const leg = plan?.legs[r.activeLegIndex ?? 0];
       return Boolean(leg && clock.timeSec >= leg.departureSec - 300);
     });
@@ -237,6 +264,9 @@ export function attachRealtime(httpServer: HttpServer, deps: AttachRealtimeDeps)
     const assumedPrompts: Array<{ riderId: string; label: string }> = [];
 
     for (const r of session.riders) {
+      const rPlan = itinerary.riders.find((rp) => rp.riderId === r.id);
+      const rLeg = rPlan?.legs[r.activeLegIndex ?? 0];
+      const waitStationId = rLeg?.originStationId ?? r.origin;
       const tickRes = evaluateRiderProgressTick(
         staticData,
         snapshot.overlay,
@@ -258,7 +288,8 @@ export function attachRealtime(httpServer: HttpServer, deps: AttachRealtimeDeps)
         {
           nowMs: now,
           clock,
-          etdAtOrigin: snapshot.etdByStation[r.origin],
+          etdAtOrigin: snapshot.etdByStation[waitStationId],
+          etdByStation: snapshot.etdByStation,
           hasLiveEtd,
           feedsFresh,
           urgentCommit: r.progress === "ASSUMED_MISSED" && anyUrgentWaiter,
@@ -274,6 +305,8 @@ export function attachRealtime(httpServer: HttpServer, deps: AttachRealtimeDeps)
       if (tickRes.triggerStandby) {
         assumedPrompts.push({ riderId: r.id, label: r.label });
         if (!standbyItinerary && session.riders.length >= 2) {
+          const standbyOrigin =
+            (r.activeLegIndex ?? 0) > 0 && rLeg ? rLeg.originStationId : r.origin;
           const lockedInputs = buildLockedTripsForRiders(
             staticData,
             snapshot.overlay,
@@ -281,6 +314,7 @@ export function attachRealtime(httpServer: HttpServer, deps: AttachRealtimeDeps)
               sr.id === r.id
                 ? {
                     ...sr,
+                    origin: standbyOrigin,
                     progress: "MISSED",
                     earliestDepartureSec: tickRes.triggerStandby!.fromSec,
                   }
@@ -346,6 +380,7 @@ export function attachRealtime(httpServer: HttpServer, deps: AttachRealtimeDeps)
         ? R
         : never,
     brokenItinerary: SyncItinerary,
+    opts?: { forceNoServiceRemaining?: boolean; fallbackMessage?: string },
   ): void => {
     const firstRider = session.riders[0]!;
     const avail = diagnoseSyncAvailability(
@@ -369,13 +404,19 @@ export function attachRealtime(httpServer: HttpServer, deps: AttachRealtimeDeps)
     );
     const block = avail.issues.find((i) => i.severity === "block");
     const isNoServiceRemaining =
+      Boolean(opts?.forceNoServiceRemaining) ||
       block?.code === "STATION_CLOSED" ||
       block?.code === "DESTINATION_CLOSED" ||
       block?.code === "NO_CORRIDOR_SERVICE";
 
     const room = syncRoomName(session.code);
     const snapshotMeta = buildSnapshotMeta(snapshot, now, snapshot.tripUpdatesUpdatedAtMs);
-    if (isNoServiceRemaining && block) {
+    if (isNoServiceRemaining) {
+      const reasonIssue = block ?? {
+        code: "NO_OVERLAP_WINDOW" as const,
+        severity: "block" as const,
+        message: opts?.fallbackMessage ?? "No compatible trains remain for today's service.",
+      };
       const saved = sessionStore.save({
         ...session,
         updatedAtMs: now,
@@ -386,13 +427,14 @@ export function attachRealtime(httpServer: HttpServer, deps: AttachRealtimeDeps)
         brokenReplacementItinerary: null,
         lastSnapshotVersion: snapshot.version,
         lastBreakReasons: reasons,
-        unplannableReason: block,
-        lastChangeSummary: block.message,
+        unplannableReason: reasonIssue,
+        lastChangeSummary: reasonIssue.message,
         lastReevalAtMs: now,
       });
       broadcastPlanned(saved, snapshot, {
         event: "NO_SERVICE_REMAINING",
-        changeSummary: block.message,
+        pushSubKind: "STATUS",
+        changeSummary: reasonIssue.message,
       });
       return;
     }
@@ -470,7 +512,9 @@ export function attachRealtime(httpServer: HttpServer, deps: AttachRealtimeDeps)
           ...(recovered
             ? {
                 status: "SYNC_OK",
+                riders: resetUnboardedForNewPlan(session.riders, now),
                 itinerary: recovered,
+                standbyItinerary: null,
                 brokenReplacementItinerary: null,
                 unplannableReason: null,
                 lastBreakReasons: [],
@@ -498,15 +542,16 @@ export function attachRealtime(httpServer: HttpServer, deps: AttachRealtimeDeps)
 
       if (runPlanCheck && session.lastSnapshotVersion !== snapshot.version) {
         // 1a. Detect ghost unconfirmed trips on imminent unboarded legs
-        const ghostRiderIdx = session.riders.findIndex((r, idx) => {
+        const ghostRider = session.riders.find((r) => {
           if (
             r.progress === "BOARDED" ||
+            r.progress === "ARRIVAL_PROMPT" ||
             r.progress === "ARRIVED" ||
             r.progress === "LIKELY_ARRIVED"
           ) {
             return false;
           }
-          const plan = session.itinerary!.riders[idx];
+          const plan = session.itinerary!.riders.find((rp) => rp.riderId === r.id);
           const leg = plan?.legs[r.activeLegIndex ?? 0];
           return Boolean(
             leg &&
@@ -540,10 +585,9 @@ export function attachRealtime(httpServer: HttpServer, deps: AttachRealtimeDeps)
           },
         };
 
-        if (ghostRiderIdx !== -1) {
-          const ghostRider = session.riders[ghostRiderIdx]!;
-          const ghostLeg =
-            session.itinerary.riders[ghostRiderIdx]!.legs[ghostRider.activeLegIndex ?? 0]!;
+        if (ghostRider) {
+          const ghostPlan = session.itinerary.riders.find((rp) => rp.riderId === ghostRider.id);
+          const ghostLeg = ghostPlan!.legs[ghostRider.activeLegIndex ?? 0]!;
           const replacement = planSync(staticData, snapshot.overlay, {
             riders: lockedInputs,
             destination: session.destination,
@@ -571,17 +615,20 @@ export function attachRealtime(httpServer: HttpServer, deps: AttachRealtimeDeps)
             );
             continue;
           }
+          const summary = `${ghostRider.label}'s train disappeared from live feed — switched train`;
+          const maxShift = Math.abs(replacement.meetTimeSec - session.itinerary.meetTimeSec);
           workingSession = {
             ...session,
             updatedAtMs: now,
             revision: (session.revision ?? 1) + 1,
             status: "ADJUSTED",
+            riders: resetUnboardedForNewPlan(session.riders, now),
             itinerary: replacement,
             standbyItinerary: null,
             brokenReplacementItinerary: null,
             lastSnapshotVersion: snapshot.version,
             lastBreakReasons: [],
-            lastChangeSummary: `${ghostRider.label}'s train disappeared from live feed — switched train`,
+            lastChangeSummary: summary,
           };
           const saved = sessionStore.save(workingSession);
           io.to(room).emit("sync:update", {
@@ -590,9 +637,17 @@ export function attachRealtime(httpServer: HttpServer, deps: AttachRealtimeDeps)
             session: saved,
             itinerary: replacement,
             planChanged: true,
-            maxTimeShiftSec: Math.abs(replacement.meetTimeSec - session.itinerary.meetTimeSec),
+            maxTimeShiftSec: maxShift,
             scoreImprovementSec: 0,
             snapshot: snapshotMeta,
+          });
+          deps.onSyncEvent?.({
+            event: "ADJUSTED",
+            code: saved.code,
+            session: saved,
+            itinerary: replacement,
+            planChanged: true,
+            maxTimeShiftSec: maxShift,
           });
           planEmittedThisTick = true;
         } else {
@@ -634,8 +689,15 @@ export function attachRealtime(httpServer: HttpServer, deps: AttachRealtimeDeps)
             }
             workingSession = saved;
           } else if (result.status === "ADJUSTED") {
+            const baseRiders = result.planChanged
+              ? resetUnboardedForNewPlan(session.riders, now)
+              : session.riders;
             const tick = evaluateRidersStep(
-              session,
+              {
+                ...session,
+                riders: baseRiders,
+                standbyItinerary: result.planChanged ? null : session.standbyItinerary,
+              },
               result.itinerary,
               snapshot,
               now,
@@ -649,7 +711,7 @@ export function attachRealtime(httpServer: HttpServer, deps: AttachRealtimeDeps)
               status: tick.allArrived ? "COMPLETED" : "ADJUSTED",
               itinerary: result.itinerary,
               riders: tick.riders,
-              standbyItinerary: tick.standbyItinerary,
+              standbyItinerary: result.planChanged ? null : tick.standbyItinerary,
               brokenReplacementItinerary: null,
               lastSnapshotVersion: snapshot.version,
               lastBreakReasons: [],
@@ -682,6 +744,114 @@ export function attachRealtime(httpServer: HttpServer, deps: AttachRealtimeDeps)
             planEmittedThisTick = true;
             workingSession = saved;
           } else {
+            // §12.4 #13: If a BOARDED/ARRIVAL_PROMPT rider's train was canceled or short-turned,
+            // unlock that rider at their current/last valid station and immediately replan cleanly.
+            const affectedBoarded = session.riders.filter((r) => {
+              if (
+                (r.progress !== "BOARDED" && r.progress !== "ARRIVAL_PROMPT") ||
+                !r.boardedTripId
+              ) {
+                return false;
+              }
+              return result.reasons.some(
+                (br) =>
+                  (br.kind === "TRIP_CANCELED" || br.kind === "STOP_SKIPPED") &&
+                  (br.riderId === r.id || br.tripId === r.boardedTripId),
+              );
+            });
+            if (affectedBoarded.length > 0) {
+              const affectedIds = new Set(affectedBoarded.map((r) => r.id));
+              const unlockedRiders = resetUnboardedForNewPlan(
+                session.riders.map((r) => {
+                  if (!affectedIds.has(r.id)) return r;
+                  const upcoming = r.boardedTripId
+                    ? deriveUpcomingStops(staticData, snapshot.overlay, r.boardedTripId, clock)
+                    : null;
+                  const pos = r.boardedTripId
+                    ? deriveTrainPosition(staticData, snapshot.overlay, r.boardedTripId, clock)
+                    : null;
+                  const safeOrigin =
+                    upcoming?.find((s) => !s.skipped)?.stationId ?? pos?.nextStationId ?? r.origin;
+                  return {
+                    ...r,
+                    origin: safeOrigin,
+                    earliestDepartureSec: clock.timeSec,
+                    activeLegIndex: 0,
+                    progress: "WAITING" as const,
+                    boardedTripId: null,
+                    liveTrainStatus: null,
+                    assumedMissedAtMs: null,
+                    assumedMissedTripId: null,
+                    undoDeadlineMs: null,
+                    missedStopRecovery: null,
+                    progressUpdatedAtMs: now,
+                  };
+                }),
+                now,
+              );
+              const unlockedInputs = buildLockedTripsForRiders(
+                staticData,
+                snapshot.overlay,
+                unlockedRiders,
+                clock,
+              );
+              const recoveredFromShortTurn = planSync(staticData, snapshot.overlay, {
+                riders: unlockedInputs,
+                destination: session.destination,
+                nexusHint: session.nexusHint,
+                serviceDate: clock.serviceDate,
+                timeSec: clock.timeSec,
+                padding: session.padding,
+              });
+              const who = affectedBoarded.map((r) => r.label).join(", ");
+              if (recoveredFromShortTurn) {
+                const summary = `${who}'s train was canceled or turned back — updated plan`;
+                const maxShift = Math.abs(
+                  recoveredFromShortTurn.meetTimeSec - session.itinerary.meetTimeSec,
+                );
+                const saved = sessionStore.save({
+                  ...session,
+                  updatedAtMs: now,
+                  revision: (session.revision ?? 1) + 1,
+                  status: "ADJUSTED",
+                  riders: unlockedRiders,
+                  itinerary: recoveredFromShortTurn,
+                  standbyItinerary: null,
+                  brokenReplacementItinerary: null,
+                  lastSnapshotVersion: snapshot.version,
+                  lastBreakReasons: [],
+                  lastChangeSummary: summary,
+                });
+                io.to(room).emit("sync:update", {
+                  event: "ADJUSTED",
+                  code: saved.code,
+                  session: saved,
+                  itinerary: recoveredFromShortTurn,
+                  planChanged: true,
+                  maxTimeShiftSec: maxShift,
+                  changeSummary: summary,
+                  snapshot: snapshotMeta,
+                });
+                deps.onSyncEvent?.({
+                  event: "ADJUSTED",
+                  code: saved.code,
+                  session: saved,
+                  itinerary: recoveredFromShortTurn,
+                  planChanged: true,
+                  maxTimeShiftSec: maxShift,
+                });
+                continue;
+              }
+              applyWentDarkOrBroken(
+                { ...session, riders: unlockedRiders },
+                snapshot,
+                clock,
+                now,
+                result.reasons,
+                result.brokenItinerary,
+              );
+              continue;
+            }
             if (!result.newItinerary) {
               applyWentDarkOrBroken(
                 session,
@@ -766,15 +936,30 @@ export function attachRealtime(httpServer: HttpServer, deps: AttachRealtimeDeps)
 
       if (tick.commitMissed) {
         const missedRiderId = tick.commitMissed.riderId;
-        const missedLabel = tick.riders.find((r) => r.id === missedRiderId)?.label ?? "Rider";
+        const missedRiderObj = tick.riders.find((r) => r.id === missedRiderId);
+        const missedLabel = missedRiderObj?.label ?? "Rider";
+        const missedRiderPlan = workingSession.itinerary.riders.find(
+          (rp) => rp.riderId === missedRiderId,
+        );
+        const missedLeg = missedRiderPlan?.legs[missedRiderObj?.activeLegIndex ?? 0];
+        const nextWaitOrigin =
+          (missedRiderObj?.activeLegIndex ?? 0) > 0 && missedLeg
+            ? missedLeg.originStationId
+            : (missedRiderObj?.origin ?? "EMBR");
+        const committedRiders = tick.riders.map((r) =>
+          r.id === missedRiderId
+            ? {
+                ...r,
+                origin: nextWaitOrigin,
+                progress: "MISSED" as const,
+                earliestDepartureSec: tick.commitMissed!.fromSec,
+              }
+            : r,
+        );
         const updatedInputs = buildLockedTripsForRiders(
           staticData,
           snapshot.overlay,
-          tick.riders.map((r) =>
-            r.id === missedRiderId
-              ? { ...r, progress: "MISSED", earliestDepartureSec: tick.commitMissed!.fromSec }
-              : r,
-          ),
+          committedRiders,
           clock,
         );
         const nextPlan = planSync(staticData, snapshot.overlay, {
@@ -787,29 +972,21 @@ export function attachRealtime(httpServer: HttpServer, deps: AttachRealtimeDeps)
         });
         if (!nextPlan) {
           applyWentDarkOrBroken(
-            { ...workingSession, riders: tick.riders },
+            { ...workingSession, riders: committedRiders },
             snapshot,
             clock,
             now,
             workingSession.lastBreakReasons,
             workingSession.itinerary,
+            {
+              forceNoServiceRemaining: true,
+              fallbackMessage: `${missedLabel} missed the last train for today`,
+            },
           );
           continue;
         }
         const summary = `${missedLabel} missed the train — switched to the next departure`;
-        const resetRiders: SyncSessionRider[] = tick.riders.map((r) => {
-          if (r.progress === "BOARDED" || r.progress === "ARRIVAL_PROMPT") return r;
-          return {
-            ...r,
-            activeLegIndex: 0,
-            progress: "WAITING",
-            boardedTripId: null,
-            liveTrainStatus: null,
-            assumedMissedAtMs: null,
-            undoDeadlineMs: r.id === missedRiderId ? now + UNDO_WINDOW_MS : r.undoDeadlineMs,
-            progressUpdatedAtMs: now,
-          };
-        });
+        const resetRiders = resetUnboardedForNewPlan(committedRiders, now, missedRiderId);
         const saved = sessionStore.save({
           ...workingSession,
           updatedAtMs: now,
@@ -829,7 +1006,6 @@ export function attachRealtime(httpServer: HttpServer, deps: AttachRealtimeDeps)
       }
 
       const firstAssumed = tick.assumedPrompts[0];
-      const firstBoarding = tick.boardingPrompts[0];
       const summary = firstAssumed
         ? `${firstAssumed.label} hasn't confirmed boarding (assumed missed) — backup plan ready`
         : workingSession.lastChangeSummary;
@@ -841,18 +1017,35 @@ export function attachRealtime(httpServer: HttpServer, deps: AttachRealtimeDeps)
         standbyItinerary: tick.standbyItinerary,
         lastChangeSummary: summary,
       });
-      broadcastPlanned(saved, snapshot, {
+      io.to(room).emit("sync:update", {
         event: "RIDER_PROGRESS",
-        ...(firstBoarding && !firstAssumed
-          ? {
-              targetRiderId: firstBoarding.riderId,
-              pushSubKind: "BOARDING_5M" as const,
-              changeSummary: "Your BART train arrives in ~5 min.",
-            }
-          : firstAssumed
-            ? { pushSubKind: "STATUS" as const, changeSummary: summary ?? undefined }
-            : {}),
+        code: saved.code,
+        session: saved,
+        itinerary: saved.itinerary,
+        changeSummary: summary ?? undefined,
+        snapshot: snapshotMeta,
       });
+      if (firstAssumed) {
+        deps.onSyncEvent?.({
+          event: "RIDER_PROGRESS",
+          code: saved.code,
+          session: saved,
+          itinerary: saved.itinerary,
+          pushSubKind: "STATUS",
+          changeSummary: summary ?? undefined,
+        });
+      }
+      for (const prompt of tick.boardingPrompts) {
+        deps.onSyncEvent?.({
+          event: "RIDER_PROGRESS",
+          code: saved.code,
+          session: saved,
+          itinerary: saved.itinerary,
+          targetRiderId: prompt.riderId,
+          pushSubKind: "BOARDING_5M",
+          changeSummary: "Your BART train arrives in ~5 min.",
+        });
+      }
     }
   };
 

@@ -73,6 +73,7 @@ export interface EvaluateRiderProgressContext {
   nowMs: number;
   clock: ServiceClock;
   etdAtOrigin?: readonly OriginEtdEntry[];
+  etdByStation?: Readonly<Record<StationId, readonly OriginEtdEntry[]>>;
   hasLiveEtd?: boolean;
   feedsFresh: boolean;
   urgentCommit?: boolean;
@@ -275,8 +276,9 @@ function legDepartedStop(
     );
     if (stillAtOrigin) return false;
   }
-  if (ctx.hasLiveEtd && ctx.etdAtOrigin) {
-    const imminentEtd = ctx.etdAtOrigin.some(
+  const originEtd = ctx.etdByStation?.[leg.originStationId] ?? ctx.etdAtOrigin;
+  if (ctx.hasLiveEtd && originEtd) {
+    const imminentEtd = originEtd.some(
       (e) =>
         (e.lineId === leg.lineId || e.platformCode === leg.originPlatformCode) &&
         (e.isLeaving || e.minutes <= 1),

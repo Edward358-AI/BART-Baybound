@@ -530,12 +530,41 @@ describe("socket.io realtime sync & train tracking", () => {
           ?.tripId,
       ).not.toBe(samTripId);
 
-      // Simulate went-dark NO_SERVICE_REMAINING recovering when clock returns to active service
-      const curSession = sessionStore.get(code, currentMs)!;
+      // Simulate went-dark end-of-service miss -> applyWentDarkOrBroken emits NO_SERVICE_REMAINING automatically,
+      // then recovers to SYNC_OK when service returns on 60s re-eval.
+      const beforeDarkSession = sessionStore.get(code, currentMs)!;
+      const lateClockSec = 25 * 3600; // past end of service day
+      currentMs = serviceClockToEpochSec({ serviceDate, timeSec: lateClockSec }) * 1000;
       sessionStore.save({
-        ...curSession,
-        status: "NO_SERVICE_REMAINING",
-        itinerary: null,
+        ...beforeDarkSession,
+        expiresAtMs: currentMs + 3_600_000,
+        lastSnapshotVersion: snapshotStore.get().version,
+        riders: beforeDarkSession.riders.map((r) =>
+          r.id === joined.riderId
+            ? {
+                ...r,
+                progress: "ASSUMED_MISSED",
+                assumedMissedAtMs: currentMs - 90_000,
+                assumedMissedTripId: samTripId,
+              }
+            : r,
+        ),
+      });
+      const wentDarkP = waitForEvent<{ event: string; session: { status: string } }>(
+        client,
+        "sync:update",
+      );
+      realtime.evaluateNow();
+      const wentDarkEvt = await wentDarkP;
+      expect(wentDarkEvt.event).toBe("NO_SERVICE_REMAINING");
+      expect(wentDarkEvt.session.status).toBe("NO_SERVICE_REMAINING");
+
+      // Advance clock back to active daytime service + past 60s re-eval cooldown -> recovers cleanly
+      currentMs = serviceClockToEpochSec({ serviceDate, timeSec: samDepSec + 300 }) * 1000;
+      const darkSession = sessionStore.get(code, currentMs)!;
+      sessionStore.save({
+        ...darkSession,
+        riders: darkSession.riders.map((r) => ({ ...r, earliestDepartureSec: undefined })),
         lastReevalAtMs: currentMs - 65_000,
       });
       const recoveredP = waitForEvent<{ event: string; session: { status: string } }>(

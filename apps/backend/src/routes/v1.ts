@@ -1815,15 +1815,40 @@ export function createV1Router(deps: V1RouterDeps): Router {
     const snapshot = snapshotStore.get();
     const clock = resolveClockInput(now);
     const evalDate = new Date(now);
-    const riderPlan = session.itinerary?.riders.find((rp) => rp.riderId === rider.id);
+    const activeItinerary =
+      session.status === "BROKEN" && session.brokenReplacementItinerary
+        ? session.brokenReplacementItinerary
+        : session.itinerary;
+    const riderPlan = activeItinerary?.riders.find((rp) => rp.riderId === rider.id);
     const legIdx = rider.activeLegIndex ?? 0;
     const riderLeg = riderPlan?.legs[legIdx];
 
+    const computeMinNextDepSec = (missedTripId: string | null): number => {
+      const missedTripObj = missedTripId ? index.tripById.get(missedTripId) : undefined;
+      const waitStationId = riderLeg?.originStationId ?? rider.origin;
+      const missedOriginDepRaw = missedTripObj?.stopTimes.find(
+        ([pi]) => index.platformByIndex[pi]?.stationId === waitStationId,
+      )?.[2];
+      const missedOriginDepSec =
+        missedOriginDepRaw !== undefined && missedTripId
+          ? missedOriginDepRaw + (snapshot.overlay.trips[missedTripId]?.delaySec ?? 0)
+          : undefined;
+      return riderLeg
+        ? Math.max(
+            rider.earliestDepartureSec ?? 0,
+            riderLeg.departureSec + 1,
+            (missedOriginDepSec ?? 0) + 1,
+          )
+        : Math.max(rider.earliestDepartureSec ?? clock.timeSec, clock.timeSec) + 60;
+    };
+
     const buildMissReplan = (missedTripId: string | null, minNextDepSec: number): SyncSession => {
+      const nextOrigin = legIdx > 0 && riderLeg ? riderLeg.originStationId : rider.origin;
       const bumpedRiders = session.riders.map((r) =>
         r.id === rider.id
           ? {
               ...r,
+              origin: nextOrigin,
               earliestDepartureSec: minNextDepSec,
               activeLegIndex: 0,
               progress: "WAITING" as const,
@@ -1868,9 +1893,23 @@ export function createV1Router(deps: V1RouterDeps): Router {
 
     switch (parsed.data.action) {
       case "BOARDED": {
+        if (rider.progress === "ARRIVED" || rider.progress === "LIKELY_ARRIVED") {
+          res.status(409).json({ error: "Rider has already arrived." });
+          return;
+        }
         const tripId = parsed.data.tripId ?? riderLeg?.tripId ?? rider.boardedTripId ?? null;
         if (!tripId) {
           res.status(400).json({ error: "No active train leg to board." });
+          return;
+        }
+        if (
+          (rider.progress === "BOARDED" || rider.progress === "ARRIVAL_PROMPT") &&
+          rider.boardedTripId === tripId
+        ) {
+          res.json({
+            session,
+            snapshot: buildSnapshotMeta(snapshot, now, snapshot.tripUpdatesUpdatedAtMs),
+          });
           return;
         }
         changeSummary = `${rider.label} boarded their train`;
@@ -1935,22 +1974,7 @@ export function createV1Router(deps: V1RouterDeps): Router {
           return;
         }
         const missedTripId = riderLeg?.tripId ?? rider.assumedMissedTripId ?? null;
-        const missedTripObj = missedTripId ? index.tripById.get(missedTripId) : undefined;
-        const missedOriginDepRaw = missedTripObj?.stopTimes.find(
-          ([pi]) => index.platformByIndex[pi]?.stationId === rider.origin,
-        )?.[2];
-        const missedOriginDepSec =
-          missedOriginDepRaw !== undefined
-            ? missedOriginDepRaw + (snapshot.overlay.trips[missedTripId!]?.delaySec ?? 0)
-            : undefined;
-        const minNextDepSec = riderLeg
-          ? Math.max(
-              rider.earliestDepartureSec ?? 0,
-              riderLeg.departureSec + 1,
-              (missedOriginDepSec ?? 0) + 1,
-            )
-          : Math.max(rider.earliestDepartureSec ?? clock.timeSec, clock.timeSec) + 60;
-        updated = buildMissReplan(missedTripId, minNextDepSec);
+        updated = buildMissReplan(missedTripId, computeMinNextDepSec(missedTripId));
         changeSummary = updated.lastChangeSummary ?? `${rider.label} missed their train`;
         if (updated.status === "NO_SERVICE_REMAINING") {
           broadcastKind = "NO_SERVICE_REMAINING";
@@ -1964,10 +1988,7 @@ export function createV1Router(deps: V1RouterDeps): Router {
           return;
         }
         const missedTripId = rider.assumedMissedTripId ?? riderLeg?.tripId ?? null;
-        const minNextDepSec = riderLeg
-          ? Math.max(rider.earliestDepartureSec ?? 0, riderLeg.departureSec + 1)
-          : Math.max(rider.earliestDepartureSec ?? clock.timeSec, clock.timeSec) + 60;
-        updated = buildMissReplan(missedTripId, minNextDepSec);
+        updated = buildMissReplan(missedTripId, computeMinNextDepSec(missedTripId));
         changeSummary = updated.lastChangeSummary ?? `${rider.label} switched to the next train`;
         if (updated.status === "NO_SERVICE_REMAINING") {
           broadcastKind = "NO_SERVICE_REMAINING";
@@ -2149,6 +2170,15 @@ export function createV1Router(deps: V1RouterDeps): Router {
       }
 
       case "ARRIVED": {
+        const isStationaryAtDest = (riderPlan?.legs.length ?? 0) === 0;
+        if (
+          rider.progress !== "BOARDED" &&
+          rider.progress !== "ARRIVAL_PROMPT" &&
+          !(isStationaryAtDest && (!rider.progress || rider.progress === "WAITING"))
+        ) {
+          res.status(409).json({ error: "Board your train before marking arrived." });
+          return;
+        }
         const totalLegs = riderPlan?.legs.length ?? 1;
         const hasNextLeg = riderPlan && legIdx < totalLegs - 1;
         const updatedRiders = session.riders.map((r) => {
@@ -2200,13 +2230,18 @@ export function createV1Router(deps: V1RouterDeps): Router {
     }
 
     const saved = sessionStore.save(updated);
+    const shouldPushStatus =
+      broadcastKind === "NO_SERVICE_REMAINING" ||
+      broadcastKind === "COMPLETED" ||
+      parsed.data.action === "MISSED" ||
+      parsed.data.action === "SWITCH_TO_STANDBY" ||
+      parsed.data.action === "MISSED_STOP" ||
+      (parsed.data.action === "MADE_IT" && rider.progress !== "ASSUMED_MISSED");
     deps.onSessionPlanned?.(saved, snapshot, {
       event: broadcastKind,
       actorLabel: rider.label,
       changeSummary,
-      ...(broadcastKind === "NO_SERVICE_REMAINING" || broadcastKind === "COMPLETED"
-        ? { pushSubKind: "STATUS" as const }
-        : {}),
+      ...(shouldPushStatus ? { pushSubKind: "STATUS" as const } : {}),
     });
 
     res.json({
