@@ -269,8 +269,26 @@
 .upcomingActions {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   flex-shrink: 0;
+}
+
+.upcomingExpandLink {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 36px;
+  min-height: 36px;
+  border-radius: var(--radius-control);
+  color: var(--text-2);
+  transition:
+    color var(--dur-1) var(--ease-out),
+    background-color var(--dur-1) var(--ease-out);
+}
+
+.upcomingExpandLink:hover {
+  color: var(--text-1);
+  background-color: var(--surface-3);
 }
 
 .dashboardGrid {

@@ -40,6 +40,7 @@ import {
   type ExportedSettingsData,
 } from "@/lib/settings-transfer";
 import { readStoredRiderId } from "@/lib/sync-storage";
+import { readSyncAlertOverrides, resolveEffectiveSyncCategories } from "@/lib/upcoming-alerts";
 
 import styles from "./SettingsView.module.css";
 
@@ -240,6 +241,13 @@ export function SettingsView() {
 
     await Promise.all(
       armed.map(async (alarm) => {
+        if (alarm.muted) {
+          if (alarm.pushRegistrationId) {
+            await unregisterAlarmPush({ id: alarm.pushRegistrationId, tripId: alarm.tripId });
+            updateStopAlarm(alarm.tripId, (cur) => ({ ...cur, pushRegistrationId: undefined }));
+          }
+          return;
+        }
         if (alarm.pushRegistrationId) return;
         const reg = await registerAlarmPush(
           {
@@ -266,17 +274,22 @@ export function SettingsView() {
     syncUpdates: boolean;
   }) => {
     if (SAMPLE_DATA_ONLY || !activeSync) return;
-    if (!prefs.enabled || (!prefs.syncCritical && !prefs.syncUpdates)) {
+    if (!prefs.enabled) {
+      await unregisterSyncPush(activeSync.code);
+      return;
+    }
+    const effective = resolveEffectiveSyncCategories(
+      prefs,
+      readSyncAlertOverrides(activeSync.code),
+    );
+    if (!effective.critical && !effective.updates && !effective.boarding && !effective.transfer) {
       await unregisterSyncPush(activeSync.code);
       return;
     }
     const myRiderId = readStoredRiderId(activeSync.code);
     await registerSyncPush(activeSync.code, myRiderId, {
       requestPermission: false,
-      syncCategories: {
-        critical: prefs.syncCritical,
-        updates: prefs.syncUpdates,
-      },
+      syncCategories: effective,
     });
   };
 

@@ -6,6 +6,8 @@ import { readStoredRiderToken } from "./sync-storage";
 export interface SyncPushCategories {
   critical: boolean;
   updates: boolean;
+  boarding?: boolean;
+  transfer?: boolean;
 }
 
 export interface SerializedPushSubscription {
@@ -327,7 +329,14 @@ export async function registerSyncPush(
   },
 ): Promise<boolean> {
   try {
-    if (opts?.syncCategories && !opts.syncCategories.critical && !opts.syncCategories.updates) {
+    const categories = opts?.syncCategories;
+    if (
+      categories &&
+      !categories.critical &&
+      !categories.updates &&
+      categories.boarding === false &&
+      categories.transfer === false
+    ) {
       await unregisterSyncPush(code);
       return false;
     }

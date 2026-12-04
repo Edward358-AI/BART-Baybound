@@ -208,13 +208,15 @@ export function StopAlarmMonitor() {
       updateStopAlarm(alarm.tripId, (cur) =>
         cur.state === "ARMED" ? { ...cur, state: "FIRED" } : cur,
       );
-      playAlarmChime();
-      if (notificationPrefs.enabled && notificationPrefs.stopAlarms) {
-        sendStopNotification(
-          `Get ready for ${stationName}`,
-          `${alarm.leadMinutes} min before ${stationName} (toward ${alarm.headsign})`,
-          `tidebound-alarm-${alarm.tripId}`,
-        );
+      if (!alarm.muted) {
+        playAlarmChime();
+        if (notificationPrefs.enabled && notificationPrefs.stopAlarms) {
+          sendStopNotification(
+            `Get ready for ${stationName}`,
+            `${alarm.leadMinutes} min before ${stationName} (toward ${alarm.headsign})`,
+            `tidebound-alarm-${alarm.tripId}`,
+          );
+        }
       }
     }
   }, [

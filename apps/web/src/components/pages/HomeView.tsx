@@ -3,7 +3,7 @@
 import type { StationId } from "@tidebound/bart-data";
 import { toServiceClock } from "@tidebound/bart-math";
 import { ERROR_COPY, HOME_COPY, type HomePromiseTab } from "@tidebound/bart-ui";
-import { ArrowLeftRight, ChevronLeft, ChevronRight, X } from "lucide-react";
+import { ArrowLeftRight, ChevronLeft, ChevronRight, Maximize2 } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -23,7 +23,6 @@ import { StationPicker } from "@/components/ui/StationPicker";
 import { ApiError, getSyncSession } from "@/lib/api";
 import { allStations, getStationName, mostConnectedStation, stationById } from "@/lib/bart-static";
 import { formatClockTime, formatShareCode } from "@/lib/format";
-import { buildFollowTrainMapHref } from "@/lib/map-url";
 import {
   clampCarouselIndex,
   formatActiveSyncSummary,
@@ -38,10 +37,16 @@ import { useHydratedReducedMotion } from "@/lib/motion";
 import { readStoredSyncSession, writeStoredSyncSession } from "@/lib/offline-store";
 import { readPageSlice, writePageSlice } from "@/lib/page-state";
 import { useClockNowMs, useElapsedTickSec, usePreferences } from "@/lib/preferences";
-import { unregisterAlarmPush } from "@/lib/push";
 import { subscribeSyncSession } from "@/lib/realtime";
 import { clearStoredRiderCredentials, readStoredRiderId } from "@/lib/sync-storage";
 import type { SyncSession } from "@/lib/types";
+import {
+  buildUpcomingAlerts,
+  pickNearestUpcomingAlert,
+  readSyncAlertOverrides,
+  SYNC_ALERT_OVERRIDES_EVENT,
+  type SyncAlertOverrides,
+} from "@/lib/upcoming-alerts";
 
 import styles from "./HomeView.module.css";
 
@@ -61,7 +66,6 @@ export function HomeView() {
     setActiveSync,
     clearActiveSync,
     stopAlarms,
-    cancelStopAlarm,
     notificationPrefs,
     showHomeFeatures,
     setShowHomeFeatures,
@@ -77,6 +81,7 @@ export function HomeView() {
   const [toStation, setToStation] = useState<StationId | null>(null);
   const [tripError, setTripError] = useState<string | null>(null);
   const [activeSyncSession, setActiveSyncSession] = useState<SyncSession | null>(null);
+  const [syncOverrides, setSyncOverrides] = useState<SyncAlertOverrides>({});
 
   const [carouselIndex, setCarouselIndex] = useState(0);
   const [previewStationId, setPreviewStationId] = useState<StationId | null>(null);
@@ -132,6 +137,17 @@ export function HomeView() {
   const validActiveSync =
     hydrated && activeSync && (nowMs <= 0 || activeSync.expiresAtMs > nowMs) ? activeSync : null;
   const activeSyncCode = validActiveSync ? validActiveSync.code.trim().toUpperCase() : null;
+
+  useEffect(() => {
+    if (!activeSyncCode) {
+      setSyncOverrides({});
+      return;
+    }
+    const refresh = () => setSyncOverrides(readSyncAlertOverrides(activeSyncCode));
+    refresh();
+    window.addEventListener(SYNC_ALERT_OVERRIDES_EVENT, refresh);
+    return () => window.removeEventListener(SYNC_ALERT_OVERRIDES_EVENT, refresh);
+  }, [activeSyncCode]);
 
   useEffect(() => {
     if (!activeSyncCode) {
@@ -232,14 +248,31 @@ export function HomeView() {
     [hydrated, savedStations],
   );
 
-  const activeAlarms = useMemo(
-    () =>
-      hydrated
-        ? [...stopAlarms.filter((alarm) => alarm.state === "ARMED")].sort(
-            (a, b) => a.alarmSec - b.alarmSec,
-          )
-        : [],
-    [hydrated, stopAlarms],
+  const upcomingAlerts = useMemo(() => {
+    if (!hydrated) return [];
+    const myRiderId = activeSyncCode ? readStoredRiderId(activeSyncCode) : null;
+    return buildUpcomingAlerts({
+      stopAlarms,
+      activeSync: validActiveSync,
+      syncSession: activeSyncSession,
+      myRiderId,
+      nowSec,
+      syncOverrides,
+      getStationName,
+    });
+  }, [
+    activeSyncCode,
+    activeSyncSession,
+    hydrated,
+    nowSec,
+    stopAlarms,
+    syncOverrides,
+    validActiveSync,
+  ]);
+
+  const nearestAlertResult = useMemo(
+    () => pickNearestUpcomingAlert(upcomingAlerts),
+    [upcomingAlerts],
   );
 
   const activePromise =
@@ -296,9 +329,6 @@ export function HomeView() {
     setShowHomeFeatures(!showHomeFeatures);
   };
 
-  const hasUpcomingEvents = activeAlarms.length > 0 || Boolean(validActiveSync);
-  const upcomingCount = activeAlarms.length + (validActiveSync ? 1 : 0);
-
   return (
     <div className={styles.page}>
       <h1 className="sr-only">Tidebound live BART dashboard</h1>
@@ -311,122 +341,167 @@ export function HomeView() {
         className={`container ${styles.dashboardSection}`}
         aria-label="Live transit overview"
       >
-        {hasUpcomingEvents && (
-          <div
-            className={`${styles.upcomingStrip} ${upcomingCount > 1 ? styles.upcomingStripMulti : ""}`}
-            role="region"
-            aria-label="Upcoming alerts and rides"
-          >
-            {activeAlarms.map((alarm) => {
-              const stationName = getStationName(alarm.stationId);
-              const deltaMin = nowSec !== null ? Math.round((alarm.alarmSec - nowSec) / 60) : null;
-              const timingLabel =
-                deltaMin === null
-                  ? formatClockTime(alarm.arrivalSec)
-                  : deltaMin <= 0
-                    ? `Now · ${formatClockTime(alarm.arrivalSec)}`
-                    : `In ${deltaMin} min · ${formatClockTime(alarm.arrivalSec)}`;
-              const alertsOff = !notificationPrefs.enabled || !notificationPrefs.stopAlarms;
+        {nearestAlertResult &&
+          (() => {
+            const { nearest, totalCount } = nearestAlertResult;
+            const extraCount = totalCount - 1;
+            const alertsDisabledHref = "/settings#notifications";
+            let cardClass = styles.upcomingCard;
+            if (nearest.kind === "sync-room") {
+              if (nearest.tone === "attention") {
+                cardClass = `${styles.upcomingCard} ${styles.upcomingCardAttention}`;
+              } else if (nearest.tone === "critical") {
+                cardClass = `${styles.upcomingCard} ${styles.upcomingCardCritical}`;
+              }
+            } else if (nearest.kind === "stop-alarm" && nearest.state === "FIRED") {
+              cardClass = `${styles.upcomingCard} ${styles.upcomingCardAttention}`;
+            }
 
-              return (
-                <div key={alarm.id} className={styles.upcomingCard}>
+            return (
+              <div
+                className={styles.upcomingStrip}
+                role="region"
+                aria-label="Nearest upcoming alert"
+              >
+                <div className={cardClass}>
                   <div className={styles.upcomingMain}>
-                    <div className={styles.upcomingTitleRow}>
-                      <LineTag lineId={alarm.lineId} variant="bar" />
-                      <span className="type-small-strong" style={{ color: "var(--text-1)" }}>
-                        Stop alarm · {stationName}
-                      </span>
-                    </div>
-                    <div className={styles.upcomingMetaRow}>
-                      <span className="type-small tnum" style={{ color: "var(--text-2)" }}>
-                        {timingLabel}
-                      </span>
-                      <span className="type-small" style={{ color: "var(--text-3)" }}>
-                        ·
-                      </span>
-                      {alarm.pushRegistrationId ? (
-                        <span className="type-small" style={{ color: "var(--text-2)" }}>
-                          Background
-                        </span>
-                      ) : alertsOff ? (
-                        <Link
-                          href="/settings#notifications"
-                          className="type-small hairline-link"
-                          style={{ color: "var(--text-2)" }}
-                        >
-                          Alerts disabled · Settings
-                        </Link>
-                      ) : (
-                        <span className="type-small" style={{ color: "var(--text-3)" }}>
-                          Tab open
-                        </span>
-                      )}
-                    </div>
+                    {nearest.kind === "stop-alarm" && (
+                      <>
+                        <div className={styles.upcomingTitleRow}>
+                          <LineTag lineId={nearest.lineId} variant="bar" />
+                          <span className="type-small-strong" style={{ color: "var(--text-1)" }}>
+                            Stop alarm · {nearest.stationName}
+                          </span>
+                        </div>
+                        <div className={styles.upcomingMetaRow}>
+                          <span className="type-small tnum" style={{ color: "var(--text-2)" }}>
+                            {nearest.state === "FIRED" ||
+                            (nowSec !== null && Math.round((nearest.alarmSec - nowSec) / 60) <= 0)
+                              ? `Now · ${formatClockTime(nearest.arrivalSec)}`
+                              : nowSec !== null
+                                ? `In ${Math.round((nearest.alarmSec - nowSec) / 60)} min · ${formatClockTime(nearest.arrivalSec)}`
+                                : formatClockTime(nearest.arrivalSec)}
+                          </span>
+                          <span className="type-small" style={{ color: "var(--text-3)" }}>
+                            ·
+                          </span>
+                          {nearest.muted ? (
+                            <span className="type-small" style={{ color: "var(--text-3)" }}>
+                              Muted
+                            </span>
+                          ) : nearest.pushRegistered ? (
+                            <span className="type-small" style={{ color: "var(--text-2)" }}>
+                              Background
+                            </span>
+                          ) : !notificationPrefs.enabled || !notificationPrefs.stopAlarms ? (
+                            <Link
+                              href={alertsDisabledHref}
+                              className="type-small hairline-link"
+                              style={{ color: "var(--text-2)" }}
+                            >
+                              Alerts disabled · Settings
+                            </Link>
+                          ) : (
+                            <span className="type-small" style={{ color: "var(--text-3)" }}>
+                              Tab open
+                            </span>
+                          )}
+                          {extraCount > 0 && (
+                            <span className="type-small" style={{ color: "var(--text-3)" }}>
+                              · +{extraCount} more
+                            </span>
+                          )}
+                        </div>
+                      </>
+                    )}
+
+                    {(nearest.kind === "sync-boarding" || nearest.kind === "sync-transfer") && (
+                      <>
+                        <div className={styles.upcomingTitleRow}>
+                          <SignalGlyph tone={nearest.muted ? "muted" : "fine"} size={8} />
+                          <span className="type-small-strong" style={{ color: "var(--text-1)" }}>
+                            {nearest.kind === "sync-transfer" ? "Transfer alert" : "Boarding alert"}{" "}
+                            · {nearest.stationName}
+                          </span>
+                        </div>
+                        <div className={styles.upcomingMetaRow}>
+                          <span className="type-small tnum" style={{ color: "var(--text-2)" }}>
+                            {nowSec !== null
+                              ? Math.round((nearest.ringSec - nowSec) / 60) <= 0
+                                ? `Now · ${formatClockTime(nearest.departureSec)}`
+                                : `In ${Math.round((nearest.ringSec - nowSec) / 60)} min · ${formatClockTime(nearest.departureSec)}`
+                              : formatClockTime(nearest.departureSec)}
+                          </span>
+                          <span className="type-small" style={{ color: "var(--text-3)" }}>
+                            ·
+                          </span>
+                          {nearest.muted ? (
+                            <span className="type-small" style={{ color: "var(--text-3)" }}>
+                              Muted
+                            </span>
+                          ) : !notificationPrefs.enabled || !notificationPrefs.syncCritical ? (
+                            <Link
+                              href={alertsDisabledHref}
+                              className="type-small hairline-link"
+                              style={{ color: "var(--text-2)" }}
+                            >
+                              Alerts disabled · Settings
+                            </Link>
+                          ) : (
+                            <span className="type-small" style={{ color: "var(--text-2)" }}>
+                              Background
+                            </span>
+                          )}
+                          {extraCount > 0 && (
+                            <span className="type-small" style={{ color: "var(--text-3)" }}>
+                              · +{extraCount} more
+                            </span>
+                          )}
+                        </div>
+                      </>
+                    )}
+
+                    {nearest.kind === "sync-room" && (
+                      <>
+                        <div className={styles.upcomingTitleRow}>
+                          <SignalGlyph tone={nearest.tone} size={8} />
+                          <span className="type-small-strong" style={{ color: "var(--text-1)" }}>
+                            Train Sync ·{" "}
+                            <span className="tnum">{formatShareCode(nearest.code)}</span>
+                          </span>
+                        </div>
+                        <div className={styles.upcomingMetaRow}>
+                          <span className={styles.upcomingSummary}>{nearest.summary}</span>
+                          {extraCount > 0 && (
+                            <span className="type-small" style={{ color: "var(--text-3)" }}>
+                              · +{extraCount} more
+                            </span>
+                          )}
+                        </div>
+                      </>
+                    )}
                   </div>
 
                   <div className={styles.upcomingActions}>
                     <Link
-                      href={buildFollowTrainMapHref(alarm.tripId)}
+                      href={nearest.href}
                       className="type-small-strong hairline-link"
                       style={{ whiteSpace: "nowrap" }}
                     >
-                      Track
+                      {nearest.kind === "stop-alarm" ? "Track" : "Open"}
                     </Link>
-                    <IconButton
-                      aria-label={`Cancel stop alarm for ${stationName}`}
-                      onClick={() => {
-                        cancelStopAlarm(alarm.tripId);
-                        if (!SAMPLE_DATA_ONLY && alarm.pushRegistrationId) {
-                          void unregisterAlarmPush({
-                            id: alarm.pushRegistrationId,
-                            tripId: alarm.tripId,
-                          });
-                        }
-                      }}
+                    <Link
+                      href="/notifications"
+                      aria-label="Open all alerts"
+                      className={styles.upcomingExpandLink}
                     >
-                      <X size={16} strokeWidth={1.5} />
-                    </IconButton>
+                      <Maximize2 size={16} strokeWidth={1.5} aria-hidden="true" />
+                    </Link>
                   </div>
-                </div>
-              );
-            })}
-
-            {validActiveSync && (
-              <div
-                className={`${styles.upcomingCard} ${
-                  activeSyncSummary?.tone === "attention"
-                    ? styles.upcomingCardAttention
-                    : activeSyncSummary?.tone === "critical"
-                      ? styles.upcomingCardCritical
-                      : ""
-                }`}
-              >
-                <div className={styles.upcomingMain}>
-                  <div className={styles.upcomingTitleRow}>
-                    <SignalGlyph tone={activeSyncSummary?.tone ?? "fine"} size={8} />
-                    <span className="type-small-strong" style={{ color: "var(--text-1)" }}>
-                      Train Sync ·{" "}
-                      <span className="tnum">{formatShareCode(validActiveSync.code)}</span>
-                    </span>
-                  </div>
-                  <span className={styles.upcomingSummary}>
-                    {activeSyncSummary?.line ?? "Loading sync plan..."}
-                  </span>
-                </div>
-
-                <div className={styles.upcomingActions}>
-                  <Link
-                    href={`/sync/${validActiveSync.code}`}
-                    className="type-small-strong hairline-link"
-                    style={{ whiteSpace: "nowrap" }}
-                  >
-                    Open
-                  </Link>
                 </div>
               </div>
-            )}
-          </div>
-        )}
+            );
+          })()}
 
         <div className={styles.dashboardGrid}>
           {/* Quick trip & sync bar */}

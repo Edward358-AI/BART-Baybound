@@ -3,7 +3,9 @@ import { describe, expect, it } from "vitest";
 import {
   PREVIOUS_ROUTE_STORAGE_KEY,
   readStoredPreviousRoute,
+  resolveNotificationBellHref,
   resolveSettingsGearHref,
+  shouldRecordPreviousNotificationRoute,
   shouldRecordPreviousRoute,
   writeStoredPreviousRoute,
 } from "./settings-navigation";
@@ -70,5 +72,15 @@ describe("settings-navigation", () => {
     };
     expect(() => writeStoredPreviousRoute(throwingStorage, "/map")).not.toThrow();
     expect(readStoredPreviousRoute(throwingStorage)).toBeNull();
+  });
+
+  it("toggles header notification bell between /notifications and previous non-notifications route", () => {
+    expect(resolveNotificationBellHref("/", "/map")).toBe("/notifications");
+    expect(resolveNotificationBellHref("/settings", "/alerts")).toBe("/notifications");
+    expect(resolveNotificationBellHref("/notifications", "/map?line=BLUE")).toBe("/map?line=BLUE");
+    expect(resolveNotificationBellHref("/notifications", "/notifications")).toBe("/");
+    expect(resolveNotificationBellHref("/notifications", null)).toBe("/");
+    expect(shouldRecordPreviousNotificationRoute("/notifications")).toBe(false);
+    expect(shouldRecordPreviousNotificationRoute("/settings")).toBe(true);
   });
 });

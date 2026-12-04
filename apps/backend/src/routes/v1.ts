@@ -273,6 +273,8 @@ const pushSyncBodySchema = z.object({
     .object({
       critical: z.boolean(),
       updates: z.boolean(),
+      boarding: z.boolean().optional(),
+      transfer: z.boolean().optional(),
     })
     .optional(),
 });
@@ -1180,10 +1182,7 @@ export function createV1Router(deps: V1RouterDeps): Router {
     };
 
     const recomputed = recomputeSyncFields(withNewRider, snapshot, clock);
-    if (
-      (session.status === "SYNC_OK" || session.status === "ADJUSTED") &&
-      !recomputed.itinerary
-    ) {
+    if ((session.status === "SYNC_OK" || session.status === "ADJUSTED") && !recomputed.itinerary) {
       res.status(409).json({
         error: "Joining from that station cannot connect with riders already on board.",
       });
@@ -1555,7 +1554,10 @@ export function createV1Router(deps: V1RouterDeps): Router {
           res.status(409).json({ error: "No active train to skip right now." });
           return;
         }
-        if (p === "BOARDING_PROMPT" || activeWaitLeg.departureSec - clock.timeSec <= BOARDING_LEAD_SEC) {
+        if (
+          p === "BOARDING_PROMPT" ||
+          activeWaitLeg.departureSec - clock.timeSec <= BOARDING_LEAD_SEC
+        ) {
           res.status(409).json({
             error: "Train departs within 10 minutes — tap Boarded or Missed.",
           });
@@ -1575,9 +1577,7 @@ export function createV1Router(deps: V1RouterDeps): Router {
       ) {
         const retryAfterSec = Math.max(
           1,
-          Math.ceil(
-            (READY_TOGGLE_COOLDOWN_MS - (now - existingRider.lastReadyToggleAtMs)) / 1000,
-          ),
+          Math.ceil((READY_TOGGLE_COOLDOWN_MS - (now - existingRider.lastReadyToggleAtMs)) / 1000),
         );
         res.setHeader("Retry-After", String(retryAfterSec));
         res.status(429).json({
@@ -1648,8 +1648,7 @@ export function createV1Router(deps: V1RouterDeps): Router {
       }
     }
 
-    const explicitOriginChange =
-      Boolean(parsed.data.origin) && nextOrigin !== existingRider.origin;
+    const explicitOriginChange = Boolean(parsed.data.origin) && nextOrigin !== existingRider.origin;
     const carChanged = parsed.data.carPosition !== undefined;
     if (carChanged && parsed.data.carPosition !== null) {
       const canSetCar =
@@ -1724,7 +1723,11 @@ export function createV1Router(deps: V1RouterDeps): Router {
     };
 
     const recomputed = transitChanged ? recomputeSyncFields(baseUpdated, snapshot, clock) : null;
-    if (requestedReadyMode === "CATCH_NEXT" && session.riders.length >= 2 && !recomputed?.itinerary) {
+    if (
+      requestedReadyMode === "CATCH_NEXT" &&
+      session.riders.length >= 2 &&
+      !recomputed?.itinerary
+    ) {
       res.status(409).json({ error: "No later train connects with the group right now." });
       return;
     }
@@ -2184,9 +2187,7 @@ export function createV1Router(deps: V1RouterDeps): Router {
       originStationId: typeof rider.origin,
     ): string | null => {
       const tripLineId =
-        leg?.lineId ??
-        index.routeById.get(index.tripById.get(tripId)?.routeId ?? "")?.lineId ??
-        "";
+        leg?.lineId ?? index.routeById.get(index.tripById.get(tripId)?.routeId ?? "")?.lineId ?? "";
       const targetLeg =
         leg && leg.tripId === tripId
           ? leg

@@ -1,14 +1,17 @@
 "use client";
 
-import { Settings } from "lucide-react";
+import { Bell, Settings } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 
-import { useActiveSync } from "@/lib/preferences";
+import { useActiveSync, useClockNowMs, usePreferences } from "@/lib/preferences";
 import {
+  PREVIOUS_NOTIFICATION_ROUTE_STORAGE_KEY,
   readStoredPreviousRoute,
+  resolveNotificationBellHref,
   resolveSettingsGearHref,
+  shouldRecordPreviousNotificationRoute,
   shouldRecordPreviousRoute,
   writeStoredPreviousRoute,
 } from "@/lib/settings-navigation";
@@ -23,7 +26,8 @@ const NAV_ITEMS: ReadonlyArray<{ href: string; label: string; desktopOnly?: bool
   { href: "/plan", label: "Plan" },
   { href: "/departures", label: "Departures" },
   { href: "/map", label: "Map" },
-  { href: "/alerts", label: "Alerts" },
+  { href: "/alerts", label: "Advisories" },
+  { href: "/notifications", label: "Alerts", desktopOnly: true },
   { href: "/settings", label: "Settings", desktopOnly: true },
 ];
 
@@ -33,7 +37,8 @@ function mobileRouteTitle(pathname: string): string {
   if (pathname === "/departures") return "Departures";
   if (pathname === "/stations" || pathname.startsWith("/stations/")) return "Stations";
   if (pathname === "/map") return "Map";
-  if (pathname === "/alerts") return "Alerts";
+  if (pathname === "/alerts") return "Advisories";
+  if (pathname === "/notifications" || pathname.startsWith("/notifications/")) return "Alerts";
   if (pathname === "/settings") return "Settings";
   if (pathname === "/privacy") return "Privacy";
   if (pathname === "/terms") return "Terms";
@@ -50,15 +55,27 @@ function isRouteActive(pathname: string, href: string): boolean {
 export function Header() {
   const pathname = usePathname() ?? "/";
   const activeSync = useActiveSync();
+  const nowMs = useClockNowMs();
+  const { hydrated, stopAlarms } = usePreferences();
   const [scrolled, setScrolled] = useState(false);
   const [previousRoute, setPreviousRoute] = useState<string | null>(null);
+  const [previousNotifRoute, setPreviousNotifRoute] = useState<string | null>(null);
   const syncHref = activeSync ? `/sync/${activeSync.code}` : "/sync";
   const isSettingsPage = pathname === "/settings" || pathname.startsWith("/settings/");
+  const isNotificationsPage =
+    pathname === "/notifications" || pathname.startsWith("/notifications/");
   const settingsGearHref = resolveSettingsGearHref(pathname, previousRoute);
+  const notificationBellHref = resolveNotificationBellHref(pathname, previousNotifRoute);
+
+  const validActiveSync = hydrated && activeSync && (nowMs <= 0 || activeSync.expiresAtMs > nowMs);
+  const hasUpcomingAlerts =
+    hydrated &&
+    (stopAlarms.some((alarm) => alarm.state === "ARMED" || alarm.state === "FIRED") ||
+      Boolean(validActiveSync));
 
   useEffect(() => {
+    const fullRoute = `${window.location.pathname}${window.location.search}`;
     if (shouldRecordPreviousRoute(pathname)) {
-      const fullRoute = `${window.location.pathname}${window.location.search}`;
       const routeToSave = shouldRecordPreviousRoute(fullRoute) ? fullRoute : pathname;
       setPreviousRoute(routeToSave);
       writeStoredPreviousRoute(window.sessionStorage, routeToSave);
@@ -66,6 +83,26 @@ export function Header() {
       const stored = readStoredPreviousRoute(window.sessionStorage);
       if (stored) {
         setPreviousRoute(stored);
+      }
+    }
+
+    if (shouldRecordPreviousNotificationRoute(pathname)) {
+      const routeToSave = shouldRecordPreviousNotificationRoute(fullRoute) ? fullRoute : pathname;
+      setPreviousNotifRoute(routeToSave);
+      writeStoredPreviousRoute(
+        window.sessionStorage,
+        routeToSave,
+        PREVIOUS_NOTIFICATION_ROUTE_STORAGE_KEY,
+        shouldRecordPreviousNotificationRoute,
+      );
+    } else {
+      const stored = readStoredPreviousRoute(
+        window.sessionStorage,
+        PREVIOUS_NOTIFICATION_ROUTE_STORAGE_KEY,
+        shouldRecordPreviousNotificationRoute,
+      );
+      if (stored) {
+        setPreviousNotifRoute(stored);
       }
     }
   }, [pathname]);
@@ -95,6 +132,7 @@ export function Header() {
           <nav className={styles.desktopNav} aria-label="Primary">
             {NAV_ITEMS.map((item) => {
               const active = isRouteActive(pathname, item.href);
+              const showDot = item.href === "/notifications" && hasUpcomingAlerts;
               return (
                 <Link
                   key={item.href}
@@ -104,7 +142,8 @@ export function Header() {
                     item.desktopOnly ? styles.navLinkDesktopOnly : ""
                   }`}
                 >
-                  {item.label}
+                  <span>{item.label}</span>
+                  {showDot && <span className={styles.navAlertDot} aria-hidden="true" />}
                 </Link>
               );
             })}
@@ -113,19 +152,40 @@ export function Header() {
 
         <div className={styles.headerRight}>
           <FreshnessPill />
-          <Link
-            href={settingsGearHref}
-            aria-label={isSettingsPage ? "Back from settings" : "Settings"}
-            aria-current={isSettingsPage ? "page" : undefined}
-            className={`${styles.settingsGearLink} ${
-              isSettingsPage ? styles.settingsGearActive : ""
-            }`}
-          >
-            <span className={styles.settingsGearBox}>
-              <Settings size={20} strokeWidth={1.5} aria-hidden="true" />
-            </span>
-          </Link>
-          <ThemeToggle />
+          <div className={styles.headerIconGroup}>
+            <Link
+              href={notificationBellHref}
+              aria-label={
+                isNotificationsPage
+                  ? "Back from alerts"
+                  : hasUpcomingAlerts
+                    ? "Alerts, active reminders"
+                    : "Alerts"
+              }
+              aria-current={isNotificationsPage ? "page" : undefined}
+              className={`${styles.settingsGearLink} ${
+                isNotificationsPage ? styles.settingsGearActive : ""
+              }`}
+            >
+              <span className={styles.settingsGearBox}>
+                <Bell size={20} strokeWidth={1.5} aria-hidden="true" />
+                {hasUpcomingAlerts && <span className={styles.headerBellDot} aria-hidden="true" />}
+              </span>
+            </Link>
+            <Link
+              href={settingsGearHref}
+              aria-label={isSettingsPage ? "Back from settings" : "Settings"}
+              aria-current={isSettingsPage ? "page" : undefined}
+              className={`${styles.settingsGearLink} ${
+                isSettingsPage ? styles.settingsGearActive : ""
+              }`}
+            >
+              <span className={styles.settingsGearBox}>
+                <Settings size={20} strokeWidth={1.5} aria-hidden="true" />
+              </span>
+            </Link>
+            <ThemeToggle />
+          </div>
         </div>
       </div>
     </header>

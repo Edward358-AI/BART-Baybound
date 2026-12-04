@@ -183,11 +183,15 @@ interface AlarmRegistration {
 export interface SyncPushCategories {
   critical: boolean;
   updates: boolean;
+  boarding?: boolean;
+  transfer?: boolean;
 }
 
 export const DEFAULT_SYNC_PUSH_CATEGORIES: SyncPushCategories = {
   critical: true,
   updates: true,
+  boarding: true,
+  transfer: true,
 };
 
 function normalizeSyncPushCategories(raw: unknown): SyncPushCategories {
@@ -198,6 +202,8 @@ function normalizeSyncPushCategories(raw: unknown): SyncPushCategories {
   return {
     critical: typeof obj.critical === "boolean" ? obj.critical : true,
     updates: typeof obj.updates === "boolean" ? obj.updates : true,
+    boarding: typeof obj.boarding === "boolean" ? obj.boarding : true,
+    transfer: typeof obj.transfer === "boolean" ? obj.transfer : true,
   };
 }
 
@@ -850,6 +856,20 @@ export class WebPushService {
       }
 
       if (critical ? !watcher.syncCategories.critical : !watcher.syncCategories.updates) {
+        continue;
+      }
+      if (
+        evt.event === "RIDER_PROGRESS" &&
+        evt.pushSubKind === "BOARDING_10M" &&
+        watcher.syncCategories.boarding === false
+      ) {
+        continue;
+      }
+      if (
+        evt.event === "RIDER_PROGRESS" &&
+        evt.pushSubKind === "TRANSFER_10M" &&
+        watcher.syncCategories.transfer === false
+      ) {
         continue;
       }
 

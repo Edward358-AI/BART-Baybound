@@ -77,6 +77,11 @@ import {
   readStoredRiderToken,
   writeStoredRiderCredentials,
 } from "@/lib/sync-storage";
+import {
+  clearSyncAlertOverrides,
+  readSyncAlertOverrides,
+  resolveEffectiveSyncCategories,
+} from "@/lib/upcoming-alerts";
 import type { SyncSession } from "@/lib/types";
 import { useSyncAvailabilityCheck } from "@/lib/use-sync-check";
 
@@ -241,13 +246,16 @@ export function SyncRoomView({ code }: { code: string }) {
       typeof Notification !== "undefined" &&
       Notification.permission === "granted"
     ) {
-      void registerSyncPush(normalized, myRiderId, {
-        requestPermission: false,
-        syncCategories: {
-          critical: notificationPrefs.syncCritical,
-          updates: notificationPrefs.syncUpdates,
-        },
-      });
+      const effective = resolveEffectiveSyncCategories(
+        notificationPrefs,
+        readSyncAlertOverrides(normalized),
+      );
+      if (effective.critical || effective.updates || effective.boarding || effective.transfer) {
+        void registerSyncPush(normalized, myRiderId, {
+          requestPermission: false,
+          syncCategories: effective,
+        });
+      }
     }
   }, [
     hydrated,
@@ -858,6 +866,7 @@ export function SyncRoomView({ code }: { code: string }) {
     }
     clearStoredRiderCredentials(normalized);
     clearStoredSyncSession(normalized);
+    clearSyncAlertOverrides(normalized);
     clearActiveSync(normalized);
     showToast("Left sync");
     router.push("/sync");

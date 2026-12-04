@@ -997,5 +997,37 @@ describe("WebPushService", () => {
       reasons: [{ riderId: "rider-2", kind: "TRIP_CANCELED", message: "Canceled" }],
     });
     expect(sent.map((s) => s.endpoint.split("/").pop())).toEqual(["crit-only"]);
+
+    // Per-alert toggles (boarding: false, transfer: true) suppress BOARDING_10M while allowing TRANSFER_10M and BROKEN
+    reloaded.registerSyncWatcher({
+      code: "CAT001",
+      riderId: "rider-1",
+      subscription: makeSubscription("no-board"),
+      syncCategories: { critical: true, updates: true, boarding: false, transfer: true },
+      expiresAtMs: nowMs + 600_000,
+    });
+    sent.length = 0;
+    await reloaded.notifySyncEvent({
+      event: "RIDER_PROGRESS",
+      code: "CAT001",
+      session,
+      itinerary: null,
+      targetRiderId: "rider-1",
+      pushSubKind: "BOARDING_10M",
+      changeSummary: "Board in 10 min",
+    });
+    expect(sent.map((s) => s.endpoint.split("/").pop())).toEqual(["crit-only"]);
+
+    sent.length = 0;
+    await reloaded.notifySyncEvent({
+      event: "RIDER_PROGRESS",
+      code: "CAT001",
+      session,
+      itinerary: null,
+      targetRiderId: "rider-1",
+      pushSubKind: "TRANSFER_10M",
+      changeSummary: "Transfer in 10 min",
+    });
+    expect(sent.map((s) => s.endpoint.split("/").pop())).toEqual(["crit-only", "no-board"]);
   });
 });
