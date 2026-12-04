@@ -10,11 +10,12 @@ import styles from "./Controls.module.css";
 export interface SegmentedOption<T extends string> {
   value: T;
   label: string;
+  disabled?: boolean;
 }
 
 export interface SegmentedControlProps<T extends string> {
   options: readonly SegmentedOption<T>[];
-  value: T;
+  value: T | null;
   onChange: (value: T) => void;
   ariaLabel: string;
   disabled?: boolean;
@@ -35,16 +36,17 @@ export function SegmentedControl<T extends string>({
   return (
     <div className={`${styles.segmentedTrack} ${className}`} role="tablist" aria-label={ariaLabel}>
       {options.map((option) => {
-        const active = option.value === value;
+        const active = value !== null && option.value === value;
+        const optionDisabled = disabled || Boolean(option.disabled);
         return (
           <button
             key={option.value}
             type="button"
             role="tab"
             aria-selected={active}
-            disabled={disabled}
+            disabled={optionDisabled}
             onClick={() => {
-              if (!disabled && !active) onChange(option.value);
+              if (!optionDisabled && !active) onChange(option.value);
             }}
             className={`${styles.segmentOption} ${active ? styles.segmentOptionActive : ""}`}
           >

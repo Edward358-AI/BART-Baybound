@@ -1,6 +1,7 @@
 "use client";
 
 import type { StationId } from "@tidebound/bart-data";
+import { toServiceClock } from "@tidebound/bart-math";
 import { STOP_ALARM_LIMIT_COPY } from "@tidebound/bart-ui";
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -14,22 +15,24 @@ import { getStationName } from "@/lib/bart-static";
 import { formatClockTime } from "@/lib/format";
 import { useLiveData } from "@/lib/live-data";
 import { SAMPLE_DATA_ONLY } from "@/lib/mock-data";
-import { usePreferences } from "@/lib/preferences";
+import { useClockNowMs, usePreferences } from "@/lib/preferences";
 import {
   detectPushEnvironment,
   registerAlarmPush,
   unregisterAlarmPush,
   type PushEnvironment,
 } from "@/lib/push";
+import {
+  isStopAlarmLeadSelectable,
+  resolveAvailableLeadMinutes,
+  STOP_ALARM_LEAD_OPTIONS,
+  type StopAlarmLeadMinutes,
+} from "@/lib/stop-alarm-logic";
 import type { TrackedTrain } from "@/lib/types";
 
 import styles from "./StopAlarmCard.module.css";
 
-const LEAD_OPTIONS = [
-  { value: "1", label: "1 min" },
-  { value: "2", label: "2 min" },
-  { value: "5", label: "5 min" },
-] as const;
+type LeadOptionValue = `${StopAlarmLeadMinutes}`;
 
 export interface StopAlarmCardProps {
   train: TrackedTrain;
@@ -55,6 +58,7 @@ export function StopAlarmCard({
     notificationPrefs,
   } = usePreferences();
   const { offline } = useLiveData();
+  const nowMs = useClockNowMs();
   const timePrefix = offline ? "~" : "";
   const [pushEnv, setPushEnv] = useState<PushEnvironment>("unsupported");
 
@@ -96,18 +100,35 @@ export function StopAlarmCard({
 
   const baseArrivalSec = selectedStop?.arrivalSec ?? 18 * 3600 + 17 * 60;
   const arrivalSec = baseArrivalSec + simulatedShiftSec;
-  const alarmSec = arrivalSec - leadMinutes * 60;
   const isArmed = Boolean(existingAlarm);
+  const isPreview = previewDelayShiftSec !== undefined || previewState !== undefined;
+  const nowSec =
+    !isPreview && !SAMPLE_DATA_ONLY && nowMs > 0 ? toServiceClock(new Date(nowMs)).timeSec : null;
+  const resolvedLead: StopAlarmLeadMinutes | null = isArmed
+    ? leadMinutes
+    : resolveAvailableLeadMinutes(arrivalSec, leadMinutes, nowSec);
+  const activeLead = resolvedLead ?? leadMinutes;
+  const alarmSec = arrivalSec - activeLead * 60;
+  const leadOptions = useMemo(
+    () =>
+      STOP_ALARM_LEAD_OPTIONS.map((mins) => ({
+        value: String(mins) as LeadOptionValue,
+        label: `${mins} min`,
+        disabled: !isStopAlarmLeadSelectable(arrivalSec, mins, nowSec),
+      })),
+    [arrivalSec, nowSec],
+  );
   const movedByDelay = simulatedShiftSec >= 60;
   const showPreviewDelayButton = SAMPLE_DATA_ONLY || previewDelayShiftSec !== undefined;
 
   const handleArm = () => {
+    if (resolvedLead === null) return;
     armStopAlarm({
       tripId: train.tripId,
       lineId: train.lineId,
       headsign: train.headsign,
       stationId: resolvedStopId,
-      leadMinutes,
+      leadMinutes: resolvedLead,
       arrivalSec,
       delaySec: train.delaySec + simulatedShiftSec,
       alarmSec,
@@ -122,7 +143,7 @@ export function StopAlarmCard({
         {
           tripId: train.tripId,
           stationId: resolvedStopId,
-          leadMinutes,
+          leadMinutes: resolvedLead,
           lineId: train.lineId,
           headsign: train.headsign,
           arrivalSec,
@@ -203,28 +224,34 @@ export function StopAlarmCard({
         </span>
         <SegmentedControl
           ariaLabel="Alert lead time"
-          options={LEAD_OPTIONS}
-          value={String(leadMinutes) as "1" | "2" | "5"}
+          options={leadOptions}
+          value={resolvedLead !== null ? (String(resolvedLead) as LeadOptionValue) : null}
           onChange={(val) => {
             leadTouchedRef.current = true;
-            setLeadMinutes(Number(val) as 1 | 2 | 5);
+            setLeadMinutes(Number(val) as StopAlarmLeadMinutes);
           }}
         />
       </div>
 
       <div className={styles.timeReadout}>
         <p className="type-heading tnum">
-          Alarm at{" "}
-          <ChangedValue changed={movedByDelay} triggerKey={simulatedShiftSec}>
-            {timePrefix}
-            {formatClockTime(alarmSec)}
-          </ChangedValue>
+          {resolvedLead === null ? (
+            "Alarm time passed"
+          ) : (
+            <>
+              Alarm at{" "}
+              <ChangedValue changed={movedByDelay} triggerKey={simulatedShiftSec}>
+                {timePrefix}
+                {formatClockTime(alarmSec)}
+              </ChangedValue>
+            </>
+          )}
         </p>
         <p className="type-small tnum" style={{ color: "var(--text-2)" }}>
           Arrives {timePrefix}
           {formatClockTime(arrivalSec)}
         </p>
-        {movedByDelay && (
+        {movedByDelay && resolvedLead !== null && (
           <p className="type-small" style={{ color: "var(--signal-attention)" }}>
             Train running {Math.round(simulatedShiftSec / 60)} min late. Alarm moved to{" "}
             {formatClockTime(alarmSec)}.
@@ -247,7 +274,11 @@ export function StopAlarmCard({
             Cancel alarm
           </Button>
         ) : (
-          <Button variant="primary" onClick={handleArm} disabled={selectableStops.length === 0}>
+          <Button
+            variant="primary"
+            onClick={handleArm}
+            disabled={selectableStops.length === 0 || resolvedLead === null}
+          >
             Set alarm
           </Button>
         )}

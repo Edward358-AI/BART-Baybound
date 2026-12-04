@@ -78,12 +78,12 @@
   transition: color var(--dur-1) var(--ease-out);
 }
 
-.segmentOption:hover {
+.segmentOption:not(:disabled):hover {
   color: var(--text-1);
 }
 
 .segmentOption:disabled {
-  opacity: 0.55;
+  opacity: 0.45;
   cursor: not-allowed;
 }
 
@@ -91,7 +91,7 @@
   color: var(--inverse-text);
 }
 
-.segmentOptionActive:hover {
+.segmentOptionActive:not(:disabled):hover {
   color: var(--inverse-text);
 }
 
