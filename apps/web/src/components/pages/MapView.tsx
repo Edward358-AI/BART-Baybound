@@ -767,26 +767,26 @@ export function MapView() {
               No service
             </span>
             <span className={styles.mapKeyItem}>
-              <svg width="14" height="14" viewBox="-7 -7 14 14" aria-hidden="true">
-                <circle r="6" fill="var(--surface-2)" stroke="var(--text-1)" strokeWidth="1" />
-                <polygon points="0,-4.2 2.1,-1.1 -2.1,-1.1" fill="var(--text-1)" />
-                <polygon points="0,4.2 2.1,1.1 -2.1,1.1" fill="var(--text-1)" />
+              <svg width="16" height="16" viewBox="-8 -8 16 16" aria-hidden="true">
+                <circle r="7" fill="var(--surface-2)" stroke="var(--text-1)" strokeWidth="1" />
+                <polygon points="0,-4.9 2.5,-1.3 -2.5,-1.3" fill="var(--text-1)" />
+                <polygon points="0,4.9 2.5,1.3 -2.5,1.3" fill="var(--text-1)" />
                 <line
-                  x1="3.6"
-                  y1="-3.6"
-                  x2="-3.6"
-                  y2="3.6"
+                  x1="4.2"
+                  y1="-4.2"
+                  x2="-4.2"
+                  y2="4.2"
                   stroke="var(--surface-2)"
-                  strokeWidth="2.1"
+                  strokeWidth="2.4"
                   strokeLinecap="butt"
                 />
                 <line
-                  x1="4"
-                  y1="-4"
-                  x2="-4"
-                  y2="4"
+                  x1="4.7"
+                  y1="-4.7"
+                  x2="-4.7"
+                  y2="4.7"
                   stroke="var(--text-1)"
-                  strokeWidth="1.2"
+                  strokeWidth="1.3"
                   strokeLinecap="round"
                 />
               </svg>

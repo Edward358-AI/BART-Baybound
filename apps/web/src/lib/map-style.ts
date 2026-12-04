@@ -471,7 +471,7 @@ export function buildMapStyle(
       filter: ["in", ["get", "id"], ["literal", [...elevatorStationIds]]],
       layout: {
         "icon-image": elevatorBadgeId(t.surface2, t.text1),
-        "icon-offset": [7, -7],
+        "icon-offset": [8, -8],
         "icon-allow-overlap": true,
         "icon-ignore-placement": true,
       },

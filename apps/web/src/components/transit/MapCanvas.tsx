@@ -309,9 +309,9 @@ function resolveMissingMapImage(m: MapLibreMap, id: string) {
   }
 }
 
-/** 14 px circular elevator badge with centered up/down triangles and top-right to bottom-left slash. */
+/** 18 px circular elevator badge with centered up/down triangles and top-right to bottom-left slash. */
 function drawElevatorBadge(fill: string, stroke: string) {
-  const box = 16;
+  const box = 20;
   const ratio = Math.max(2, Math.ceil(window.devicePixelRatio || 1));
   const canvas = document.createElement("canvas");
   canvas.width = box * ratio;
@@ -321,45 +321,45 @@ function drawElevatorBadge(fill: string, stroke: string) {
   ctx.scale(ratio, ratio);
   ctx.translate(box / 2, box / 2);
 
-  // Outer 14 px badge circle with 1 px ring
+  // Outer 18 px badge circle with 1.15 px ring
   ctx.beginPath();
-  ctx.arc(0, 0, 6.5, 0, Math.PI * 2);
+  ctx.arc(0, 0, 8.5, 0, Math.PI * 2);
   ctx.fillStyle = fill;
   ctx.fill();
-  ctx.lineWidth = 1;
+  ctx.lineWidth = 1.15;
   ctx.strokeStyle = stroke;
   ctx.stroke();
 
   // Centered up + down elevator triangles
   ctx.fillStyle = stroke;
   ctx.beginPath();
-  ctx.moveTo(0, -4.5);
-  ctx.lineTo(2.3, -1.2);
-  ctx.lineTo(-2.3, -1.2);
+  ctx.moveTo(0, -5.8);
+  ctx.lineTo(3, -1.5);
+  ctx.lineTo(-3, -1.5);
   ctx.closePath();
   ctx.fill();
 
   ctx.beginPath();
-  ctx.moveTo(0, 4.5);
-  ctx.lineTo(2.3, 1.2);
-  ctx.lineTo(-2.3, 1.2);
+  ctx.moveTo(0, 5.8);
+  ctx.lineTo(3, 1.5);
+  ctx.lineTo(-3, 1.5);
   ctx.closePath();
   ctx.fill();
 
   // Top-right to bottom-left "no" diagonal slash with a thin halo cutout so
   // the triangles read cleanly and don't fuse into the diagonal stroke.
   ctx.beginPath();
-  ctx.moveTo(3.8, -3.8);
-  ctx.lineTo(-3.8, 3.8);
-  ctx.lineWidth = 2.3;
+  ctx.moveTo(5, -5);
+  ctx.lineTo(-5, 5);
+  ctx.lineWidth = 2.8;
   ctx.lineCap = "butt";
   ctx.strokeStyle = fill;
   ctx.stroke();
 
   ctx.beginPath();
-  ctx.moveTo(4.2, -4.2);
-  ctx.lineTo(-4.2, 4.2);
-  ctx.lineWidth = 1.25;
+  ctx.moveTo(5.5, -5.5);
+  ctx.lineTo(-5.5, 5.5);
+  ctx.lineWidth = 1.5;
   ctx.lineCap = "round";
   ctx.strokeStyle = stroke;
   ctx.stroke();
