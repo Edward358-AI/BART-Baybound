@@ -117,8 +117,9 @@ pnpm --filter @tidebound/bart-data check-schedule   # which file BART's link poi
    until the maintainer reviews and approves** (the only exception is a standalone
    `TASKS.md`-only claim commit when your branch has nothing else waiting to land). Once
    approved, push a fast-forward to `origin/main` (see "Two agents, two worktrees"). There are
-   no pull requests. Commit subjects follow the pattern `Phase 2: <what>`. Don't commit `.env`
-   (it holds the real `BART_API_KEY`).
+   no pull requests. Commit subjects follow the pattern `Phase 2: <what>`. Commits by Neon
+   (Antigravity) end with `Co-Authored-By: Google Antigravity <noreply@google.com>`. Don't commit
+   `.env` (it holds the real `BART_API_KEY`).
 7. **Keep all context and documentation current.** Whenever you finish a phase, make a
    major feature change, add/modify APIs or socket events, fix a non-trivial bug, or refactor
    architecture/files, update **every affected doc in the same commit** so a cold-start agent
