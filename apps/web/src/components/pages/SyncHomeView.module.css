@@ -91,6 +91,92 @@
   gap: 12px;
 }
 
+.bufferField {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.bufferHeader {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.bufferSteppers {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.stepperCol {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.stepperBox {
+  display: flex;
+  align-items: stretch;
+  height: 44px;
+  border-radius: var(--radius-control);
+  background-color: var(--surface-1);
+  border: 1px solid var(--border-control);
+  overflow: hidden;
+  transition: border-color var(--dur-1) var(--ease-out);
+}
+
+.stepperBox:focus-within {
+  border-color: var(--text-1);
+  outline: 2px solid var(--text-1);
+  outline-offset: 2px;
+}
+
+.stepperBtn {
+  width: 38px;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-2);
+  transition:
+    color var(--dur-1) var(--ease-out),
+    background-color var(--dur-1) var(--ease-out);
+}
+
+.stepperBtn:hover:not(:disabled) {
+  color: var(--text-1);
+  background-color: var(--surface-3);
+}
+
+.stepperBtn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.stepperInput {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  background: transparent;
+  color: var(--text-1);
+  font-size: 16px;
+  line-height: 24px;
+  font-weight: 500;
+  text-align: center;
+  outline: none;
+  appearance: textfield;
+  -moz-appearance: textfield;
+}
+
+.stepperInput::-webkit-inner-spin-button,
+.stepperInput::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
 .panelAction {
   padding-top: 4px;
   display: flex;

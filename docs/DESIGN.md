@@ -838,8 +838,8 @@ to `92dvh`, snap back to default height, or swipe down to dismiss).
      - Where are you going? (optional station).
      - "More options" disclosure, containing:
        - Meeting station (optional, sent as `nexusHint`).
-       - Buffer at the meeting station (default from `DEFAULT_SYNC_PADDING`, for example
-         "5–8 min").
+       - Buffer at the meeting station: paired Min/Max numeric counter steppers (`−` / numeric
+         input / `+`, default from `DEFAULT_SYNC_PADDING`, `5–8 min`, clamped `0 <= min <= max <= 60`).
      - Primary button: "Start a sync".
    - **Join with a code:** a six-character code input. Once the code is valid, it shows
      Your station and Your name, then "Join".

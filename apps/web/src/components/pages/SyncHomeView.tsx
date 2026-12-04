@@ -2,7 +2,7 @@
 
 import type { StationId } from "@tidebound/bart-data";
 import { DEFAULT_SYNC_PADDING, type SyncPadding } from "@tidebound/bart-math";
-import { ChevronDown, ChevronUp } from "lucide-react";
+import { ChevronDown, ChevronUp, Minus, Plus } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -27,6 +27,13 @@ import { writeStoredSyncSession } from "@/lib/offline-store";
 import { useActiveSync, usePreferences } from "@/lib/preferences";
 import { unregisterSyncPush } from "@/lib/push";
 import {
+  clampSyncPadding,
+  SYNC_PADDING_MAX_CAP,
+  SYNC_PADDING_MAX_LIMIT,
+  SYNC_PADDING_MIN_CAP,
+  SYNC_PADDING_MIN_LIMIT,
+} from "@/lib/sync-padding";
+import {
   clearStoredRiderCredentials,
   readStoredRiderId,
   readStoredRiderToken,
@@ -36,14 +43,6 @@ import type { SyncSession } from "@/lib/types";
 import { useSyncAvailabilityCheck } from "@/lib/use-sync-check";
 
 import styles from "./SyncHomeView.module.css";
-
-function parsePaddingLabel(raw: string): SyncPadding {
-  const m = /(\d+)\D+(\d+)/.exec(raw);
-  if (!m) return { ...DEFAULT_SYNC_PADDING };
-  const minMinutes = Math.max(0, Math.min(30, Number(m[1])));
-  const maxMinutes = Math.max(1, minMinutes, Math.min(60, Number(m[2])));
-  return { minMinutes, maxMinutes };
-}
 
 export function SyncHomeView() {
   const router = useRouter();
@@ -57,9 +56,11 @@ export function SyncHomeView() {
   const [startDest, setStartDest] = useState<StationId | null>("EMBR");
   const [moreOpen, setMoreOpen] = useState(false);
   const [nexusHint, setNexusHint] = useState<StationId | null>(null);
-  const [paddingLabel, setPaddingLabel] = useState(
-    `${DEFAULT_SYNC_PADDING.minMinutes}–${DEFAULT_SYNC_PADDING.maxMinutes} min`,
-  );
+  const [padding, setPadding] = useState<SyncPadding>(() => ({ ...DEFAULT_SYNC_PADDING }));
+  const [draftPadding, setDraftPadding] = useState<{ min: string | null; max: string | null }>({
+    min: null,
+    max: null,
+  });
   const [startError, setStartError] = useState<string | null>(null);
   const [startBusy, setStartBusy] = useState(false);
 
@@ -150,7 +151,7 @@ export function SyncHomeView() {
         label: startName.trim() || undefined,
         destination: startDest ?? undefined,
         nexusHint: nexusHint ?? undefined,
-        padding: parsePaddingLabel(paddingLabel),
+        padding,
       });
       writeStoredRiderCredentials(res.session.code, res.riderId, res.riderToken);
       writeStoredSyncSession(res.session);
@@ -324,11 +325,125 @@ export function SyncHomeView() {
                   onSelect={(id) => setNexusHint(id)}
                 />
 
-                <TextInput
-                  label="Buffer at meeting station"
-                  value={paddingLabel}
-                  onChange={(e) => setPaddingLabel(e.target.value)}
-                />
+                <div className={styles.bufferField}>
+                  <div className={styles.bufferHeader}>
+                    <span className="type-small" style={{ color: "var(--text-2)" }}>
+                      Buffer at meeting station
+                    </span>
+                    <span className="type-small-strong tnum" style={{ color: "var(--text-1)" }}>
+                      {padding.minMinutes}–{padding.maxMinutes} min
+                    </span>
+                  </div>
+
+                  <div className={styles.bufferSteppers}>
+                    {(
+                      [
+                        {
+                          key: "min",
+                          label: "Min",
+                          value: padding.minMinutes,
+                          minLimit: SYNC_PADDING_MIN_LIMIT,
+                          maxCap: SYNC_PADDING_MIN_CAP,
+                        },
+                        {
+                          key: "max",
+                          label: "Max",
+                          value: padding.maxMinutes,
+                          minLimit: SYNC_PADDING_MAX_LIMIT,
+                          maxCap: SYNC_PADDING_MAX_CAP,
+                        },
+                      ] as const
+                    ).map(({ key, label, value, minLimit, maxCap }) => {
+                      const draftVal = draftPadding[key];
+                      const commit = (raw: string) => {
+                        setDraftPadding((prev) => ({ ...prev, [key]: null }));
+                        const parsed = Number.parseInt(raw, 10);
+                        if (Number.isNaN(parsed)) return;
+                        setPadding((cur) =>
+                          clampSyncPadding(
+                            key === "min" ? parsed : cur.minMinutes,
+                            key === "max" ? parsed : cur.maxMinutes,
+                            key,
+                          ),
+                        );
+                      };
+                      const stepBy = (delta: number) => {
+                        setDraftPadding((prev) => ({ ...prev, [key]: null }));
+                        setPadding((cur) =>
+                          clampSyncPadding(
+                            key === "min" ? cur.minMinutes + delta : cur.minMinutes,
+                            key === "max" ? cur.maxMinutes + delta : cur.maxMinutes,
+                            key,
+                          ),
+                        );
+                      };
+
+                      return (
+                        <div key={key} className={styles.stepperCol}>
+                          <label
+                            htmlFor={`sync-buffer-${key}`}
+                            className="type-micro"
+                            style={{ color: "var(--text-3)" }}
+                          >
+                            {label}
+                          </label>
+                          <div className={styles.stepperBox}>
+                            <button
+                              type="button"
+                              className={styles.stepperBtn}
+                              aria-label={`Decrease ${label.toLowerCase()} buffer`}
+                              disabled={value <= minLimit}
+                              onClick={() => stepBy(-1)}
+                            >
+                              <Minus size={16} strokeWidth={1.75} aria-hidden="true" />
+                            </button>
+                            <input
+                              id={`sync-buffer-${key}`}
+                              type="number"
+                              inputMode="numeric"
+                              min={minLimit}
+                              max={maxCap}
+                              step={1}
+                              value={draftVal ?? String(value)}
+                              className={`${styles.stepperInput} tnum`}
+                              aria-label={`${label} buffer minutes`}
+                              onChange={(e) => {
+                                const cleaned = e.target.value.replace(/\D/g, "");
+                                setDraftPadding((prev) => ({ ...prev, [key]: cleaned }));
+                                if (cleaned !== "") {
+                                  const parsed = Number.parseInt(cleaned, 10);
+                                  if (
+                                    !Number.isNaN(parsed) &&
+                                    parsed >= minLimit &&
+                                    parsed <= maxCap
+                                  ) {
+                                    setPadding((cur) =>
+                                      clampSyncPadding(
+                                        key === "min" ? parsed : cur.minMinutes,
+                                        key === "max" ? parsed : cur.maxMinutes,
+                                        key,
+                                      ),
+                                    );
+                                  }
+                                }
+                              }}
+                              onBlur={(e) => commit(e.target.value)}
+                            />
+                            <button
+                              type="button"
+                              className={styles.stepperBtn}
+                              aria-label={`Increase ${label.toLowerCase()} buffer`}
+                              disabled={value >= maxCap}
+                              onClick={() => stepBy(1)}
+                            >
+                              <Plus size={16} strokeWidth={1.75} aria-hidden="true" />
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
               </div>
             )}
           </div>
