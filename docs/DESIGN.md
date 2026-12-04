@@ -37,11 +37,11 @@ motion shows what just changed in the live data.
 
 ## 2. What we take from each reference
 
-| Reference         | Take                                                                                                                                                                                                                                                                                               | Leave                                                                                                       |
-| ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| **vercel.com**    | True-black ground with `#EDEDED` text and almost no color. Crisp 1px structural borders. Pill buttons: filled primary, outlined secondary, never more than two together. A quiet text nav. A hairline-ruled strip at the top of `/`.                                                                | The SaaS marketing hero, ambient hero glows, and customer-logo strip (ours shows live line status instead). |
+| Reference         | Take                                                                                                                                                                                                                                                                                                                                                          | Leave                                                                                                       |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| **vercel.com**    | True-black ground with `#EDEDED` text and almost no color. Crisp 1px structural borders. Pill buttons: filled primary, outlined secondary, never more than two together. A quiet text nav. A hairline-ruled strip at the top of `/`.                                                                                                                          | The SaaS marketing hero, ambient hero glows, and customer-logo strip (ours shows live line status instead). |
 | **tailscale.com** | Real product UI as the showpiece instead of illustrations. Status written as dot plus word in a table ("● Online"). In a row of options, only the active one gets a solid fill. Large rounded containers that pair copy with a working piece of UI. A thin utility strip above the header for timely notices. Shape-coded markers (triangle, circle, square). | The warm-grey background, the centered hero, monospace uppercase text, colored per-tab icons.               |
-| **x.company**     | Lots of empty black. UI elements arrive with a long, soft ease-out and small travel.                                                                                                                                                                                                               | The uppercase nav and the asymmetric photo-tile collage. We have no photography; our "tiles" are live data. |
+| **x.company**     | Lots of empty black. UI elements arrive with a long, soft ease-out and small travel.                                                                                                                                                                                                                                                                          | The uppercase nav and the asymmetric photo-tile collage. We have no photography; our "tiles" are live data. |
 
 ## 3. Logo (locked 2026-12-02)
 
@@ -93,22 +93,22 @@ There are two themes. **Dark is the default for everyone.** Light is a choice th
 
 ### Dark theme (default): ground, surfaces, borders, text
 
-| Token              | Hex              | Use                                                                                          | Contrast                               |
-| ------------------ | ---------------- | -------------------------------------------------------------------------------------------- | -------------------------------------- |
-| `--bg`             | `#000000`        | Page background, header, bottom nav                                                          | —                                      |
-| `--surface-1`      | `#090B0E`        | Cards, panels, advisory bar, inputs (the logo's ground)                                      | —                                      |
-| `--surface-2`      | `#111318`        | Modals, popovers, menus, toasts, selected row                                                | —                                      |
-| `--surface-3`      | `#1A1D23`        | Hover and pressed state of rows and quiet buttons                                            | —                                      |
-| `--border`         | `#1F232A`        | Hairlines between rows, card edges                                                           | decorative                             |
-| `--border-strong`  | `#2E333B`        | Section containers, modal edge, secondary button                                             | decorative                             |
-| `--border-control` | `#5C616B`        | Input and checkbox boundaries                                                                | 3.4:1 (3.2 on surface-1)               |
-| `--text-1`         | `#EDEDED`        | Primary text, OK status                                                                      | 17.9:1                                 |
-| `--text-2`         | `#A0A4AC`        | Body copy on marketing sections, metadata, inactive nav                                      | 8.4:1                                  |
-| `--text-3`         | `#7A7F88`        | Tertiary text. Only on `--bg`, `surface-1`, or `surface-2`; it fails on `surface-3` (4.2:1). | 5.2:1                                  |
-| `--inverse-bg`     | `#EDEDED`        | Primary button, active tab or segment                                                        | —                                      |
-| `--inverse-text`   | `#000000`        | Text on `--inverse-bg`                                                                       | 17.9:1                                 |
-| `--line-casing`    | `none`           | No outline on line strokes; every line color reads on black                                  | —                                      |
-| `--scrim`          | `#000000` at 72% | Behind modals                                                                                | —                                      |
+| Token              | Hex              | Use                                                                                          | Contrast                 |
+| ------------------ | ---------------- | -------------------------------------------------------------------------------------------- | ------------------------ |
+| `--bg`             | `#000000`        | Page background, header, bottom nav                                                          | —                        |
+| `--surface-1`      | `#090B0E`        | Cards, panels, advisory bar, inputs (the logo's ground)                                      | —                        |
+| `--surface-2`      | `#111318`        | Modals, popovers, menus, toasts, selected row                                                | —                        |
+| `--surface-3`      | `#1A1D23`        | Hover and pressed state of rows and quiet buttons                                            | —                        |
+| `--border`         | `#1F232A`        | Hairlines between rows, card edges                                                           | decorative               |
+| `--border-strong`  | `#2E333B`        | Section containers, modal edge, secondary button                                             | decorative               |
+| `--border-control` | `#5C616B`        | Input and checkbox boundaries                                                                | 3.4:1 (3.2 on surface-1) |
+| `--text-1`         | `#EDEDED`        | Primary text, OK status                                                                      | 17.9:1                   |
+| `--text-2`         | `#A0A4AC`        | Body copy on marketing sections, metadata, inactive nav                                      | 8.4:1                    |
+| `--text-3`         | `#7A7F88`        | Tertiary text. Only on `--bg`, `surface-1`, or `surface-2`; it fails on `surface-3` (4.2:1). | 5.2:1                    |
+| `--inverse-bg`     | `#EDEDED`        | Primary button, active tab or segment                                                        | —                        |
+| `--inverse-text`   | `#000000`        | Text on `--inverse-bg`                                                                       | 17.9:1                   |
+| `--line-casing`    | `none`           | No outline on line strokes; every line color reads on black                                  | —                        |
+| `--scrim`          | `#000000` at 72% | Behind modals                                                                                | —                        |
 
 ### Light theme
 
@@ -203,16 +203,16 @@ station signage. Check that `tnum` actually renders: `"1111"` and `"8888"` must 
 
 The scale steps follow the classic typographic scale (12, 14, 16, 18, 24, 30, 36, 48).
 
-| Token        | Size / line height   | Font / Weight | Tracking | Use                                                               |
-| ------------ | -------------------- | ------------- | -------- | ----------------------------------------------------------------- |
-| `title`      | 36/40 (mobile 30/34) | Sans 500      | −0.03em  | Page titles, station names, section heads                         |
-| `heading`    | 24/30                | Sans 600      | −0.02em  | Itinerary time ranges, sync headline, dashboard card titles       |
-| `subheading` | 18/26                | Sans 600      | −0.01em  | Panel titles, station board headings, platform headings           |
-| `body`       | 16/24                | Sans 400      | 0        | Default; destination names and line labels use 500–600            |
-| `small`      | 14/20                | Sans 400      | 0        | Metadata, nav, buttons (500–600)                                  |
-| `micro`      | 12/16                | Sans 600      | +0.01em  | Map labels, legal text, bottom-nav labels, compact board headers  |
-| `numeric-xl` | 48/48                | Mono 500      | −0.02em  | Share code, sync countdown                                        |
-| `numeric-l`  | 24/24                | Mono 600      | −0.01em  | Departure countdowns, compact board readouts                      |
+| Token        | Size / line height   | Font / Weight | Tracking | Use                                                              |
+| ------------ | -------------------- | ------------- | -------- | ---------------------------------------------------------------- |
+| `title`      | 36/40 (mobile 30/34) | Sans 500      | −0.03em  | Page titles, station names, section heads                        |
+| `heading`    | 24/30                | Sans 600      | −0.02em  | Itinerary time ranges, sync headline, dashboard card titles      |
+| `subheading` | 18/26                | Sans 600      | −0.01em  | Panel titles, station board headings, platform headings          |
+| `body`       | 16/24                | Sans 400      | 0        | Default; destination names and line labels use 500–600           |
+| `small`      | 14/20                | Sans 400      | 0        | Metadata, nav, buttons (500–600)                                 |
+| `micro`      | 12/16                | Sans 600      | +0.01em  | Map labels, legal text, bottom-nav labels, compact board headers |
+| `numeric-xl` | 48/48                | Mono 500      | −0.02em  | Share code, sync countdown                                       |
+| `numeric-l`  | 24/24                | Mono 600      | −0.01em  | Departure countdowns, compact board readouts                     |
 
 - Station, line, and board labels stay crisp at 500–600 weight (nothing goes above 600) rather than
   thin SaaS display type.
@@ -370,14 +370,15 @@ BART service." in `small` `--text-2`, centered, on `--bg` with a bottom hairline
 and not dismissible. The header's freshness pill reads "Sample data" with a muted glyph instead
 of "Live". Both go when the app reads live data.
 
-**Advisory bar.** This is Tailscale's utility strip, repurposed. On desktop (`>= 768px`) it appears
-above the header only when a service advisory (`source: "gtfs-rt"`) is active. Below `768px`
-(mobile web and the Phase 3 Expo app spec), the strip is omitted to avoid squeezing content between
-three stacked chrome bars; instead, the `Alerts` bottom tab shows an `--signal-attention` dot
-whenever undismissed live advisories exist.
+**Advisory bar.** This is Tailscale's utility strip, repurposed. It appears **only on Home (`/`)**,
+above the header on both desktop (`>= 768px`) and mobile (`< 768px`), whenever a service advisory
+(`source: "gtfs-rt"`) is active. Keeping it localized to `/` lets mobile riders see active service
+disruptions immediately without squeezing tool sub-pages (`/sync`, `/plan`, `/departures`, `/map`,
+`/alerts`, `/stations/*`); on sub-pages, the `Alerts` bottom tab continues to show an
+`--signal-attention` dot whenever undismissed live advisories exist.
 
-- Height 40px, `surface-1` with a bottom hairline, `small` `--text-2`.
-- Content: line tags for `affectedLineIds`, the alert header truncated to one line, and a
+- Height 40px (wraps cleanly to 2 lines if needed on narrow phones), `surface-1` with a bottom hairline, `small` `--text-2`.
+- Content: line tags for `affectedLineIds`, the alert header truncated cleanly, and a
   "Details" link to `/alerts#<id>`. With more than one advisory, it adds "and 2 more".
 - Dismissing it (×) hides that alert ID (stored in `localStorage`) until the alert changes.
 - Elevator alerts never appear here.
@@ -427,14 +428,14 @@ response arrived, timed on the device's own clock (`snapshotAgeMs`). It never co
 clock with the server's `updatedAtMs`, because a device clock set hours off would show data hours
 old.
 
-| State                                                         | Glyph                 | Text                                          |
-| ------------------------------------------------------------- | --------------------- | --------------------------------------------- |
-| `ageMs` < 15s                                                 | ● `--text-1`          | "Live". The tooltip shows "Updated 4s ago".   |
-| 15–59s (not `stale`)                                          | ● `--text-1`          | "Updated 22s ago"                             |
-| `stale` (> 30s fast feeds, >= 60s client, >= 3m alerts-only)  | ○ `--text-2`          | "Data 1 min old"                              |
-| No connection, delays under 30 min old                        | ○ `--text-2`          | "Estimated" (`~` prefix on estimated times)   |
-| No connection, no delays or delays >= 30 min old              | ○ `--text-2`          | "Schedule only" (`~` prefix on estimated times) |
-| Requests failing or socket down (or offline on `/sync`)       | ■ `--signal-critical` | "Offline"                                     |
+| State                                                        | Glyph                 | Text                                            |
+| ------------------------------------------------------------ | --------------------- | ----------------------------------------------- |
+| `ageMs` < 15s                                                | ● `--text-1`          | "Live". The tooltip shows "Updated 4s ago".     |
+| 15–59s (not `stale`)                                         | ● `--text-1`          | "Updated 22s ago"                               |
+| `stale` (> 30s fast feeds, >= 60s client, >= 3m alerts-only) | ○ `--text-2`          | "Data 1 min old"                                |
+| No connection, delays under 30 min old                       | ○ `--text-2`          | "Estimated" (`~` prefix on estimated times)     |
+| No connection, no delays or delays >= 30 min old             | ○ `--text-2`          | "Schedule only" (`~` prefix on estimated times) |
+| Requests failing or socket down (or offline on `/sync`)      | ■ `--signal-critical` | "Offline"                                       |
 
 Offline estimates add `"~"` before estimated times (`~4 min`, `~5:42 pm`), and departure/trip
 lists show a quiet note above the rows stating whether cached delays or the timetable are in use.
@@ -718,7 +719,7 @@ dashboard on a flat `--bg` canvas with crisp `1px` `--border` containers, while 
 four-promises feature carousel underneath for exploration.
 
 ```
-┌ advisory bar (only when active) ──────────────────────────────────────────┐
+┌ advisory bar (home `/` only, desktop & mobile, when active) ─────────────────┐
 │ ▬ Red  Delays up to 15 min between Daly City and Balboa Park.     Details │
 └───────────────────────────────────────────────────────────────────────────┘
  [mark] tidebound   Sync  Plan  Departures  Map  Alerts              ( ● Live )
@@ -732,15 +733,17 @@ four-promises feature carousel underneath for exploration.
  (Active Train Sync strip appears here when a sync is in progress)
 
  ┌─ Live departures (7 cols) ───────────┐ ┌─ Live network (5 cols) ─────────┐
- │ Your stations (or Hub fallback)      │ │  ──────●───────●────╮           │
+ │ Your stations           Manage / All │ │  ──────●───────●────╮           │
  │ ┌──────────────────────────────────┐ │ │        ╲            │           │
- │ │ Embarcadero          All boards  │ │ │         ●────●──────●──         │
+ │ │ ‹  Embarcadero          Pin   ›  │ │ │         ●────●──────●──         │
  │ │ ▬ Yellow  Antioch     4 min  P2  │ │ │    ●═══●            │           │
  │ │ ▬ Red     Richmond    7 min  P2  │ │ │         ╲            ●          │
  │ │ ▬ Blue    Dublin      9 min  P2  │ │ │                                 │
- │ └──────────────────────────────────┘ │ │ 28 active trains   Open live map│
- └──────────────────────────────────────┘ └─────────────────────────────────┘
+ │ └──────────────────────────────────┘ │ │ 28 trains live     Open live map│
+ │          ●  ○  ○  (swipe / arrows)   │ └─────────────────────────────────┘
+ └──────────────────────────────────────┘
 
+ What Tidebound does                                                   [ Hide ]
  [ Arrivals ]  Tracking   Alarms   Sync                            ← active tab inverted
  ╭───────────────────────────────────────────────────────────────────────────╮
  │ Live arrival math                     ┌────────────────────────────────┐  │
@@ -755,22 +758,34 @@ four-promises feature carousel underneath for exploration.
 
 **Top-to-bottom dashboard blocks**
 
-1. **Line-status strip (§10.12):** Immediately below the header (no hero above it), showing all
+1. **Advisory bar (§10.1):** Localized to `/` only, rendered above the header on both desktop and
+   mobile whenever an undismissed `gtfs-rt` advisory is active.
+2. **Line-status strip (§10.12):** Immediately below the header (no hero above it), showing all
    six rail lines and live advisory counts.
-2. **Quick trip & sync bar (`surface-1`, 12px radius, 1px `--border`):**
+3. **Quick trip & sync bar (`surface-1`, 12px radius, 1px `--border`):**
    - Compact `From` → `To` station pickers + swap icon + primary `Plan trip` button (routes to
      `/plan?from=…&to=…`).
    - Beside it (or second row on mobile): secondary `Start a sync` action linking to `/sync`
      — or, when an active Train Sync is persisted in `localStorage`, a live status pill/link
      (`Continue sync · K7P 4M2`) straight to `/sync/[code]`.
-3. **Primary dashboard grid (12 columns on desktop: 7 left / 5 right; single column on mobile):**
-   - **Live departures (7 cols):**
-     - When `savedStations` is non-empty, show up to 3 compact `DepartureBoard` panels (`surface-1`,
-       1px `--border`, `12px` radius) immediately above the fold, plus a `"Manage stations"` /
-       `"All departures"` link.
-     - When no stations are saved yet, show a single live `DepartureBoard` for the most-connected
-       station (`mostConnectedStation`, derived from data) with an inline `"Change station"`
-       picker and `"Pin station"` action so first-time riders get live countdowns right away.
+4. **Primary dashboard grid (12 columns on desktop: 7 left / 5 right; single column on mobile):**
+   - **Live departures carousel (7 cols):**
+     - **When `savedStations` is non-empty:** renders one compact `DepartureBoard` card (`surface-1`,
+       1px `--border`, `12px` radius) at a time in a **swipeable carousel** so the dashboard stays
+       compact and scannable instead of stacking multiple boards:
+       - **Desktop & mobile buttons:** left/right chevron controls (`chevron-left` / `chevron-right`,
+         44px touch targets) on the sides or card header cycle cleanly through saved stations.
+       - **Pagination dots:** centered row of circular dots beneath the card (`6px`–`8px` circles,
+         active dot in `--text-1`, inactive dots in `--border-strong` / `--text-3`, clickable with
+         `aria-label="Show {station}"`). Hidden when only 1 station is present.
+       - **Mobile touch swipe:** horizontal swipe/drag (`touch-action: pan-y`) snaps one station
+         card at a time; `prefers-reduced-motion` switches immediately without slide travel.
+       - Header includes `"Manage stations"` / `"All departures"` link.
+     - **When no stations are saved yet (`localStorage` empty):** picks a **random station from
+       `bart-data` `stations` on client mount / page load** (chosen post-mount to avoid SSR
+       hydration mismatch) and displays its live `DepartureBoard` with an inline `"Change station"`
+       picker and `"Pin station"` action so first-time riders get live countdowns right away. (Dots
+       and prev/next arrows stay hidden until 2+ stations are saved.)
    - **Live network card (5 cols, `surface-1`, 1px `--border`, `12px` radius):**
      - Flat `--bg` inset frame containing `NetworkGraphic` with live GTFS train arrows and
        disruption overlays (no `--hero-glow`).
@@ -778,11 +793,16 @@ four-promises feature carousel underneath for exploration.
        and `"Open live map"` secondary button / link to `/map`.
      - If an active stop alarm is running in `localStorage`, show a compact alarm status row
        directly beneath the network card with quick jump to `/map`.
-4. **Feature carousel / four promises (Tailscale tab row + panel):**
-   - Kept below the dashboard grid so riders and newcomers can still browse Tidebound's four
-     capabilities (`Arrivals`, `Tracking`, `Alarms`, `Sync`) with live/example components.
-   - Same `SegmentedControl` (`Arrivals`, `Tracking`, `Alarms`, `Sync`) and `20px`-radius
-     panel pairing bullets on the left with the live or example component on the right:
+5. **Feature showcase (`What Tidebound does`) — collapsible four-promises carousel:**
+   - Kept below the dashboard grid with an explicit section header row (`"What Tidebound does"`
+     in `subheading` + a quiet `"Hide"` / `"Show"` toggle button on the right) so it reads clearly
+     as an optional feature tour rather than part of the live board.
+   - **Default:** shown (`true`), persisted in `localStorage` (`tidebound.showHomeFeatures`). When
+     hidden, collapses down to just the slim header strip (`"What Tidebound does"` + `"Show"`)
+     separated by a `--border` hairline.
+   - When expanded, renders the `SegmentedControl` (`Arrivals`, `Tracking`, `Alarms`, `Sync`) and
+     `20px`-radius panel pairing bullets on the left with the live or example component on the
+     right:
 
      | Tab      | Component                                                                                                  | Link             |
      | -------- | ---------------------------------------------------------------------------------------------------------- | ---------------- |

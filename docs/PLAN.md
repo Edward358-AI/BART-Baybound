@@ -14,19 +14,19 @@ meet at a transfer station, and re-plans live as delays happen.
 
 ## 1. Status
 
-| Workstream                                  | State                                                                                                                                                               | Commit / date                       |
-| ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------- |
-| Phase 0: monorepo scaffold                  | ✅ done                                                                                                                                                             | `dec7651` · 2026-08-10              |
-| Node 24 toolchain                           | ✅ done                                                                                                                                                             | `0aff20b` · 2026-08-27              |
-| Phase 1a: GTFS data pipeline (`bart-data`)  | ✅ done (BART's `_v04` file, service through `2027-01-10`)                                                                                                          | `97a3bb6` · 2026-09-22 / 2026-12-03 |
-| Phase 1b: transit logic (`bart-math`)       | ✅ done (added `deriveUpcomingStops` and `deriveDisruptions` / `matchDisruptionAlerts`)                                                                             | `05a217a` · 2026-11-19 / 2026-12-03 |
-| Phase 1c: backend engine (`apps/backend`)   | ✅ done (verified against live BART GTFS-RT & legacy feeds; `upcomingStops` and `DisruptionWatcher` on `GET /v1/trains` wired)                                      | 2026-12-03                          |
+| Workstream                                  | State                                                                                                                                                                                           | Commit / date                       |
+| ------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------- |
+| Phase 0: monorepo scaffold                  | ✅ done                                                                                                                                                                                         | `dec7651` · 2026-08-10              |
+| Node 24 toolchain                           | ✅ done                                                                                                                                                                                         | `0aff20b` · 2026-08-27              |
+| Phase 1a: GTFS data pipeline (`bart-data`)  | ✅ done (BART's `_v04` file, service through `2027-01-10`)                                                                                                                                      | `97a3bb6` · 2026-09-22 / 2026-12-03 |
+| Phase 1b: transit logic (`bart-math`)       | ✅ done (added `deriveUpcomingStops` and `deriveDisruptions` / `matchDisruptionAlerts`)                                                                                                         | `05a217a` · 2026-11-19 / 2026-12-03 |
+| Phase 1c: backend engine (`apps/backend`)   | ✅ done (verified against live BART GTFS-RT & legacy feeds; `upcomingStops` and `DisruptionWatcher` on `GET /v1/trains` wired)                                                                  | 2026-12-03                          |
 | Phase 2: web portal (`apps/web`)            | ✅ live (`apps/backend` REST + `socket.io`, stop alarms, 10s map tweening, T-09–T-15 visual fixes, shared-track offsets, peak crowding, map disruptions `T-29`, and offline mode `T-17`–`T-23`) | 2026-12-03                          |
-| Web deploy                                  | ✅ live at https://tidebound-1.vercel.app with live BART data (Vercel; map tiles on Cloudflare R2)                                                                  | 2026-12-03                          |
-| Backend deploy                              | ✅ live on Northflank's free Sandbox, one always-on instance (settings in `apps/backend/README.md`)                                                                 | `a55974b` · 2026-12-03              |
-| Design spec ([`docs/DESIGN.md`](DESIGN.md)) | ✅ settled (`2026-12-02`); `/` dashboard + footer slogan + typography draft (`2026-12-03`) pending build | 2026-12-03                          |
-| Brand kit / logo (`packages/bart-ui`)       | ✅ scaffolded (`tokens.css`, `tokens.ts`, `copy.ts`, optimized SVGs)                                                                                                | 2026-12-02                          |
-| Sync-flow UX                                | ✅ settled in `docs/DESIGN.md` §11.2 (auto-plan on join confirmed)                                                                                                  | 2026-12-02                          |
+| Web deploy                                  | ✅ live at https://tidebound-1.vercel.app with live BART data (Vercel; map tiles on Cloudflare R2)                                                                                              | 2026-12-03                          |
+| Backend deploy                              | ✅ live on Northflank's free Sandbox, one always-on instance (settings in `apps/backend/README.md`)                                                                                             | `a55974b` · 2026-12-03              |
+| Design spec ([`docs/DESIGN.md`](DESIGN.md)) | ✅ settled (`2026-12-02`); `/` dashboard + footer slogan + typography draft (`2026-12-03`) pending build                                                                                        | 2026-12-03                          |
+| Brand kit / logo (`packages/bart-ui`)       | ✅ scaffolded (`tokens.css`, `tokens.ts`, `copy.ts`, optimized SVGs)                                                                                                                            | 2026-12-02                          |
+| Sync-flow UX                                | ✅ settled in `docs/DESIGN.md` §11.2 (auto-plan on join confirmed)                                                                                                                              | 2026-12-02                          |
 
 CI is green on every commit. No work happened between 2026-09-22 and 2026-11-19, so the
 September/October timeline below was missed and has been revised.
@@ -307,9 +307,10 @@ Next.js App Router, consuming `bart-math`, `bart-data`, and `bart-ui`.
     plus motion that shows what changed in live data. Reduced motion is respected.
   - **Logo:** locked 2026-12-02 (SVG masters in [`docs/design/`](design/)). Its blue and
     yellow are the exact Blue and Yellow line colors, so they appear only inside the mark.
-  - **Home `/` & slogan:** opens straight into a quick-look dashboard (line-status strip,
-    compact trip/sync bar, pinned or hub departure boards, live network card) above the
-    four-promises feature tabs. Tagline/footer slogan & link-preview copy: `"Ride smarter with Tidebound."`
+  - **Home `/` & slogan:** opens straight into a quick-look dashboard (home-only advisory bar on
+    desktop & mobile, line-status strip, compact trip/sync bar, swipeable saved-station
+    departure carousel with random-station fallback, live network card) above a collapsible
+    `"What Tidebound does"` feature showcase. Tagline/footer slogan & link-preview copy: `"Ride smarter with Tidebound."`
   - **Type:** Manrope (`--font-sans`) + JetBrains Mono (`--font-mono`) via `next/font/google`
     (self-hosted at build). Tabular figures (`tabular-nums`) for every time, countdown, platform,
     headway, fare, and share code; crisp 500–600 weights for station and line signage.
@@ -401,9 +402,11 @@ Newest first. Record new decisions here when they're made.
 - Drafted `/` quick-look dashboard, footer slogan, and transit typography updates in `docs/DESIGN.md`
   (plus added Home tab to mobile `BottomNav`):
   - Replaced the `/` SaaS marketing hero and `--hero-glow` in `docs/DESIGN.md` (§4, §8A, §11.1, §14)
-    with a utility-first quick-look dashboard (line-status strip, quick trip/sync bar, live pinned
-    or hub departure boards, and live network card) while keeping the four-promises feature
-    carousel underneath.
+    with a utility-first quick-look dashboard (home-only advisory bar on desktop & mobile,
+    line-status strip, quick trip/sync bar, swipeable departure-board carousel with arrows & dot
+    indicators plus random-station fallback when none are saved, and live network card) above a
+    labeled, collapsible `"What Tidebound does"` feature showcase (default shown, persisted in
+    `localStorage`).
   - Added `"Ride smarter with Tidebound."` as the footer slogan (`DESIGN.md` §10.1), matching the
     home OpenGraph link-preview tagline.
   - Updated `DESIGN.md` §5 and §13 to pair `Manrope` (`--font-sans`) with `JetBrains Mono`

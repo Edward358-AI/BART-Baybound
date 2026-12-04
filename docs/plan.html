@@ -470,8 +470,8 @@
         live-wired code on 2026-12-03; the maintainer gives them a final read before public launch.
       </li>
       <li>
-        <strong>Offline mode</strong> (<code>T-17</code>–<code>T-23</code> built; <code>T-24</code>
-        Transbay Tube check remaining): see <code>docs/OFFLINE.md</code>.
+        <strong>Offline mode</strong> (<code>T-17</code>–<code>T-23</code> built;
+        <code>T-24</code> Transbay Tube check remaining): see <code>docs/OFFLINE.md</code>.
       </li>
       <li>
         <strong>Schedule refresh</strong> (automated by <code>T-28</code>): the daily
@@ -895,9 +895,10 @@
         </li>
         <li>
           <strong>Home <code>/</code> &amp; slogan:</strong> opens straight into a quick-look
-          dashboard (line-status strip, compact trip/sync bar, pinned or hub departure boards, live
-          network card) above the four-promises feature tabs. Footer slogan &amp; link-preview
-          tagline: "Ride smarter with Tidebound."
+          dashboard (home-only advisory bar on desktop &amp; mobile, line-status strip, compact
+          trip/sync bar, swipeable saved-station departure carousel with random-station fallback,
+          live network card) above a collapsible <code>"What Tidebound does"</code> feature
+          showcase. Footer slogan &amp; link-preview tagline: "Ride smarter with Tidebound."
         </li>
         <li>
           <strong>Type:</strong> Manrope (<code>--font-sans</code>) + JetBrains Mono
@@ -1035,12 +1036,17 @@
         <li>
           Replaced the <code>/</code> SaaS marketing hero and <code>--hero-glow</code> in
           <code>docs/DESIGN.md</code> (§4, §8A, §11.1, §14) with a utility-first quick-look
-          dashboard (line-status strip, quick trip/sync bar, live pinned or hub departure boards,
-          and live network card) while keeping the four-promises feature carousel underneath.
+          dashboard (home-only advisory bar on desktop &amp; mobile, line-status strip, quick
+          trip/sync bar, swipeable departure-board carousel with arrows &amp; dot indicators plus
+          random-station fallback when none are saved, and live network card) above a labeled,
+          collapsible <code>"What Tidebound does"</code> feature showcase (default shown, persisted
+          in <code>localStorage</code>).
         </li>
         <li>
-          Added <code>"Ride smarter with Tidebound."</code> as the footer slogan
-          (<code>DESIGN.md</code> §10.1), matching the home OpenGraph link-preview tagline.
+          Added <code>"Ride smarter with Tidebound."</code> as the footer slogan (<code
+            >DESIGN.md</code
+          >
+          §10.1), matching the home OpenGraph link-preview tagline.
         </li>
         <li>
           Updated <code>DESIGN.md</code> §5 and §13 to pair Manrope (<code>--font-sans</code>) with
