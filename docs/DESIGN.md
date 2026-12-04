@@ -1142,7 +1142,7 @@ the empty Departures page, and the station picker's no-results state ("Browse al
   `title`, "Last updated" date in `small` `--text-3`, body at 68ch. Keep them in step with
   the code: a new `localStorage` key, server field, or third-party request means a Privacy
   edit.
-- 404: "This page doesn't exist." with links to Departures and Plan.
+- 404: `404` in `numeric-xl`, `"This page doesn't exist."`, a primary `"Go home"` button, and links to Departures, Plan a trip, and Live map.
 - Expired or unknown sync code: "That code doesn't exist or has expired. Codes last 4 hours.",
   then the join panel.
 

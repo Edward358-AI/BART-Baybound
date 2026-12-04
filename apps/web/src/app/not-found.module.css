@@ -1,0 +1,66 @@
+.wrap {
+  padding-block: 40px 32px;
+}
+
+@media (min-width: 768px) {
+  .wrap {
+    padding-block: 72px 48px;
+  }
+}
+
+.card {
+  max-width: 560px;
+  background-color: var(--surface-1);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: 28px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+@media (min-width: 768px) {
+  .card {
+    padding: 40px;
+    gap: 24px;
+  }
+}
+
+.lineBars {
+  display: flex;
+  gap: 6px;
+}
+
+.lineBar {
+  width: 24px;
+  height: 4px;
+  border-radius: var(--radius-pill);
+}
+
+.copyStack {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.code {
+  color: var(--text-2);
+}
+
+.subtitle {
+  color: var(--text-2);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.quickLinks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 20px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
