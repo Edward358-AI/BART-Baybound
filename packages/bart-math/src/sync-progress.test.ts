@@ -7,6 +7,7 @@ import {
   deriveMissedStopRecovery,
   evaluateRiderProgressTick,
   formatCarPosition,
+  hasSkippedTripDeparted,
   isGhostUnconfirmedLeg,
   type SyncRiderProgressState,
 } from "./sync-progress";
@@ -40,15 +41,24 @@ describe("sync-progress state machine & recovery helpers", () => {
       progressUpdatedAtMs: 1_000,
     };
 
-    // 4 min before departure -> BOARDING_PROMPT + BOARDING_5M push hint
+    // 11 min before departure -> remains WAITING
+    const rEarly = evaluateRiderProgressTick(staticData, EMPTY_OVERLAY, itin!, state, {
+      nowMs: 1_500,
+      clock: { serviceDate, timeSec: leg.departureSec - 660 },
+      feedsFresh: false,
+    });
+    expect(rEarly.changed).toBe(false);
+    expect(rEarly.next.progress).toBe("WAITING");
+
+    // 9 min before departure -> BOARDING_PROMPT + BOARDING_10M push hint
     const rPrompt = evaluateRiderProgressTick(staticData, EMPTY_OVERLAY, itin!, state, {
       nowMs: 2_000,
-      clock: { serviceDate, timeSec: leg.departureSec - 240 },
+      clock: { serviceDate, timeSec: leg.departureSec - 540 },
       feedsFresh: false,
     });
     expect(rPrompt.changed).toBe(true);
     expect(rPrompt.next.progress).toBe("BOARDING_PROMPT");
-    expect(rPrompt.pushHint).toBe("BOARDING_5M");
+    expect(rPrompt.pushHint).toBe("BOARDING_10M");
     state = { ...rPrompt.next, progress: "BOARDED", boardedTripId: leg.tripId };
 
     // Mid-trip -> liveTrainStatus attached
@@ -326,5 +336,117 @@ describe("sync-progress state machine & recovery helpers", () => {
     });
     expect(commitRes.next.progress).toBe("MISSED");
     expect(commitRes.triggerAutoMissCommit).toMatchObject({ missedTripId: leg1.tripId });
+  });
+
+  it("auto-resets Catch next train after the skipped train's live departure or at T-10m", () => {
+    const eveningSec = 21 * 3600 + 30 * 60;
+    const firstItin = planSync(staticData, EMPTY_OVERLAY, {
+      riders: [
+        { id: "r1", origin: "ROCK" },
+        { id: "r2", origin: "19TH" },
+      ],
+      destination: "EMBR",
+      serviceDate,
+      timeSec: eveningSec,
+    });
+    expect(firstItin).not.toBeNull();
+    const firstLeg = firstItin!.riders[0]!.legs[0]!;
+
+    const nextItin = planSync(staticData, EMPTY_OVERLAY, {
+      riders: [
+        { id: "r1", origin: "ROCK", earliestDepartureSec: firstLeg.departureSec + 1 },
+        { id: "r2", origin: "19TH" },
+      ],
+      destination: "EMBR",
+      serviceDate,
+      timeSec: eveningSec,
+    });
+    expect(nextItin).not.toBeNull();
+    const nextLeg = nextItin!.riders[0]!.legs[0]!;
+    expect(nextLeg.tripId).not.toBe(firstLeg.tripId);
+
+    const skippedState: SyncRiderProgressState = {
+      id: "r1",
+      origin: "ROCK",
+      earliestDepartureSec: firstLeg.departureSec + 1,
+      skippedTripId: firstLeg.tripId,
+      skippedOriginStationId: firstLeg.originStationId,
+      skippedDepartureSec: firstLeg.departureSec,
+      activeLegIndex: 0,
+      progress: "WAITING",
+      boardedTripId: null,
+      progressUpdatedAtMs: 1_000,
+    };
+
+    // Delayed skipped train (+4 min) has NOT departed at scheduled dep + 3 min -> keep skip lock
+    const delayedOverlay = {
+      trips: { [firstLeg.tripId]: { tripId: firstLeg.tripId, delaySec: 240 } },
+    };
+    expect(
+      hasSkippedTripDeparted(
+        staticData,
+        delayedOverlay,
+        firstLeg.tripId,
+        firstLeg.originStationId,
+        firstLeg.departureSec,
+        {
+          nowMs: 2_000,
+          clock: { serviceDate, timeSec: firstLeg.departureSec + 180 },
+          feedsFresh: false,
+        },
+      ),
+    ).toBe(false);
+
+    const heldWhileDelayed = evaluateRiderProgressTick(
+      staticData,
+      delayedOverlay,
+      nextItin!,
+      skippedState,
+      {
+        nowMs: 2_000,
+        clock: { serviceDate, timeSec: firstLeg.departureSec + 180 },
+        feedsFresh: false,
+      },
+    );
+    expect(heldWhileDelayed.changed).toBe(false);
+    expect(heldWhileDelayed.next.skippedTripId).toBe(firstLeg.tripId);
+
+    // Once delayed skipped train actually leaves (live dep + 130s) -> silently clear skip state
+    const afterLiveDepartureSec = firstLeg.departureSec + 240 + 130;
+    expect(afterLiveDepartureSec).toBeLessThan(nextLeg.departureSec - 600);
+    const clearedAfterDep = evaluateRiderProgressTick(
+      staticData,
+      delayedOverlay,
+      nextItin!,
+      skippedState,
+      {
+        nowMs: 3_000,
+        clock: { serviceDate, timeSec: afterLiveDepartureSec },
+        feedsFresh: false,
+      },
+    );
+    expect(clearedAfterDep.changed).toBe(true);
+    expect(clearedAfterDep.pushHint).toBeUndefined();
+    expect(clearedAfterDep.next.progress).toBe("WAITING");
+    expect(clearedAfterDep.next.skippedTripId).toBeNull();
+    expect(clearedAfterDep.next.earliestDepartureSec).toBeUndefined();
+
+    // Also clears silently when the new leg enters BOARDING_PROMPT (<= 10 min before nextLeg)
+    const promptCleared = evaluateRiderProgressTick(
+      staticData,
+      EMPTY_OVERLAY,
+      nextItin!,
+      skippedState,
+      {
+        nowMs: 4_000,
+        clock: { serviceDate, timeSec: nextLeg.departureSec - 540 },
+        feedsFresh: false,
+      },
+    );
+    expect(promptCleared.changed).toBe(true);
+    expect(promptCleared.pushHint).toBe("BOARDING_10M");
+    expect(promptCleared.next.progress).toBe("BOARDING_PROMPT");
+    expect(promptCleared.next.skippedTripId).toBeNull();
+    expect(promptCleared.next.earliestDepartureSec).toBeUndefined();
   });
 });

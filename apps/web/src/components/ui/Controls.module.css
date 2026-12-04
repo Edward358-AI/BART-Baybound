@@ -82,6 +82,11 @@
   color: var(--text-1);
 }
 
+.segmentOption:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
 .segmentOptionActive {
   color: var(--inverse-text);
 }

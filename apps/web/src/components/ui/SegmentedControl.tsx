@@ -17,6 +17,7 @@ export interface SegmentedControlProps<T extends string> {
   value: T;
   onChange: (value: T) => void;
   ariaLabel: string;
+  disabled?: boolean;
   className?: string;
 }
 
@@ -25,6 +26,7 @@ export function SegmentedControl<T extends string>({
   value,
   onChange,
   ariaLabel,
+  disabled = false,
   className = "",
 }: SegmentedControlProps<T>) {
   const layoutGroupId = useId();
@@ -40,7 +42,10 @@ export function SegmentedControl<T extends string>({
             type="button"
             role="tab"
             aria-selected={active}
-            onClick={() => onChange(option.value)}
+            disabled={disabled}
+            onClick={() => {
+              if (!disabled && !active) onChange(option.value);
+            }}
             className={`${styles.segmentOption} ${active ? styles.segmentOptionActive : ""}`}
           >
             {active && (

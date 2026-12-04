@@ -37,7 +37,7 @@ export interface SyncBroadcastMeta {
   nudgedRiderId?: string;
   nudgedByLabel?: string;
   targetRiderId?: string;
-  pushSubKind?: "BOARDING_5M" | "TRANSFER_10M" | "NUDGE" | "STATUS";
+  pushSubKind?: "BOARDING_10M" | "TRANSFER_10M" | "NUDGE" | "STATUS";
   actorLabel?: string;
   changeSummary?: string;
 }
@@ -313,6 +313,9 @@ export function attachRealtime(httpServer: HttpServer, deps: AttachRealtimeDeps)
           id: r.id,
           origin: r.origin,
           earliestDepartureSec: r.earliestDepartureSec,
+          skippedTripId: r.skippedTripId,
+          skippedOriginStationId: r.skippedOriginStationId,
+          skippedDepartureSec: r.skippedDepartureSec,
           activeLegIndex: r.activeLegIndex ?? 0,
           progress: r.progress ?? "WAITING",
           boardedTripId: r.boardedTripId ?? null,
@@ -337,7 +340,7 @@ export function attachRealtime(httpServer: HttpServer, deps: AttachRealtimeDeps)
       if (tickRes.changed) {
         changed = true;
       }
-      if (tickRes.pushHint === "BOARDING_5M") {
+      if (tickRes.pushHint === "BOARDING_10M") {
         boardingPrompts.push({ riderId: r.id, label: r.label });
       } else if (tickRes.pushHint === "TRANSFER_10M") {
         const nextTransferLeg = rPlan?.legs[tickRes.next.activeLegIndex];
@@ -397,6 +400,10 @@ export function attachRealtime(httpServer: HttpServer, deps: AttachRealtimeDeps)
 
       nextRiders.push({
         ...r,
+        earliestDepartureSec: tickRes.next.earliestDepartureSec,
+        skippedTripId: tickRes.next.skippedTripId,
+        skippedOriginStationId: tickRes.next.skippedOriginStationId,
+        skippedDepartureSec: tickRes.next.skippedDepartureSec,
         activeLegIndex: tickRes.next.activeLegIndex,
         progress: tickRes.next.progress,
         boardedTripId: tickRes.next.boardedTripId,
@@ -525,6 +532,50 @@ export function attachRealtime(httpServer: HttpServer, deps: AttachRealtimeDeps)
       brokenItinerary,
       reasons,
     });
+  };
+
+  const emitTickPushes = (
+    saved: SyncSession,
+    tick: Pick<
+      ReturnType<typeof evaluateRidersStep>,
+      "assumedPrompts" | "boardingPrompts" | "transferPrompts"
+    >,
+  ) => {
+    const firstAssumed = tick.assumedPrompts[0];
+    if (firstAssumed) {
+      deps.onSyncEvent?.({
+        event: "RIDER_PROGRESS",
+        code: saved.code,
+        session: saved,
+        itinerary: saved.itinerary,
+        pushSubKind: "STATUS",
+        changeSummary:
+          saved.lastChangeSummary ??
+          `${firstAssumed.label} hasn't confirmed boarding (assumed missed) — backup plan ready`,
+      });
+    }
+    for (const prompt of tick.boardingPrompts) {
+      deps.onSyncEvent?.({
+        event: "RIDER_PROGRESS",
+        code: saved.code,
+        session: saved,
+        itinerary: saved.itinerary,
+        targetRiderId: prompt.riderId,
+        pushSubKind: "BOARDING_10M",
+        changeSummary: "Leaving in ~10 min — tap Boarded or Missed",
+      });
+    }
+    for (const prompt of tick.transferPrompts) {
+      deps.onSyncEvent?.({
+        event: "RIDER_PROGRESS",
+        code: saved.code,
+        session: saved,
+        itinerary: saved.itinerary,
+        targetRiderId: prompt.riderId,
+        pushSubKind: "TRANSFER_10M",
+        changeSummary: `Transfer at ${prompt.stationName} (Platform ${prompt.platformCode}) at ${formatClockTime12h(prompt.depTimeSec)} (~10 min) — tap Boarded or Missed.`,
+      });
+    }
   };
 
   const evaluateActiveSessions = (snapshot: RealtimeSnapshot, runPlanCheck: boolean): void => {
@@ -743,7 +794,18 @@ export function attachRealtime(httpServer: HttpServer, deps: AttachRealtimeDeps)
             if (wasNonOk) {
               io.to(room).emit("sync:state", { session: saved, snapshot: snapshotMeta });
               planEmittedThisTick = true;
+            } else if (tick.changed) {
+              io.to(room).emit("sync:update", {
+                event: "RIDER_PROGRESS",
+                code: saved.code,
+                session: saved,
+                itinerary: saved.itinerary,
+                changeSummary: saved.lastChangeSummary ?? undefined,
+                snapshot: snapshotMeta,
+              });
+              planEmittedThisTick = true;
             }
+            emitTickPushes(saved, tick);
             workingSession = saved;
           } else if (result.status === "ADJUSTED") {
             const baseRiders = result.planChanged
@@ -799,6 +861,7 @@ export function attachRealtime(httpServer: HttpServer, deps: AttachRealtimeDeps)
               maxTimeShiftSec: result.maxTimeShiftSec,
             });
             planEmittedThisTick = true;
+            emitTickPushes(saved, tick);
             workingSession = saved;
           } else {
             // §12.4 #13: If a BOARDED/ARRIVAL_PROMPT rider's train was canceled or short-turned,
@@ -1083,38 +1146,7 @@ export function attachRealtime(httpServer: HttpServer, deps: AttachRealtimeDeps)
         changeSummary: summary ?? undefined,
         snapshot: snapshotMeta,
       });
-      if (firstAssumed) {
-        deps.onSyncEvent?.({
-          event: "RIDER_PROGRESS",
-          code: saved.code,
-          session: saved,
-          itinerary: saved.itinerary,
-          pushSubKind: "STATUS",
-          changeSummary: summary ?? undefined,
-        });
-      }
-      for (const prompt of tick.boardingPrompts) {
-        deps.onSyncEvent?.({
-          event: "RIDER_PROGRESS",
-          code: saved.code,
-          session: saved,
-          itinerary: saved.itinerary,
-          targetRiderId: prompt.riderId,
-          pushSubKind: "BOARDING_5M",
-          changeSummary: "Your BART train arrives in ~5 min.",
-        });
-      }
-      for (const prompt of tick.transferPrompts) {
-        deps.onSyncEvent?.({
-          event: "RIDER_PROGRESS",
-          code: saved.code,
-          session: saved,
-          itinerary: saved.itinerary,
-          targetRiderId: prompt.riderId,
-          pushSubKind: "TRANSFER_10M",
-          changeSummary: `Transfer at ${prompt.stationName} (Platform ${prompt.platformCode}) at ${formatClockTime12h(prompt.depTimeSec)} (~10 min) — tap Boarded or Missed.`,
-        });
-      }
+      emitTickPushes(saved, tick);
     }
   };
 

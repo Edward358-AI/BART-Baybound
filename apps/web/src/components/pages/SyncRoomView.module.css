@@ -241,14 +241,6 @@
   gap: 10px 8px;
 }
 
-.customTimeForm {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  width: 100%;
-}
-
-.timeInput,
 .carSelect {
   height: 44px;
   padding-inline: 12px;
@@ -259,12 +251,6 @@
   font-size: 16px;
   line-height: 24px;
   transition: border-color var(--dur-1) var(--ease-out);
-}
-
-.timeInput {
-  flex: 1;
-  min-width: 132px;
-  max-width: 220px;
 }
 
 .carSelectRow {
@@ -283,7 +269,6 @@
   cursor: not-allowed;
 }
 
-.timeInput:focus,
 .carSelect:focus {
   border-color: var(--text-1);
   outline: 2px solid var(--text-1);

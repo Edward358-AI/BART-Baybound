@@ -1,7 +1,9 @@
 import {
   deriveTrainPositions,
   EMPTY_OVERLAY,
+  planSync,
   serviceClockToEpochSec,
+  toServiceClock,
   type Disruption,
   type deriveDisruptions,
 } from "@tidebound/bart-math";
@@ -1618,6 +1620,153 @@ describe("REST /v1 routes", () => {
         headers: { "x-rider-token": hostToken },
       });
       expect(endRoomRes.status).toBe(200);
+    } finally {
+      await server.close();
+    }
+  });
+
+  it("handles On time / Catch next train toggle, 30s cooldown, rollback, and <= 10 min boarding cutoff", async () => {
+    // Evening trains run ~20 min apart; 13 min before leg0 leaves >10 min with no earlier train
+    const eveningSec = 21 * 3600 + 30 * 60;
+    const testPlan = planSync(staticData, EMPTY_OVERLAY, {
+      riders: [
+        { id: "r1", origin: "ROCK" },
+        { id: "r2", origin: "19TH" },
+      ],
+      destination: "EMBR",
+      serviceDate,
+      timeSec: eveningSec,
+    });
+    expect(testPlan).not.toBeNull();
+    const leg0 = testPlan!.riders[0]!.legs[0]!;
+    const baseClock = toServiceClock(new Date(baseEpochMs));
+    let currentMs = baseEpochMs + (leg0.departureSec - 13 * 60 - baseClock.timeSec) * 1000;
+
+    const server = createBackendServer({
+      config: loadConfig({ PORT: "0", RAW_LOG_DIR: "off", SESSION_TTL_MS: "14400000" }),
+      staticData,
+      nowMs: () => currentMs,
+      enablePoller: false,
+    });
+    const port = await server.start(0);
+    const baseUrl = `http://127.0.0.1:${port}`;
+    try {
+      const created = (await (
+        await fetch(`${baseUrl}/v1/sync`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ origin: "ROCK", destination: "EMBR", label: "Alex" }),
+        })
+      ).json()) as { session: { code: string }; riderId: string; riderToken: string };
+      const code = created.session.code;
+
+      const joined = (await (
+        await fetch(`${baseUrl}/v1/sync/${code}/join`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ origin: "19TH", label: "Sam" }),
+        })
+      ).json()) as {
+        session: {
+          itinerary: {
+            riders: Array<{ riderId: string; legs: Array<{ tripId: string; departureSec: number }> }>;
+          };
+        };
+      };
+
+      const initialLeg = joined.session.itinerary.riders.find(
+        (r) => r.riderId === created.riderId,
+      )!.legs[0]!;
+      expect(initialLeg.departureSec - toServiceClock(new Date(currentMs)).timeSec).toBeGreaterThan(
+        600,
+      );
+
+      // 1. Toggle to CATCH_NEXT -> sets skippedTripId + earliestDepartureSec, replans to later train
+      const catchNextRes = await fetch(
+        `${baseUrl}/v1/sync/${code}/riders/${created.riderId}`,
+        {
+          method: "PATCH",
+          headers: { "content-type": "application/json", "x-rider-token": created.riderToken },
+          body: JSON.stringify({ readyMode: "CATCH_NEXT" }),
+        },
+      );
+      expect(catchNextRes.status).toBe(200);
+      const catchNextBody = (await catchNextRes.json()) as {
+        session: {
+          riders: Array<{
+            id: string;
+            earliestDepartureSec?: number;
+            skippedTripId?: string | null;
+          }>;
+          itinerary: {
+            riders: Array<{ riderId: string; legs: Array<{ tripId: string }> }>;
+          };
+        };
+      };
+      const alexAfterSkip = catchNextBody.session.riders.find((r) => r.id === created.riderId)!;
+      expect(alexAfterSkip.skippedTripId).toBe(initialLeg.tripId);
+      expect(alexAfterSkip.earliestDepartureSec).toBe(initialLeg.departureSec + 1);
+      const nextLegTrip = catchNextBody.session.itinerary.riders.find(
+        (r) => r.riderId === created.riderId,
+      )!.legs[0]!.tripId;
+      expect(nextLegTrip).not.toBe(initialLeg.tripId);
+
+      // 2. Immediate toggle back to ON_TIME within 30s returns 429
+      currentMs += 5_000;
+      const cooldownRes = await fetch(
+        `${baseUrl}/v1/sync/${code}/riders/${created.riderId}`,
+        {
+          method: "PATCH",
+          headers: { "content-type": "application/json", "x-rider-token": created.riderToken },
+          body: JSON.stringify({ readyMode: "ON_TIME" }),
+        },
+      );
+      expect(cooldownRes.status).toBe(429);
+      expect(Number(cooldownRes.headers.get("retry-after"))).toBeGreaterThan(0);
+
+      // 3. After 30s, ON_TIME clears skip state and restores earlier train
+      currentMs += 26_000;
+      const backOnTimeRes = await fetch(
+        `${baseUrl}/v1/sync/${code}/riders/${created.riderId}`,
+        {
+          method: "PATCH",
+          headers: { "content-type": "application/json", "x-rider-token": created.riderToken },
+          body: JSON.stringify({ readyMode: "ON_TIME" }),
+        },
+      );
+      expect(backOnTimeRes.status).toBe(200);
+      const backBody = (await backOnTimeRes.json()) as {
+        session: {
+          riders: Array<{
+            id: string;
+            earliestDepartureSec?: number;
+            skippedTripId?: string | null;
+          }>;
+          itinerary: {
+            riders: Array<{ riderId: string; legs: Array<{ tripId: string }> }>;
+          };
+        };
+      };
+      const alexRestored = backBody.session.riders.find((r) => r.id === created.riderId)!;
+      expect(alexRestored.skippedTripId ?? null).toBeNull();
+      expect(alexRestored.earliestDepartureSec).toBeUndefined();
+      expect(
+        backBody.session.itinerary.riders.find((r) => r.riderId === created.riderId)!.legs[0]!
+          .tripId,
+      ).toBe(initialLeg.tripId);
+
+      // 4. Inside T-10m window -> CATCH_NEXT rejected with 409
+      const secNow = toServiceClock(new Date(currentMs)).timeSec;
+      currentMs += (initialLeg.departureSec - 540 - secNow) * 1000;
+      const cutoffRes = await fetch(
+        `${baseUrl}/v1/sync/${code}/riders/${created.riderId}`,
+        {
+          method: "PATCH",
+          headers: { "content-type": "application/json", "x-rider-token": created.riderToken },
+          body: JSON.stringify({ readyMode: "CATCH_NEXT" }),
+        },
+      );
+      expect(cutoffRes.status).toBe(409);
     } finally {
       await server.close();
     }

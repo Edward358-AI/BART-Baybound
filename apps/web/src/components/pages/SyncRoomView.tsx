@@ -1,7 +1,13 @@
 "use client";
 
 import type { StationId } from "@tidebound/bart-data";
-import { toServiceClock, type SyncCarPosition, type SyncPadding } from "@tidebound/bart-math";
+import {
+  BOARDING_LEAD_SEC,
+  READY_TOGGLE_COOLDOWN_MS,
+  toServiceClock,
+  type SyncCarPosition,
+  type SyncPadding,
+} from "@tidebound/bart-math";
 import { ERROR_COPY } from "@tidebound/bart-ui";
 import { X } from "lucide-react";
 import Link from "next/link";
@@ -19,6 +25,7 @@ import {
 } from "@/components/transit/SyncComponents";
 import { Button, IconButton } from "@/components/ui/Button";
 import { FilterChip } from "@/components/ui/FilterChip";
+import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { StationPicker } from "@/components/ui/StationPicker";
 import { TextInput } from "@/components/ui/TextInput";
 import {
@@ -130,8 +137,6 @@ export function SyncRoomView({ code }: { code: string }) {
   const [incomingNudgeFrom, setIncomingNudgeFrom] = useState<string | null>(null);
   const lastTransferPromptRef = useRef<string | null>(null);
   const [readyBusy, setReadyBusy] = useState(false);
-  const [customReadyOpen, setCustomReadyOpen] = useState(false);
-  const [customReadyTime, setCustomReadyTime] = useState("");
   const [carBusy, setCarBusy] = useState(false);
   const [returnBusy, setReturnBusy] = useState(false);
 
@@ -207,8 +212,6 @@ export function SyncRoomView({ code }: { code: string }) {
     setBufferModalOpen(false);
     setConfirmEndOpen(false);
     setSuggestOpen(false);
-    setCustomReadyOpen(false);
-    setCustomReadyTime("");
     setIncomingNudgeFrom(null);
     setMyRiderId(storedRider);
     setMyRiderToken(storedToken);
@@ -1016,57 +1019,23 @@ export function SyncRoomView({ code }: { code: string }) {
     }
   };
 
-  const getCurrentClockSec = (): number => {
-    if (SAMPLE_DATA_ONLY) return MOCK_NOW_SEC + elapsedTickSec;
-    return toServiceClock(new Date(nowMs > 0 ? nowMs : Date.now())).timeSec;
-  };
-
-  const handleReadyTime = async (earliestDepartureSec: number | null, toastText: string) => {
+  const handleReadyMode = async (nextMode: "ON_TIME" | "CATCH_NEXT") => {
     if (!myRider || !myRiderToken || SAMPLE_DATA_ONLY) return;
-    const isTransferLegWait =
-      (myRider.activeLegIndex ?? 0) > 0 && Boolean(activeLeg?.originStationId);
     setReadyBusy(true);
     try {
       const res = await updateSyncRider(normalized, myRider.id, myRiderToken, {
-        ...(isTransferLegWait ? { origin: activeLeg!.originStationId } : {}),
-        earliestDepartureSec,
+        readyMode: nextMode,
       });
       reportSnapshot(res.snapshot);
       writeStoredSyncSession(res.session);
       setSession((cur) => mergeByRevision(cur, res.session));
-      setCustomReadyOpen(false);
       setTriggerKey((k) => k + 1);
-      showToast(toastText);
+      showToast(nextMode === "CATCH_NEXT" ? "Switched to next train" : "Switched back to on time");
     } catch (err) {
-      showToast(err instanceof ApiError ? err.message : "Could not update ready time.");
+      showToast(err instanceof ApiError ? err.message : "Could not update train readiness.");
     } finally {
       setReadyBusy(false);
     }
-  };
-
-  function formatClockSecToInput(clockSec: number): string {
-    const daySec = ((Math.floor(clockSec) % 86_400) + 86_400) % 86_400;
-    const hh = String(Math.floor(daySec / 3600)).padStart(2, "0");
-    const mm = String(Math.floor((daySec % 3600) / 60)).padStart(2, "0");
-    return `${hh}:${mm}`;
-  }
-
-  const handleCustomReadySubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    const match = /^(\d{2}):(\d{2})$/.exec(customReadyTime.trim());
-    if (!match) return;
-    const hh = Number(match[1]);
-    const mm = Number(match[2]);
-    const nowSec = getCurrentClockSec();
-    let targetSec = hh * 3600 + mm * 60;
-    if (targetSec < nowSec && hh < 3 && nowSec >= 12 * 3600) {
-      targetSec += 86_400;
-    }
-    if (targetSec < nowSec) {
-      showToast("Pick a time later than now");
-      return;
-    }
-    void handleReadyTime(targetSec, `Ready at ${formatClockTime(targetSec)}`);
   };
 
   const handleSelectCar = async (nextCar: SyncCarPosition | null) => {
@@ -1515,13 +1484,40 @@ export function SyncRoomView({ code }: { code: string }) {
                 myRider &&
                 !SAMPLE_DATA_ONLY &&
                 session.status !== "COMPLETED" &&
-                session.status !== "NO_SERVICE_REMAINING" && (
-                  <div className={`${styles.planCardSection} ${styles.checkinSection}`}>
-                    {activeDisplayLeg &&
-                      (myRider.progress === "BOARDING_PROMPT" ||
-                        ((!myRider.progress || myRider.progress === "WAITING") &&
-                          boardInMinutes !== null &&
-                          boardInMinutes <= (displayLegIdx > 0 ? 10 : 15))) && (
+                session.status !== "NO_SERVICE_REMAINING" &&
+                (() => {
+                  const timeToDepSec =
+                    activeDisplayLeg && nowSec !== null
+                      ? activeDisplayLeg.departureSec - nowSec
+                      : null;
+                  const inBoardingWindow =
+                    Boolean(activeDisplayLeg) &&
+                    (myRider.progress === "BOARDING_PROMPT" ||
+                      ((!myRider.progress || myRider.progress === "WAITING") &&
+                        timeToDepSec !== null &&
+                        timeToDepSec <= BOARDING_LEAD_SEC));
+                  const showReadyToggle =
+                    Boolean(activeDisplayLeg) &&
+                    (!myRider.progress || myRider.progress === "WAITING") &&
+                    !inBoardingWindow &&
+                    timeToDepSec !== null &&
+                    timeToDepSec > BOARDING_LEAD_SEC;
+                  const readyValue: "ON_TIME" | "CATCH_NEXT" = myRider.skippedTripId
+                    ? "CATCH_NEXT"
+                    : "ON_TIME";
+                  const readyCooldownSec =
+                    myRider.lastReadyToggleAtMs != null && nowMs > 0
+                      ? Math.max(
+                          0,
+                          Math.ceil(
+                            (myRider.lastReadyToggleAtMs + READY_TOGGLE_COOLDOWN_MS - nowMs) / 1000,
+                          ),
+                        )
+                      : 0;
+
+                  return (
+                    <div className={`${styles.planCardSection} ${styles.checkinSection}`}>
+                      {inBoardingWindow && activeDisplayLeg && (
                         <div className={styles.checkinStack}>
                           {displayLegIdx > 0 && (
                             <p className="type-small-strong" style={{ color: "var(--text-1)" }}>
@@ -1553,208 +1549,136 @@ export function SyncRoomView({ code }: { code: string }) {
                         </div>
                       )}
 
-                    {(myRider.progress === "BOARDED" ||
-                      (myRider.progress === "ARRIVAL_PROMPT" &&
-                        Boolean(myRider.boardedTripId))) && (
-                      <div className={styles.checkinStack}>
-                        <div className={styles.checkinBar}>
-                          {myRider.progress === "ARRIVAL_PROMPT" ? (
-                            <Button
-                              variant="primary"
-                              disabled={progressBusy}
-                              onClick={() => void handleProgressAction("ARRIVED")}
-                            >
-                              Arrived
-                            </Button>
-                          ) : (
-                            <span
-                              className="type-small-strong"
-                              style={{ color: "var(--signal-fine)" }}
-                            >
-                              On board
-                              {myRider.liveTrainStatus?.nextStationId
-                                ? ` · ${myRider.liveTrainStatus.status === "AT_STATION" ? "At" : "Next"} ${getStationName(myRider.liveTrainStatus.nextStationId)}`
-                                : ""}
-                            </span>
-                          )}
-                          <Button
-                            variant="quiet"
-                            disabled={progressBusy}
-                            onClick={() => void handleProgressAction("UNDO_BOARDED")}
-                          >
-                            Not on this train?
-                          </Button>
-                          {myRider.boardedTripId && (
-                            <Button
-                              variant={
-                                myRider.progress === "ARRIVAL_PROMPT" ? "secondary" : "quiet"
-                              }
-                              disabled={progressBusy}
-                              onClick={() => void handleProgressAction("MISSED_STOP")}
-                            >
-                              Missed stop
-                            </Button>
-                          )}
-                        </div>
-                        {(() => {
-                          const liveLength = myRider.liveTrainStatus?.trainLength;
-                          const carLength =
-                            liveLength && liveLength >= 2 && liveLength <= 10
-                              ? liveLength
-                              : myRider.carPosition?.mode === "car"
-                                ? myRider.carPosition.totalCars
-                                : null;
-                          return (
-                            <div className={styles.carSelectRow}>
-                              <label
-                                htmlFor={carSelectId}
-                                className="type-small"
-                                style={{ color: "var(--text-2)" }}
-                              >
-                                Car:
-                              </label>
-                              <select
-                                id={carSelectId}
-                                className={`${styles.carSelect} tnum`}
-                                value={encodeCarPosition(myRider.carPosition)}
-                                disabled={carBusy}
-                                onChange={(e) =>
-                                  void handleSelectCar(decodeCarPosition(e.target.value, carLength))
-                                }
-                              >
-                                <option value="">Not set</option>
-                                <option value="zone:front">Front</option>
-                                <option value="zone:middle">Middle</option>
-                                <option value="zone:back">Back</option>
-                                {carLength &&
-                                  Array.from({ length: carLength }, (_, i) => i + 1).map(
-                                    (carNum) => (
-                                      <option key={carNum} value={`car:${carNum}`}>
-                                        {`#${carNum}`}
-                                      </option>
-                                    ),
-                                  )}
-                              </select>
-                            </div>
-                          );
-                        })()}
-                      </div>
-                    )}
-
-                    {myRider.progress === "ARRIVAL_PROMPT" && !myRider.boardedTripId && (
-                      <div className={styles.checkinBar}>
-                        <Button
-                          variant="primary"
-                          disabled={progressBusy}
-                          onClick={() => void handleProgressAction("ARRIVED")}
-                        >
-                          Arrived
-                        </Button>
-                      </div>
-                    )}
-
-                    {(!myRider.progress ||
-                      myRider.progress === "WAITING" ||
-                      myRider.progress === "BOARDING_PROMPT") && (
-                      <div className={styles.checkinStack}>
-                        <div
-                          className={styles.chipRow}
-                          role="group"
-                          aria-label="When are you ready"
-                        >
-                          <span className="type-small" style={{ color: "var(--text-2)" }}>
-                            Ready:
-                          </span>
-                          <FilterChip
-                            selected={myRider.earliestDepartureSec === undefined}
-                            disabled={readyBusy}
-                            onClick={() => void handleReadyTime(null, "Ready now")}
-                          >
-                            Now
-                          </FilterChip>
-                          <FilterChip
-                            selected={false}
-                            disabled={readyBusy}
-                            onClick={() =>
-                              void handleReadyTime(
-                                getCurrentClockSec() + 5 * 60,
-                                "Delayed readiness +5 min",
-                              )
-                            }
-                          >
-                            +5m
-                          </FilterChip>
-                          <FilterChip
-                            selected={false}
-                            disabled={readyBusy}
-                            onClick={() =>
-                              void handleReadyTime(
-                                getCurrentClockSec() + 10 * 60,
-                                "Delayed readiness +10 min",
-                              )
-                            }
-                          >
-                            +10m
-                          </FilterChip>
-                          <FilterChip
-                            selected={customReadyOpen}
-                            disabled={readyBusy}
-                            onClick={() => {
-                              const nextOpen = !customReadyOpen;
-                              if (nextOpen && !customReadyTime) {
-                                setCustomReadyTime(
-                                  formatClockSecToInput(getCurrentClockSec() + 15 * 60),
-                                );
-                              }
-                              setCustomReadyOpen(nextOpen);
-                            }}
-                          >
-                            Custom
-                          </FilterChip>
-                          {(!myRider.progress || myRider.progress === "WAITING") &&
-                            activeDisplayLeg &&
-                            boardInMinutes !== null &&
-                            boardInMinutes > 5 && (
+                      {(myRider.progress === "BOARDED" ||
+                        (myRider.progress === "ARRIVAL_PROMPT" &&
+                          Boolean(myRider.boardedTripId))) && (
+                        <div className={styles.checkinStack}>
+                          <div className={styles.checkinBar}>
+                            {myRider.progress === "ARRIVAL_PROMPT" ? (
                               <Button
-                                variant="quiet"
-                                disabled={readyBusy}
-                                onClick={() =>
-                                  void handleReadyTime(
-                                    activeDisplayLeg.departureSec + 1,
-                                    "Skipped to next train",
-                                  )
-                                }
+                                variant="primary"
+                                disabled={progressBusy}
+                                onClick={() => void handleProgressAction("ARRIVED")}
                               >
-                                Skip this train
+                                Arrived
+                              </Button>
+                            ) : (
+                              <span
+                                className="type-small-strong"
+                                style={{ color: "var(--signal-fine)" }}
+                              >
+                                On board
+                                {myRider.liveTrainStatus?.nextStationId
+                                  ? ` · ${myRider.liveTrainStatus.status === "AT_STATION" ? "At" : "Next"} ${getStationName(myRider.liveTrainStatus.nextStationId)}`
+                                  : ""}
+                              </span>
+                            )}
+                            <Button
+                              variant="quiet"
+                              disabled={progressBusy}
+                              onClick={() => void handleProgressAction("UNDO_BOARDED")}
+                            >
+                              Not on this train?
+                            </Button>
+                            {myRider.boardedTripId && (
+                              <Button
+                                variant={
+                                  myRider.progress === "ARRIVAL_PROMPT" ? "secondary" : "quiet"
+                                }
+                                disabled={progressBusy}
+                                onClick={() => void handleProgressAction("MISSED_STOP")}
+                              >
+                                Missed stop
                               </Button>
                             )}
+                          </div>
+                          {(() => {
+                            const liveLength = myRider.liveTrainStatus?.trainLength;
+                            const carLength =
+                              liveLength && liveLength >= 2 && liveLength <= 10
+                                ? liveLength
+                                : myRider.carPosition?.mode === "car"
+                                  ? myRider.carPosition.totalCars
+                                  : null;
+                            return (
+                              <div className={styles.carSelectRow}>
+                                <label
+                                  htmlFor={carSelectId}
+                                  className="type-small"
+                                  style={{ color: "var(--text-2)" }}
+                                >
+                                  Car:
+                                </label>
+                                <select
+                                  id={carSelectId}
+                                  className={`${styles.carSelect} tnum`}
+                                  value={encodeCarPosition(myRider.carPosition)}
+                                  disabled={carBusy}
+                                  onChange={(e) =>
+                                    void handleSelectCar(decodeCarPosition(e.target.value, carLength))
+                                  }
+                                >
+                                  <option value="">Not set</option>
+                                  <option value="zone:front">Front</option>
+                                  <option value="zone:middle">Middle</option>
+                                  <option value="zone:back">Back</option>
+                                  {carLength &&
+                                    Array.from({ length: carLength }, (_, i) => i + 1).map(
+                                      (carNum) => (
+                                        <option key={carNum} value={`car:${carNum}`}>
+                                          {`#${carNum}`}
+                                        </option>
+                                      ),
+                                    )}
+                                </select>
+                              </div>
+                            );
+                          })()}
                         </div>
-                        {customReadyOpen && (
-                          <form
-                            onSubmit={handleCustomReadySubmit}
-                            className={styles.customTimeForm}
+                      )}
+
+                      {myRider.progress === "ARRIVAL_PROMPT" && !myRider.boardedTripId && (
+                        <div className={styles.checkinBar}>
+                          <Button
+                            variant="primary"
+                            disabled={progressBusy}
+                            onClick={() => void handleProgressAction("ARRIVED")}
                           >
-                            <input
-                              type="time"
-                              className={`${styles.timeInput} tnum`}
-                              aria-label="Custom ready time"
-                              value={customReadyTime}
-                              onChange={(e) => setCustomReadyTime(e.target.value)}
-                              required
+                            Arrived
+                          </Button>
+                        </div>
+                      )}
+
+                      {showReadyToggle && (
+                        <div className={styles.checkinStack}>
+                          <div className={styles.checkinBar}>
+                            <SegmentedControl
+                              ariaLabel="Train readiness"
+                              disabled={readyBusy || readyCooldownSec > 0}
+                              value={readyValue}
+                              onChange={(nextMode) => void handleReadyMode(nextMode)}
+                              options={[
+                                { value: "ON_TIME", label: "On time" },
+                                { value: "CATCH_NEXT", label: "Catch next train" },
+                              ]}
                             />
-                            <Button
-                              type="submit"
-                              variant="secondary"
-                              disabled={readyBusy || !customReadyTime}
-                            >
-                              Apply
-                            </Button>
-                          </form>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                )}
+                          </div>
+                          {readyCooldownSec > 0 ? (
+                            <p className="type-small tnum" style={{ color: "var(--text-2)" }}>
+                              Switch available in {readyCooldownSec}s
+                            </p>
+                          ) : (
+                            readyValue === "CATCH_NEXT" && (
+                              <p className="type-small" style={{ color: "var(--text-2)" }}>
+                                Switched to next train — switch back before the earlier train leaves
+                              </p>
+                            )
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })()}
             </div>
           )}
         </div>

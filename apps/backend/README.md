@@ -115,7 +115,7 @@ Implemented in [`src/realtime/socket.ts`](src/realtime/socket.ts). Rooms are key
 - `PATCH /v1/sync/:code` (Host `x-rider-token`) — edit `destination`, `nexusHint`, `padding`, `isLocked` (replans on transit changes, broadcasts `ROOM_LOCKED` / `SETTINGS_UPDATED`)
 - `DELETE /v1/sync/:code` (Host `x-rider-token`) — end sync for all riders, remove watchers, broadcast `ROOM_ENDED`
 - `POST /v1/sync/:code/host` (Host `x-rider-token`) — transfer host role (`{ nextHostRiderId }`, broadcasts `HOST_CHANGED`)
-- `PATCH /v1/sync/:code/riders/:riderId` (Self `x-rider-token`) — edit `origin`, `label`, `earliestDepartureSec` (nullable to reset to Now), `carPosition` (`{ mode: "zone", value } | { mode: "car", car, totalCars } | null`, requires `BOARDED`/`ARRIVAL_PROMPT`; broadcasts `SETTINGS_UPDATED` or `RIDER_PROGRESS`)
+- `PATCH /v1/sync/:code/riders/:riderId` (Self `x-rider-token`) — edit `origin`, `label`, `earliestDepartureSec` (nullable to reset to Now), `readyMode` (`"ON_TIME" | "CATCH_NEXT"`, allowed `> 10 min` before departure with a 30s cooldown returning `429`), `carPosition` (`{ mode: "zone", value } | { mode: "car", car, totalCars } | null`, requires `BOARDED`/`ARRIVAL_PROMPT`; broadcasts `SETTINGS_UPDATED` or `RIDER_PROGRESS`)
 - `DELETE /v1/sync/:code/riders/:riderId` (Self or Host `x-rider-token`) — leave room or Host kick; clears token & watchers; auto-succeeds Host if needed; broadcasts `RIDER_LEFT` / `RIDER_KICKED` / `ROOM_ENDED`
 - `POST /v1/sync/:code/requests` (Self `x-rider-token`) — non-host destination suggestion with availability check + impact preview (`CHANGE_REQUESTED`)
 - `POST /v1/sync/:code/requests/:requestId/resolve` (Host `x-rider-token`) — approve or decline suggestion (`CHANGE_REQUEST_RESOLVED`)
@@ -129,7 +129,7 @@ In-memory sliding-window limiters (zero PII persisted; return `429 { error, retr
 
 - Unauthenticated per-IP: `POST /v1/sync` (10 / 10 min), `POST /v1/sync/:code/join` (20 / min), `GET /v1/sync/check` (60 / min).
 - Authenticated per-rider (checked after `x-rider-token` auth so invalid tokens can't spend a rider's quota): `POST /v1/sync/:code/requests` (3 / min) and a shared 20 / min mutation budget across room/rider edits, request resolve/cancel, progress check-ins, and manual replans. Room leave/kick (`DELETE .../riders/:riderId`) and room end (`DELETE /v1/sync/:code`) are exempt.
-- Background sync Web Pushes are throttled at 6 non-critical notifications per room per minute; critical events (`BROKEN`, `NO_SERVICE_REMAINING`, `ROOM_ENDED`, `RIDER_KICKED`, `COMPLETED`, `NUDGE`, `BOARDING_5M`) are never throttled.
+- Background sync Web Pushes are throttled at 6 non-critical notifications per room per minute; critical events (`BROKEN`, `NO_SERVICE_REMAINING`, `ROOM_ENDED`, `RIDER_KICKED`, `COMPLETED`, `NUDGE`, `BOARDING_10M`, `TRANSFER_10M`) are never throttled.
 
 ## Live feed behavior & parser notes
 

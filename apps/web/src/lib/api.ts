@@ -422,6 +422,7 @@ export async function updateSyncRider(
     origin?: StationId;
     label?: string;
     earliestDepartureSec?: number | null;
+    readyMode?: "ON_TIME" | "CATCH_NEXT";
     carPosition?: SyncCarPosition | null;
   },
 ): Promise<{ session: SyncSession; snapshot: SnapshotMeta }> {

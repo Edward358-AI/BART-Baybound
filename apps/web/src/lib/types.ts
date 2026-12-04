@@ -97,6 +97,10 @@ export interface SyncSessionRider {
   label: string;
   origin: StationId;
   earliestDepartureSec?: number;
+  skippedTripId?: string | null;
+  skippedOriginStationId?: StationId | null;
+  skippedDepartureSec?: number | null;
+  lastReadyToggleAtMs?: number | null;
   joinedAtMs: number;
   activeLegIndex?: number;
   progress?: RiderLegStatus;

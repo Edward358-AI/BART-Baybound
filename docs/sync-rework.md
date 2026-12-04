@@ -167,8 +167,8 @@ Design rule #1: **Every automatic or manual state transition must be reversible 
 
 ```ts
 export type RiderLegStatus =
-  | "WAITING" // More than 5 min before live boarding
-  | "BOARDING_PROMPT" // Live T-5 min through T+2 min boarding window
+  | "WAITING" // More than 10 min before live boarding
+  | "BOARDING_PROMPT" // Live T-10 min through T+2 min boarding window
   | "BOARDED" // Confirmed on board leg.tripId
   | "ASSUMED_MISSED" // +2 min past live departure (and train left ETD) with no press
   | "MISSED" // Confirmed missed (triggers immediate replan)
@@ -191,7 +191,7 @@ Per-rider fields stored inside `SyncSession.riders[]`:
 ```mermaid
 stateDiagram-v2
     [*] --> WAITING
-    WAITING --> BOARDING_PROMPT : "T - 5 min before live dep"
+    WAITING --> BOARDING_PROMPT : "T - 10 min before live dep"
     BOARDING_PROMPT --> BOARDED : "Tap Boarded"
     BOARDING_PROMPT --> MISSED : "Tap Missed"
     BOARDING_PROMPT --> ASSUMED_MISSED : "Auto at live dep + 2 min & departed"
@@ -212,12 +212,12 @@ stateDiagram-v2
 
 All timing checks use **live predicted times** (`leg.departureSec` / `leg.arrivalSec` updated continuously from GTFS-RT `TripUpdates` via `replanSync`), never stale scheduled times when a train is delayed:
 
-1. **Boarding prompt window (`T - 5 min` before `leg.departureSec`):**
-   - When `nowSec >= leg.departureSec - 300`, the rider moves from `WAITING` → `BOARDING_PROMPT` (applies to leg 0 _and_ subsequent transfer legs!).
-   - UI highlights the active instruction step with two equal 1-tap actions:
+1. **Boarding prompt window (`T - 10 min` before `leg.departureSec`):**
+   - When `nowSec >= leg.departureSec - 600` (`BOARDING_LEAD_SEC = 600s`), the rider moves from `WAITING` → `BOARDING_PROMPT` (applies to leg 0 _and_ subsequent transfer legs!).
+   - UI hides the readiness toggle and highlights the active instruction step with two equal 1-tap actions:
      - **`Boarded`** (primary)
      - **`Missed`** (secondary)
-   - If Web Push is active and backgrounded, optionally fire a gentle boarding push at `T - 5 min` (`"Your Yellow train leaves Fremont in 5 min — Platform 1"`).
+   - If Web Push is active and backgrounded, fire the boarding push at `T - 10 min` (`"Leaving in ~10 min — tap Boarded or Missed"`).
 
 2. **Tapping `Boarded`:**
    - Sets `progress = "BOARDED"`, `boardedTripId = leg.tripId`.
@@ -388,10 +388,9 @@ Whether entering a 6-character code on `/sync` (`SyncHomeView.tsx`) or opening `
 
 ## §8. Extra Features (Committed in Slice D)
 
-1. **"Running late (+5 / +10 min)" & "Ready at…" chips:** `earliestDepartureSec` is already supported by `bart-math` (`SyncRiderInput`) and `POST /v1/sync`, just not exposed in UI. Adding 1-tap `Now` / `+5m` / `+10m` / `Custom time` chips under your own rider row lets someone still walking to the station shift the sync _before_ missing a train.
+1. **Two-phase `On time` / `Catch next train` toggle (`> 10 min` before departure):** Replaces the earlier `Now / +5m / +10m / Custom / Skip this train` chip row with a 2-state segmented toggle above `T - 10 min`: `On time` (default) vs `Catch next train` (sets `earliestDepartureSec = activeLeg.departureSec + 1` and tracks `skippedTripId`). Enforces a 30s server cooldown (`429`) against rapid toggling and silently resets back to `On time` once the skipped train actually departs in live data (delayed trains don't bounce riders back) or when entering `T - 10 min`.
 2. **1-tap Car Picker inside `Boarded` (unifies backlog task `T-37`):** Immediately after tapping **Boarded**, allow optionally picking `Front` / `Middle` / `Back` (or `Car 3 of 8` derived from live ETD `length`). Shows `"Maya · Car 3 of 8 (Middle)"` to other riders so friends actually end up in the same car, not just on the same train.
-3. **"Skip this train" before `T - 5 min`:** Let a rider explicitly skip their assigned train anytime (bumping `earliestDepartureSec` past `leg.departureSec`) if they know they won't make it.
-4. **"Return Sync" button upon completion:** Once a sync hits `COMPLETED`, offer a 1-tap **"Sync the ride back"** button that creates a new room starting everyone from the shared `destination` (or reverse trip) cleanly.
+3. **"Return Sync" button upon completion:** Once a sync hits `COMPLETED`, offer a 1-tap **"Sync the ride back"** button that creates a new room starting everyone from the shared `destination` (or reverse trip) cleanly.
 
 ---
 
@@ -448,10 +447,10 @@ Each slice can land and pass `pnpm check` independently:
    - `backend`: bump `MAX_RIDERS_PER_SYNC_SESSION = 5`, `hostRiderId` + `riderToken` auth, Host-only `PATCH /v1/sync/:code` (`destination`, `isLocked`), `DELETE /v1/sync/:code`, `POST .../host` + auto-succession, destination change requests with live impact preview, `PATCH .../riders/:riderId`, `DELETE .../riders/:riderId` (self leave + Host kick), auto-replan on rider 3–5 join.
    - `web`: general 2–5 track `MergeDiagram`, `RiderList` with **`Host`** + **`You`** badges + inline `Edit` / `Remove` / `Make host` + real `Leave` + Host request approval UI, join-in-progress on `/sync/[code]`, group copy.
 3. **Slice C — Live Check-In State Machine, "Went Dark" Recovery & Host Nudge (§3 + §4 + §6.7)**
-   - `bart-math` + `backend`: `RiderLegStatus` state machine, `POST .../progress`, 10s backend watcher for `T-5m` prompts, `+2m` live-departure `ASSUMED_MISSED` with 60–90 s grace + dynamic group rollback on `"I actually made it"`, rate-limited `POST .../nudge`, unconfirmed ghost-train check, `NO_SERVICE_REMAINING`, `T+5m` quiet `LIKELY_ARRIVED`, `MISSED_STOP` overshoot finder.
+   - `bart-math` + `backend`: `RiderLegStatus` state machine, `POST .../progress`, 10s backend watcher for `T-10m` prompts (`BOARDING_10M`), `+2m` live-departure `ASSUMED_MISSED` with 60–90 s grace + dynamic group rollback on `"I actually made it"`, rate-limited `POST .../nudge`, unconfirmed ghost-train check, `NO_SERVICE_REMAINING`, `T+5m` quiet `LIKELY_ARRIVED`, `MISSED_STOP` overshoot finder.
    - `web`: interactive instruction buttons (`Boarded`/`Missed`, `Arrived`/`Missed stop`, `I actually made it` rollback), Host `Nudge` action, live other-rider train tracking row, went-dark recovery CTA, offline tap queue.
 4. **Slice D — Extra Features (§8)**
-   - `Now / +5m / +10m` ready chips, 1-tap Car Picker inside `Boarded` (incorporating `T-37`), manual `Skip this train`, and `Return Sync` button.
+   - Two-phase `On time` / `Catch next train` toggle (`> 10m` out, 30s cooldown & live auto-reset), 1-tap Car Picker inside `Boarded` (incorporating `T-37`), and `Return Sync` button.
 
 Verification requirements across slices:
 
@@ -467,7 +466,7 @@ Verification requirements across slices:
 | **1. Unplanned emergency bus bridges**      | Block creating/joining inside an unscheduled bridge gap, show rough estimated bridge time for context, and provide a 1-tap button to start/join at the far rail station after the bus.          |
 | **2. Auto-miss at live departure `+2 min`** | Hold in `ASSUMED_MISSED` (60–90 s grace window with standby plan ready) before switching everyone; tapping `"I actually made it"` dynamically locks `BOARDED` and rolls the group back cleanly. |
 | **3. Group rider cap**                      | Cap at **5 riders** (`MAX_RIDERS_PER_SYNC_SESSION = 5`), with `12 px` compact mobile track spacing on `MergeDiagram` for 4–5 riders.                                                            |
-| **4. Extra features (§8)**                  | Included and committed as **Slice D** (`Now / +5m / +10m` ready chips, 1-tap Car Picker in `Boarded`, manual `Skip this train`, `Return Sync`).                                                 |
+| **4. Extra features (§8)**                  | Two-phase `On time` / `Catch next train` toggle (`> 10m` out, 30s cooldown & live auto-reset), 1-tap Car Picker in `Boarded`, and `Return Sync`.                                                            |
 | **5. Host / organizer controls (§6)**       | Creator is visible `Host`; Host-only destination/lock/end/kick/succession/nudge + rider change requests with live impact preview, secured with invisible per-device ephemeral `riderToken`.     |
 
 ---

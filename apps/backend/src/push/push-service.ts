@@ -41,7 +41,7 @@ function isCriticalSyncPush(evt: PushSyncEvent): boolean {
   if (
     evt.event === "RIDER_PROGRESS" &&
     (evt.pushSubKind === "NUDGE" ||
-      evt.pushSubKind === "BOARDING_5M" ||
+      evt.pushSubKind === "BOARDING_10M" ||
       evt.pushSubKind === "TRANSFER_10M")
   ) {
     return true;
@@ -133,7 +133,7 @@ export type PushSyncEvent =
       nudgedRiderId?: string;
       nudgedByLabel?: string;
       targetRiderId?: string;
-      pushSubKind?: "BOARDING_5M" | "TRANSFER_10M" | "NUDGE" | "STATUS";
+      pushSubKind?: "BOARDING_10M" | "TRANSFER_10M" | "NUDGE" | "STATUS";
       actorLabel?: string;
       changeSummary?: string;
     };
@@ -1032,11 +1032,11 @@ export class WebPushService {
           kind: "sync",
         };
       }
-      if (evt.pushSubKind === "BOARDING_5M" && evt.targetRiderId) {
+      if (evt.pushSubKind === "BOARDING_10M" && evt.targetRiderId) {
         if (!riderId || riderId !== evt.targetRiderId) return null;
         return {
           title: "Train arriving soon",
-          body: evt.changeSummary ?? "Your train is about 5 minutes away.",
+          body: evt.changeSummary ?? "Leaving in ~10 min — tap Boarded or Missed",
           url,
           tag,
           kind: "sync",

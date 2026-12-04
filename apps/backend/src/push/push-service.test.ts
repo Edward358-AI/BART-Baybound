@@ -639,7 +639,7 @@ describe("WebPushService", () => {
     const r3Kicked = groupSent.find((s) => s.endpoint.endsWith("/g3"));
     expect(r3Kicked?.payload.title).toBe("Removed from Train Sync");
 
-    // Slice C payloads: BOARDING_5M (skips BOARDED riders), NUDGE (targeted), COMPLETED, NO_SERVICE_REMAINING
+    // Slice C payloads: BOARDING_10M (skips BOARDED riders), NUDGE (targeted), COMPLETED, NO_SERVICE_REMAINING
     const boardingGroupService = new WebPushService({
       staticData,
       snapshotStore: new InMemorySnapshotStore(),
@@ -686,11 +686,12 @@ describe("WebPushService", () => {
       session: sliceSession,
       itinerary: null,
       targetRiderId: "rider-2",
-      pushSubKind: "BOARDING_5M",
+      pushSubKind: "BOARDING_10M",
     });
     expect(groupSent).toHaveLength(1);
     expect(groupSent[0]!.endpoint).toContain("/s2");
     expect(groupSent[0]!.payload.title).toContain("arriving soon");
+    expect(groupSent[0]!.payload.body).toContain("~10 min");
 
     groupSent.length = 0;
     await boardingGroupService.notifySyncEvent({
