@@ -6,6 +6,12 @@ import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 
 import { useActiveSync } from "@/lib/preferences";
+import {
+  readStoredPreviousRoute,
+  resolveSettingsGearHref,
+  shouldRecordPreviousRoute,
+  writeStoredPreviousRoute,
+} from "@/lib/settings-navigation";
 
 import { BrandLockup, BrandMark } from "./BrandMark";
 import { FreshnessPill } from "./FreshnessPill";
@@ -45,7 +51,24 @@ export function Header() {
   const pathname = usePathname() ?? "/";
   const activeSync = useActiveSync();
   const [scrolled, setScrolled] = useState(false);
+  const [previousRoute, setPreviousRoute] = useState<string | null>(null);
   const syncHref = activeSync ? `/sync/${activeSync.code}` : "/sync";
+  const isSettingsPage = pathname === "/settings" || pathname.startsWith("/settings/");
+  const settingsGearHref = resolveSettingsGearHref(pathname, previousRoute);
+
+  useEffect(() => {
+    if (shouldRecordPreviousRoute(pathname)) {
+      const fullRoute = `${window.location.pathname}${window.location.search}`;
+      const routeToSave = shouldRecordPreviousRoute(fullRoute) ? fullRoute : pathname;
+      setPreviousRoute(routeToSave);
+      writeStoredPreviousRoute(window.sessionStorage, routeToSave);
+    } else {
+      const stored = readStoredPreviousRoute(window.sessionStorage);
+      if (stored) {
+        setPreviousRoute(stored);
+      }
+    }
+  }, [pathname]);
 
   useEffect(() => {
     const onScroll = () => {
@@ -91,11 +114,11 @@ export function Header() {
         <div className={styles.headerRight}>
           <FreshnessPill />
           <Link
-            href="/settings"
-            aria-label="Settings"
-            aria-current={pathname === "/settings" ? "page" : undefined}
+            href={settingsGearHref}
+            aria-label={isSettingsPage ? "Back from settings" : "Settings"}
+            aria-current={isSettingsPage ? "page" : undefined}
             className={`${styles.settingsGearLink} ${
-              pathname === "/settings" ? styles.settingsGearActive : ""
+              isSettingsPage ? styles.settingsGearActive : ""
             }`}
           >
             <span className={styles.settingsGearBox}>
