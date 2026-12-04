@@ -829,9 +829,9 @@ to `92dvh`, snap back to default height, or swipe down to dismiss).
 
 **Flow**
 
-1. **`/sync`** has two panels side by side on desktop (`>= 768px`). Below `768px`, a
-   `Start | Join` `SegmentedControl` switches between the two edge-to-edge forms so the primary
-   CTA stays above the fold.
+1. **`/sync`** has two panels side by side on desktop (`>= 768px`). Below `768px`, a full-width
+   `Start | Join` `SegmentedControl` switches between modular `surface-1` (`12px` radius, `1px`
+   `--border`) form cards so the primary CTA stays above the fold.
    - **Start a sync:**
      - Your station (picker).
      - Your name (optional, "Shown to your friend").
@@ -850,8 +850,9 @@ to `92dvh`, snap back to default height, or swipe down to dismiss).
 4. **When the friend joins, the joiner's client calls `POST /v1/sync/:code/plan` right away**,
    so nobody presses a "Plan" button (confirmed by the maintainer 2026-12-02). Both riders
    receive `PLANNED` over the socket.
-5. The active state shows the banner, the countdown, the merge diagram, the instructions, and
-   the collapsed share row (flat hairline sections below `768px`; cards on `>= 768px`).
+5. The active state shows modular `surface-1` (`12px` radius, `1px` `--border`) cards for the
+   banner, countdown, merge diagram, collapsed share row, and session meta across mobile and
+   desktop (keeping desktop's unified left column spacing).
 6. "Leave sync" (quiet button) unsubscribes and forgets the local rider ID. The session itself
    expires on the server after 4 hours.
 

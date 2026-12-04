@@ -177,6 +177,7 @@ export function SyncHomeView() {
           ]}
           value={mobileTab}
           onChange={(val) => setMobileTab(val as "start" | "join")}
+          className={styles.mobileSegmented}
         />
       </div>
 

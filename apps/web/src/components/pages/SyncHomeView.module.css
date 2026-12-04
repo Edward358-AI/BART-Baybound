@@ -13,17 +13,25 @@
   display: flex;
 }
 
+.mobileSegmented {
+  width: 100%;
+}
+
+.mobileSegmented button {
+  flex: 1 1 0;
+}
+
 .panelsGrid {
   display: grid;
   grid-template-columns: 1fr;
-  gap: 24px;
+  gap: 16px;
 }
 
 .panel {
-  background: transparent;
-  border: none;
-  border-radius: 0;
-  padding: 0;
+  background-color: var(--surface-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  padding: 16px;
   display: flex;
   flex-direction: column;
   gap: 16px;
@@ -55,6 +63,7 @@
 
   .panelsGrid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 24px;
   }
 
   .panel {
@@ -74,6 +83,8 @@
 }
 
 .moreOptions {
+  margin-top: 8px;
+  border-top: 1px solid var(--border);
   padding-top: 12px;
   display: flex;
   flex-direction: column;
@@ -84,6 +95,16 @@
   padding-top: 4px;
   display: flex;
   justify-content: flex-start;
+}
+
+.panelAction button {
+  width: 100%;
+}
+
+@media (min-width: 768px) {
+  .panelAction button {
+    width: auto;
+  }
 }
 
 .previewStrip {

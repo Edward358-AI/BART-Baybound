@@ -1,9 +1,8 @@
 .banner {
-  background: transparent;
-  border: none;
-  border-bottom: 1px solid var(--border);
-  border-radius: 0;
-  padding: 0 0 12px;
+  background-color: var(--surface-1);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-card);
+  padding: 14px 16px;
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -17,6 +16,10 @@
 }
 
 .countdownBlock {
+  background-color: var(--surface-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  padding: 16px;
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -49,30 +52,27 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 12px 0;
-  border-top: 1px solid var(--border);
-  background: transparent;
-  border-radius: 0;
+  padding: 12px 16px;
+  background-color: var(--surface-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
 }
 
 @media (min-width: 768px) {
   .banner {
-    background-color: var(--surface-1);
-    border: 1px solid var(--border-strong);
-    border-radius: var(--radius-card);
     padding: 16px 20px;
     gap: 8px;
   }
 
-  .shareCard {
-    padding: 20px;
+  .countdownBlock {
+    background: transparent;
+    border: none;
+    border-radius: 0;
+    padding: 0;
   }
 
-  .shareCollapsed {
-    padding: 12px 16px;
-    background-color: var(--surface-1);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-card);
+  .shareCard {
+    padding: 20px;
   }
 }
 
