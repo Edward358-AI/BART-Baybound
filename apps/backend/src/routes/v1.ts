@@ -373,9 +373,14 @@ export function createV1Router(deps: V1RouterDeps): Router {
     tripId: string,
     evalDate: Date,
     fallbackLength?: number,
+    platformCode?: string,
   ) => {
     const status = deriveRiderLiveTrainStatus(staticData, snapshot.overlay, tripId, evalDate);
     if (!status) return null;
+    const rawTrip = index.tripById.get(tripId);
+    const lastStopPi = rawTrip?.stopTimes[rawTrip.stopTimes.length - 1]?.[0];
+    const terminusId =
+      lastStopPi !== undefined ? index.platformByIndex[lastStopPi]?.stationId : undefined;
     const candidateEtds = [
       ...(snapshot.etdByStation[riderOrigin] ?? []),
       ...(snapshot.etdByStation[status.nextStationId] ?? []),
@@ -385,7 +390,9 @@ export function createV1Router(deps: V1RouterDeps): Router {
         e.lineId === status.lineId &&
         typeof e.length === "number" &&
         e.length >= 2 &&
-        e.length <= 10,
+        e.length <= 10 &&
+        (!terminusId || !e.destinationStationId || e.destinationStationId === terminusId) &&
+        (!platformCode || e.platformCode === platformCode),
     );
     const trainLength = match?.length ?? fallbackLength;
     return trainLength !== undefined ? { ...status, trainLength } : status;
@@ -474,11 +481,12 @@ export function createV1Router(deps: V1RouterDeps): Router {
         return {
           ...r,
           activeLegIndex: 0,
-          liveTrainStatus: deriveRiderLiveTrainStatus(
-            staticData,
-            snapshot.overlay,
+          liveTrainStatus: resolveLiveTrainStatusWithLength(
+            snapshot,
+            r.origin,
             r.boardedTripId,
             evalDate,
+            r.liveTrainStatus?.trainLength,
           ),
           assumedMissedAtMs: null,
           assumedMissedTripId:
@@ -1390,10 +1398,6 @@ export function createV1Router(deps: V1RouterDeps): Router {
       return;
     }
 
-    const nextOrigin = parsed.data.origin?.trim().toUpperCase() ?? existingRider.origin;
-    if (!validateSyncStations(res, { origin: nextOrigin })) {
-      return;
-    }
     const nextLabel = parsed.data.label ?? existingRider.label;
     const nextDepSec =
       parsed.data.earliestDepartureSec === undefined
@@ -1404,10 +1408,29 @@ export function createV1Router(deps: V1RouterDeps): Router {
 
     const snapshot = snapshotStore.get();
     const clock = resolveClockInput(now);
+    const activeWaitPlan = session.itinerary?.riders.find((rp) => rp.riderId === targetRiderId);
+    const activeWaitLeg = activeWaitPlan?.legs[existingRider.activeLegIndex ?? 0];
+    const nextOrigin =
+      parsed.data.origin?.trim().toUpperCase() ??
+      ((existingRider.activeLegIndex ?? 0) > 0 &&
+      nextDepSec !== existingRider.earliestDepartureSec &&
+      activeWaitLeg
+        ? activeWaitLeg.originStationId
+        : existingRider.origin);
+    if (!validateSyncStations(res, { origin: nextOrigin })) {
+      return;
+    }
+
     const transitChanged =
       nextOrigin !== existingRider.origin || nextDepSec !== existingRider.earliestDepartureSec;
 
     if (transitChanged) {
+      const otherLocked = buildLockedTripsForRiders(
+        staticData,
+        snapshot.overlay,
+        session.riders.filter((r) => r.id !== targetRiderId),
+        new Date(now),
+      );
       if (
         !guardSyncAvailability(
           res,
@@ -1419,13 +1442,7 @@ export function createV1Router(deps: V1RouterDeps): Router {
             timeSec: clock.timeSec,
             earliestDepartureSec: nextDepSec,
             padding: session.padding,
-            existingRiders: session.riders
-              .filter((r) => r.id !== targetRiderId)
-              .map((r) => ({
-                id: r.id,
-                origin: r.origin,
-                earliestDepartureSec: r.earliestDepartureSec,
-              })),
+            existingRiders: otherLocked,
           },
           "No service available for your updated station or departure time.",
         )
@@ -1439,6 +1456,7 @@ export function createV1Router(deps: V1RouterDeps): Router {
     if (carChanged && parsed.data.carPosition !== null) {
       const canSetCar =
         !originChanged &&
+        Boolean(existingRider.boardedTripId) &&
         (existingRider.progress === "BOARDED" || existingRider.progress === "ARRIVAL_PROMPT");
       if (!canSetCar) {
         res.status(409).json({ error: "Board your train before picking a train car." });
@@ -1460,7 +1478,9 @@ export function createV1Router(deps: V1RouterDeps): Router {
             ? nextCar
               ? `${nextLabel} is in ${formatCarPosition(nextCar)}`
               : `${nextLabel} cleared train car`
-            : `${nextLabel} updated their name`;
+            : nextLabel !== existingRider.label
+              ? `${nextLabel} updated their name`
+              : `${nextLabel} is ready now`;
 
     const updatedRiders = session.riders.map((r) =>
       r.id === targetRiderId
@@ -2007,10 +2027,11 @@ export function createV1Router(deps: V1RouterDeps): Router {
                   missedStopRecovery: null,
                   liveTrainStatus: resolveLiveTrainStatusWithLength(
                     snapshot,
-                    rider.origin,
+                    riderLeg?.originStationId ?? rider.origin,
                     tripId,
                     evalDate,
                     r.liveTrainStatus?.trainLength,
+                    riderLeg?.originPlatformCode,
                   ),
                 }
               : r,
@@ -2099,11 +2120,13 @@ export function createV1Router(deps: V1RouterDeps): Router {
                     assumedMissedTripId: null,
                     undoDeadlineMs: null,
                     missedStopRecovery: null,
-                    liveTrainStatus: deriveRiderLiveTrainStatus(
-                      staticData,
-                      snapshot.overlay,
+                    liveTrainStatus: resolveLiveTrainStatusWithLength(
+                      snapshot,
+                      riderLeg?.originStationId ?? rider.origin,
                       tripId,
                       evalDate,
+                      r.liveTrainStatus?.trainLength,
+                      riderLeg?.originPlatformCode,
                     ),
                   }
                 : r,
@@ -2138,11 +2161,12 @@ export function createV1Router(deps: V1RouterDeps): Router {
                 assumedMissedTripId: null,
                 undoDeadlineMs: null,
                 missedStopRecovery: null,
-                liveTrainStatus: deriveRiderLiveTrainStatus(
-                  staticData,
-                  snapshot.overlay,
+                liveTrainStatus: resolveLiveTrainStatusWithLength(
+                  snapshot,
+                  rider.origin,
                   originalTripId,
                   evalDate,
+                  r.liveTrainStatus?.trainLength,
                 ),
               }
             : r,
@@ -2202,11 +2226,13 @@ export function createV1Router(deps: V1RouterDeps): Router {
                   progressUpdatedAtMs: now,
                   missedStopRecovery: recovery,
                   liveTrainStatus: r.boardedTripId
-                    ? deriveRiderLiveTrainStatus(
-                        staticData,
-                        snapshot.overlay,
+                    ? resolveLiveTrainStatusWithLength(
+                        snapshot,
+                        riderLeg?.originStationId ?? rider.origin,
                         r.boardedTripId,
                         evalDate,
+                        r.liveTrainStatus?.trainLength,
+                        riderLeg?.originPlatformCode,
                       )
                     : null,
                 }

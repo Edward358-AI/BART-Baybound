@@ -70,7 +70,7 @@ import { useSyncAvailabilityCheck } from "@/lib/use-sync-check";
 import styles from "./SyncRoomView.module.css";
 
 function mergeByRevision(cur: SyncSession | null, next: SyncSession): SyncSession {
-  if (cur && next.revision < cur.revision) {
+  if (cur && cur.code === next.code && next.revision < cur.revision) {
     return cur;
   }
   return next;
@@ -167,6 +167,15 @@ export function SyncRoomView({ code }: { code: string }) {
 
     const storedRider = readStoredRiderId(normalized);
     const storedToken = readStoredRiderToken(normalized);
+    setSession(null);
+    setWatchOnly(false);
+    setEditingSelf(false);
+    setHostControlsOpen(false);
+    setConfirmEndOpen(false);
+    setSuggestOpen(false);
+    setCustomReadyOpen(false);
+    setCustomReadyTime("");
+    setIncomingNudgeFrom(null);
     setMyRiderId(storedRider);
     setMyRiderToken(storedToken);
     myRiderIdRef.current = storedRider;
@@ -319,7 +328,7 @@ export function SyncRoomView({ code }: { code: string }) {
           (payload.maxTimeShiftSec ?? 0) < 60
         ) {
           setSession((cur) => {
-            if (!cur) return payload.session;
+            if (!cur || cur.code !== payload.session.code) return payload.session;
             if (payload.session.revision < cur.revision) return cur;
             const next = {
               ...payload.session,
@@ -334,7 +343,13 @@ export function SyncRoomView({ code }: { code: string }) {
 
         if (payload.event === "BROKEN") {
           setSession((cur) => {
-            if (cur && payload.session.revision < cur.revision) return cur;
+            if (
+              cur &&
+              cur.code === payload.session.code &&
+              payload.session.revision < cur.revision
+            ) {
+              return cur;
+            }
             const next = {
               ...payload.session,
               itinerary: payload.brokenItinerary ?? cur?.itinerary ?? null,
@@ -349,9 +364,11 @@ export function SyncRoomView({ code }: { code: string }) {
         }
 
         setSession((cur) => {
-          if (cur && payload.session.revision < cur.revision) return cur;
+          if (cur && cur.code === payload.session.code && payload.session.revision < cur.revision) {
+            return cur;
+          }
           const changedFields = diffItineraryFields(
-            cur?.itinerary,
+            cur?.code === payload.session.code ? cur.itinerary : undefined,
             payload.itinerary,
             myRiderIdRef.current,
           );
@@ -757,9 +774,12 @@ export function SyncRoomView({ code }: { code: string }) {
 
   const handleReadyTime = async (earliestDepartureSec: number | null, toastText: string) => {
     if (!myRider || !myRiderToken || SAMPLE_DATA_ONLY) return;
+    const isTransferLegWait =
+      (myRider.activeLegIndex ?? 0) > 0 && Boolean(activeLeg?.originStationId);
     setReadyBusy(true);
     try {
       const res = await updateSyncRider(normalized, myRider.id, myRiderToken, {
+        ...(isTransferLegWait ? { origin: activeLeg!.originStationId } : {}),
         earliestDepartureSec,
       });
       reportSnapshot(res.snapshot);
@@ -783,10 +803,14 @@ export function SyncRoomView({ code }: { code: string }) {
     const mm = Number(match[2]);
     const nowSec = getCurrentClockSec();
     let targetSec = hh * 3600 + mm * 60;
-    if (targetSec < nowSec && hh < 4 && nowSec >= 12 * 3600) {
+    if (targetSec < nowSec && hh < 3 && nowSec >= 12 * 3600) {
       targetSec += 86_400;
     }
-    void handleReadyTime(Math.max(nowSec, targetSec), `Ready at ${formatClockTime(targetSec)}`);
+    if (targetSec < nowSec) {
+      showToast("Pick a time later than now");
+      return;
+    }
+    void handleReadyTime(targetSec, `Ready at ${formatClockTime(targetSec)}`);
   };
 
   const handleSelectCar = async (car: SyncCarPosition) => {
@@ -1280,18 +1304,30 @@ export function SyncRoomView({ code }: { code: string }) {
                         </div>
                       )}
 
-                    {myRider.progress === "BOARDED" && (
+                    {(myRider.progress === "BOARDED" ||
+                      (myRider.progress === "ARRIVAL_PROMPT" &&
+                        Boolean(myRider.boardedTripId))) && (
                       <div className={styles.checkinStack}>
                         <div className={styles.checkinBar}>
-                          <span
-                            className="type-small-strong"
-                            style={{ color: "var(--signal-fine)" }}
-                          >
-                            On board
-                            {myRider.liveTrainStatus?.nextStationId
-                              ? ` · ${myRider.liveTrainStatus.status === "AT_STATION" ? "At" : "Next"} ${getStationName(myRider.liveTrainStatus.nextStationId)}`
-                              : ""}
-                          </span>
+                          {myRider.progress === "ARRIVAL_PROMPT" ? (
+                            <Button
+                              variant="primary"
+                              disabled={progressBusy}
+                              onClick={() => void handleProgressAction("ARRIVED")}
+                            >
+                              Arrived
+                            </Button>
+                          ) : (
+                            <span
+                              className="type-small-strong"
+                              style={{ color: "var(--signal-fine)" }}
+                            >
+                              On board
+                              {myRider.liveTrainStatus?.nextStationId
+                                ? ` · ${myRider.liveTrainStatus.status === "AT_STATION" ? "At" : "Next"} ${getStationName(myRider.liveTrainStatus.nextStationId)}`
+                                : ""}
+                            </span>
+                          )}
                           <Button
                             variant="quiet"
                             disabled={progressBusy}
@@ -1301,7 +1337,9 @@ export function SyncRoomView({ code }: { code: string }) {
                           </Button>
                           {myRider.boardedTripId && (
                             <Button
-                              variant="quiet"
+                              variant={
+                                myRider.progress === "ARRIVAL_PROMPT" ? "secondary" : "quiet"
+                              }
                               disabled={progressBusy}
                               onClick={() => void handleProgressAction("MISSED_STOP")}
                             >
@@ -1359,7 +1397,7 @@ export function SyncRoomView({ code }: { code: string }) {
                       </div>
                     )}
 
-                    {myRider.progress === "ARRIVAL_PROMPT" && (
+                    {myRider.progress === "ARRIVAL_PROMPT" && !myRider.boardedTripId && (
                       <div className={styles.checkinBar}>
                         <Button
                           variant="primary"
@@ -1368,15 +1406,6 @@ export function SyncRoomView({ code }: { code: string }) {
                         >
                           Arrived
                         </Button>
-                        {myRider.boardedTripId && (
-                          <Button
-                            variant="secondary"
-                            disabled={progressBusy}
-                            onClick={() => void handleProgressAction("MISSED_STOP")}
-                          >
-                            Missed stop
-                          </Button>
-                        )}
                       </div>
                     )}
 

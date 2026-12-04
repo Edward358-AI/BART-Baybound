@@ -613,6 +613,7 @@ export function diagnoseSyncAvailability(
     }
 
     for (const r of params.existingRiders) {
+      if (r.lockedTrip) continue;
       if (params.destination === r.origin) continue;
       const rFromSec = Math.max(r.earliestDepartureSec ?? params.timeSec, params.timeSec);
       const rWindowEnd = rFromSec + searchWindowSec;

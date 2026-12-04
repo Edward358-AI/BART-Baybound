@@ -198,5 +198,34 @@ describe("file state persistence", () => {
     expect(restored?.riders[0]?.liveTrainStatus?.tripId).toBe("TRIP-1");
     expect(restored?.riders[0]?.lastNudgedAtMs).toBe(nowMs - 3_000);
     expect(restored?.riders[0]?.carPosition).toEqual({ mode: "car", car: 3, totalCars: 8 });
+
+    // Corrupt persisted carPosition is stripped on reload rather than passed through
+    const corruptCarFile = path.join(dir, "corrupt-car.json");
+    writeFileSync(
+      corruptCarFile,
+      JSON.stringify({
+        version: 1,
+        sessions: [
+          {
+            ...makeSession("BADCAR", nowMs, 3600_000),
+            riders: [
+              {
+                id: "r1",
+                label: "Alex",
+                origin: "ROCK",
+                joinedAtMs: nowMs,
+                carPosition: { mode: "car", car: 99, totalCars: 4 },
+              },
+            ],
+          },
+        ],
+      }),
+      "utf8",
+    );
+    const badCarStore = new InMemorySessionStore({
+      filePath: corruptCarFile,
+      nowMs: () => nowMs + 1_000,
+    });
+    expect(badCarStore.get("BADCAR", nowMs + 1_000)?.riders[0]?.carPosition).toBeUndefined();
   });
 });

@@ -481,15 +481,49 @@ describe("socket.io realtime sync & train tracking", () => {
       const assumedP = waitForEvent<{
         event: string;
         session: {
-          riders: Array<{ id: string; progress?: string; assumedMissedTripId?: string | null }>;
+          riders: Array<{
+            id: string;
+            progress?: string;
+            assumedMissedTripId?: string | null;
+            carPosition?: unknown;
+            liveTrainStatus?: { trainLength?: number } | null;
+          }>;
           standbyItinerary?: unknown;
         };
       }>(client, "sync:update");
+      // Preserve Alex's trainLength & set a transient carPosition on Sam before commitMissed clears it
+      const preCommitSession = sessionStore.get(code, currentMs)!;
+      sessionStore.save({
+        ...preCommitSession,
+        riders: preCommitSession.riders.map((r) =>
+          r.id === created.riderId
+            ? {
+                ...r,
+                liveTrainStatus: r.liveTrainStatus
+                  ? { ...r.liveTrainStatus, trainLength: 8 }
+                  : {
+                      tripId: samTripId,
+                      lineId: "yellow",
+                      headsign: "SFO",
+                      status: "IN_TRANSIT",
+                      nextStationId: "19TH",
+                      etaNextSec: samDepSec + 60,
+                      delaySec: 0,
+                      trainLength: 8,
+                    },
+              }
+            : { ...r, carPosition: { mode: "zone", value: "front" } },
+        ),
+      });
       realtime.evaluateNow();
       const assumedEvt = await assumedP;
       expect(assumedEvt.session.riders.find((r) => r.id === joined.riderId)?.progress).toBe(
         "ASSUMED_MISSED",
       );
+      expect(
+        assumedEvt.session.riders.find((r) => r.id === created.riderId)?.liveTrainStatus
+          ?.trainLength,
+      ).toBe(8);
       expect(
         assumedEvt.session.riders.find((r) => r.id === joined.riderId)?.assumedMissedTripId,
       ).toBe(samTripId);
@@ -515,16 +549,19 @@ describe("socket.io realtime sync & train tracking", () => {
       });
       expect(nudge2.status).toBe(429);
 
-      // Advance past 75s grace period -> auto-commits next-train plan (ADJUSTED or RIDER_PROGRESS)
+      // Advance past 75s grace period -> auto-commits next-train plan and clears stale carPosition
       currentMs += 80_000;
       const commitP = waitForEvent<{
         session: {
-          riders: Array<{ id: string; progress?: string }>;
+          riders: Array<{ id: string; progress?: string; carPosition?: unknown }>;
           itinerary: { riders: Array<{ riderId: string; legs: Array<{ tripId: string }> }> };
         };
       }>(client, "sync:update");
       realtime.evaluateNow();
       const commitEvt = await commitP;
+      expect(
+        commitEvt.session.riders.find((r) => r.id === joined.riderId)?.carPosition ?? null,
+      ).toBeNull();
       expect(
         commitEvt.session.itinerary.riders.find((r) => r.riderId === joined.riderId)?.legs[0]
           ?.tripId,

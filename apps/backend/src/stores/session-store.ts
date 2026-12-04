@@ -122,7 +122,12 @@ export class InMemorySessionStore implements SessionStore {
         code,
         riders: item.riders.map((r) => {
           const sanCar = sanitizeCarPosition((r as unknown as Record<string, unknown>).carPosition);
-          return sanCar !== undefined ? { ...r, carPosition: sanCar } : r;
+          if (sanCar !== undefined) {
+            return { ...r, carPosition: sanCar };
+          }
+          const { carPosition: _drop, ...rest } = r as SyncSessionRider & { carPosition?: unknown };
+          void _drop;
+          return rest;
         }),
         hostRiderId:
           typeof rawItem.hostRiderId === "string" && rawItem.hostRiderId

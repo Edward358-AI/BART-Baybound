@@ -1348,11 +1348,42 @@ describe("REST /v1 routes", () => {
         readyNowBody.session.riders.find((r) => r.id === joined.riderId)?.earliestDepartureSec,
       ).toBeUndefined();
 
+      // Re-sending Ready: Now when already Now must not emit "updated their name"
+      const readyNowRepeat = (await (
+        await fetch(`${baseUrl}/v1/sync/${code}/riders/${joined.riderId}`, {
+          method: "PATCH",
+          headers: { "content-type": "application/json", "x-rider-token": joined.riderToken },
+          body: JSON.stringify({ earliestDepartureSec: null }),
+        })
+      ).json()) as { session: { lastChangeSummary?: string } };
+      expect(readyNowRepeat.session.lastChangeSummary).not.toContain("updated their name");
+
+      // Readiness edit succeeds while another rider is already BOARDED
+      await fetch(`${baseUrl}/v1/sync/${code}/riders/${created.riderId}/progress`, {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-rider-token": created.riderToken },
+        body: JSON.stringify({ action: "BOARDED" }),
+      });
+      const patchWhileOtherBoarded = await fetch(
+        `${baseUrl}/v1/sync/${code}/riders/${joined.riderId}`,
+        {
+          method: "PATCH",
+          headers: { "content-type": "application/json", "x-rider-token": joined.riderToken },
+          body: JSON.stringify({ earliestDepartureSec: nowSec + 300 }),
+        },
+      );
+      expect(patchWhileOtherBoarded.status).toBe(200);
+      await fetch(`${baseUrl}/v1/sync/${code}/riders/${joined.riderId}`, {
+        method: "PATCH",
+        headers: { "content-type": "application/json", "x-rider-token": joined.riderToken },
+        body: JSON.stringify({ earliestDepartureSec: null }),
+      });
+
       const prematureArrived = await fetch(
-        `${baseUrl}/v1/sync/${code}/riders/${created.riderId}/progress`,
+        `${baseUrl}/v1/sync/${code}/riders/${joined.riderId}/progress`,
         {
           method: "POST",
-          headers: { "content-type": "application/json", "x-rider-token": created.riderToken },
+          headers: { "content-type": "application/json", "x-rider-token": joined.riderToken },
           body: JSON.stringify({ action: "ARRIVED" }),
         },
       );
