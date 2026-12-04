@@ -12,7 +12,11 @@ import { SignalGlyph, type SignalTone } from "@/components/ui/SignalGlyph";
 import { getStationName, lineById } from "@/lib/bart-static";
 import { formatClockTime, formatEpochClockTime, formatShareCode } from "@/lib/format";
 import { usePreferences } from "@/lib/preferences";
-import { pickLocalRiderPlan, resolveBreakBannerActor } from "@/lib/sync-perspective";
+import {
+  pickLocalRiderPlan,
+  resolveBreakBannerActor,
+  resolveRiderActiveLocation,
+} from "@/lib/sync-perspective";
 import type { SyncSession, SyncSessionRider } from "@/lib/types";
 
 import styles from "./SyncComponents.module.css";
@@ -327,7 +331,10 @@ export function ShareCard({ code, expiresAtMs }: { code: string; expiresAtMs: nu
   );
 }
 
-function formatRiderProgressText(rider: SyncSessionRider): {
+function formatRiderProgressText(
+  rider: SyncSessionRider,
+  destinationStationId?: StationId | null,
+): {
   text: string | null;
   tone: SignalTone;
 } {
@@ -343,7 +350,10 @@ function formatRiderProgressText(rider: SyncSessionRider): {
   if (status === "MISSED") return { text: "Missed train · replanning", tone: "attention" };
   if (status === "MISSED_STOP") return { text: "Missed stop · heading back", tone: "attention" };
   if (status === "ARRIVED" || status === "LIKELY_ARRIVED") {
-    return { text: "Arrived", tone: "fine" };
+    return {
+      text: destinationStationId ? `Arrived at ${getStationName(destinationStationId)}` : "Arrived",
+      tone: "fine",
+    };
   }
   const live = rider.liveTrainStatus;
   const carSuffix = rider.carPosition ? ` · ${formatCarPosition(rider.carPosition)}` : "";
@@ -388,20 +398,15 @@ export function RiderList({
         const isRiderHost = rider.id === session.hostRiderId;
         const confirming = confirmRemoveId === rider.id;
         const isBusy = busyRiderId === rider.id;
-        const { text: progressText, tone: progressTone } = formatRiderProgressText(rider);
-        const boardedTrip =
-          rider.boardedTripId &&
-          (rider.progress === "BOARDED" ||
-            rider.progress === "ARRIVAL_PROMPT" ||
-            rider.progress === "MISSED_STOP")
-            ? rider.boardedTripId
-            : null;
-        const riderPlan = session.itinerary?.riders.find((rp) => rp.riderId === rider.id);
-        const waitStationId =
-          riderPlan?.legs[rider.activeLegIndex ?? 0]?.originStationId ?? rider.origin;
+        const location = resolveRiderActiveLocation(rider, session);
+        const { text: progressText, tone: progressTone } = formatRiderProgressText(
+          rider,
+          location.arrived ? location.mapStationId : null,
+        );
+        const boardedTrip = location.boardedTripId;
         const mapHref = boardedTrip
           ? `/map?train=${encodeURIComponent(boardedTrip)}&follow=1&sync=${encodeURIComponent(session.code)}`
-          : `/map?station=${encodeURIComponent(waitStationId)}&sync=${encodeURIComponent(session.code)}`;
+          : `/map?station=${encodeURIComponent(location.mapStationId)}&sync=${encodeURIComponent(session.code)}`;
         const canNudge =
           isHost &&
           !isSelf &&
@@ -421,9 +426,11 @@ export function RiderList({
                 <span className="type-body-strong">{rider.label || "Rider"}</span>
                 {isRiderHost && <span className={`type-small ${styles.roleBadge}`}>Host</span>}
                 {isSelf && <span className={`type-small ${styles.youBadge}`}>You</span>}
-                <span className="type-small" style={{ color: "var(--text-2)" }}>
-                  {getStationName(rider.origin)}
-                </span>
+                {location.stationId && (
+                  <span className="type-small" style={{ color: "var(--text-2)" }}>
+                    {getStationName(location.stationId)}
+                  </span>
+                )}
               </div>
               {progressText && (
                 <p

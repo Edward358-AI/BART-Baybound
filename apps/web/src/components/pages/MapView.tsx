@@ -38,6 +38,7 @@ import { formatClockTime, formatDelay, formatEpochClockTime, formatShareCode } f
 import { useLiveData, useLiveTrainDetail, useLiveTrains } from "@/lib/live-data";
 import { deriveMapSyncHighlight, SYNC_HIGHLIGHT_COLORS } from "@/lib/map-style";
 import { SAMPLE_DATA_ONLY } from "@/lib/mock-data";
+import { resolveRiderActiveLocation } from "@/lib/sync-perspective";
 import {
   disruptionLabel,
   formatDisruptionSummary,
@@ -959,21 +960,12 @@ export function MapView() {
                   const isSelf = rider.id === syncMyRiderId;
                   const palette = SYNC_HIGHLIGHT_COLORS[resolvedTheme];
                   const dotColor = isSelf ? palette.self : palette.friend;
-                  const boardedTrip =
-                    rider.boardedTripId &&
-                    (rider.progress === "BOARDED" ||
-                      rider.progress === "ARRIVAL_PROMPT" ||
-                      rider.progress === "MISSED_STOP")
-                      ? rider.boardedTripId
-                      : null;
-                  const riderPlan = syncSession.itinerary?.riders.find(
-                    (rp) => rp.riderId === rider.id,
-                  );
-                  const waitStationId =
-                    riderPlan?.legs[rider.activeLegIndex ?? 0]?.originStationId ?? rider.origin;
+                  const location = resolveRiderActiveLocation(rider, syncSession);
+                  const boardedTrip = location.boardedTripId;
+                  const targetStationId = location.mapStationId;
                   const isFocused = boardedTrip
                     ? selectedTripId === boardedTrip && followedTripId === boardedTrip
-                    : selectedStationId === waitStationId;
+                    : selectedStationId === targetStationId;
                   const name = isSelf ? "You" : rider.label || "Friend";
                   return (
                     <button
@@ -987,8 +979,8 @@ export function MapView() {
                         if (boardedTrip) {
                           handleSelectTrain(boardedTrip);
                           setFollowedTripId(boardedTrip);
-                        } else if (stationById.has(waitStationId)) {
-                          setSelectedStationId(waitStationId as StationId);
+                        } else if (stationById.has(targetStationId)) {
+                          setSelectedStationId(targetStationId as StationId);
                           setSelectedTripId(null);
                           setSelectedDisruptionId(null);
                           setFollowedTripId(null);
@@ -998,7 +990,7 @@ export function MapView() {
                           setSheetSnap((prev) => (prev === "peek" ? "half" : prev));
                           setScrollToDetailNonce((n) => n + 1);
                           setFocusStationReq((prev) => ({
-                            id: waitStationId,
+                            id: targetStationId,
                             nonce: (prev?.nonce ?? 0) + 1,
                           }));
                         }
@@ -1011,7 +1003,11 @@ export function MapView() {
                       />
                       <span className="type-small-strong">{name}</span>
                       <span className="type-micro" style={{ color: "var(--text-2)" }}>
-                        {boardedTrip ? "On train" : getStationName(waitStationId)}
+                        {boardedTrip
+                          ? "On train"
+                          : location.arrived
+                            ? "Arrived"
+                            : getStationName(location.stationId ?? rider.origin)}
                       </span>
                     </button>
                   );

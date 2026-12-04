@@ -1,4 +1,10 @@
-import { ARRIVAL_LEAD_SEC, type SyncBreakReason, type SyncItinerary, type TripLeg } from "@tidebound/bart-math";
+import type { StationId } from "@tidebound/bart-data";
+import {
+  ARRIVAL_LEAD_SEC,
+  type SyncBreakReason,
+  type SyncItinerary,
+  type TripLeg,
+} from "@tidebound/bart-math";
 
 import type { SyncChangedFields, SyncSession, SyncSessionRider } from "./types";
 
@@ -87,4 +93,64 @@ export function canShowMissedStop(
     nowSec >= activeLeg.departureSec &&
     nowSec >= activeLeg.arrivalSec - ARRIVAL_LEAD_SEC
   );
+}
+
+export interface RiderActiveLocation {
+  /** Station shown inline on the rider's top row while waiting/transferring; null once boarded or arrived. */
+  stationId: StationId | null;
+  /** Active train trip ID when the rider is on a train. */
+  boardedTripId: string | null;
+  /** Station to focus on `/map` when not tracking a boarded train. */
+  mapStationId: StationId;
+  /** True when the rider has reached their destination. */
+  arrived: boolean;
+}
+
+/**
+ * Resolves the rider's current active location so Train Sync stops showing
+ * a stale starting station once they've boarded, transferred, or arrived.
+ */
+export function resolveRiderActiveLocation(
+  rider: Pick<SyncSessionRider, "id" | "origin" | "progress" | "boardedTripId" | "activeLegIndex">,
+  session: Pick<SyncSession, "itinerary" | "destination">,
+): RiderActiveLocation {
+  const riderPlan = session.itinerary?.riders.find((rp) => rp.riderId === rider.id);
+  const waitStationId = riderPlan?.legs[rider.activeLegIndex ?? 0]?.originStationId ?? rider.origin;
+
+  const isOnTrain =
+    rider.progress === "BOARDED" ||
+    rider.progress === "ARRIVAL_PROMPT" ||
+    rider.progress === "MISSED_STOP";
+  const arrived = rider.progress === "ARRIVED" || rider.progress === "LIKELY_ARRIVED";
+  const boardedTripId = isOnTrain && rider.boardedTripId ? rider.boardedTripId : null;
+  const destinationId =
+    session.destination ??
+    session.itinerary?.destination ??
+    session.itinerary?.meetStationId ??
+    waitStationId;
+
+  if (arrived) {
+    return {
+      stationId: null,
+      boardedTripId: null,
+      mapStationId: destinationId,
+      arrived: true,
+    };
+  }
+
+  if (isOnTrain) {
+    return {
+      stationId: null,
+      boardedTripId,
+      mapStationId: waitStationId,
+      arrived: false,
+    };
+  }
+
+  return {
+    stationId: waitStationId,
+    boardedTripId: null,
+    mapStationId: waitStationId,
+    arrived: false,
+  };
 }

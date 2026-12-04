@@ -6,6 +6,7 @@ import {
   diffItineraryFields,
   pickLocalRiderPlan,
   resolveBreakBannerActor,
+  resolveRiderActiveLocation,
 } from "./sync-perspective";
 
 const baseItinerary = {
@@ -185,10 +186,18 @@ describe("sync-perspective helpers", () => {
 
     // Scheduled/no liveTrainStatus fallback: hidden early, shown in arrival window or ARRIVAL_PROMPT
     expect(
-      canShowMissedStop({ progress: "BOARDED", boardedTripId: "T1", liveTrainStatus: null }, leg, 36_300),
+      canShowMissedStop(
+        { progress: "BOARDED", boardedTripId: "T1", liveTrainStatus: null },
+        leg,
+        36_300,
+      ),
     ).toBe(false);
     expect(
-      canShowMissedStop({ progress: "BOARDED", boardedTripId: "T1", liveTrainStatus: null }, leg, 36_700),
+      canShowMissedStop(
+        { progress: "BOARDED", boardedTripId: "T1", liveTrainStatus: null },
+        leg,
+        36_700,
+      ),
     ).toBe(true);
     expect(
       canShowMissedStop(
@@ -197,5 +206,75 @@ describe("sync-perspective helpers", () => {
         36_700,
       ),
     ).toBe(true);
+  });
+
+  it("shows active location only and hides origin once boarded, transferred, or arrived", () => {
+    const multiLegItinerary = {
+      ...baseItinerary,
+      riders: [
+        {
+          ...baseItinerary.riders[0]!,
+          legs: [{ originStationId: "FRMT" }, { originStationId: "BAYF" }],
+        },
+      ],
+    } as unknown as SyncItinerary;
+    const session = { destination: "EMBR" as const, itinerary: multiLegItinerary };
+
+    expect(
+      resolveRiderActiveLocation(
+        { id: "rider-1", origin: "FRMT", progress: "WAITING", activeLegIndex: 0 },
+        session,
+      ),
+    ).toEqual({
+      stationId: "FRMT",
+      boardedTripId: null,
+      mapStationId: "FRMT",
+      arrived: false,
+    });
+
+    // At transfer station on leg 2: shows transfer station instead of origin
+    expect(
+      resolveRiderActiveLocation(
+        { id: "rider-1", origin: "FRMT", progress: "BOARDING_PROMPT", activeLegIndex: 1 },
+        session,
+      ),
+    ).toEqual({
+      stationId: "BAYF",
+      boardedTripId: null,
+      mapStationId: "BAYF",
+      arrived: false,
+    });
+
+    // On train: hides starting station
+    expect(
+      resolveRiderActiveLocation(
+        {
+          id: "rider-1",
+          origin: "FRMT",
+          progress: "BOARDED",
+          boardedTripId: "T-123",
+          activeLegIndex: 0,
+        },
+        session,
+      ),
+    ).toEqual({
+      stationId: null,
+      boardedTripId: "T-123",
+      mapStationId: "FRMT",
+      arrived: false,
+    });
+
+    // Arrived: hides starting station and targets destination
+    expect(
+      resolveRiderActiveLocation(
+        { id: "rider-1", origin: "FRMT", progress: "ARRIVED", activeLegIndex: 1 },
+        session,
+      ),
+    ).toEqual({
+      stationId: null,
+      boardedTripId: null,
+      mapStationId: "EMBR",
+      arrived: true,
+    });
   });
 });
