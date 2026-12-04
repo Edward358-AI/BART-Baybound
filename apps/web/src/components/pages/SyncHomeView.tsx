@@ -326,14 +326,9 @@ export function SyncHomeView() {
                 />
 
                 <div className={styles.bufferField}>
-                  <div className={styles.bufferHeader}>
-                    <span className="type-small" style={{ color: "var(--text-2)" }}>
-                      Buffer at meeting station
-                    </span>
-                    <span className="type-small-strong tnum" style={{ color: "var(--text-1)" }}>
-                      {padding.minMinutes}–{padding.maxMinutes} min
-                    </span>
-                  </div>
+                  <span className="type-small" style={{ color: "var(--text-2)" }}>
+                    Buffer at meeting station (min)
+                  </span>
 
                   <div className={styles.bufferSteppers}>
                     {(
