@@ -259,6 +259,53 @@ function drawDelayRing(color: string, tier: DelayRingTier) {
   return { image: ctx.getImageData(0, 0, canvas.width, canvas.height), pixelRatio: ratio };
 }
 
+function resolveMissingMapImage(m: MapLibreMap, id: string) {
+  if (m.hasImage(id)) return;
+  const colors = parseTrainIconId(id);
+  if (colors) {
+    const arrow = drawTrainArrow(colors.fill, colors.ring, colors.selectRing);
+    if (arrow) m.addImage(id, arrow.image, { pixelRatio: arrow.pixelRatio });
+    return;
+  }
+  const chipColors = parseChipImageId(id);
+  if (chipColors) {
+    const pill = drawChipPill(chipColors.fill, chipColors.stroke);
+    if (pill) {
+      m.addImage(id, pill.image, {
+        pixelRatio: pill.pixelRatio,
+        stretchX: pill.stretchX,
+        stretchY: pill.stretchY,
+        content: pill.content,
+      });
+    }
+    return;
+  }
+  const callout = parseCalloutImageId(id);
+  if (callout) {
+    const box = drawCalloutChip(callout.fill, callout.stroke, callout.corner);
+    if (box) {
+      m.addImage(id, box.image, {
+        pixelRatio: box.pixelRatio,
+        stretchX: box.stretchX,
+        stretchY: box.stretchY,
+        content: box.content,
+      });
+    }
+    return;
+  }
+  const delayRing = parseDelayRingImageId(id);
+  if (delayRing) {
+    const ring = drawDelayRing(delayRing.color, delayRing.tier);
+    if (ring) m.addImage(id, ring.image, { pixelRatio: ring.pixelRatio });
+    return;
+  }
+  const elevColors = parseElevatorBadgeId(id);
+  if (elevColors) {
+    const badge = drawElevatorBadge(elevColors.fill, elevColors.stroke);
+    if (badge) m.addImage(id, badge.image, { pixelRatio: badge.pixelRatio });
+  }
+}
+
 /** 14 px circular elevator badge with up/down arrows and top-right to bottom-left slash. */
 function drawElevatorBadge(fill: string, stroke: string) {
   const box = 16;
@@ -436,53 +483,8 @@ export function MapCanvas({
         fitNetworkMinZoom();
         m.on("resize", fitNetworkMinZoom);
 
-        // Train arrows, pill chips, and elevator badges are drawn on demand when requested.
-        m.setMissingStyleImageResolver((id) => {
-          if (m.hasImage(id)) return;
-          const colors = parseTrainIconId(id);
-          if (colors) {
-            const arrow = drawTrainArrow(colors.fill, colors.ring, colors.selectRing);
-            if (arrow) m.addImage(id, arrow.image, { pixelRatio: arrow.pixelRatio });
-            return;
-          }
-          const chipColors = parseChipImageId(id);
-          if (chipColors) {
-            const pill = drawChipPill(chipColors.fill, chipColors.stroke);
-            if (pill) {
-              m.addImage(id, pill.image, {
-                pixelRatio: pill.pixelRatio,
-                stretchX: pill.stretchX,
-                stretchY: pill.stretchY,
-                content: pill.content,
-              });
-            }
-            return;
-          }
-          const callout = parseCalloutImageId(id);
-          if (callout) {
-            const box = drawCalloutChip(callout.fill, callout.stroke, callout.corner);
-            if (box) {
-              m.addImage(id, box.image, {
-                pixelRatio: box.pixelRatio,
-                stretchX: box.stretchX,
-                stretchY: box.stretchY,
-                content: box.content,
-              });
-            }
-            return;
-          }
-          const delayRing = parseDelayRingImageId(id);
-          if (delayRing) {
-            const ring = drawDelayRing(delayRing.color, delayRing.tier);
-            if (ring) m.addImage(id, ring.image, { pixelRatio: ring.pixelRatio });
-            return;
-          }
-          const elevColors = parseElevatorBadgeId(id);
-          if (elevColors) {
-            const badge = drawElevatorBadge(elevColors.fill, elevColors.stroke);
-            if (badge) m.addImage(id, badge.image, { pixelRatio: badge.pixelRatio });
-          }
-        });
+        // Train arrows, pill chips, callouts, delay rings, and elevator badges are drawn on demand.
+        m.setMissingStyleImageResolver((id) => resolveMissingMapImage(m, id));
 
         const trainHitsAt = (point: { x: number; y: number }) =>
           classifyTrainHitsAtPoint(
@@ -627,7 +629,10 @@ export function MapCanvas({
     const lines = overlayRef.current.activeLineIds;
     // A new line filter changes what's drawn before the next train update arrives.
     shownRef.current = visibleTrains(renderedTrainsRef.current, lines);
-    map?.setStyle(
+    if (!map) return;
+    // Re-register so Fast Refresh updates to canvas image generators take effect without reload.
+    map.setMissingStyleImageResolver((id) => resolveMissingMapImage(map, id));
+    map.setStyle(
       buildMapStyle(resolvedTheme, window.location.origin, {
         trains: renderedTrainsRef.current,
         activeLineIds: lines,

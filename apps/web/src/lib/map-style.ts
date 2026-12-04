@@ -300,8 +300,8 @@ export function buildMapStyle(
   const lineOpacity: ExpressionSpecification | number = filtering
     ? ["case", ["in", ["get", "id"], ["literal", [...activeLineIds]]], 1, 0.18]
     : 1;
-  const hiGlow = theme === "light" ? 0.72 : 0.85;
-  const loGlow = theme === "light" ? 0.58 : 0.7;
+  const hiGlow = theme === "light" ? 0.58 : 0.68;
+  const loGlow = theme === "light" ? 0.5 : 0.58;
   const glowOpacity: ExpressionSpecification = filtering
     ? [
         "interpolate",
@@ -309,10 +309,10 @@ export function buildMapStyle(
         ["zoom"],
         9,
         ["case", ["in", ["get", "id"], ["literal", [...activeLineIds]]], hiGlow, 0.14],
-        12.5,
+        12,
         ["case", ["in", ["get", "id"], ["literal", [...activeLineIds]]], loGlow, 0.12],
       ]
-    : ["interpolate", ["linear"], ["zoom"], 9, hiGlow, 12.5, loGlow];
+    : ["interpolate", ["linear"], ["zoom"], 9, hiGlow, 12, loGlow];
   const ghostOpacity: ExpressionSpecification | number = filtering
     ? ["case", ["in", ["get", "id"], ["literal", [...activeLineIds]]], 0.35, 0.1]
     : 0.35;
@@ -386,8 +386,8 @@ export function buildMapStyle(
       layout: { "line-cap": "round", "line-join": "round" },
       paint: {
         "line-color": t.signalAttention,
-        "line-width": ["interpolate", ["linear"], ["zoom"], 8, 16, 11, 17, 14, 19],
-        "line-blur": ["interpolate", ["linear"], ["zoom"], 8, 5, 13, 6.5],
+        "line-width": ["interpolate", ["linear"], ["zoom"], 8, 11.5, 11, 14],
+        "line-blur": ["interpolate", ["linear"], ["zoom"], 8, 6.5, 12, 7.5],
         "line-offset": lineOffset,
         "line-opacity": glowOpacity,
       },
