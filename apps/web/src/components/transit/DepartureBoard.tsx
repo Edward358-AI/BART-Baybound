@@ -14,6 +14,7 @@ import { RollingDigits } from "@/components/ui/RollingDigits";
 import { getStationName, lineById } from "@/lib/bart-static";
 import { formatDelay, formatOfflineEstimateNote } from "@/lib/format";
 import { useLiveData, useLiveDepartures } from "@/lib/live-data";
+import { buildFollowTrainMapHref } from "@/lib/map-url";
 import { MOCK_NOW_SEC, SAMPLE_DATA_ONLY } from "@/lib/mock-data";
 import { useHydratedReducedMotion } from "@/lib/motion";
 import { useClockNowMs, useElapsedTickSec } from "@/lib/preferences";
@@ -284,7 +285,7 @@ export function DepartureBoard({
                                 </button>
                               ) : (
                                 <Link
-                                  href={`/map?train=${encodeURIComponent(dep.tripId)}`}
+                                  href={buildFollowTrainMapHref(dep.tripId)}
                                   className={styles.rowLink}
                                   aria-label={ariaLabel}
                                 >

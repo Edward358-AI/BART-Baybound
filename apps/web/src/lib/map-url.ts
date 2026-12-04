@@ -14,3 +14,8 @@ export function buildMapSyncUrl(options: {
   const qs = params.toString();
   return qs ? `/map?${qs}` : "/map";
 }
+
+/** Deep-link to `/map` with a train selected and auto-followed. */
+export function buildFollowTrainMapHref(tripId: string): string {
+  return `/map?train=${encodeURIComponent(tripId)}&follow=1`;
+}

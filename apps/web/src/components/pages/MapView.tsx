@@ -136,6 +136,7 @@ export function MapView() {
   const desktopScrollRef = useRef<HTMLDivElement>(null);
   const desktopAlarmRef = useRef<HTMLDivElement>(null);
   const [scrollToDetailNonce, setScrollToDetailNonce] = useState(0);
+  const [resetZoomNonce, setResetZoomNonce] = useState(0);
 
   const [desktopCollapsed, setDesktopCollapsed] = useState(false);
   const [desktopWidth, setDesktopWidth] = useState(DESKTOP_PANEL_DEFAULT_PX);
@@ -557,8 +558,11 @@ export function MapView() {
     [selectedLineFilter],
   );
 
-  const handleSelectTrain = (tripId: string) => {
+  const handleSelectTrain = (tripId: string, options?: { follow?: boolean }) => {
     setSelectedTripId(tripId);
+    if (options?.follow) {
+      setFollowedTripId(tripId);
+    }
     setSelectedStationId(null);
     setSelectedDisruptionId(null);
     setShowAlarm(false);
@@ -754,7 +758,11 @@ export function MapView() {
           </div>
         )}
 
-        <DepartureBoard stationId={selectedStationId} embedded onSelectTrain={handleSelectTrain} />
+        <DepartureBoard
+          stationId={selectedStationId}
+          embedded
+          onSelectTrain={(tripId) => handleSelectTrain(tripId, { follow: true })}
+        />
       </div>
     );
   };
@@ -916,7 +924,13 @@ export function MapView() {
               <Button variant="primary" disabled>
                 Following
               </Button>
-              <Button variant="quiet" onClick={() => setFollowedTripId(null)}>
+              <Button
+                variant="quiet"
+                onClick={() => {
+                  setFollowedTripId(null);
+                  setResetZoomNonce((n) => n + 1);
+                }}
+              >
                 Stop following
               </Button>
             </>
@@ -1290,6 +1304,7 @@ export function MapView() {
         desktopPanelWidth={desktopCollapsed ? 0 : desktopWidth}
         focusDisruption={focusDisruptionReq}
         focusStation={focusStationReq}
+        resetZoomNonce={resetZoomNonce}
         skipSavedViewport={Boolean(initialTrain || initialStation)}
         onViewportChange={handleViewportChange}
         onMapClick={handleMapClick}

@@ -59,6 +59,8 @@ export interface MapCanvasProps {
   focusDisruption?: { id: string; nonce: number } | null;
   /** Optional request to pan/zoom the camera onto a station. */
   focusStation?: { id: string; nonce: number } | null;
+  /** Increment to reset the camera zoom back to the full BART network bounds. */
+  resetZoomNonce?: number;
   /** Skip restoring persisted viewport when a deep-link station/train drives the camera. */
   skipSavedViewport?: boolean;
   /** Called whenever the map camera settles (used to preserve zoom & pan across routes). */
@@ -414,6 +416,7 @@ export function MapCanvas({
   onDisruptionClick,
   focusDisruption = null,
   focusStation = null,
+  resetZoomNonce = 0,
   skipSavedViewport = false,
   onViewportChange,
 }: MapCanvasProps) {
@@ -895,6 +898,15 @@ export function MapCanvas({
       padding: panelPadding(desktopPanelWidthRef.current, containerRef.current?.clientWidth),
     });
   }, [map, followedTripId, trains]);
+
+  // Reset camera back to the network overview when stopping train follow.
+  useEffect(() => {
+    if (!map || !resetZoomNonce) return;
+    map.fitBounds(MAP_BOUNDS, {
+      padding: panelPadding(desktopPanelWidthRef.current, containerRef.current?.clientWidth),
+      duration: reduced ? 0 : 450,
+    });
+  }, [map, resetZoomNonce, reduced]);
 
   const closeChooser = () => {
     chooserRef.current = null;

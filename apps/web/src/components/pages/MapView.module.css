@@ -11,7 +11,8 @@
   display: none;
 }
 
-.desktopCollapseBtn {
+.desktopCollapseBtn,
+.mobileSheet .desktopCollapseBtn {
   display: none;
 }
 

@@ -23,6 +23,7 @@ import { StationPicker } from "@/components/ui/StationPicker";
 import { ApiError, getSyncSession } from "@/lib/api";
 import { allStations, getStationName, mostConnectedStation, stationById } from "@/lib/bart-static";
 import { formatClockTime, formatShareCode } from "@/lib/format";
+import { buildFollowTrainMapHref } from "@/lib/map-url";
 import {
   clampCarouselIndex,
   formatActiveSyncSummary,
@@ -365,7 +366,7 @@ export function HomeView() {
 
                   <div className={styles.upcomingActions}>
                     <Link
-                      href={`/map?train=${encodeURIComponent(alarm.tripId)}`}
+                      href={buildFollowTrainMapHref(alarm.tripId)}
                       className="type-small-strong hairline-link"
                       style={{ whiteSpace: "nowrap" }}
                     >
