@@ -11,7 +11,7 @@ import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { TextInput } from "@/components/ui/TextInput";
 import { allStations, lineById, matchesStationQuery, railLines } from "@/lib/bart-static";
 import type { LineStationOrder } from "@/lib/bart-timetable";
-import { readPageSlice, writePageSlice } from "@/lib/page-state";
+import { readPageSlice, readTextDraft, writePageSlice, writeTextDraft } from "@/lib/page-state";
 import { usePreferences } from "@/lib/preferences";
 
 import styles from "./StationsDirectoryView.module.css";
@@ -43,6 +43,10 @@ export function StationsDirectoryView({
       }
       if (typeof saved.reversed === "boolean") setReversed(saved.reversed);
     }
+    const textDraft = readTextDraft("stations");
+    if (textDraft) {
+      setQuery(textDraft.query);
+    }
     setStateRestored(true);
   }, [lineOrders]);
 
@@ -50,6 +54,11 @@ export function StationsDirectoryView({
     if (!stateRestored) return;
     writePageSlice("stations", { viewMode, selectedLineId, reversed });
   }, [reversed, selectedLineId, stateRestored, viewMode]);
+
+  useEffect(() => {
+    if (!stateRestored) return;
+    writeTextDraft("stations", { query });
+  }, [query, stateRestored]);
 
   const groupedStations = useMemo(() => {
     const filtered = allStations.filter((st) => matchesStationQuery(st, query));

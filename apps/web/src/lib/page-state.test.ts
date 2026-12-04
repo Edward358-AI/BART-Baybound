@@ -3,14 +3,17 @@ import { describe, expect, it } from "vitest";
 
 import {
   clearPageState,
+  clearTextDrafts,
   PAGE_STATE_TTL_MS,
   readPageSlice,
+  readTextDraft,
   resolveAlertsInitialState,
   resolveDeparturesStation,
   resolveMapInitialState,
   resolvePlanInitialState,
   resolveStationDetailSelection,
   writePageSlice,
+  writeTextDraft,
   type StorageLike,
 } from "./page-state";
 
@@ -76,6 +79,40 @@ describe("page-state persistence & URL precedence", () => {
 
     clearPageState(storage);
     expect(storage.store.has(STORAGE_KEYS.pageState)).toBe(false);
+  });
+
+  it("keeps text box drafts in SPA memory across route changes and resets them on reload", () => {
+    const storage = makeMemoryStorage();
+    clearTextDrafts();
+
+    writePageSlice(
+      "stations",
+      { viewMode: "line", selectedLineId: "yellow", reversed: false },
+      baseNow,
+      storage,
+    );
+    writeTextDraft("stations", { query: "oak" });
+    writeTextDraft("syncHome", { startName: "Edward", rawCode: "K7P", joinName: "Maya" });
+    writeTextDraft("syncRoom", { byCode: { K7P4M2: { joinName: "Alex" } } });
+
+    expect(readTextDraft("stations")).toEqual({ query: "oak" });
+    expect(readTextDraft("syncHome")).toEqual({
+      startName: "Edward",
+      rawCode: "K7P",
+      joinName: "Maya",
+    });
+    expect(readTextDraft("syncRoom")).toEqual({ byCode: { K7P4M2: { joinName: "Alex" } } });
+
+    // Simulated full reload (Ctrl+R) clears in-memory text drafts while keeping localStorage slices
+    clearTextDrafts();
+    expect(readTextDraft("stations")).toBeNull();
+    expect(readTextDraft("syncHome")).toBeNull();
+    expect(readTextDraft("syncRoom")).toBeNull();
+    expect(readPageSlice("stations", baseNow + 1_000, storage)).toEqual({
+      viewMode: "line",
+      selectedLineId: "yellow",
+      reversed: false,
+    });
   });
 
   it("strips any legacy text box fields from stations, syncHome, and syncRoom slices", () => {
@@ -146,6 +183,15 @@ describe("page-state persistence & URL precedence", () => {
       laterFromSec: 63_900,
       mobileFormOpen: true,
     };
+
+    // Default bare visit with no saved state starts with empty From/To stations
+    const emptyPlan = resolvePlanInitialState(
+      { from: null, to: null, mode: null, time: null },
+      null,
+      fallback,
+    );
+    expect(emptyPlan.fromStation).toBeNull();
+    expect(emptyPlan.toStation).toBeNull();
 
     // Bare navigation restores everything including scheduled time & pagination
     expect(

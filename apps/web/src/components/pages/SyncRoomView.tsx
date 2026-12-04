@@ -61,7 +61,7 @@ import {
   readStoredSyncSession,
   writeStoredSyncSession,
 } from "@/lib/offline-store";
-import { readPageSlice, writePageSlice } from "@/lib/page-state";
+import { readPageSlice, readTextDraft, writePageSlice, writeTextDraft } from "@/lib/page-state";
 import { useClockNowMs, usePreferences } from "@/lib/preferences";
 import { getRealtimeSocket, subscribeSyncSession } from "@/lib/realtime";
 import { detectPushEnvironment, registerSyncPush, unregisterSyncPush } from "@/lib/push";
@@ -155,7 +155,7 @@ export function SyncRoomView({ code }: { code: string }) {
   const [returnBusy, setReturnBusy] = useState(false);
 
   // Join form for non-riders (supports joining 2..5 rider rooms in progress unless locked/full)
-  const [joinOrigin, setJoinOrigin] = useState<StationId | null>("HAYW");
+  const [joinOrigin, setJoinOrigin] = useState<StationId | null>(null);
   const [joinName, setJoinName] = useState("");
   const [joinError, setJoinError] = useState<string | null>(null);
   const [joinBusy, setJoinBusy] = useState(false);
@@ -173,6 +173,17 @@ export function SyncRoomView({ code }: { code: string }) {
       },
     });
   }, [joinOrigin, normalized, roomDraftRestored, watchOnly]);
+
+  useEffect(() => {
+    if (!roomDraftRestored || SAMPLE_DATA_ONLY || !normalized) return;
+    const prev = readTextDraft("syncRoom")?.byCode ?? {};
+    writeTextDraft("syncRoom", {
+      byCode: {
+        ...prev,
+        [normalized]: { joinName },
+      },
+    });
+  }, [joinName, normalized, roomDraftRestored]);
 
   // Inline self-edit & host/rider controls (Slice B)
   const [editingSelf, setEditingSelf] = useState(false);
@@ -282,14 +293,13 @@ export function SyncRoomView({ code }: { code: string }) {
     const cached = readStoredSyncSession(normalized);
     const hasFreshCache = Boolean(cached && cached.expiresAtMs > Date.now());
     const savedDraft = readPageSlice("syncRoom")?.byCode?.[normalized];
+    const savedTextDraft = readTextDraft("syncRoom")?.byCode?.[normalized];
     setJoinOrigin(
       savedDraft?.joinOrigin && stationById.has(savedDraft.joinOrigin)
         ? savedDraft.joinOrigin
-        : savedDraft?.joinOrigin === null
-          ? null
-          : "HAYW",
+        : null,
     );
-    setJoinName("");
+    setJoinName(savedTextDraft?.joinName ?? "");
     setWatchOnly(Boolean(savedDraft?.watchOnly));
     setRoomDraftRestored(true);
     setEditingSelf(false);

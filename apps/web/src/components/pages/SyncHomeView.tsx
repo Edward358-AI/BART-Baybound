@@ -24,7 +24,7 @@ import { stationById } from "@/lib/bart-static";
 import { formatEpochClockTime, formatShareCode, normalizeShareCodeInput } from "@/lib/format";
 import { SAMPLE_DATA_ONLY, SYNC_PREVIEW_LINKS } from "@/lib/mock-data";
 import { clearStoredSyncSession, writeStoredSyncSession } from "@/lib/offline-store";
-import { readPageSlice, writePageSlice } from "@/lib/page-state";
+import { readPageSlice, readTextDraft, writePageSlice, writeTextDraft } from "@/lib/page-state";
 import { useActiveSync, usePreferences } from "@/lib/preferences";
 import { unregisterSyncPush } from "@/lib/push";
 import {
@@ -52,9 +52,9 @@ export function SyncHomeView() {
   const [mobileTab, setMobileTab] = useState<"start" | "join">("start");
 
   // Start a sync form
-  const [startOrigin, setStartOrigin] = useState<StationId | null>("FRMT");
+  const [startOrigin, setStartOrigin] = useState<StationId | null>(null);
   const [startName, setStartName] = useState("");
-  const [startDest, setStartDest] = useState<StationId | null>("EMBR");
+  const [startDest, setStartDest] = useState<StationId | null>(null);
   const [moreOpen, setMoreOpen] = useState(false);
   const [nexusHint, setNexusHint] = useState<StationId | null>(null);
   const [padding, setPadding] = useState<SyncPadding>(() => ({ ...DEFAULT_SYNC_PADDING }));
@@ -67,7 +67,7 @@ export function SyncHomeView() {
 
   // Join with a code form
   const [rawCode, setRawCode] = useState("");
-  const [joinOrigin, setJoinOrigin] = useState<StationId | null>("HAYW");
+  const [joinOrigin, setJoinOrigin] = useState<StationId | null>(null);
   const [joinName, setJoinName] = useState("");
   const [joinError, setJoinError] = useState<string | null>(null);
   const [joinBusy, setJoinBusy] = useState(false);
@@ -112,6 +112,12 @@ export function SyncHomeView() {
         setJoinOrigin(null);
       }
     }
+    const textDraft = readTextDraft("syncHome");
+    if (textDraft) {
+      setStartName(textDraft.startName);
+      setRawCode(textDraft.rawCode);
+      setJoinName(textDraft.joinName);
+    }
     setStateRestored(true);
   }, []);
 
@@ -127,6 +133,11 @@ export function SyncHomeView() {
       joinOrigin,
     });
   }, [joinOrigin, mobileTab, moreOpen, nexusHint, padding, startDest, startOrigin, stateRestored]);
+
+  useEffect(() => {
+    if (!stateRestored) return;
+    writeTextDraft("syncHome", { startName, rawCode, joinName });
+  }, [joinName, rawCode, startName, stateRestored]);
 
   const normalizedCode = normalizeShareCodeInput(rawCode);
   const codeValid = normalizedCode.length === 6;

@@ -224,7 +224,47 @@ export function writePageSlice<K extends PageStateKey>(
   }
 }
 
+export interface StationsDirectoryTextDraft {
+  query: string;
+}
+
+export interface SyncHomeTextDraft {
+  startName: string;
+  rawCode: string;
+  joinName: string;
+}
+
+export interface SyncRoomTextDraft {
+  byCode: Record<string, { joinName: string }>;
+}
+
+export interface TextDraftMap {
+  stations: StationsDirectoryTextDraft;
+  syncHome: SyncHomeTextDraft;
+  syncRoom: SyncRoomTextDraft;
+}
+
+export type TextDraftKey = keyof TextDraftMap;
+
+// Lives in module memory for the current SPA session: survives route switches, clears on full reload.
+const spaTextDrafts: Partial<{ [K in TextDraftKey]: TextDraftMap[K] }> = {};
+
+export function readTextDraft<K extends TextDraftKey>(key: K): TextDraftMap[K] | null {
+  return (spaTextDrafts[key] as TextDraftMap[K] | undefined) ?? null;
+}
+
+export function writeTextDraft<K extends TextDraftKey>(key: K, data: TextDraftMap[K]): void {
+  (spaTextDrafts as Record<string, unknown>)[key] = data;
+}
+
+export function clearTextDrafts(): void {
+  for (const key of Object.keys(spaTextDrafts)) {
+    delete (spaTextDrafts as Record<string, unknown>)[key];
+  }
+}
+
 export function clearPageState(storage?: StorageLike): void {
+  clearTextDrafts();
   const store = resolveStorage(storage);
   if (!store) return;
   try {
@@ -272,8 +312,8 @@ export function resolvePlanInitialState(
   const sameTripAsSaved = !hasExplicitStation && !urlParams.mode && !urlParams.time;
 
   return {
-    fromStation: urlParams.from ?? saved?.fromStation ?? "FRMT",
-    toStation: urlParams.to ?? saved?.toStation ?? "WOAK",
+    fromStation: urlParams.from ?? saved?.fromStation ?? null,
+    toStation: urlParams.to ?? saved?.toStation ?? null,
     mode,
     dateInput,
     timeInput,

@@ -81,10 +81,10 @@ export function PlanView() {
   const paramTime = searchParams.get("t");
 
   const [fromStation, setFromStation] = useState<StationId | null>(
-    paramFrom && stationById.has(paramFrom) ? paramFrom : "FRMT",
+    paramFrom && stationById.has(paramFrom) ? paramFrom : null,
   );
   const [toStation, setToStation] = useState<StationId | null>(
-    paramTo && stationById.has(paramTo) ? paramTo : "WOAK",
+    paramTo && stationById.has(paramTo) ? paramTo : null,
   );
   const [mode, setMode] = useState<SearchMode>(
     paramMode === "depart" || paramMode === "arrive" ? paramMode : "now",
@@ -143,10 +143,10 @@ export function PlanView() {
       fallback,
     );
     setFromStation(
-      resolved.fromStation && stationById.has(resolved.fromStation) ? resolved.fromStation : "FRMT",
+      resolved.fromStation && stationById.has(resolved.fromStation) ? resolved.fromStation : null,
     );
     setToStation(
-      resolved.toStation && stationById.has(resolved.toStation) ? resolved.toStation : "WOAK",
+      resolved.toStation && stationById.has(resolved.toStation) ? resolved.toStation : null,
     );
     setMode(resolved.mode);
     setDateInput(resolved.dateInput);
