@@ -137,6 +137,9 @@ pnpm --filter @tidebound/bart-data check-schedule   # which file BART's link poi
      public exports, REST endpoints, WebSocket events, or env vars change.
 8. **Ask the maintainer for product, design, and scope decisions** rather than guessing. That
    includes the open sync-flow UX, the logo, hosting choices, and timeline changes.
+9. **Set goals and write tests before implementation.** Before editing implementation code for
+   a feature or bug fix, define concrete goals (exact behavior and acceptance criteria) and
+   write failing `*.test.ts` tests first so tests establish the contract and verify completion.
 
 ## Conventions
 
