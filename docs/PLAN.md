@@ -24,7 +24,7 @@ meet at a transfer station, and re-plans live as delays happen.
 | Phase 2: web portal (`apps/web`)            | ✅ live (`apps/backend` REST + `socket.io`, stop alarms, 10s map tweening, T-09–T-15 visual fixes, shared-track offsets, peak crowding, map disruptions `T-29`, and offline mode `T-17`–`T-23`) | 2026-12-03                          |
 | Web deploy                                  | ✅ live at https://tidebound-1.vercel.app with live BART data (Vercel; map tiles on Cloudflare R2)                                                                  | 2026-12-03                          |
 | Backend deploy                              | ✅ live on Northflank's free Sandbox, one always-on instance (settings in `apps/backend/README.md`)                                                                 | `a55974b` · 2026-12-03              |
-| Design spec ([`docs/DESIGN.md`](DESIGN.md)) | ✅ settled; all design questions answered                                                                                                                           | 2026-12-02                          |
+| Design spec ([`docs/DESIGN.md`](DESIGN.md)) | ✅ settled (`2026-12-02`); `/` dashboard + footer slogan + typography draft (`2026-12-03`) pending build | 2026-12-03                          |
 | Brand kit / logo (`packages/bart-ui`)       | ✅ scaffolded (`tokens.css`, `tokens.ts`, `copy.ts`, optimized SVGs)                                                                                                | 2026-12-02                          |
 | Sync-flow UX                                | ✅ settled in `docs/DESIGN.md` §11.2 (auto-plan on join confirmed)                                                                                                  | 2026-12-02                          |
 
@@ -300,19 +300,19 @@ Next.js App Router, consuming `bart-math`, `bart-data`, and `bart-ui`.
     2026-12-02), replit.com, and a BART system-map tote bag (black canvas, thin route lines,
     tiny white labels).
   - **Look:** dark by default (true-black background, off-white text), with a light theme the
-    rider can switch to with a one-click toggle. Monochrome base, color used sparingly. Large headlines at _regular_ weight with tight negative
-    letter-spacing ("large but quiet"). One font family throughout, hairline borders,
-    generous whitespace. Radii follow a hierarchy with a 6px base: 6px controls, 12px cards,
-    20px large containers, and pill buttons.
-  - **Motion:** one orchestrated opening on the home page (the network draws itself), plus
-    motion that shows what changed in live data. Reduced motion is respected.
+    rider can switch to with a one-click toggle. Monochrome base, color used sparingly. Crisp
+    1px hairline borders, generous whitespace, zero ambient gradients. Radii follow a hierarchy
+    with a 6px base: 6px controls, 12px cards, 20px large containers, and pill buttons.
+  - **Motion:** one orchestrated opening on the home dashboard (the network card draws itself),
+    plus motion that shows what changed in live data. Reduced motion is respected.
   - **Logo:** locked 2026-12-02 (SVG masters in [`docs/design/`](design/)). Its blue and
     yellow are the exact Blue and Yellow line colors, so they appear only inside the mark.
-  - **Home copy:** "Track BART trains and sync rides." ("Unofficial BART web app." + the four
-    promises: live arrival math, individual train tracking, delay-proof stop alarms, and
-    multi-station train syncing). Link-preview tagline: "Ride smarter with Tidebound."
-  - **Type:** Manrope via `next/font/google` (self-hosted at build). Tabular figures for every
-    time and countdown.
+  - **Home `/` & slogan:** opens straight into a quick-look dashboard (line-status strip,
+    compact trip/sync bar, pinned or hub departure boards, live network card) above the
+    four-promises feature tabs. Tagline/footer slogan & link-preview copy: `"Ride smarter with Tidebound."`
+  - **Type:** Manrope (`--font-sans`) + JetBrains Mono (`--font-mono`) via `next/font/google`
+    (self-hosted at build). Tabular figures (`tabular-nums`) for every time, countdown, platform,
+    headway, fare, and share code; crisp 500–600 weights for station and line signage.
   - **Color:** line colors from `bart-data` are the _only_ accent color, and each always means
     its own line. Sync states (`SYNC_OK` / `ADJUSTED` / `BROKEN`) get their **own separate**
     color set, so a "broken" red is never confused with the Red Line.
@@ -398,6 +398,20 @@ Newest first. Record new decisions here when they're made.
 
 **2026-12-03**
 
+- Drafted `/` quick-look dashboard, footer slogan, and transit typography updates in `docs/DESIGN.md`
+  (plus added Home tab to mobile `BottomNav`):
+  - Replaced the `/` SaaS marketing hero and `--hero-glow` in `docs/DESIGN.md` (§4, §8A, §11.1, §14)
+    with a utility-first quick-look dashboard (line-status strip, quick trip/sync bar, live pinned
+    or hub departure boards, and live network card) while keeping the four-promises feature
+    carousel underneath.
+  - Added `"Ride smarter with Tidebound."` as the footer slogan (`DESIGN.md` §10.1), matching the
+    home OpenGraph link-preview tagline.
+  - Updated `DESIGN.md` §5 and §13 to pair `Manrope` (`--font-sans`) with `JetBrains Mono`
+    (`--font-mono`) and `tabular-nums` for numeric transit readouts (countdowns, clock times,
+    platforms, headways, fares, sync codes) and crisp 500–600 station/board labels.
+  - Added `Home` (`/`) to `BottomNav` (`apps/web/src/components/shell/BottomNav.tsx`,
+    `Shell.module.css`, and `DESIGN.md` §10.1) so mobile users can jump straight back to the `/`
+    dashboard from any tab.
 - Neutralized home hero & OG tagline copy (`packages/bart-ui/src/copy.ts`, `docs/DESIGN.md`):
   changed `HOME_COPY` from `"Stop guessing your BART commute. Ride smarter with Tidebound."` to
   `"Track BART trains and sync rides."` + `"Unofficial BART web app."`, and shortened

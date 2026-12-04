@@ -1,6 +1,6 @@
 # Tidebound design spec (web, Phase 2)
 
-**Status:** settled 2026-12-02. The maintainer has answered every open question (§16).
+**Status:** settled 2026-12-02; **draft update 2026-12-03** for the `/` quick-look dashboard, footer slogan, and transit typography (pending maintainer review). The maintainer answered the original open questions (§16).
 Change it by updating this file and logging the change in PLAN §12. **Scope:** `packages/bart-ui` (tokens, copy, assets) and `apps/web`.
 [`PLAN.md`](PLAN.md) §8 owns scope; this file owns how it looks, moves, and reads. If the two
 disagree on a visual detail, this file wins. Update both in the same commit.
@@ -32,16 +32,16 @@ train syncing.
 | Delay-proof stop alarms     | Stop alarm (§10.13). On the web it works while the tab is open; the background version comes with the mobile app. |
 | Multi-station train syncing | Train Sync (§10.8, §11.2)                                                                                         |
 
-Motion has two jobs. On the home page, one opening sequence draws the network. Everywhere else,
+Motion has two jobs. On the home dashboard, one opening sequence draws the network graphic. Everywhere else,
 motion shows what just changed in the live data.
 
 ## 2. What we take from each reference
 
-| Reference         | Take                                                                                                                                                                                                                                                                                                                                                          | Leave                                                                                                       |
-| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| **vercel.com**    | True-black ground with `#EDEDED` text and almost no color. A left-aligned, large headline at regular weight. One focal visual per screen. Pill buttons: filled primary, outlined secondary, never more than two together. A quiet text nav. A hairline-ruled strip under the hero. A single color glow behind the hero's focal visual (§11.1).                | The customer-logo strip; ours shows live line status instead.                                               |
+| Reference         | Take                                                                                                                                                                                                                                                                                               | Leave                                                                                                       |
+| ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| **vercel.com**    | True-black ground with `#EDEDED` text and almost no color. Crisp 1px structural borders. Pill buttons: filled primary, outlined secondary, never more than two together. A quiet text nav. A hairline-ruled strip at the top of `/`.                                                                | The SaaS marketing hero, ambient hero glows, and customer-logo strip (ours shows live line status instead). |
 | **tailscale.com** | Real product UI as the showpiece instead of illustrations. Status written as dot plus word in a table ("● Online"). In a row of options, only the active one gets a solid fill. Large rounded containers that pair copy with a working piece of UI. A thin utility strip above the header for timely notices. Shape-coded markers (triangle, circle, square). | The warm-grey background, the centered hero, monospace uppercase text, colored per-tab icons.               |
-| **x.company**     | Lots of empty black. A narrow text column (about 32rem) with a white headline over grey body. UI elements arrive in a choreographed, staggered sequence with a long, soft ease-out and small travel.                                                                                                                                                          | The uppercase nav and the asymmetric photo-tile collage. We have no photography; our "tiles" are live data. |
+| **x.company**     | Lots of empty black. UI elements arrive with a long, soft ease-out and small travel.                                                                                                                                                                                                               | The uppercase nav and the asymmetric photo-tile collage. We have no photography; our "tiles" are live data. |
 
 ## 3. Logo (locked 2026-12-02)
 
@@ -109,7 +109,6 @@ There are two themes. **Dark is the default for everyone.** Light is a choice th
 | `--inverse-text`   | `#000000`        | Text on `--inverse-bg`                                                                       | 17.9:1                                 |
 | `--line-casing`    | `none`           | No outline on line strokes; every line color reads on black                                  | —                                      |
 | `--scrim`          | `#000000` at 72% | Behind modals                                                                                | —                                      |
-| `--hero-glow`      | `#0F2B70`        | Peak of the home hero glow (§11.1)                                                           | text-2 5.2:1, every line color ≥ 3.2:1 |
 
 ### Light theme
 
@@ -132,7 +131,6 @@ motion. Only the token values change.
 | `--inverse-text`   | `#FFFFFF`        | Text on `--inverse-bg`                                                 | 18.7:1                   |
 | `--line-casing`    | `none`           | No gray outline; light-mode line fills meet ≥ 3:1 directly on `--bg`   | —                        |
 | `--scrim`          | `#000000` at 40% | Behind modals                                                          | —                        |
-| `--hero-glow`      | `#D9E3F7`        | Peak of the home hero glow (§11.1)                                     | text-2 5.9:1             |
 
 **Why bright, colorblind-safe line colors instead of gray casing:** on white, raw dark-mode
 pastels fail contrast (`#FFFF33` 1.07:1, `#B0BEC7` 1.9:1, `#FF9933` 2.1:1), neutral `#808080`
@@ -175,8 +173,9 @@ red-green colorblind vision without gray casing strokes.
 
 ### Global rules
 
-- No gradients, glows, drop shadows, blur, or translucency. Two exceptions: the modal
-  `--scrim`, and the home hero glow (§11.1, added at the maintainer's request 2026-12-02).
+- No gradients, glows, drop shadows, blur, or translucency. Only exception: the modal `--scrim`.
+  (The flat `#000000` / `#FFFFFF` canvas with crisp 1px `--border` structural edges applies everywhere,
+  including `/`.)
 
 ### Themes
 
@@ -195,29 +194,32 @@ red-green colorblind vision without gray casing strokes.
 
 ## 5. Type
 
-**Manrope only**, via `next/font/google` (self-hosted at build, Latin subset, variable weights
-400–600). Use tabular figures (`font-variant-numeric: tabular-nums`) on every time, countdown,
-fare, platform number, and share code. Check that `tnum` actually renders: "1111" and "8888"
-must be the same width.
+**Manrope (`--font-sans`) + JetBrains Mono (`--font-mono`)**, both via `next/font/google` (self-hosted
+at build, Latin subset: Manrope weights 400–600, JetBrains Mono weights 500–600). Manrope handles
+all prose, headings, station names, and UI labels; JetBrains Mono with tabular figures
+(`font-variant-numeric: tabular-nums`) handles numeric transit readouts — departure countdowns,
+clock times, platform numbers, headways, fares, and Train Sync share codes — so boards align like
+station signage. Check that `tnum` actually renders: `"1111"` and `"8888"` must be the same width.
 
-The scale steps follow the classic typographic scale (12, 14, 16, 18, 24, 30, 36, 48, 72).
+The scale steps follow the classic typographic scale (12, 14, 16, 18, 24, 30, 36, 48).
 
-| Token        | Size / line height   | Weight | Tracking | Use                                                                                                                    |
-| ------------ | -------------------- | ------ | -------- | ---------------------------------------------------------------------------------------------------------------------- |
-| `display`    | 72/78 (mobile 48/54) | 400    | −0.045em | Home hero headline only. Leading opened from 72/72 on 2026-12-02 so the descender in "guessing" clears "BART" below it |
-| `title`      | 36/40 (mobile 30/34) | 400    | −0.03em  | Page titles, station names, section heads on home                                                                      |
-| `heading`    | 24/30                | 500    | −0.02em  | Itinerary time ranges, sync headline                                                                                   |
-| `subheading` | 18/26                | 500    | −0.01em  | Card titles, platform headings                                                                                         |
-| `body`       | 16/24                | 400    | 0        | Default; destination names use 500                                                                                     |
-| `small`      | 14/20                | 400    | 0        | Metadata, nav, buttons (500)                                                                                           |
-| `micro`      | 12/16                | 500    | +0.01em  | Map labels, legal text, bottom-nav labels                                                                              |
-| `numeric-xl` | 48/48                | 500    | −0.02em  | Share code, sync countdown                                                                                             |
-| `numeric-l`  | 24/24                | 500    | −0.01em  | Departure countdowns                                                                                                   |
+| Token        | Size / line height   | Font / Weight | Tracking | Use                                                               |
+| ------------ | -------------------- | ------------- | -------- | ----------------------------------------------------------------- |
+| `title`      | 36/40 (mobile 30/34) | Sans 500      | −0.03em  | Page titles, station names, section heads                         |
+| `heading`    | 24/30                | Sans 600      | −0.02em  | Itinerary time ranges, sync headline, dashboard card titles       |
+| `subheading` | 18/26                | Sans 600      | −0.01em  | Panel titles, station board headings, platform headings           |
+| `body`       | 16/24                | Sans 400      | 0        | Default; destination names and line labels use 500–600            |
+| `small`      | 14/20                | Sans 400      | 0        | Metadata, nav, buttons (500–600)                                  |
+| `micro`      | 12/16                | Sans 600      | +0.01em  | Map labels, legal text, bottom-nav labels, compact board headers  |
+| `numeric-xl` | 48/48                | Mono 500      | −0.02em  | Share code, sync countdown                                        |
+| `numeric-l`  | 24/24                | Mono 600      | −0.01em  | Departure countdowns, compact board readouts                      |
 
-- Headlines stay at regular weight ("large but quiet"). Hierarchy comes from size and from white
-  versus grey, not bold. Nothing goes above 600.
+- Station, line, and board labels stay crisp at 500–600 weight (nothing goes above 600) rather than
+  thin SaaS display type.
 - **Sentence case everywhere:** nav, buttons, labels, headings. No all-caps labels, no tracked-out
-  eyebrows above headings, no monospace.
+  eyebrows above headings, and never use monospace for decorative prose or uppercase banners —
+  reserve `--font-mono` for numeric transit data (`tnum`, countdowns, clock times, platforms,
+  headways, fares, sync codes).
 - Keep body text to 68ch or less. Marketing text columns are 32rem.
 - Show a number at numeric size with its unit in `small` `--text-2`, as in "**4** min".
 - Clock times go through `bart-math`'s `formatServiceTime`, so post-midnight trips (`timeSec ≥
@@ -231,8 +233,8 @@ The scale steps follow the classic typographic scale (12, 14, 16, 18, 24, 30, 36
   under 640px, 32px under 1024px, and 48px above.
 - **Breakpoints:** `sm` 640, `md` 768, `lg` 1024, `xl` 1280. Below `md` is the mobile layout,
   with a bottom nav.
-- **Alignment:** left-aligned throughout, including the hero and empty states. Numbers
-  right-align in their column. Only the desktop modal is centered.
+- **Alignment:** left-aligned throughout, including empty states. Numbers right-align in their
+  column. Only the desktop modal is centered.
 - **Radii** follow a hierarchy instead of one size everywhere. The 6px base from PLAN §8 stays.
 
   | Radius    | Use                                                                  |
@@ -263,7 +265,7 @@ This is where all the boldness goes. Use the motif only in the places listed her
 Train arrows use a single `1.6px` `--bg` border on both themes (and both the home graphic and the
 live map) so arrows cleanly separate from same-colored track beneath without heavy outer rings.
 
-**Used in:** the home hero network, the line-status strip, itinerary timelines, the sync merge
+**Used in:** the home network card, the line-status strip, itinerary timelines, the sync merge
 diagram, departure rows, the map, and the station page header.
 
 ## 8. Motion
@@ -289,12 +291,13 @@ shimmer, or infinite loops (that includes pulsing "live" dots).
 
 ### A. Home opening sequence (once per browser session, flag in `sessionStorage`)
 
+Dashboard controls, boards, and the line-status strip render immediately on load with no hero
+delay. Only the network graphic runs an opening draw once per session:
+
 | t       | What happens                                                                                                                                             |
 | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 0ms     | Headline lines rise 12px and fade in (`--dur-3`, 80ms apart)                                                                                             |
-| 120ms   | Sub-copy, then the two buttons, same treatment                                                                                                           |
-| 200ms   | Each line's route draws along its path (`stroke-dashoffset`, `--dur-draw`), lines staggered by 120ms. Station dots fade in as their stroke reaches them. |
-| ~1500ms | Trains fade in at their live positions (`--dur-2`)                                                                                                       |
+| 0ms     | Each line's route draws along its path (`stroke-dashoffset`, `--dur-draw`), lines staggered by 120ms. Station dots fade in as their stroke reaches them. |
+| ~1300ms | Trains fade in at their live positions (`--dur-2`)                                                                                                       |
 | after   | Stillness. Trains glide as data arrives (see C).                                                                                                         |
 
 ### B. Scroll reveal (home and legal pages only)
@@ -399,8 +402,7 @@ whenever undismissed live advisories exist.
 **Bottom nav** (below `768px`).
 
 - Fixed, 56px tall plus the safe-area inset, `--bg` with a top hairline.
-- Five items, each a lucide icon (20px, 1.5 stroke) above a `micro` label: Sync `merge`, Plan
-  `route`, Departures `clock`, Map `map`, Alerts `triangle-alert`.
+- Six items, each a lucide icon (20px, 1.5 stroke) above a compact `micro` label (`clamp(10px, 2.9vw, 12px)`): Home `house`, Sync `merge`, Plan `route`, Departures `clock`, Map `map`, Alerts `triangle-alert`.
 - `Alerts` renders a 6px `--signal-attention` dot when undismissed `gtfs-rt` advisories exist;
   visiting `/alerts` marks active `gtfs-rt` advisories as seen and clears the dot until a new
   advisory ID appears.
@@ -409,7 +411,7 @@ whenever undismissed live advisories exist.
 **Footer** (every page except Map).
 
 - Top hairline; text is `small` `--text-3`.
-- Row 1: `mark-mono` at 16px and the wordmark.
+- Row 1: `mark-mono` at 16px, the wordmark (`tidebound`), and the slogan `"Ride smarter with Tidebound."` in `small` `--text-2` (from `SITE_METADATA.defaultDescription` / shared `TAGLINE` constant).
 - Row 2: links to All stations, Privacy, Terms, Disclaimer (reopens the modal), and Source
   code, followed by the plain-text line "Schedules and live data from BART's public feeds."
 - Row 3: "Tidebound is an unofficial app, not affiliated with or endorsed by BART."
@@ -626,7 +628,7 @@ It lasts 3s, and only one shows at a time. Toasts are for confirmations only ("L
 
 ### 10.12 Line-status strip (home)
 
-A row under the hero with hairlines above and below.
+A row at the top of `/` with hairlines above and below.
 
 - Each rail line (`kind: "rail"`, from data) gets a line tag and a status:
   - "No advisories" (● `--text-3`)
@@ -709,29 +711,35 @@ generic sync card.
 
 Every page uses the shell (§10.1). The wireframes are desktop layouts unless marked.
 
-### 11.1 Home `/`
+### 11.1 Home `/` (Quick-look dashboard — draft 2026-12-03)
+
+No marketing hero, no blue glow, no giant pitch copy. `/` opens straight into the live BART
+dashboard on a flat `--bg` canvas with crisp `1px` `--border` containers, while keeping the
+four-promises feature carousel underneath for exploration.
 
 ```
 ┌ advisory bar (only when active) ──────────────────────────────────────────┐
 │ ▬ Red  Delays up to 15 min between Daly City and Balboa Park.     Details │
 └───────────────────────────────────────────────────────────────────────────┘
  [mark] tidebound   Sync  Plan  Departures  Map  Alerts              ( ● Live )
-
- Track BART                             ──────●───────●────╮
- trains and                                   ╲            │      live network,
- sync rides.                                   ●────●──────●──    drawn from GTFS
-                                          ●═══●            │      shapes, trains
- Unofficial BART web app. Live arrival         ╲            ●      moving
- predictions, individual train tracking,
- delay-proof stop alarms, and multi-station
- train syncing.
-
- ( Plan a trip )  ( Start a sync )
  ─────────────────────────────────────────────────────────────────────────────
  ▬ Yellow       ▬ Orange       ▬ Red          ▬ Green       ▬ Blue      ▬ Grey
  ● No advisories ● No advisories ▲ 1 advisory  ● No advisories …
  ─────────────────────────────────────────────────────────────────────────────
- Your stations (only if saved): compact boards, two or three across
+ ┌─ Quick trip & sync bar ──────────────────────────────────────────────────┐
+ │ [ From station ▾ ]  ⇄  [ To station ▾ ]  ( Plan trip )   │ ( Train Sync )│
+ └──────────────────────────────────────────────────────────────────────────┘
+ (Active Train Sync strip appears here when a sync is in progress)
+
+ ┌─ Live departures (7 cols) ───────────┐ ┌─ Live network (5 cols) ─────────┐
+ │ Your stations (or Hub fallback)      │ │  ──────●───────●────╮           │
+ │ ┌──────────────────────────────────┐ │ │        ╲            │           │
+ │ │ Embarcadero          All boards  │ │ │         ●────●──────●──         │
+ │ │ ▬ Yellow  Antioch     4 min  P2  │ │ │    ●═══●            │           │
+ │ │ ▬ Red     Richmond    7 min  P2  │ │ │         ╲            ●          │
+ │ │ ▬ Blue    Dublin      9 min  P2  │ │ │                                 │
+ │ └──────────────────────────────────┘ │ │ 28 active trains   Open live map│
+ └──────────────────────────────────────┘ └─────────────────────────────────┘
 
  [ Arrivals ]  Tracking   Alarms   Sync                            ← active tab inverted
  ╭───────────────────────────────────────────────────────────────────────────╮
@@ -742,49 +750,48 @@ Every page uses the shell (§10.1). The wireframes are desktop layouts unless ma
  │ ○ Platform and car count included                                         │
  │ See departures                                                            │
  ╰───────────────────────────────────────────────────────────────────────────╯
- footer
+ footer ("tidebound  Ride smarter with Tidebound.")
 ```
 
-**Hero**
+**Top-to-bottom dashboard blocks**
 
-- The headline and copy take 5 columns; the network takes the other 7.
-  On phones the network sits below the buttons and spans the text column (its drawing's empty
-  side margins run off-screen), so it reads at the same scale as the rest of the page; on a
-  tablet's single column it's capped at 760px wide. Changed 2026-12-02: it used to fill only
-  the column's width, which left the network small on phones.
-- **Copy** (updated 2026-12-03):
-  - Headline: "Track BART trains and sync rides."
-  - Sub-copy: "Unofficial BART web app." followed by the four promises in one sentence, as shown
-    above.
-  - Buttons: "Plan a trip" (primary) and "Start a sync" (secondary).
-  - Link-preview / metadata tagline: "Ride smarter with Tidebound."
-- The network is an SVG generated at build time from `bart-data` shapes (§13). Live trains
-  come from `GET /v1/trains`, projected the same way.
-- **Bay glow** (the maintainer's request, 2026-12-02, after Gemini's black-to-blue home
-  screen): the Bay after dark. One static radial gradient of `--hero-glow` rises from the
-  hero's bottom edge and fades to `--bg` by about three-quarters of the way up. On desktop
-  it centers under the network (68% across); on mobile, at the bottom center. It stops at
-  the line-status hairline, which reads as the horizon. It never animates. The navy is
-  deliberately darker than Blue line `#0099CC` and the logo, so it can't read as a line or
-  the brand.
+1. **Line-status strip (§10.12):** Immediately below the header (no hero above it), showing all
+   six rail lines and live advisory counts.
+2. **Quick trip & sync bar (`surface-1`, 12px radius, 1px `--border`):**
+   - Compact `From` → `To` station pickers + swap icon + primary `Plan trip` button (routes to
+     `/plan?from=…&to=…`).
+   - Beside it (or second row on mobile): secondary `Start a sync` action linking to `/sync`
+     — or, when an active Train Sync is persisted in `localStorage`, a live status pill/link
+     (`Continue sync · K7P 4M2`) straight to `/sync/[code]`.
+3. **Primary dashboard grid (12 columns on desktop: 7 left / 5 right; single column on mobile):**
+   - **Live departures (7 cols):**
+     - When `savedStations` is non-empty, show up to 3 compact `DepartureBoard` panels (`surface-1`,
+       1px `--border`, `12px` radius) immediately above the fold, plus a `"Manage stations"` /
+       `"All departures"` link.
+     - When no stations are saved yet, show a single live `DepartureBoard` for the most-connected
+       station (`mostConnectedStation`, derived from data) with an inline `"Change station"`
+       picker and `"Pin station"` action so first-time riders get live countdowns right away.
+   - **Live network card (5 cols, `surface-1`, 1px `--border`, `12px` radius):**
+     - Flat `--bg` inset frame containing `NetworkGraphic` with live GTFS train arrows and
+       disruption overlays (no `--hero-glow`).
+     - Footer row inside the card: live active train count in tabular mono (`"28 trains live"`)
+       and `"Open live map"` secondary button / link to `/map`.
+     - If an active stop alarm is running in `localStorage`, show a compact alarm status row
+       directly beneath the network card with quick jump to `/map`.
+4. **Feature carousel / four promises (Tailscale tab row + panel):**
+   - Kept below the dashboard grid so riders and newcomers can still browse Tidebound's four
+     capabilities (`Arrivals`, `Tracking`, `Alarms`, `Sync`) with live/example components.
+   - Same `SegmentedControl` (`Arrivals`, `Tracking`, `Alarms`, `Sync`) and `20px`-radius
+     panel pairing bullets on the left with the live or example component on the right:
 
-**Feature tabs** (Tailscale's tab row and container), one tab per promise (§1)
+     | Tab      | Component                                                                                                  | Link             |
+     | -------- | ---------------------------------------------------------------------------------------------------------- | ---------------- |
+     | Arrivals | A live board for the first saved station, or else the station served by the most lines (derived from data) | "See departures" |
+     | Tracking | The network SVG with live trains, one of them highlighted with its train card                              | "Open the map"   |
+     | Alarms   | The stop-alarm card (§10.13) with example data, labeled "Example"                                          | "Open the map"   |
+     | Sync     | The merge diagram with example data, labeled "Example"                                                     | "Start a sync"   |
 
-- Four tabs: Arrivals, Tracking, Alarms, Sync (kept short so all four fit on one phone row
-  without horizontal scrolling). The active one is inverted. The panel title is the full promise
-  ("Delay-proof stop alarms").
-- The 20px-radius container pairs the title and three marker-list lines on the left with a
-  **real component** on the right:
-
-  | Tab      | Component                                                                                                  | Link             |
-  | -------- | ---------------------------------------------------------------------------------------------------------- | ---------------- |
-  | Arrivals | A live board for the first saved station, or else the station served by the most lines (derived from data) | "See departures" |
-  | Tracking | The network SVG with live trains, one of them highlighted with its train card                              | "Open the map"   |
-  | Alarms   | The stop-alarm card (§10.13) with example data, labeled "Example"                                          | "Open the map"   |
-  | Sync     | The merge diagram with example data, labeled "Example"                                                     | "Start a sync"   |
-
-- Plan and Alerts aren't promises, so they don't get tabs. They stay one click away in the
-  nav, and Plan is the hero's primary button.
+**OG / link-preview tagline:** `"Ride smarter with Tidebound."` (shared with the footer slogan).
 
 ### 11.2 Sync `/sync` and `/sync/[code]`
 
@@ -1140,8 +1147,8 @@ the empty Departures page, and the station picker's no-results state ("Browse al
 
   React DOM components live in `apps/web`.
 
-- **Fonts:** Manrope loads through `next/font/google` in the root layout with
-  `variable: "--font-sans"`.
+- **Fonts:** Manrope (`--font-sans`) and JetBrains Mono (`--font-mono`) load through
+  `next/font/google` in the root layout.
 - **Themes:** the inline `<head>` script from §4 "Themes" runs before hydration. Put
   `suppressHydrationWarning` on `<html>` because the attribute is set before React loads.
 - **Styling:** CSS Modules or Tailwind v4, mapped to the CSS variables; the builder's choice.
@@ -1176,15 +1183,15 @@ extract` CLI (the command is in `apps/web/README.md`) into
 
 - BART's logo, roundel-like shapes, the official map graphic, or anything else that implies the
   app is official.
-- Gradients and glows (except the home hero glow, §11.1), drop shadows, blur or
+- Gradients and glows (except map disruption highlights), drop shadows, blur or
   glassmorphism, and decorative translucency.
 - Icon-card grids and grids of identical cards.
-- All-caps labels, tracked-out eyebrows, monospace data labels.
+- All-caps labels, tracked-out eyebrows, decorative monospace prose.
 - "A · B · C" meta strings, "→" in buttons or links, emoji, exclamation marks.
 - Pulsing or looping animation, skeleton shimmer, parallax, bounce.
 - Line colors used for anything except their line, and text on line-color fills.
 - Brand blue and yellow outside the logo.
-- A centered marketing hero.
+- A marketing hero on `/`.
 - The colored logo directly on a light ground (use the app-icon tile or the mono mark).
 
 ## 15. Changes from the first component proposal

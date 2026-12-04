@@ -433,8 +433,11 @@
         </tr>
         <tr>
           <td>Design spec (<code>docs/DESIGN.md</code>)</td>
-          <td class="state-done">Settled; all design questions answered</td>
-          <td>Dec 2, 2026</td>
+          <td class="state-done">
+            Settled (Dec 2); <code>/</code> dashboard + footer slogan + typography draft (Dec 3)
+            pending build
+          </td>
+          <td>Dec 3, 2026</td>
         </tr>
         <tr>
           <td>Brand kit / logo (<code>packages/bart-ui</code>)</td>
@@ -879,27 +882,28 @@
         <li>
           <strong>Look:</strong> dark by default (true black, off-white text), with a light theme
           the rider can switch to with a one-click toggle. Monochrome base, color used sparingly.
-          Large headlines at regular weight with tight letter-spacing. One font family, hairline
-          borders. Radii follow a hierarchy with a 6px base: 6px controls, 12px cards, 20px
-          containers, pill buttons.
+          Crisp 1px hairline borders, zero ambient gradients. Radii follow a hierarchy with a 6px
+          base: 6px controls, 12px cards, 20px containers, pill buttons.
         </li>
         <li>
-          <strong>Motion:</strong> one orchestrated home-page opening (the network draws itself),
-          plus motion that shows what changed in live data. Reduced motion respected.
+          <strong>Motion:</strong> one orchestrated home-dashboard opening (the network card draws
+          itself), plus motion that shows what changed in live data. Reduced motion respected.
         </li>
         <li>
           <strong>Logo:</strong> locked Dec 2 (SVG masters in <code>docs/design/</code>). Its blue
           and yellow are the exact Blue and Yellow line colors, so they appear only inside the mark.
         </li>
         <li>
-          <strong>Home copy:</strong> "Track BART trains and sync rides." ("Unofficial BART web
-          app." + the four promises: live arrival math, individual train tracking, delay-proof stop
-          alarms, and multi-station train syncing). Link-preview tagline: "Ride smarter with
-          Tidebound."
+          <strong>Home <code>/</code> &amp; slogan:</strong> opens straight into a quick-look
+          dashboard (line-status strip, compact trip/sync bar, pinned or hub departure boards, live
+          network card) above the four-promises feature tabs. Footer slogan &amp; link-preview
+          tagline: "Ride smarter with Tidebound."
         </li>
         <li>
-          <strong>Type:</strong> Manrope via <code>next/font/google</code>, with tabular figures for
-          every time.
+          <strong>Type:</strong> Manrope (<code>--font-sans</code>) + JetBrains Mono
+          (<code>--font-mono</code>) via <code>next/font/google</code>, with tabular figures for
+          every time, countdown, platform, headway, fare, and share code, and crisp 500–600 weights
+          for station and line signage.
         </li>
         <li>
           <strong>Color:</strong> line colors are the only accent color, and each always means its
@@ -1024,6 +1028,34 @@
   <h2>12. Decision log</h2>
   <div class="log-date">Dec 3, 2026</div>
   <ul>
+    <li>
+      Drafted <code>/</code> quick-look dashboard, footer slogan, and transit typography updates in
+      <code>docs/DESIGN.md</code> (plus added Home tab to mobile <code>BottomNav</code>):
+      <ul>
+        <li>
+          Replaced the <code>/</code> SaaS marketing hero and <code>--hero-glow</code> in
+          <code>docs/DESIGN.md</code> (§4, §8A, §11.1, §14) with a utility-first quick-look
+          dashboard (line-status strip, quick trip/sync bar, live pinned or hub departure boards,
+          and live network card) while keeping the four-promises feature carousel underneath.
+        </li>
+        <li>
+          Added <code>"Ride smarter with Tidebound."</code> as the footer slogan
+          (<code>DESIGN.md</code> §10.1), matching the home OpenGraph link-preview tagline.
+        </li>
+        <li>
+          Updated <code>DESIGN.md</code> §5 and §13 to pair Manrope (<code>--font-sans</code>) with
+          JetBrains Mono (<code>--font-mono</code>) and <code>tabular-nums</code> for numeric
+          transit readouts (countdowns, clock times, platforms, headways, fares, sync codes) and
+          crisp 500–600 station/board labels.
+        </li>
+        <li>
+          Added Home (<code>/</code>) to <code>BottomNav</code>
+          (<code>apps/web/src/components/shell/BottomNav.tsx</code>,
+          <code>Shell.module.css</code>, and <code>DESIGN.md</code> §10.1) so mobile users can jump
+          straight back to the <code>/</code> dashboard from any tab.
+        </li>
+      </ul>
+    </li>
     <li>
       Neutralized home hero &amp; OG tagline copy (<code>packages/bart-ui/src/copy.ts</code>,
       <code>docs/DESIGN.md</code>): changed <code>HOME_COPY</code> from
