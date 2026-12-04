@@ -14,19 +14,19 @@ meet at a transfer station, and re-plans live as delays happen.
 
 ## 1. Status
 
-| Workstream                                  | State                                                                                                                                                          | Commit / date                       |
-| ------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------- |
-| Phase 0: monorepo scaffold                  | ✅ done                                                                                                                                                        | `dec7651` · 2026-08-10              |
-| Node 24 toolchain                           | ✅ done                                                                                                                                                        | `0aff20b` · 2026-08-27              |
-| Phase 1a: GTFS data pipeline (`bart-data`)  | ✅ done (BART's `_v04` file, service through `2027-01-10`)                                                                                                     | `97a3bb6` · 2026-09-22 / 2026-12-03 |
-| Phase 1b: transit logic (`bart-math`)       | ✅ done (added `deriveUpcomingStops` and `deriveDisruptions` / `matchDisruptionAlerts`)                                                                       | `05a217a` · 2026-11-19 / 2026-12-03 |
-| Phase 1c: backend engine (`apps/backend`)   | ✅ done (verified against live BART GTFS-RT & legacy feeds; `upcomingStops` and `DisruptionWatcher` on `GET /v1/trains` wired)                              | 2026-12-03                          |
+| Workstream                                  | State                                                                                                                                                               | Commit / date                       |
+| ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------- |
+| Phase 0: monorepo scaffold                  | ✅ done                                                                                                                                                             | `dec7651` · 2026-08-10              |
+| Node 24 toolchain                           | ✅ done                                                                                                                                                             | `0aff20b` · 2026-08-27              |
+| Phase 1a: GTFS data pipeline (`bart-data`)  | ✅ done (BART's `_v04` file, service through `2027-01-10`)                                                                                                          | `97a3bb6` · 2026-09-22 / 2026-12-03 |
+| Phase 1b: transit logic (`bart-math`)       | ✅ done (added `deriveUpcomingStops` and `deriveDisruptions` / `matchDisruptionAlerts`)                                                                             | `05a217a` · 2026-11-19 / 2026-12-03 |
+| Phase 1c: backend engine (`apps/backend`)   | ✅ done (verified against live BART GTFS-RT & legacy feeds; `upcomingStops` and `DisruptionWatcher` on `GET /v1/trains` wired)                                      | 2026-12-03                          |
 | Phase 2: web portal (`apps/web`)            | ✅ live (`apps/backend` REST + `socket.io`, stop alarms, 10s map tweening, T-09–T-15 visual fixes, shared-track offsets, peak crowding, and map disruptions `T-29`) | 2026-12-03                          |
-| Web deploy                                  | ✅ live at https://tidebound-1.vercel.app with live BART data (Vercel; map tiles on Cloudflare R2)                                                             | 2026-12-03                          |
-| Backend deploy                              | ✅ live on Northflank's free Sandbox, one always-on instance (settings in `apps/backend/README.md`)                                                            | `a55974b` · 2026-12-03              |
-| Design spec ([`docs/DESIGN.md`](DESIGN.md)) | ✅ settled; all design questions answered                                                                                                                      | 2026-12-02                          |
-| Brand kit / logo (`packages/bart-ui`)       | ✅ scaffolded (`tokens.css`, `tokens.ts`, `copy.ts`, optimized SVGs)                                                                                           | 2026-12-02                          |
-| Sync-flow UX                                | ✅ settled in `docs/DESIGN.md` §11.2 (auto-plan on join confirmed)                                                                                             | 2026-12-02                          |
+| Web deploy                                  | ✅ live at https://tidebound-1.vercel.app with live BART data (Vercel; map tiles on Cloudflare R2)                                                                  | 2026-12-03                          |
+| Backend deploy                              | ✅ live on Northflank's free Sandbox, one always-on instance (settings in `apps/backend/README.md`)                                                                 | `a55974b` · 2026-12-03              |
+| Design spec ([`docs/DESIGN.md`](DESIGN.md)) | ✅ settled; all design questions answered                                                                                                                           | 2026-12-02                          |
+| Brand kit / logo (`packages/bart-ui`)       | ✅ scaffolded (`tokens.css`, `tokens.ts`, `copy.ts`, optimized SVGs)                                                                                                | 2026-12-02                          |
+| Sync-flow UX                                | ✅ settled in `docs/DESIGN.md` §11.2 (auto-plan on join confirmed)                                                                                                  | 2026-12-02                          |
 
 CI is green on every commit. No work happened between 2026-09-22 and 2026-11-19, so the
 September/October timeline below was missed and has been revised.
@@ -68,9 +68,16 @@ with a freeze around 2026-10-15. It was missed because no work happened that aut
   station). On mobile it becomes automatic (geofencing, boarding detection, push).
 - **Delay-proof stop alarms:** an alarm tied to a specific train that moves when the train
   runs late. On the web it works while the tab is open. The background version is mobile.
-- **Web vs. mobile:** browsers can't do background GPS, boarding detection, lock-screen push,
-  or offline dead reckoning, so those are mobile-only by design. The web app is a complete
-  product in its own right, not a cut-down one.
+- **Ride logging ("Start a ride", mobile-only):** Strava-style BART trip recording kept
+  strictly on the device (no accounts, no server uploads). Near a station, the app can suggest
+  starting a ride automatically; during the ride, it snaps progress to GTFS track shapes (rather
+  than noisy underground GPS breadcrumbs) and surfaces live next-stop ETA, delay, and alarm status
+  as an **iOS Live Activity** and **Android Live Update / ongoing notification**; afterward it
+  saves a ride receipt and station-completion logbook locally. Shipping this requires updating
+  Privacy and Terms for on-device GPS ride tracking.
+- **Web vs. mobile:** browsers can't do background GPS, boarding detection, ride logging, lock-screen
+  Live Activities / push notifications, or offline dead reckoning, so those are mobile-only by
+  design. The web app is a complete product in its own right, not a cut-down one.
 - **Required disclaimer** (exact copy, shown on first launch of web and mobile before use,
   stored once as a constant):
 
@@ -333,17 +340,22 @@ Next.js App Router, consuming `bart-math`, `bart-data`, and `bart-ui`.
 
 ## 9. Phase 3 — mobile (Expo) and Phase 4
 
-- **Phase 3:** needs an EAS dev build, because background location doesn't work in Expo Go.
+- **Phase 3:** needs an EAS dev build, because background location and native lock-screen
+  widgets don't work in Expo Go.
   The UI follows the streamlined `< 768px` mobile specification in `docs/DESIGN.md` §10–§11
   (shared with mobile web: `48px` route header + borderless freshness dot, `56px` bottom tabs with
   alerts attention dot, slide-up `BottomSheet` controls, edge-to-edge hairline lists without nested
   card frames, and a `peek`-first live map). Under the hood, it's a background-task state machine
-  that moves through these steps: circular geofences → boarding detection (ETD departure plus GPS
-  velocity and bearing along the track) → automated sync with push notifications → a locally
-  scheduled alert about 90 seconds before arrival (so it still fires when Android's Doze mode is
-  active) → "Tube Mode" (offline dead reckoning from cached ETAs plus clock and accelerometer). It
-  shows the first-launch disclaimer before any permission prompt. Testing requires riding BART in
-  person.
+  that moves through these steps: circular geofences (250 m, including an automatic suggestion to
+  start a ride when near a station) → boarding detection (ETD departure plus GPS velocity and
+  bearing along the track) → active ride & automated sync with push notifications → lock-screen
+  progress via an **iOS Live Activity** (ActivityKit / Dynamic Island) and **Android Live Update /
+  ongoing notification** → a locally scheduled alert about 90 seconds before arrival (so it still
+  fires when Android's Doze mode is active) → "Tube Mode" (offline dead reckoning from cached ETAs
+  plus clock and accelerometer). Completed rides snap to GTFS shapes and save locally as receipts
+  and a personal station/line logbook (computed via pure helpers in `bart-math`; requires
+  updating Privacy and Terms before mobile launch). It shows the first-launch disclaimer before
+  any permission prompt. Testing requires riding BART in person.
 - **Phase 4:** tune the boarding-detection heuristics and geofence radii from field data;
   profile battery use; refine geofences with point-in-polygon checks at tricky stations; add
   the learned-data layer from the raw logs. **No accounts.**
@@ -368,7 +380,10 @@ Next.js App Router, consuming `bart-math`, `bart-data`, and `bart-ui`.
   "approximate". The disclaimer covers this.
 - **The bundled timetable expires 2027-01-10.** Refresh whenever BART publishes a new feed
   (compare `meta.feedVersion`).
-- **Mobile requires** EAS dev builds and a paid Apple developer account (needed for iOS push).
+- **Mobile requires** EAS dev builds (for background GPS plus native iOS Live Activity /
+  Android Live Update widgets) and a paid Apple developer account ($99/year, needed for iOS
+  push, TestFlight, and public App Store installs; free Apple personal builds expire after 7 days,
+  while Android release APKs can be distributed directly for free).
 - **GPL-3.0 and the iOS App Store** have historically conflicted. As sole copyright holder,
   the maintainer can dual-license the mobile app if needed; flag this before App Store
   submission.
@@ -383,6 +398,18 @@ Newest first. Record new decisions here when they're made.
 
 **2026-12-03**
 
+- Phase 3 ride logging & Live Activities (`PLAN.md` §3, §9, §11):
+  - Added **Start a ride** (Strava-style BART ride logging) as an on-device Phase 3 mobile feature:
+    entering a station geofence can automatically suggest starting a ride; active rides snap to
+    GTFS track shapes (clean through underground tunnels and the Transbay Tube) instead of noisy
+    raw GPS breadcrumbs; and completed rides save locally as receipts and a personal
+    station/line/mileage logbook (using pure `bart-math` helpers, zero server personal data;
+    requires updating Privacy and Terms before mobile launch).
+  - Planned lock-screen progress surfaces via **iOS Live Activities** (ActivityKit / Dynamic Island)
+    and **Android Live Updates / ongoing notifications** inside the EAS dev build.
+  - Noted distribution options: Android release APKs can ship directly for free, whereas public iOS
+    distribution and APNs push require the $99/year Apple Developer account (free Xcode/personal
+    builds expire after 7 days).
 - Codebase audit hardening (`AUDIT.md`, all 20 findings + 6 smaller items):
   - **`bart-math`:** fixed `deriveUpcomingStops` to cover origin-station dwell (`firstStop.arrivalSec`),
     fixed `deriveTrainPositions` `isRealtime` check, skipped skipped final stops cleanly in
@@ -391,8 +418,7 @@ Newest first. Record new decisions here when they're made.
   - **`apps/backend`:** passed current service-day `nowSec` into `replanSync`, persisted
     `brokenReplacementItinerary` on `SyncSession` and emitted `sync:state` when recovering to
     `SYNC_OK`, skipped sync replanning when `snapshot.overlay` is unchanged across ETD/alert polls,
-    split TripUpdates and ETD polling/staleness clocks cleanly, capped active sync sessions (1,000 ->
-    503) and riders per room (4 -> 400), fixed `/v1/alerts` filter leakage + whole-word elevator
+    split TripUpdates and ETD polling/staleness clocks cleanly, capped active sync sessions (1,000 -> 503) and riders per room (4 -> 400), fixed `/v1/alerts` filter leakage + whole-word elevator
     station matching + 0-based `stopSequence === 0`, and stripped query strings (`BART_API_KEY`) from
     poller HTTP errors.
   - **`apps/web`:** fixed Train Sync Rider-2 perspective across banner, diagram, instructions, and

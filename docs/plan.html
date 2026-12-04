@@ -543,9 +543,20 @@
       mobile.
     </li>
     <li>
-      <strong>Web vs. mobile:</strong> browsers can't do background GPS, boarding detection,
-      lock-screen push, or offline dead reckoning, so those are mobile-only by design. The web app
-      is a complete product in its own right, not a cut-down one.
+      <strong>Ride logging ("Start a ride", mobile-only):</strong> Strava-style BART trip recording
+      kept strictly on the device (no accounts, no server uploads). Near a station, the app can
+      suggest starting a ride automatically; during the ride, it snaps progress to GTFS track shapes
+      (rather than noisy underground GPS breadcrumbs) and surfaces live next-stop ETA, delay, and
+      alarm status as an <strong>iOS Live Activity</strong> and
+      <strong>Android Live Update / ongoing notification</strong>; afterward it saves a ride receipt
+      and station-completion logbook locally. Shipping this requires updating Privacy and Terms for
+      on-device GPS ride tracking.
+    </li>
+    <li>
+      <strong>Web vs. mobile:</strong> browsers can't do background GPS, boarding detection, ride
+      logging, lock-screen Live Activities / push notifications, or offline dead reckoning, so those
+      are mobile-only by design. The web app is a complete product in its own right, not a cut-down
+      one.
     </li>
   </ul>
   <p>
@@ -938,15 +949,22 @@
   <h2>9. Phase 3 — mobile, and Phase 4</h2>
   <ul>
     <li>
-      <strong>Phase 3 (Expo):</strong> needs an EAS dev build. The UI follows the streamlined
+      <strong>Phase 3 (Expo):</strong> needs an EAS dev build, because background location and
+      native lock-screen widgets don't work in Expo Go. The UI follows the streamlined
       <code>&lt; 768px</code> mobile specification in <code>docs/DESIGN.md</code> §10–§11 (shared
       with mobile web: 48px route header + borderless freshness dot, 56px bottom tabs with alerts
       attention dot, slide-up <code>BottomSheet</code> controls, edge-to-edge hairline lists without
       nested card frames, and a <code>peek</code>-first live map). Under the hood, it's a
-      background-task state machine that moves through these steps: geofences → boarding detection →
-      automated sync with push → a locally scheduled alert about 90 seconds before arrival (so it
-      still fires under Android's Doze mode) → "Tube Mode" offline dead reckoning. It shows the
-      disclaimer before any permission prompt. Testing requires riding BART in person.
+      background-task state machine that moves through these steps: circular geofences (250 m,
+      including an automatic suggestion to start a ride when near a station) → boarding detection
+      (ETD departure plus GPS velocity and bearing along the track) → active ride &amp; automated
+      sync with push → lock-screen progress via an <strong>iOS Live Activity</strong> (ActivityKit /
+      Dynamic Island) and <strong>Android Live Update / ongoing notification</strong> → a locally
+      scheduled alert about 90 seconds before arrival (so it still fires under Android's Doze mode)
+      → "Tube Mode" offline dead reckoning. Completed rides snap to GTFS shapes and save locally as
+      receipts and a personal station/line logbook (computed via pure helpers in
+      <code>bart-math</code>; requires updating Privacy and Terms before mobile launch). It shows
+      the disclaimer before any permission prompt. Testing requires riding BART in person.
     </li>
     <li>
       <strong>Phase 4:</strong> tune the boarding-detection heuristics and geofence radii from field
@@ -987,8 +1005,10 @@
       new feed.
     </li>
     <li>
-      <strong>Mobile needs</strong> EAS dev builds and a paid Apple developer account (for iOS
-      push).
+      <strong>Mobile needs</strong> EAS dev builds (for background GPS plus native iOS Live Activity
+      / Android Live Update widgets) and a paid Apple developer account ($99/year, needed for iOS
+      push, TestFlight, and public App Store installs; free Apple personal builds expire after 7
+      days, while Android release APKs can be distributed directly for free).
     </li>
     <li>
       <strong>GPL-3.0 and the iOS App Store</strong> have historically conflicted. You can
@@ -1004,24 +1024,47 @@
   <div class="log-date">Dec 3, 2026</div>
   <ul>
     <li>
+      Phase 3 ride logging &amp; Live Activities (<code>PLAN.md</code> §3, §9, §11):
+      <ul>
+        <li>
+          Added <strong>Start a ride</strong> (Strava-style BART ride logging) as an on-device Phase
+          3 mobile feature: entering a station geofence can automatically suggest starting a ride;
+          active rides snap to GTFS track shapes (clean through underground tunnels and the Transbay
+          Tube) instead of noisy raw GPS breadcrumbs; and completed rides save locally as receipts
+          and a personal station/line/mileage logbook (using pure <code>bart-math</code> helpers,
+          zero server personal data; requires updating Privacy and Terms before mobile launch).
+        </li>
+        <li>
+          Planned lock-screen progress surfaces via <strong>iOS Live Activities</strong>
+          (ActivityKit / Dynamic Island) and
+          <strong>Android Live Updates / ongoing notifications</strong> inside the EAS dev build.
+        </li>
+        <li>
+          Noted distribution options: Android release APKs can ship directly for free, whereas
+          public iOS distribution and APNs push require the $99/year Apple Developer account (free
+          Xcode/personal builds expire after 7 days).
+        </li>
+      </ul>
+    </li>
+    <li>
       Codebase audit hardening (<code>AUDIT.md</code>, all 20 findings + 6 smaller items):
       <ul>
         <li>
           <code>bart-math</code>: fixed <code>deriveUpcomingStops</code> to include origin-station
           dwell (<code>firstStop.arrivalSec</code>), fixed <code>deriveTrainPositions</code>
           <code>isRealtime</code> check, handled skipped final stops in
-          <code>deriveScheduledDepartures</code> while hoisting active-calendar filtering, and removed
-          dead map/branch code in <code>sync.ts</code>.
+          <code>deriveScheduledDepartures</code> while hoisting active-calendar filtering, and
+          removed dead map/branch code in <code>sync.ts</code>.
         </li>
         <li>
           <code>apps/backend</code>: passed current <code>nowSec</code> to <code>replanSync</code>,
           persisted <code>brokenReplacementItinerary</code> on <code>SyncSession</code> and emitted
           <code>sync:state</code> on <code>SYNC_OK</code> recovery, skipped sync replans when
-          <code>snapshot.overlay</code> is unchanged across ETD/alert polls, split TripUpdates and ETD
-          polling/staleness clocks, capped active sync sessions (1,000 → 503) and riders per room
-          (4 → 400), fixed <code>/v1/alerts</code> filtering + whole-word elevator matching + 0-based
-          <code>stopSequence === 0</code>, and stripped query strings (<code>BART_API_KEY</code>)
-          from poller HTTP errors.
+          <code>snapshot.overlay</code> is unchanged across ETD/alert polls, split TripUpdates and
+          ETD polling/staleness clocks, capped active sync sessions (1,000 → 503) and riders per
+          room (4 → 400), fixed <code>/v1/alerts</code> filtering + whole-word elevator matching +
+          0-based <code>stopSequence === 0</code>, and stripped query strings
+          (<code>BART_API_KEY</code>) from poller HTTP errors.
         </li>
         <li>
           <code>apps/web</code>: fixed Train Sync Rider-2 perspective across banner, diagram,
@@ -1034,9 +1077,10 @@
           <code>serviceDate</code>; cleared stale offline station departures and surfaced
           <code>live.error</code>; guarded <code>localStorage.getItem</code> with
           <code>try/catch</code>; precomputed along-track map tweens once per poll; extracted
-          <code>home-examples.ts</code> and dropped unused <code>PreferencesProvider.snapshot</code>;
-          excluded Next.js prefetch requests from service-worker RSC cache keys; and added unit tests
-          for timetables, stop alarms, and sync perspective.
+          <code>home-examples.ts</code> and dropped unused
+          <code>PreferencesProvider.snapshot</code>; excluded Next.js prefetch requests from
+          service-worker RSC cache keys; and added unit tests for timetables, stop alarms, and sync
+          perspective.
         </li>
       </ul>
     </li>
@@ -1046,8 +1090,8 @@
         <li>
           Pure <code>deriveDisruptions</code> and <code>matchDisruptionAlerts</code> in
           <code>bart-math</code> detect schedule closures (with holiday service-addition exclusion),
-          canceled-trip closures, delayed runs (5-min start / 3-min keep hysteresis, 2+ trains),
-          and held trains (3+ min growth over 5 min), attaching BART alerts as labels only.
+          canceled-trip closures, delayed runs (5-min start / 3-min keep hysteresis, 2+ trains), and
+          held trains (3+ min growth over 5 min), attaching BART alerts as labels only.
         </li>
         <li>
           <code>DisruptionWatcher</code> in <code>apps/backend</code> runs per feed update (with
@@ -1055,12 +1099,12 @@
           <code>disruptions</code> on <code>GET /v1/trains</code>.
         </li>
         <li>
-          <code>apps/web</code> cuts closed stretches out of <code>bart-lines</code>
-          (<code>splitLinesForClosures</code>) and draws <code>bart-disruption-glow</code>,
-          <code>bart-disruption-ghost</code>, stretchable <code>--surface-2</code> label chips,
-          <code>+N</code> train delay pills, and 14 px elevator-out badges, plus a map panel
-          disruption card and tap priority (direct train &gt; station label &gt; chip &gt;
-          finger-reach train &gt; station/elevator &gt; stretch).
+          <code>apps/web</code> cuts closed stretches out of
+          <code>bart-lines</code> (<code>splitLinesForClosures</code>) and draws
+          <code>bart-disruption-glow</code>, <code>bart-disruption-ghost</code>, stretchable
+          <code>--surface-2</code> label chips, <code>+N</code> train delay pills, and 14 px
+          elevator-out badges, plus a map panel disruption card and tap priority (direct train &gt;
+          station label &gt; chip &gt; finger-reach train &gt; station/elevator &gt; stretch).
         </li>
       </ul>
     </li>
