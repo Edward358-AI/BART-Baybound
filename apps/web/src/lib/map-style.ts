@@ -290,11 +290,7 @@ export function buildMapStyle(
   origin: string,
   overlayState: MapOverlayState,
 ): StyleSpecification {
-  const {
-    activeLineIds,
-    disruptions = [],
-    elevatorStationIds = [],
-  } = overlayState;
+  const { activeLineIds, disruptions = [], elevatorStationIds = [] } = overlayState;
   const t = getThemeTokens(theme);
   const filtering = activeLineIds.length > 0;
   const lineOpacity: ExpressionSpecification | number = filtering
@@ -525,7 +521,7 @@ export function buildMapStyle(
       layout: {
         "text-field": ["get", "label"],
         "text-font": [FONT_BOLD],
-        "text-size": 11.5,
+        "text-size": 10.5,
         "text-anchor": ["get", "anchor"],
         "text-offset": [
           "match",
@@ -658,9 +654,7 @@ export function delayRingImageId(color: string, tier: DelayRingTier): string {
   return `delay-ring:${color}:${tier}`;
 }
 
-export function parseDelayRingImageId(
-  id: string,
-): { color: string; tier: DelayRingTier } | null {
+export function parseDelayRingImageId(id: string): { color: string; tier: DelayRingTier } | null {
   const [kind, color, rawTier] = id.split(":");
   const tier = Number(rawTier);
   if (kind === "delay-ring" && color && (tier === 1 || tier === 2 || tier === 3)) {
