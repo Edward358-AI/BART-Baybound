@@ -2,6 +2,7 @@
 
 import { X } from "lucide-react";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 
 import { IconButton } from "@/components/ui/Button";
 import { LineTag } from "@/components/ui/LineTag";
@@ -12,8 +13,11 @@ import { usePreferences } from "@/lib/preferences";
 import styles from "./Shell.module.css";
 
 export function AdvisoryBar() {
+  const pathname = usePathname();
   const { dismissedAlerts, dismissAlert } = usePreferences();
   const { alerts } = useLiveData();
+
+  if (pathname !== "/") return null;
 
   const activeServiceAlerts = alerts.filter(
     (alert) => alert.source === "gtfs-rt" && !dismissedAlerts.includes(alert.id),

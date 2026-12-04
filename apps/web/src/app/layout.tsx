@@ -1,6 +1,6 @@
 import { SITE_METADATA, STORAGE_KEYS } from "@tidebound/bart-ui";
 import type { Metadata } from "next";
-import { Manrope } from "next/font/google";
+import { JetBrains_Mono, Manrope } from "next/font/google";
 import type { ReactNode } from "react";
 
 import { ServiceWorkerRegistrar } from "@/components/shell/ServiceWorkerRegistrar";
@@ -14,6 +14,13 @@ const manrope = Manrope({
   subsets: ["latin"],
   weight: ["400", "500", "600"],
   variable: "--font-sans",
+  display: "swap",
+});
+
+const jetbrainsMono = JetBrains_Mono({
+  subsets: ["latin"],
+  weight: ["500", "600"],
+  variable: "--font-mono",
   display: "swap",
 });
 
@@ -63,7 +70,12 @@ const THEME_INIT_SCRIPT = `(function(){try{var k=${JSON.stringify(STORAGE_KEYS.t
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="en" data-theme="dark" className={manrope.variable} suppressHydrationWarning>
+    <html
+      lang="en"
+      data-theme="dark"
+      className={`${manrope.variable} ${jetbrainsMono.variable}`}
+      suppressHydrationWarning
+    >
       <head>
         <meta name="theme-color" content="#000000" />
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />

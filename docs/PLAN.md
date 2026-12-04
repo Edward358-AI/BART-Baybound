@@ -399,6 +399,18 @@ Newest first. Record new decisions here when they're made.
 
 **2026-12-03**
 
+- Implemented Home `/` quick-look dashboard and transit typography (`T-48` across `@tidebound/bart-ui`
+  and `@tidebound/web`, ready for maintainer review on branch `neon`):
+  - Removed `--hero-glow` (`heroGlow` token) and `display` scale step from `@tidebound/bart-ui`
+    (`TYPE_SCALE` weights updated per `DESIGN.md` §5), and exported `TAGLINE` + `STORAGE_KEYS.showHomeFeatures`.
+  - Loaded `JetBrains Mono` (`--font-mono`) alongside `Manrope` (`--font-sans`) in `apps/web`, applied
+    tabular mono figures to `.tnum`, `.type-numeric-xl`, and `.type-numeric-l`, scoped `AdvisoryBar`
+    to `/` on both desktop and mobile (2-line wrap on narrow screens), and wired `TAGLINE` into `Footer`.
+  - Reworked `HomeView` into the utility-first dashboard (top `LineStatusStrip`, quick `From`/`To`
+    trip & `Start a sync`/`Continue sync` bar, swipeable saved-station departure carousel with
+    arrows/dots plus random post-mount preview & pin flow, `NetworkGraphic` live network card with
+    disruption overlays and live train count + active stop-alarm row, and collapsible `"What Tidebound does"`
+    showcase persisted in `localStorage`).
 - Drafted `/` quick-look dashboard, footer slogan, and transit typography updates in `docs/DESIGN.md`
   (plus added Home tab to mobile `BottomNav`):
   - Replaced the `/` SaaS marketing hero and `--hero-glow` in `docs/DESIGN.md` (§4, §8A, §11.1, §14)

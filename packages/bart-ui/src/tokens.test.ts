@@ -8,6 +8,9 @@ import {
   DISCLAIMER_VERSION,
   LIGHT_LINE_COLORS,
   LIGHT_TOKENS,
+  SITE_METADATA,
+  TAGLINE,
+  TYPE_SCALE,
   formatSyncBreakReason,
   getLineColor,
 } from "./index";
@@ -61,14 +64,9 @@ describe("@tidebound/bart-ui tokens and copy", () => {
       expect(contrastRatio(tokens.signalCritical, tokens.bg)).toBeGreaterThanOrEqual(4.5);
       expect(contrastRatio(tokens.borderControl, tokens.bg)).toBeGreaterThanOrEqual(3);
       expect(contrastRatio(tokens.inverseText, tokens.inverseBg)).toBeGreaterThanOrEqual(4.5);
-      // Hero copy and the network graphic sit on the glow at its brightest.
-      expect(contrastRatio(tokens.text1, tokens.heroGlow)).toBeGreaterThanOrEqual(4.5);
-      expect(contrastRatio(tokens.text2, tokens.heroGlow)).toBeGreaterThanOrEqual(4.5);
-      expect(BART_LINE_HEXES.has(tokens.heroGlow)).toBe(false);
     }
     for (const line of Object.values(DARK_LINE_COLORS)) {
       expect(contrastRatio(line, DARK_TOKENS.bg)).toBeGreaterThanOrEqual(3);
-      expect(contrastRatio(line, DARK_TOKENS.heroGlow)).toBeGreaterThanOrEqual(3);
     }
     for (const [id, line] of Object.entries(LIGHT_LINE_COLORS)) {
       const minRatio = id === "yellow" ? 2.4 : 3;
@@ -95,5 +93,17 @@ describe("@tidebound/bart-ui tokens and copy", () => {
     for (const msg of messages) {
       expect(msg.includes("!")).toBe(false);
     }
+  });
+
+  it("matches the DESIGN.md transit type scale and tagline", () => {
+    expect("display" in TYPE_SCALE).toBe(false);
+    expect(TYPE_SCALE.title.weight).toBe(500);
+    expect(TYPE_SCALE.heading.weight).toBe(600);
+    expect(TYPE_SCALE.subheading.weight).toBe(600);
+    expect(TYPE_SCALE.micro.weight).toBe(600);
+    expect(TYPE_SCALE.numericXl.weight).toBe(500);
+    expect(TYPE_SCALE.numericL.weight).toBe(600);
+    expect(TAGLINE).toBe("Ride smarter with Tidebound.");
+    expect(SITE_METADATA.defaultDescription).toBe(TAGLINE);
   });
 });

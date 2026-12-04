@@ -1,8 +1,9 @@
 "use client";
 
+import type { Disruption } from "@tidebound/bart-math";
 import { getLineCssColor, STORAGE_KEYS } from "@tidebound/bart-ui";
 import { motion } from "motion/react";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import {
   NETWORK_LINES,
@@ -15,8 +16,11 @@ import { useHydratedReducedMotion } from "@/lib/motion";
 import { TRAIN_ARROW_PATH, TRAIN_ARROW_RING } from "@/lib/train-arrow";
 import type { TrackedTrain } from "@/lib/types";
 
+const NETWORK_STATION_BY_ID = new Map(NETWORK_STATIONS.map((st) => [st.id, st]));
+
 export interface NetworkGraphicProps {
   trains?: readonly TrackedTrain[];
+  disruptions?: readonly Disruption[];
   highlightedTripId?: string | null;
   onSelectTrain?: (tripId: string) => void;
   animateIntro?: boolean;
@@ -25,6 +29,7 @@ export interface NetworkGraphicProps {
 
 export function NetworkGraphic({
   trains = [],
+  disruptions = [],
   highlightedTripId = null,
   onSelectTrain,
   animateIntro = false,
@@ -50,6 +55,19 @@ export function NetworkGraphic({
   }, [animateIntro, reduced]);
 
   const strokeW = 3;
+
+  const affectedStationRings = useMemo(() => {
+    const map = new Map<string, "no-service" | "delayed">();
+    for (const d of disruptions) {
+      for (const stationId of d.stationIds) {
+        const existing = map.get(stationId);
+        if (d.kind === "no-service" || !existing) {
+          map.set(stationId, d.kind);
+        }
+      }
+    }
+    return map;
+  }, [disruptions]);
 
   return (
     <svg
@@ -82,7 +100,7 @@ export function NetworkGraphic({
               animate={{ pathLength: 1 }}
               transition={{
                 duration: 1.2,
-                delay: 0.2 + idx * 0.12,
+                delay: idx * 0.12,
                 ease: [0.16, 1, 0.3, 1],
               }}
             />
@@ -99,38 +117,102 @@ export function NetworkGraphic({
         })}
       </g>
 
+      {/* Disruption stretch overlays beneath station dots and live trains */}
+      {disruptions.length > 0 && (
+        <g>
+          {disruptions.map((d) => {
+            const pts = d.stationIds
+              .map((id) => NETWORK_STATION_BY_ID.get(id))
+              .filter((st): st is NonNullable<typeof st> => Boolean(st));
+            if (pts.length < 2) return null;
+            const color =
+              d.kind === "no-service" ? "var(--signal-critical)" : "var(--signal-attention)";
+            const label =
+              d.kind === "no-service"
+                ? `${lineById.get(d.lineId)?.name ?? d.lineId} line service suspension`
+                : `${lineById.get(d.lineId)?.name ?? d.lineId} line delays`;
+            return (
+              <polyline
+                key={d.id}
+                points={pts.map((st) => `${st.x},${st.y}`).join(" ")}
+                stroke={color}
+                strokeWidth={d.kind === "no-service" ? 5.5 : 4.5}
+                strokeOpacity={d.kind === "no-service" ? 0.4 : 0.35}
+                strokeDasharray={d.kind === "no-service" ? "6 6" : undefined}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                fill="none"
+              >
+                <title>{label}</title>
+              </polyline>
+            );
+          })}
+        </g>
+      )}
+
       {/* Station dots: 8px ring regular, 12px ring transfer */}
       <g>
         {NETWORK_STATIONS.map((st, idx) => {
           const r = st.isTransfer ? 5.5 : 3.5;
-          const fadeDelay = 0.45 + (idx % 12) * 0.06;
+          const fadeDelay = 0.25 + (idx % 12) * 0.05;
+          const disruptionKind = affectedStationRings.get(st.id);
+          const ringColor =
+            disruptionKind === "no-service"
+              ? "var(--signal-critical)"
+              : disruptionKind === "delayed"
+                ? "var(--signal-attention)"
+                : null;
           return shouldAnimate ? (
-            <motion.circle
+            <motion.g
               key={st.id}
-              cx={st.x}
-              cy={st.y}
-              r={r}
-              fill="var(--bg)"
-              stroke="var(--text-1)"
-              strokeWidth={2}
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               transition={{ duration: 0.24, delay: fadeDelay, ease: [0.16, 1, 0.3, 1] }}
             >
-              <title>{st.name}</title>
-            </motion.circle>
+              {ringColor && (
+                <circle
+                  cx={st.x}
+                  cy={st.y}
+                  r={st.isTransfer ? 7.5 : 5.5}
+                  fill="none"
+                  stroke={ringColor}
+                  strokeWidth={1.75}
+                />
+              )}
+              <circle
+                cx={st.x}
+                cy={st.y}
+                r={r}
+                fill="var(--bg)"
+                stroke="var(--text-1)"
+                strokeWidth={2}
+              >
+                <title>{st.name}</title>
+              </circle>
+            </motion.g>
           ) : (
-            <circle
-              key={st.id}
-              cx={st.x}
-              cy={st.y}
-              r={r}
-              fill="var(--bg)"
-              stroke="var(--text-1)"
-              strokeWidth={2}
-            >
-              <title>{st.name}</title>
-            </circle>
+            <g key={st.id}>
+              {ringColor && (
+                <circle
+                  cx={st.x}
+                  cy={st.y}
+                  r={st.isTransfer ? 7.5 : 5.5}
+                  fill="none"
+                  stroke={ringColor}
+                  strokeWidth={1.75}
+                />
+              )}
+              <circle
+                cx={st.x}
+                cy={st.y}
+                r={r}
+                fill="var(--bg)"
+                stroke="var(--text-1)"
+                strokeWidth={2}
+              >
+                <title>{st.name}</title>
+              </circle>
+            </g>
           );
         })}
       </g>
@@ -190,7 +272,7 @@ export function NetworkGraphic({
                 key={train.tripId}
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1 }}
-                transition={{ duration: 0.24, delay: 1.5, ease: [0.16, 1, 0.3, 1] }}
+                transition={{ duration: 0.24, delay: 1.3, ease: [0.16, 1, 0.3, 1] }}
               >
                 {dot}
               </motion.g>

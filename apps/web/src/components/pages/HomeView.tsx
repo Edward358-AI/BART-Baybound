@@ -1,20 +1,33 @@
 "use client";
 
-import { HOME_COPY, type HomePromiseTab } from "@tidebound/bart-ui";
+import type { StationId } from "@tidebound/bart-data";
+import { ERROR_COPY, HOME_COPY, type HomePromiseTab } from "@tidebound/bart-ui";
+import { ArrowLeftRight, Bell, ChevronLeft, ChevronRight } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
+import { useEffect, useMemo, useRef, useState, type FormEvent, type TouchEvent } from "react";
 
 import { DepartureBoard } from "@/components/transit/DepartureBoard";
 import { LineStatusStrip } from "@/components/transit/LineStatusStrip";
 import { MergeDiagram } from "@/components/transit/MergeDiagram";
 import { NetworkGraphic } from "@/components/transit/NetworkGraphic";
 import { StopAlarmCard } from "@/components/transit/StopAlarmCard";
-import { ButtonLink } from "@/components/ui/Button";
+import { Button, ButtonLink, IconButton } from "@/components/ui/Button";
 import { LineTag } from "@/components/ui/LineTag";
 import { ScrollReveal } from "@/components/ui/ScrollReveal";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
-import { getStationName, mostConnectedStation } from "@/lib/bart-static";
+import { StationPicker } from "@/components/ui/StationPicker";
+import { allStations, getStationName, mostConnectedStation } from "@/lib/bart-static";
+import { formatShareCode } from "@/lib/format";
+import {
+  clampCarouselIndex,
+  pickRandomStationId,
+  readShowHomeFeatures,
+  resolveSwipeDelta,
+  stepCarouselIndex,
+  writeShowHomeFeatures,
+} from "@/lib/home-dashboard";
 import { EXAMPLE_STOP_ALARM_TRAIN, EXAMPLE_SYNC_ITINERARY } from "@/lib/home-examples";
 import { useLiveTrains } from "@/lib/live-data";
 import { useHydratedReducedMotion } from "@/lib/motion";
@@ -27,188 +40,539 @@ const FEATURE_TABS = HOME_COPY.promises.map((p) => ({
   label: p.tabLabel,
 }));
 
+const ALL_STATION_IDS: readonly StationId[] = allStations.map((st) => st.id);
+
 export function HomeView() {
-  const { savedStations, hydrated } = usePreferences();
-  const { trains: liveTrains } = useLiveTrains(10_000);
+  const router = useRouter();
+  const { savedStations, addSavedStation, activeSync, stopAlarms, hydrated } = usePreferences();
+  const { trains: liveTrains, disruptions, loading: trainsLoading } = useLiveTrains(10_000);
   const reduced = useHydratedReducedMotion();
+
+  const [fromStation, setFromStation] = useState<StationId | null>(null);
+  const [toStation, setToStation] = useState<StationId | null>(null);
+  const [tripError, setTripError] = useState<string | null>(null);
+
+  const [carouselIndex, setCarouselIndex] = useState(0);
+  const [previewStationId, setPreviewStationId] = useState<StationId | null>(null);
+  const [changePreviewOpen, setChangePreviewOpen] = useState(false);
+  const touchStartRef = useRef<{ x: number; y: number } | null>(null);
+
+  const [showFeatures, setShowFeatures] = useState(true);
   const [activeTabId, setActiveTabId] = useState<HomePromiseTab["id"]>("arrivals");
+
+  useEffect(() => {
+    setShowFeatures(readShowHomeFeatures());
+  }, []);
+
+  useEffect(() => {
+    if (!hydrated || savedStations.length > 0) return;
+    setPreviewStationId((prev) => prev ?? pickRandomStationId(ALL_STATION_IDS));
+  }, [hydrated, savedStations.length]);
+
+  const safeCarouselIndex = clampCarouselIndex(carouselIndex, savedStations.length);
+  const activeSavedStationId = savedStations[safeCarouselIndex] ?? null;
 
   const featuredStationId = useMemo(
     () => (hydrated && savedStations[0] ? savedStations[0] : mostConnectedStation.id),
     [hydrated, savedStations],
   );
 
+  const activeAlarms = useMemo(
+    () => (hydrated ? stopAlarms.filter((alarm) => alarm.state === "ARMED") : []),
+    [hydrated, stopAlarms],
+  );
+
   const activePromise =
     HOME_COPY.promises.find((p) => p.id === activeTabId) ?? HOME_COPY.promises[0]!;
-
   const highlightedTrain = EXAMPLE_STOP_ALARM_TRAIN;
+
+  const handlePlanSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    if (fromStation && toStation && fromStation === toStation) {
+      setTripError(ERROR_COPY.sameStations);
+      return;
+    }
+    setTripError(null);
+    const params = new URLSearchParams();
+    if (fromStation) params.set("from", fromStation);
+    if (toStation) params.set("to", toStation);
+    const query = params.toString();
+    router.push(query ? `/plan?${query}` : "/plan");
+  };
+
+  const handleSwapStations = () => {
+    setFromStation(toStation);
+    setToStation(fromStation);
+    setTripError(null);
+  };
+
+  const handleStepCarousel = (delta: -1 | 1) => {
+    setCarouselIndex((prev) => stepCarouselIndex(prev, delta, savedStations.length));
+  };
+
+  const handleBoardTouchStart = (e: TouchEvent<HTMLDivElement>) => {
+    if (savedStations.length <= 1 || e.touches.length !== 1) {
+      touchStartRef.current = null;
+      return;
+    }
+    const touch = e.touches[0];
+    if (!touch) return;
+    touchStartRef.current = { x: touch.clientX, y: touch.clientY };
+  };
+
+  const handleBoardTouchEnd = (e: TouchEvent<HTMLDivElement>) => {
+    const start = touchStartRef.current;
+    touchStartRef.current = null;
+    if (!start || savedStations.length <= 1) return;
+    const touch = e.changedTouches[0];
+    if (!touch) return;
+    const delta = resolveSwipeDelta(touch.clientX - start.x, touch.clientY - start.y);
+    if (delta !== 0) {
+      handleStepCarousel(delta);
+    }
+  };
+
+  const handleToggleFeatures = () => {
+    setShowFeatures((prev) => {
+      const next = !prev;
+      writeShowHomeFeatures(next);
+      return next;
+    });
+  };
+
+  const primaryAlarm = activeAlarms[0];
 
   return (
     <div className={styles.page}>
-      {/* Hero */}
-      <section className={styles.heroSection}>
-        <div className={`container ${styles.heroGrid}`}>
-          <div className={styles.heroCopy}>
-            <h1 className={`type-display ${styles.heroReveal}`}>{HOME_COPY.headline}</h1>
+      <h1 className="sr-only">Tidebound live BART dashboard</h1>
 
-            <p
-              className={`type-body ${styles.subcopy} ${styles.heroReveal} ${styles.heroRevealDelay1}`}
-            >
-              <span style={{ color: "var(--text-1)" }}>{HOME_COPY.lead}</span> {HOME_COPY.subcopy}
-            </p>
+      {/* Hairline-ruled line status strip immediately below header */}
+      <LineStatusStrip />
 
-            <div
-              className={`${styles.heroButtons} ${styles.heroReveal} ${styles.heroRevealDelay2}`}
-            >
-              <ButtonLink href={HOME_COPY.primaryAction.href} variant="primary" mobileLarge>
-                {HOME_COPY.primaryAction.label}
-              </ButtonLink>
-              <ButtonLink href={HOME_COPY.secondaryAction.href} variant="secondary" mobileLarge>
-                {HOME_COPY.secondaryAction.label}
-              </ButtonLink>
+      {/* Quick trip & sync bar */}
+      <section className={`container ${styles.quickSection}`} aria-label="Quick trip and sync">
+        <div className={styles.quickBar}>
+          <form onSubmit={handlePlanSubmit} className={styles.quickTripForm} noValidate>
+            <div className={styles.quickTripFields}>
+              <div className={styles.quickPickerCell}>
+                <StationPicker
+                  id="home-trip-from"
+                  label="From"
+                  placeholder="Origin station"
+                  value={fromStation}
+                  onSelect={(id) => {
+                    setFromStation(id);
+                    setTripError(null);
+                  }}
+                  allowClear={Boolean(fromStation)}
+                  onClear={() => {
+                    setFromStation(null);
+                    setTripError(null);
+                  }}
+                />
+              </div>
+
+              <div className={styles.quickSwapCell}>
+                <IconButton aria-label="Swap stations" onClick={handleSwapStations}>
+                  <ArrowLeftRight size={18} strokeWidth={1.5} />
+                </IconButton>
+              </div>
+
+              <div className={styles.quickPickerCell}>
+                <StationPicker
+                  id="home-trip-to"
+                  label="To"
+                  placeholder="Destination station"
+                  value={toStation}
+                  onSelect={(id) => {
+                    setToStation(id);
+                    setTripError(null);
+                  }}
+                  allowClear={Boolean(toStation)}
+                  onClear={() => {
+                    setToStation(null);
+                    setTripError(null);
+                  }}
+                />
+              </div>
+
+              <div className={styles.quickSubmitCell}>
+                <Button type="submit" variant="primary" className={styles.quickPlanButton}>
+                  Plan trip
+                </Button>
+              </div>
             </div>
-          </div>
 
-          <div className={styles.heroVisual}>
-            <NetworkGraphic trains={liveTrains} animateIntro className={styles.heroNetwork} />
+            {tripError && (
+              <p className={`type-small ${styles.quickTripError}`} role="alert">
+                {tripError}
+              </p>
+            )}
+          </form>
+
+          <div className={styles.quickSyncDivider} aria-hidden="true" />
+
+          <div className={styles.quickSyncSlot}>
+            {hydrated && activeSync ? (
+              <Link href={`/sync/${activeSync.code}`} className={styles.activeSyncPill}>
+                <span className={styles.activeSyncDot} aria-hidden="true" />
+                <span className="type-small-strong">Continue sync</span>
+                <span className={`tnum type-small-strong ${styles.activeSyncCode}`}>
+                  {formatShareCode(activeSync.code)}
+                </span>
+              </Link>
+            ) : (
+              <ButtonLink href="/sync" variant="secondary" className={styles.quickSyncButton}>
+                Start a sync
+              </ButtonLink>
+            )}
           </div>
         </div>
       </section>
 
-      {/* Hairline-ruled line status strip */}
-      <LineStatusStrip />
+      {/* Primary dashboard grid (7 cols departures carousel / 5 cols live network + alarm) */}
+      <section
+        className={`container ${styles.dashboardSection}`}
+        aria-label="Live transit overview"
+      >
+        <div className={styles.dashboardGrid}>
+          {/* Left 7 columns: Live departures */}
+          <div className={styles.departuresColumn}>
+            <div className={styles.dashboardCard}>
+              <div className={styles.cardTopRow}>
+                <h2 className="type-subheading">
+                  {hydrated && savedStations.length > 0 ? "Your stations" : "Live departures"}
+                </h2>
+                <Link href="/departures" className="type-small-strong hairline-link">
+                  {hydrated && savedStations.length > 0 ? "Manage stations" : "All departures"}
+                </Link>
+              </div>
 
-      {/* Saved stations strip (only when saved) */}
-      {hydrated && savedStations.length > 0 && (
-        <ScrollReveal>
-          <section className={`container ${styles.savedSection}`} aria-label="Your stations">
-            <div className={styles.sectionHeader}>
-              <h2 className="type-title">Your stations</h2>
-              <Link href="/departures" className="type-small-strong hairline-link">
-                See departures
-              </Link>
-            </div>
-
-            <div className={styles.savedBoardsGrid}>
-              {savedStations.slice(0, 3).map((stationId) => (
-                <div key={stationId} className={styles.savedBoardCol}>
-                  <div className={styles.savedBoardHeader}>
-                    <Link href={`/stations/${stationId}`} className="type-subheading">
-                      {getStationName(stationId)}
+              {hydrated && activeSavedStationId ? (
+                <div className={styles.carouselBody}>
+                  <div className={styles.boardHeaderRow}>
+                    <Link
+                      href={`/stations/${activeSavedStationId}`}
+                      className={`type-heading ${styles.boardStationLink}`}
+                    >
+                      {getStationName(activeSavedStationId)}
                     </Link>
-                  </div>
-                  <DepartureBoard stationId={stationId} compact />
-                </div>
-              ))}
-            </div>
-          </section>
-        </ScrollReveal>
-      )}
 
-      {/* Four promises feature tabs */}
-      <ScrollReveal>
-        <section className={`container ${styles.featuresSection}`} aria-label="Capabilities">
-          <div className={styles.tabsRow}>
-            <SegmentedControl
-              ariaLabel="Tidebound features"
-              options={FEATURE_TABS}
-              value={activeTabId}
-              onChange={(val) => setActiveTabId(val as HomePromiseTab["id"])}
-              className={styles.featureTabs}
-            />
-          </div>
-
-          <div className={styles.featurePanel}>
-            <AnimatePresence initial={false} mode="wait">
-              <motion.div
-                key={activePromise.id}
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                exit={{ opacity: 0 }}
-                transition={{ duration: reduced ? 0.1 : 0.2 }}
-                className={styles.featurePanelInner}
-              >
-                <div className={styles.featureTextCol}>
-                  <div className={styles.featureHeadingRow}>
-                    <h2 className="type-title">{activePromise.title}</h2>
-                    {activePromise.isExample && (
-                      <span className="type-small" style={{ color: "var(--text-3)" }}>
-                        Example
-                      </span>
+                    {savedStations.length > 1 && (
+                      <div className={styles.carouselArrows}>
+                        <IconButton
+                          aria-label="Previous saved station"
+                          onClick={() => handleStepCarousel(-1)}
+                        >
+                          <ChevronLeft size={18} strokeWidth={1.5} />
+                        </IconButton>
+                        <IconButton
+                          aria-label="Next saved station"
+                          onClick={() => handleStepCarousel(1)}
+                        >
+                          <ChevronRight size={18} strokeWidth={1.5} />
+                        </IconButton>
+                      </div>
                     )}
                   </div>
 
-                  <ul className={styles.markerList}>
-                    {activePromise.bullets.map((bullet) => (
-                      <li key={bullet} className={styles.markerItem}>
-                        <span className={styles.listDot} aria-hidden="true" />
-                        <span className="type-body" style={{ color: "var(--text-2)" }}>
-                          {bullet}
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
+                  <div
+                    className={styles.carouselViewport}
+                    onTouchStart={handleBoardTouchStart}
+                    onTouchEnd={handleBoardTouchEnd}
+                  >
+                    <AnimatePresence initial={false} mode="wait">
+                      <motion.div
+                        key={activeSavedStationId}
+                        initial={reduced ? false : { opacity: 0, x: 14 }}
+                        animate={{ opacity: 1, x: 0 }}
+                        exit={reduced ? undefined : { opacity: 0, x: -14 }}
+                        transition={{ duration: reduced ? 0 : 0.16, ease: [0.16, 1, 0.3, 1] }}
+                      >
+                        <DepartureBoard stationId={activeSavedStationId} compact />
+                      </motion.div>
+                    </AnimatePresence>
+                  </div>
 
-                  <div className={styles.featureAction}>
-                    <ButtonLink href={activePromise.href} variant="secondary">
-                      {activePromise.linkLabel}
-                    </ButtonLink>
+                  {savedStations.length > 1 && (
+                    <div className={styles.carouselDots} role="tablist" aria-label="Saved stations">
+                      {savedStations.map((stationId, idx) => {
+                        const isActive = idx === safeCarouselIndex;
+                        return (
+                          <button
+                            key={stationId}
+                            type="button"
+                            role="tab"
+                            aria-selected={isActive}
+                            aria-label={`Show ${getStationName(stationId)}`}
+                            onClick={() => setCarouselIndex(idx)}
+                            className={styles.carouselDotBtn}
+                          >
+                            <span
+                              className={`${styles.carouselDot} ${isActive ? styles.carouselDotActive : ""}`}
+                              aria-hidden="true"
+                            />
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <div className={styles.carouselBody}>
+                  {previewStationId ? (
+                    <>
+                      <div className={styles.boardHeaderRow}>
+                        <Link
+                          href={`/stations/${previewStationId}`}
+                          className={`type-heading ${styles.boardStationLink}`}
+                        >
+                          {getStationName(previewStationId)}
+                        </Link>
+
+                        <div className={styles.previewActions}>
+                          <Button
+                            variant="quiet"
+                            onClick={() => setChangePreviewOpen((prev) => !prev)}
+                            aria-expanded={changePreviewOpen}
+                          >
+                            Change station
+                          </Button>
+                          <Button
+                            variant="secondary"
+                            onClick={() => {
+                              addSavedStation(previewStationId);
+                              setChangePreviewOpen(false);
+                              setCarouselIndex(0);
+                            }}
+                          >
+                            Pin station
+                          </Button>
+                        </div>
+                      </div>
+
+                      {changePreviewOpen && (
+                        <div className={styles.changeStationBox}>
+                          <StationPicker
+                            id="home-preview-station"
+                            label="Choose a station"
+                            placeholder="Search stations"
+                            value={previewStationId}
+                            onSelect={(id) => {
+                              setPreviewStationId(id);
+                              setChangePreviewOpen(false);
+                            }}
+                          />
+                        </div>
+                      )}
+
+                      <DepartureBoard stationId={previewStationId} compact />
+                    </>
+                  ) : (
+                    <p
+                      className="type-small"
+                      style={{ color: "var(--text-3)", paddingBlock: "16px" }}
+                    >
+                      Loading departures…
+                    </p>
+                  )}
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Right 5 columns: Live network card + optional active stop alarm */}
+          <div className={styles.networkColumn}>
+            <div className={styles.dashboardCard}>
+              <div className={styles.networkFrame}>
+                <NetworkGraphic
+                  trains={liveTrains}
+                  disruptions={disruptions}
+                  animateIntro
+                  className={styles.networkGraphic}
+                />
+              </div>
+
+              <div className={styles.networkFooter}>
+                <p className="type-small" style={{ color: "var(--text-2)" }}>
+                  {trainsLoading && liveTrains.length === 0 ? (
+                    "Live network"
+                  ) : (
+                    <>
+                      <span className="tnum type-small-strong" style={{ color: "var(--text-1)" }}>
+                        {liveTrains.length}
+                      </span>{" "}
+                      {liveTrains.length === 1 ? "train live" : "trains live"}
+                    </>
+                  )}
+                </p>
+
+                <ButtonLink href="/map" variant="secondary">
+                  Open live map
+                </ButtonLink>
+              </div>
+            </div>
+
+            {primaryAlarm && (
+              <div className={styles.alarmStatusCard} role="region" aria-label="Active stop alarm">
+                <div className={styles.alarmStatusMain}>
+                  <Bell
+                    size={16}
+                    strokeWidth={1.5}
+                    className={styles.alarmIcon}
+                    aria-hidden="true"
+                  />
+                  <div className={styles.alarmStatusCopy}>
+                    <span className="type-small-strong" style={{ color: "var(--text-1)" }}>
+                      Stop alarm for {getStationName(primaryAlarm.stationId)}
+                    </span>
+                    <span className="type-small" style={{ color: "var(--text-2)" }}>
+                      <span className="tnum">{primaryAlarm.leadMinutes} min</span> before arrival
+                      {activeAlarms.length > 1 ? ` and ${activeAlarms.length - 1} more` : ""}
+                    </span>
                   </div>
                 </div>
 
-                <div className={styles.featureDemoCol}>
-                  {activePromise.id === "arrivals" && (
-                    <div className={styles.demoCardFrame}>
-                      <div className={styles.demoStationTitle}>
-                        <Link href={`/stations/${featuredStationId}`} className="type-subheading">
-                          {getStationName(featuredStationId)}
-                        </Link>
-                      </div>
-                      <DepartureBoard stationId={featuredStationId} compact />
-                    </div>
-                  )}
-
-                  {activePromise.id === "tracking" && (
-                    <div className={styles.demoCardFrame}>
-                      <NetworkGraphic
-                        trains={[highlightedTrain]}
-                        highlightedTripId={highlightedTrain.tripId}
-                      />
-                      <div className={styles.highlightedTrainCard}>
-                        <LineTag lineId={highlightedTrain.lineId} variant="full" />
-                        <span className="type-body-strong">Toward {highlightedTrain.headsign}</span>
-                        <span className="type-small" style={{ color: "var(--text-2)" }}>
-                          Between {getStationName(highlightedTrain.previousStationId)} and{" "}
-                          {getStationName(highlightedTrain.nextStationId)},{" "}
-                          {Math.max(1, Math.round(highlightedTrain.etaNextSec / 60))} min
-                        </span>
-                      </div>
-                    </div>
-                  )}
-
-                  {activePromise.id === "alarms" && (
-                    <StopAlarmCard
-                      train={highlightedTrain}
-                      initialStationId="WCRK"
-                      previewDelayShiftSec={180}
-                    />
-                  )}
-
-                  {activePromise.id === "sync" && (
-                    <div className={styles.demoCardFrame}>
-                      <MergeDiagram
-                        itinerary={EXAMPLE_SYNC_ITINERARY}
-                        riderNames={["You", "Maya"]}
-                        showInstructions={false}
-                      />
-                    </div>
-                  )}
-                </div>
-              </motion.div>
-            </AnimatePresence>
+                <Link
+                  href={`/map?train=${encodeURIComponent(primaryAlarm.tripId)}`}
+                  className="type-small-strong hairline-link"
+                  style={{ whiteSpace: "nowrap" }}
+                >
+                  Open live map
+                </Link>
+              </div>
+            )}
           </div>
-        </section>
-      </ScrollReveal>
+        </div>
+      </section>
+
+      {/* Collapsible four promises feature tabs */}
+      <section className={`container ${styles.featuresSection}`} aria-label="Capabilities">
+        <div className={styles.featuresHeaderRow}>
+          <h2 className="type-subheading">What Tidebound does</h2>
+          <Button
+            variant="quiet"
+            onClick={handleToggleFeatures}
+            aria-expanded={showFeatures}
+            aria-controls="home-features-panel"
+          >
+            {showFeatures ? "Hide" : "Show"}
+          </Button>
+        </div>
+
+        {showFeatures && (
+          <ScrollReveal>
+            <div id="home-features-panel" className={styles.featuresBody}>
+              <div className={styles.tabsRow}>
+                <SegmentedControl
+                  ariaLabel="Tidebound features"
+                  options={FEATURE_TABS}
+                  value={activeTabId}
+                  onChange={(val) => setActiveTabId(val as HomePromiseTab["id"])}
+                  className={styles.featureTabs}
+                />
+              </div>
+
+              <div className={styles.featurePanel}>
+                <AnimatePresence initial={false} mode="wait">
+                  <motion.div
+                    key={activePromise.id}
+                    initial={{ opacity: 0 }}
+                    animate={{ opacity: 1 }}
+                    exit={{ opacity: 0 }}
+                    transition={{ duration: reduced ? 0.1 : 0.2 }}
+                    className={styles.featurePanelInner}
+                  >
+                    <div className={styles.featureTextCol}>
+                      <div className={styles.featureHeadingRow}>
+                        <h3 className="type-title">{activePromise.title}</h3>
+                        {activePromise.isExample && (
+                          <span className="type-small" style={{ color: "var(--text-3)" }}>
+                            Example
+                          </span>
+                        )}
+                      </div>
+
+                      <ul className={styles.markerList}>
+                        {activePromise.bullets.map((bullet) => (
+                          <li key={bullet} className={styles.markerItem}>
+                            <span className={styles.listDot} aria-hidden="true" />
+                            <span className="type-body" style={{ color: "var(--text-2)" }}>
+                              {bullet}
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+
+                      <div className={styles.featureAction}>
+                        <ButtonLink href={activePromise.href} variant="secondary">
+                          {activePromise.linkLabel}
+                        </ButtonLink>
+                      </div>
+                    </div>
+
+                    <div className={styles.featureDemoCol}>
+                      {activePromise.id === "arrivals" && (
+                        <div className={styles.demoCardFrame}>
+                          <div className={styles.demoStationTitle}>
+                            <Link
+                              href={`/stations/${featuredStationId}`}
+                              className="type-subheading"
+                            >
+                              {getStationName(featuredStationId)}
+                            </Link>
+                          </div>
+                          <DepartureBoard stationId={featuredStationId} compact />
+                        </div>
+                      )}
+
+                      {activePromise.id === "tracking" && (
+                        <div className={styles.demoCardFrame}>
+                          <NetworkGraphic
+                            trains={[highlightedTrain]}
+                            highlightedTripId={highlightedTrain.tripId}
+                          />
+                          <div className={styles.highlightedTrainCard}>
+                            <LineTag lineId={highlightedTrain.lineId} variant="full" />
+                            <span className="type-body-strong">
+                              Toward {highlightedTrain.headsign}
+                            </span>
+                            <span className="type-small" style={{ color: "var(--text-2)" }}>
+                              Between {getStationName(highlightedTrain.previousStationId)} and{" "}
+                              {getStationName(highlightedTrain.nextStationId)},{" "}
+                              <span className="tnum">
+                                {Math.max(1, Math.round(highlightedTrain.etaNextSec / 60))} min
+                              </span>
+                            </span>
+                          </div>
+                        </div>
+                      )}
+
+                      {activePromise.id === "alarms" && (
+                        <StopAlarmCard
+                          train={highlightedTrain}
+                          initialStationId="WCRK"
+                          previewDelayShiftSec={180}
+                        />
+                      )}
+
+                      {activePromise.id === "sync" && (
+                        <div className={styles.demoCardFrame}>
+                          <MergeDiagram
+                            itinerary={EXAMPLE_SYNC_ITINERARY}
+                            riderNames={["You", "Maya"]}
+                            showInstructions={false}
+                          />
+                        </div>
+                      )}
+                    </div>
+                  </motion.div>
+                </AnimatePresence>
+              </div>
+            </div>
+          </ScrollReveal>
+        )}
+      </section>
     </div>
   );
 }

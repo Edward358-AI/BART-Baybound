@@ -1,6 +1,6 @@
 "use client";
 
-import { DATA_ATTRIBUTION, SITE_METADATA, UNOFFICIAL_NOTICE } from "@tidebound/bart-ui";
+import { DATA_ATTRIBUTION, TAGLINE, UNOFFICIAL_NOTICE } from "@tidebound/bart-ui";
 import Link from "next/link";
 
 import { usePreferences } from "@/lib/preferences";
@@ -28,7 +28,7 @@ export function Footer() {
             tidebound
           </span>
           <span className="type-small" style={{ color: "var(--text-2)" }}>
-            {SITE_METADATA.defaultDescription}
+            {TAGLINE}
           </span>
         </div>
 

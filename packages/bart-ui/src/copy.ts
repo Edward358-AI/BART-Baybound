@@ -163,14 +163,17 @@ export const STORAGE_KEYS = {
   activeSync: "tidebound.activeSync",
   stopAlarms: "tidebound.stopAlarms",
   heroPlayed: "tidebound.heroPlayed",
+  showHomeFeatures: "tidebound.showHomeFeatures",
   offlineOverlay: "tidebound.offlineOverlay",
   offlineAlerts: "tidebound.offlineAlerts",
   serverClockOffset: "tidebound.serverClockOffset",
 } as const;
 
+export const TAGLINE = "Ride smarter with Tidebound.";
+
 export const SITE_METADATA = {
   defaultTitle: "Tidebound",
-  defaultDescription: "Ride smarter with Tidebound.",
+  defaultDescription: TAGLINE,
   syncTitle: "Join my Tidebound sync",
   syncDescription: (spacedCode: string) =>
     `Code ${spacedCode}. Pick your station and Tidebound puts you both on the same train.`,

@@ -1,6 +1,6 @@
 # Tidebound design spec (web, Phase 2)
 
-**Status:** settled 2026-12-02; **draft update 2026-12-03** for the `/` quick-look dashboard, footer slogan, and transit typography (pending maintainer review). The maintainer answered the original open questions (§16).
+**Status:** settled 2026-12-02; **updated 2026-12-03** for the `/` quick-look dashboard, footer slogan, and transit typography (implemented on branch `neon`, pending maintainer review). The maintainer answered the original open questions (§16).
 Change it by updating this file and logging the change in PLAN §12. **Scope:** `packages/bart-ui` (tokens, copy, assets) and `apps/web`.
 [`PLAN.md`](PLAN.md) §8 owns scope; this file owns how it looks, moves, and reads. If the two
 disagree on a visual detail, this file wins. Update both in the same commit.
@@ -712,7 +712,7 @@ generic sync card.
 
 Every page uses the shell (§10.1). The wireframes are desktop layouts unless marked.
 
-### 11.1 Home `/` (Quick-look dashboard — draft 2026-12-03)
+### 11.1 Home `/` (Quick-look dashboard)
 
 No marketing hero, no blue glow, no giant pitch copy. `/` opens straight into the live BART
 dashboard on a flat `--bg` canvas with crisp `1px` `--border` containers, while keeping the

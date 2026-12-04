@@ -1030,6 +1030,18 @@
   <div class="log-date">Dec 3, 2026</div>
   <ul>
     <li>
+      Implemented Home <code>/</code> quick-look dashboard and transit typography (<code>T-48</code>
+      across <code>@tidebound/bart-ui</code> and <code>@tidebound/web</code>, ready for maintainer
+      review on branch <code>neon</code>): removed <code>--hero-glow</code> /
+      <code>display</code> scale step and exported <code>TAGLINE</code> +
+      <code>STORAGE_KEYS.showHomeFeatures</code>; loaded
+      <code>JetBrains Mono</code> (<code>--font-mono</code>) alongside <code>Manrope</code>;
+      localized <code>AdvisoryBar</code> to <code>/</code> on both desktop and mobile; and reworked
+      <code>HomeView</code> into the quick trip/sync bar, swipeable departure carousel (with random
+      post-mount fallback), live <code>NetworkGraphic</code> card (with disruption overlays and
+      active stop-alarm row), and collapsible <code>"What Tidebound does"</code> showcase.
+    </li>
+    <li>
       Drafted <code>/</code> quick-look dashboard, footer slogan, and transit typography updates in
       <code>docs/DESIGN.md</code> (plus added Home tab to mobile <code>BottomNav</code>):
       <ul>

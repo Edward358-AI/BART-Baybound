@@ -126,29 +126,15 @@ ol {
 }
 
 .tnum {
+  font-family: var(--font-mono), "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
   font-variant-numeric: tabular-nums;
 }
 
 /* Typographic scale (DESIGN.md §5) */
-.type-display {
-  font-size: 48px;
-  /* Room for a descender above the next line's capitals ("guessing" over "BART"). */
-  line-height: 54px;
-  font-weight: 400;
-  letter-spacing: -0.045em;
-}
-
-@media (min-width: 768px) {
-  .type-display {
-    font-size: 72px;
-    line-height: 78px;
-  }
-}
-
 .type-title {
   font-size: 30px;
   line-height: 34px;
-  font-weight: 400;
+  font-weight: 500;
   letter-spacing: -0.03em;
 }
 
@@ -162,14 +148,14 @@ ol {
 .type-heading {
   font-size: 24px;
   line-height: 30px;
-  font-weight: 500;
+  font-weight: 600;
   letter-spacing: -0.02em;
 }
 
 .type-subheading {
   font-size: 18px;
   line-height: 26px;
-  font-weight: 500;
+  font-weight: 600;
   letter-spacing: -0.01em;
 }
 
@@ -204,11 +190,12 @@ ol {
 .type-micro {
   font-size: 12px;
   line-height: 16px;
-  font-weight: 500;
+  font-weight: 600;
   letter-spacing: 0.01em;
 }
 
 .type-numeric-xl {
+  font-family: var(--font-mono), "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 48px;
   line-height: 48px;
   font-weight: 500;
@@ -217,9 +204,10 @@ ol {
 }
 
 .type-numeric-l {
+  font-family: var(--font-mono), "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 24px;
   line-height: 24px;
-  font-weight: 500;
+  font-weight: 600;
   letter-spacing: -0.01em;
   font-variant-numeric: tabular-nums;
 }

@@ -3,171 +3,355 @@
   flex-direction: column;
 }
 
-.heroSection {
-  position: relative;
-  isolation: isolate;
-  padding-top: 32px;
-  padding-bottom: 48px;
-  overflow-x: clip;
+/* Quick trip & sync bar */
+.quickSection {
+  padding-top: 20px;
 }
 
-/* The Bay after dark (DESIGN.md §11.1): one static glow rising behind the network, ending at
-   the line-status hairline. The only gradient in the app besides the modal scrim. */
-.heroSection::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  pointer-events: none;
-  background: radial-gradient(140% 80% at 50% 100%, var(--hero-glow), transparent 75%);
-}
-
-@media (min-width: 1024px) {
-  .heroSection::before {
-    background: radial-gradient(90% 85% at 68% 100%, var(--hero-glow), transparent 75%);
-  }
-}
-
-@media (min-width: 1024px) {
-  .heroSection {
-    padding-top: 56px;
-    padding-bottom: 64px;
-  }
-}
-
-.heroGrid {
-  display: grid;
-  grid-template-columns: 1fr;
-  gap: 32px;
-  align-items: center;
-}
-
-@media (min-width: 1024px) {
-  .heroGrid {
-    grid-template-columns: 5fr 7fr;
-    gap: 24px;
-  }
-}
-
-.heroCopy {
+.quickBar {
+  background-color: var(--surface-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  padding: 16px;
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: 14px;
 }
 
-@media (prefers-reduced-motion: no-preference) {
-  .heroReveal {
-    animation: heroReveal var(--dur-3) var(--ease-out) both;
-  }
-
-  .heroRevealDelay1 {
-    animation-delay: 120ms;
-  }
-
-  .heroRevealDelay2 {
-    animation-delay: 180ms;
-  }
-
-  @keyframes heroReveal {
-    from {
-      opacity: 0;
-      transform: translateY(12px);
-    }
-    to {
-      opacity: 1;
-      transform: translateY(0);
-    }
-  }
-}
-
-.subcopy {
-  max-width: 32rem;
-  color: var(--text-2);
-}
-
-.heroButtons {
+.quickTripForm {
   display: flex;
-  flex-wrap: wrap;
-  gap: 12px;
-  padding-top: 4px;
+  flex-direction: column;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
 }
 
-.heroVisual {
-  min-height: 260px;
+.quickTripFields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 10px 8px;
+  align-items: end;
+}
+
+.quickPickerCell {
+  min-width: 0;
+}
+
+.quickTripFields > .quickPickerCell:nth-child(3) {
+  grid-column: 1 / -1;
+}
+
+.quickSwapCell {
   display: flex;
   align-items: center;
-  /* An oversized network overflows both sides equally, so it stays centered. */
   justify-content: center;
+  padding-bottom: 0;
 }
 
-/* On phones the network spans the text column; the drawing's empty side margins run off-screen
-   (clipped by .heroSection). Capped so a tablet's single column doesn't get a giant map. */
-.heroNetwork {
-  flex: none;
-  width: min(150%, 760px);
-}
-
-@media (min-width: 1024px) {
-  .heroVisual {
-    max-height: 460px;
-  }
-
-  .heroNetwork {
-    width: 100%;
-  }
-}
-
-.savedSection {
-  padding-top: 48px;
+.quickSubmitCell {
+  grid-column: 1 / -1;
   display: flex;
-  flex-direction: column;
-  gap: 24px;
 }
 
-.sectionHeader {
+.quickPlanButton {
+  width: 100%;
+}
+
+.quickTripError {
+  color: var(--signal-critical);
+}
+
+.quickSyncDivider {
+  height: 1px;
+  background-color: var(--border);
+}
+
+.quickSyncSlot {
   display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 16px;
+  align-items: center;
 }
 
-.savedBoardsGrid {
-  display: grid;
-  grid-template-columns: 1fr;
-  gap: 24px;
+.quickSyncButton {
+  width: 100%;
+}
+
+.activeSyncPill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 40px;
+  padding-inline: 16px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-strong);
+  background-color: var(--bg);
+  color: var(--text-1);
+  transition:
+    background-color var(--dur-1) var(--ease-out),
+    border-color var(--dur-1) var(--ease-out);
+}
+
+.activeSyncPill:hover {
+  background-color: var(--surface-2);
+  border-color: var(--border-control);
+}
+
+.activeSyncDot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background-color: var(--text-1);
+  flex-shrink: 0;
+}
+
+.activeSyncCode {
+  color: var(--text-2);
+  letter-spacing: 0.04em;
 }
 
 @media (min-width: 768px) {
-  .savedBoardsGrid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+  .quickTripFields {
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) auto;
+    gap: 10px;
+  }
+
+  .quickTripFields > .quickPickerCell:nth-child(3) {
+    grid-column: auto;
+  }
+
+  .quickSubmitCell {
+    grid-column: auto;
+  }
+
+  .quickPlanButton {
+    width: auto;
   }
 }
 
 @media (min-width: 1024px) {
-  .savedBoardsGrid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+  .quickSection {
+    padding-top: 24px;
+  }
+
+  .quickBar {
+    flex-direction: row;
+    align-items: flex-end;
+    gap: 16px;
+    padding: 16px 20px;
+  }
+
+  .quickSyncDivider {
+    width: 1px;
+    height: 44px;
+    align-self: flex-end;
+  }
+
+  .quickSyncSlot {
+    flex-shrink: 0;
+  }
+
+  .quickSyncButton,
+  .activeSyncPill {
+    width: auto;
+    height: 44px;
   }
 }
 
-.savedBoardCol {
+/* Primary dashboard grid */
+.dashboardSection {
+  padding-top: 20px;
+}
+
+.dashboardGrid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 20px;
+  align-items: start;
+}
+
+@media (min-width: 1024px) {
+  .dashboardGrid {
+    grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+  }
+}
+
+.departuresColumn,
+.networkColumn {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.dashboardCard {
   background-color: var(--surface-1);
   border: 1px solid var(--border);
   border-radius: var(--radius-card);
   padding: 20px;
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 16px;
 }
 
-.savedBoardHeader {
+.cardTopRow {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  gap: 8px;
+  gap: 12px;
 }
 
+.carouselBody {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.boardHeaderRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+
+.boardStationLink {
+  color: var(--text-1);
+  transition: opacity var(--dur-1) var(--ease-out);
+}
+
+.boardStationLink:hover {
+  opacity: 0.85;
+}
+
+.carouselArrows {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: auto;
+}
+
+.carouselViewport {
+  touch-action: pan-y;
+  overflow: hidden;
+  min-width: 0;
+}
+
+.carouselDots {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding-top: 4px;
+}
+
+.carouselDotBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: var(--radius-pill);
+}
+
+.carouselDot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background-color: var(--border-strong);
+  transition: background-color var(--dur-1) var(--ease-out);
+}
+
+.carouselDotActive {
+  background-color: var(--text-1);
+}
+
+.previewActions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.changeStationBox {
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background-color: var(--bg);
+}
+
+.networkFrame {
+  background-color: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  padding: 12px;
+}
+
+.networkGraphic {
+  width: 100%;
+  max-height: 360px;
+}
+
+.networkFooter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.alarmStatusCard {
+  background-color: var(--surface-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  padding: 14px 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.alarmStatusMain {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.alarmIcon {
+  color: var(--signal-attention);
+  flex-shrink: 0;
+}
+
+.alarmStatusCopy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+/* Collapsible feature showcase */
 .featuresSection {
-  padding-top: 64px;
+  padding-top: 40px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.featuresHeaderRow {
+  border-top: 1px solid var(--border);
+  padding-top: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.featuresBody {
   display: flex;
   flex-direction: column;
   gap: 20px;

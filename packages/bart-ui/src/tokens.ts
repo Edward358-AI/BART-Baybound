@@ -67,8 +67,6 @@ export interface ThemeTokens {
   inverseHover: string;
   lineCasing: string | null;
   scrim: string;
-  /** Home hero glow (DESIGN.md §11.1): the Bay after dark. Never a line or signal color. */
-  heroGlow: string;
   signalAttention: string;
   signalCritical: string;
 }
@@ -89,7 +87,6 @@ export const DARK_TOKENS: ThemeTokens = {
   inverseHover: "#FFFFFF",
   lineCasing: null,
   scrim: "rgba(0, 0, 0, 0.72)",
-  heroGlow: "#0F2B70",
   signalAttention: "#B4A1FF",
   signalCritical: "#FF6BB5",
 };
@@ -110,7 +107,6 @@ export const LIGHT_TOKENS: ThemeTokens = {
   inverseHover: "#000000",
   lineCasing: null,
   scrim: "rgba(0, 0, 0, 0.40)",
-  heroGlow: "#D9E3F7",
   signalAttention: "#6E56CF",
   signalCritical: "#C2185B",
 };
@@ -196,27 +192,19 @@ export const MOTION = {
 } as const;
 
 export const TYPE_SCALE = {
-  display: {
-    size: 72,
-    lineHeight: 78,
-    mobileSize: 48,
-    mobileLineHeight: 54,
-    weight: 400,
-    tracking: "-0.045em",
-  },
   title: {
     size: 36,
     lineHeight: 40,
     mobileSize: 30,
     mobileLineHeight: 34,
-    weight: 400,
+    weight: 500,
     tracking: "-0.03em",
   },
-  heading: { size: 24, lineHeight: 30, weight: 500, tracking: "-0.02em" },
-  subheading: { size: 18, lineHeight: 26, weight: 500, tracking: "-0.01em" },
+  heading: { size: 24, lineHeight: 30, weight: 600, tracking: "-0.02em" },
+  subheading: { size: 18, lineHeight: 26, weight: 600, tracking: "-0.01em" },
   body: { size: 16, lineHeight: 24, weight: 400, tracking: "0em" },
   small: { size: 14, lineHeight: 20, weight: 400, tracking: "0em" },
-  micro: { size: 12, lineHeight: 16, weight: 500, tracking: "0.01em" },
+  micro: { size: 12, lineHeight: 16, weight: 600, tracking: "0.01em" },
   numericXl: { size: 48, lineHeight: 48, weight: 500, tracking: "-0.02em" },
-  numericL: { size: 24, lineHeight: 24, weight: 500, tracking: "-0.01em" },
+  numericL: { size: 24, lineHeight: 24, weight: 600, tracking: "-0.01em" },
 } as const;

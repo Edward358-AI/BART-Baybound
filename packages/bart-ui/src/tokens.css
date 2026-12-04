@@ -29,7 +29,6 @@
   --line-blue: #0099cc;
   --line-grey: #b0bec7;
   --scrim: rgba(0, 0, 0, 0.72);
-  --hero-glow: #0f2b70;
 
   /* Signals */
   --signal-attention: #b4a1ff;
@@ -97,7 +96,6 @@
   --line-blue: #0092d1;
   --line-grey: #7a8c9e;
   --scrim: rgba(0, 0, 0, 0.4);
-  --hero-glow: #d9e3f7;
 
   --signal-attention: #6e56cf;
   --signal-critical: #c2185b;
