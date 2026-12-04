@@ -5,6 +5,7 @@ import { Suspense } from "react";
 import { PlanView } from "@/components/pages/PlanView";
 import { AppShell } from "@/components/shell/AppShell";
 import { getStationName, stationById } from "@/lib/bart-static";
+import { buildPageMetadata } from "@/lib/seo";
 
 export async function generateMetadata({
   searchParams,
@@ -16,15 +17,17 @@ export async function generateMetadata({
   const toId = to?.toUpperCase();
 
   if (fromId && toId && stationById.has(fromId) && stationById.has(toId)) {
-    return {
+    return buildPageMetadata({
       title: SITE_METADATA.planTitle(getStationName(fromId), getStationName(toId)),
       description: SITE_METADATA.planDescription,
-    };
+      path: "/plan",
+    });
   }
-  return {
+  return buildPageMetadata({
     title: "Plan a trip",
     description: SITE_METADATA.planDescription,
-  };
+    path: "/plan",
+  });
 }
 
 export default function PlanPage() {

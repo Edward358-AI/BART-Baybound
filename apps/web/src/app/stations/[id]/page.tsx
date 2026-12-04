@@ -6,6 +6,7 @@ import { StationDetailView } from "@/components/pages/StationDetailView";
 import { AppShell } from "@/components/shell/AppShell";
 import { stationById } from "@/lib/bart-static";
 import { getStationPlatformsWithLines, getStationTimetable } from "@/lib/bart-timetable";
+import { buildPageMetadata, getSiteUrl, serializeJsonLd } from "@/lib/seo";
 
 export async function generateMetadata({
   params,
@@ -15,21 +16,16 @@ export async function generateMetadata({
   const { id } = await params;
   const station = stationById.get(id.toUpperCase());
   if (!station) {
-    return { title: "Station not found" };
+    return {
+      title: "Station not found",
+      robots: { index: false, follow: false },
+    };
   }
-  return {
+  return buildPageMetadata({
     title: SITE_METADATA.stationTitle(station.name),
     description: SITE_METADATA.stationDescription,
-    openGraph: {
-      title: SITE_METADATA.stationTitle(station.name),
-      description: SITE_METADATA.stationDescription,
-    },
-    twitter: {
-      card: "summary_large_image",
-      title: SITE_METADATA.stationTitle(station.name),
-      description: SITE_METADATA.stationDescription,
-    },
-  };
+    path: `/stations/${station.id}`,
+  });
 }
 
 export default async function StationPage({ params }: { params: Promise<{ id: string }> }) {
@@ -41,9 +37,21 @@ export default async function StationPage({ params }: { params: Promise<{ id: st
 
   const platforms = getStationPlatformsWithLines(station.id);
   const timetableGroups = getStationTimetable(station.id);
+  const stationJsonLd = serializeJsonLd({
+    "@context": "https://schema.org",
+    "@type": "TrainStation",
+    name: `${station.name} BART Station`,
+    url: `${getSiteUrl()}/stations/${station.id}`,
+    geo: {
+      "@type": "GeoCoordinates",
+      latitude: station.lat,
+      longitude: station.lng,
+    },
+  });
 
   return (
     <AppShell>
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: stationJsonLd }} />
       <StationDetailView
         station={station}
         platforms={platforms}

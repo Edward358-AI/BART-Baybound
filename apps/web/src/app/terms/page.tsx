@@ -8,11 +8,13 @@ import {
   type LegalSection,
 } from "@/components/pages/LegalPage";
 import { AppShell } from "@/components/shell/AppShell";
+import { buildPageMetadata } from "@/lib/seo";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = buildPageMetadata({
   title: "Terms",
   description: "Terms of use and transit data disclaimer for Tidebound.",
-};
+  path: "/terms",
+});
 
 // Checked against the code on 2026-12-03; the maintainer approves it before launch (DESIGN.md
 // §11.7).
@@ -33,8 +35,8 @@ const SECTIONS: readonly LegalSection[] = [
         <p style={{ color: "var(--text-1)" }}>{DISCLAIMER_TEXT}</p>
         <p>
           Arrival times, train positions, fares, and plans are estimates built from BART&apos;s
-          data. Train positions are approximate, because BART doesn&apos;t publish them. Tidebound is
-          provided as is, without any warranty of accuracy, availability, or fitness for a
+          data. Train positions are approximate, because BART doesn&apos;t publish them. Tidebound
+          is provided as is, without any warranty of accuracy, availability, or fitness for a
           particular purpose.
         </p>
       </>
@@ -44,9 +46,9 @@ const SECTIONS: readonly LegalSection[] = [
     heading: "Stop alarms",
     body: (
       <p>
-        Stop alarms are a convenience, not a guarantee. On the web they only work while the Tidebound
-        tab stays open, and your phone may pause them in the background. Keep track of your stop
-        yourself.
+        Stop alarms are a convenience, not a guarantee. On the web they only work while the
+        Tidebound tab stays open, and your phone may pause them in the background. Keep track of
+        your stop yourself.
       </p>
     ),
   },
@@ -83,9 +85,9 @@ const SECTIONS: readonly LegalSection[] = [
     heading: "Limitation of liability",
     body: (
       <p>
-        To the fullest extent the law allows, Tidebound and its maintainer aren&apos;t liable for any
-        loss or damage from using the app or being unable to use it, including missed trains, missed
-        connections, or fare differences.
+        To the fullest extent the law allows, Tidebound and its maintainer aren&apos;t liable for
+        any loss or damage from using the app or being unable to use it, including missed trains,
+        missed connections, or fare differences.
       </p>
     ),
   },
@@ -110,8 +112,8 @@ const SECTIONS: readonly LegalSection[] = [
     heading: "Changes and questions",
     body: (
       <p>
-        We may update these terms. The date at the top shows the current version, and using Tidebound
-        after a change means you accept it. For questions, open an issue on{" "}
+        We may update these terms. The date at the top shows the current version, and using
+        Tidebound after a change means you accept it. For questions, open an issue on{" "}
         <a href={ISSUES_URL}>GitHub</a>.
       </p>
     ),

@@ -6,6 +6,7 @@ import type { ReactNode } from "react";
 import { ServiceWorkerRegistrar } from "@/components/shell/ServiceWorkerRegistrar";
 import { LiveDataProvider } from "@/lib/live-data";
 import { PreferencesProvider } from "@/lib/preferences";
+import { getSiteUrl } from "@/lib/seo";
 
 import "./globals.css";
 
@@ -18,17 +19,39 @@ const manrope = Manrope({
 
 export const metadata: Metadata = {
   // Link previews need absolute URLs. On Vercel, fall back to the project's production domain.
-  metadataBase: new URL(
-    process.env.NEXT_PUBLIC_SITE_URL ??
-      (process.env.VERCEL_PROJECT_PRODUCTION_URL
-        ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
-        : "http://localhost:3000"),
-  ),
+  metadataBase: new URL(getSiteUrl()),
+  applicationName: SITE_METADATA.defaultTitle,
   title: {
     default: SITE_METADATA.defaultTitle,
     template: "%s | Tidebound",
   },
   description: SITE_METADATA.defaultDescription,
+  keywords: [
+    "BART",
+    "BART tracker",
+    "BART live map",
+    "BART departures",
+    "BART trip planner",
+    "Bay Area Rapid Transit",
+    "Tidebound",
+    "Train Sync",
+  ],
+  robots: {
+    index: true,
+    follow: true,
+  },
+  openGraph: {
+    type: "website",
+    siteName: SITE_METADATA.defaultTitle,
+    locale: "en_US",
+    title: SITE_METADATA.defaultTitle,
+    description: SITE_METADATA.defaultDescription,
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: SITE_METADATA.defaultTitle,
+    description: SITE_METADATA.defaultDescription,
+  },
   appleWebApp: {
     capable: true,
     title: "Tidebound",

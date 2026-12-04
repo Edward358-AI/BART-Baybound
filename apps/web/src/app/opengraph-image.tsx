@@ -4,14 +4,14 @@ import { ImageResponse } from "next/og";
 import { railLines } from "@/lib/bart-static";
 import { OG_SIZE, OgFrame } from "@/lib/og-helpers";
 
-export const alt = SITE_METADATA.defaultTitle;
+export const alt = `${SITE_METADATA.defaultTitle} — ${SITE_METADATA.defaultDescription}`;
 export const size = OG_SIZE;
 export const contentType = "image/png";
 
 export default function OpenGraphImage() {
   return new ImageResponse(
     <OgFrame
-      headline="Tidebound"
+      headline={SITE_METADATA.defaultTitle}
       subline={SITE_METADATA.defaultDescription}
       rightVisual={
         <svg width="360" height="440" viewBox="0 0 360 440" fill="none">

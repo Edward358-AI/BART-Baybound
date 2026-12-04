@@ -2,11 +2,13 @@ import type { Metadata } from "next";
 
 import { ISSUES_URL, LegalPage, type LegalSection } from "@/components/pages/LegalPage";
 import { AppShell } from "@/components/shell/AppShell";
+import { buildPageMetadata } from "@/lib/seo";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = buildPageMetadata({
   title: "Privacy",
   description: "Tidebound has no accounts or tracking, and your settings stay on your device.",
-};
+  path: "/privacy",
+});
 
 // Checked against the code on 2026-12-03; the maintainer approves it before launch (DESIGN.md
 // §11.7). A new storage key, server field, request, or third-party call means an edit here.
