@@ -62,16 +62,16 @@ export function MergeDiagram({
   const labelsX = xLast + 28;
   const bendSize = Math.max(8, Math.round((xLast - xFirst) / 2));
 
-  const rowStep = n <= 2 ? 62 : 58;
+  const rowStep = n <= 2 ? 88 : 84;
   const yStartByIdx = riders.map((_, idx) => 46 + idx * rowStep);
-  const yMeetPre = yStartByIdx[n - 1]! + 44;
+  const yMeetPre = yStartByIdx[n - 1]! + 66;
   const yMeet = yMeetPre + bendSize;
   const hasSharedLeg =
     itinerary.kind !== "nexus-meet" &&
     itinerary.destination !== null &&
     itinerary.sharedLineId !== null;
-  const yDest = hasSharedLeg ? yMeet + 86 : yMeet + 24;
-  const svgHeight = yDest + 24;
+  const yDest = hasSharedLeg ? yMeet + 92 : yMeet + 28;
+  const svgHeight = yDest + 42;
   const svgWidth = isMobile ? 350 : 520;
 
   const meetName = getStationName(itinerary.meetStationId);
@@ -163,17 +163,19 @@ export function MergeDiagram({
               x={labelsX}
               y={yStart - 12}
               width={svgWidth - labelsX}
-              height={46}
+              height={76}
             >
-              <div className={styles.nodeLabelRow}>
-                <ChangedValue
-                  changed={isLocal && changedFields?.departureTime}
-                  triggerKey={changeTriggerKey}
-                  className="type-body-strong tnum"
-                >
-                  {formatClockTime(riderPlan.departureSec)}
-                </ChangedValue>
-                <span className="type-body-strong">{getStationName(riderPlan.origin)}</span>
+              <div className={styles.nodeLabelBlock}>
+                <div className={styles.nodeLabelRow}>
+                  <ChangedValue
+                    changed={isLocal && changedFields?.departureTime}
+                    triggerKey={changeTriggerKey}
+                    className="type-body-strong tnum"
+                  >
+                    {formatClockTime(riderPlan.departureSec)}
+                  </ChangedValue>
+                  <span className="type-body-strong">{getStationName(riderPlan.origin)}</span>
+                </div>
                 {hasBus ? (
                   <span className="type-small" style={{ color: "var(--signal-attention)" }}>
                     Bus bridge
@@ -190,7 +192,7 @@ export function MergeDiagram({
           );
         })}
 
-        <foreignObject x={labelsX} y={yMeet - 14} width={svgWidth - labelsX} height={44}>
+        <foreignObject x={labelsX} y={yMeet - 14} width={svgWidth - labelsX} height={68}>
           <div className={styles.meetLabelBlock}>
             <div className={styles.nodeLabelRow}>
               <ChangedValue
@@ -214,7 +216,7 @@ export function MergeDiagram({
         </foreignObject>
 
         {hasSharedLeg && destName && (
-          <foreignObject x={labelsX} y={yDest - 12} width={svgWidth - labelsX} height={46}>
+          <foreignObject x={labelsX} y={yDest - 12} width={svgWidth - labelsX} height={54}>
             <div className={styles.nodeLabelRow}>
               <ChangedValue
                 changed={changedFields?.arrivalTime}

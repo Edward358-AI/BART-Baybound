@@ -16,11 +16,17 @@
   fill: var(--text-2);
 }
 
+.nodeLabelBlock {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
 .nodeLabelRow {
   display: flex;
   align-items: baseline;
   flex-wrap: wrap;
-  gap: 8px 12px;
+  gap: 2px 10px;
   color: var(--text-1);
 }
 
