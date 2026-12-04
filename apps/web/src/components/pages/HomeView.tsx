@@ -596,7 +596,9 @@ export function HomeView() {
                   >
                     <div className={styles.featureTextCol}>
                       <div className={styles.featureHeadingRow}>
-                        <h3 className="type-title">{activePromise.title}</h3>
+                        <h3 className={`type-title ${styles.featureTitle}`}>
+                          {activePromise.title}
+                        </h3>
                         {activePromise.isExample && (
                           <span className="type-small" style={{ color: "var(--text-3)" }}>
                             Example
@@ -608,7 +610,10 @@ export function HomeView() {
                         {activePromise.bullets.map((bullet) => (
                           <li key={bullet} className={styles.markerItem}>
                             <span className={styles.listDot} aria-hidden="true" />
-                            <span className="type-body" style={{ color: "var(--text-2)" }}>
+                            <span
+                              className={`type-body ${styles.featureBullet}`}
+                              style={{ color: "var(--text-2)" }}
+                            >
                               {bullet}
                             </span>
                           </li>
@@ -616,7 +621,11 @@ export function HomeView() {
                       </ul>
 
                       <div className={styles.featureAction}>
-                        <ButtonLink href={activePromise.href} variant="secondary">
+                        <ButtonLink
+                          href={activePromise.href}
+                          variant="secondary"
+                          className={styles.featureActionButton}
+                        >
                           {activePromise.linkLabel}
                         </ButtonLink>
                       </div>
@@ -642,6 +651,7 @@ export function HomeView() {
                           <NetworkGraphic
                             trains={[highlightedTrain]}
                             highlightedTripId={highlightedTrain.tripId}
+                            className={styles.demoNetwork}
                           />
                           <div className={styles.highlightedTrainCard}>
                             <LineTag lineId={highlightedTrain.lineId} variant="full" />

@@ -519,3 +519,83 @@
   flex-direction: column;
   gap: 4px;
 }
+
+@media (max-width: 767px) {
+  .featuresSection {
+    padding-top: 24px;
+    gap: 12px;
+  }
+
+  .featuresHeaderRow {
+    padding-top: 14px;
+  }
+
+  .featuresBody {
+    gap: 12px;
+  }
+
+  .featurePanel {
+    border-radius: var(--radius-card);
+    padding: 14px;
+  }
+
+  .featurePanelInner {
+    gap: 16px;
+  }
+
+  .featureTextCol {
+    gap: 10px;
+  }
+
+  .featureHeadingRow {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 4px 10px;
+  }
+
+  .featureTitle {
+    font-size: 20px;
+    line-height: 26px;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+  }
+
+  .markerList {
+    gap: 6px;
+  }
+
+  .markerItem {
+    gap: 8px;
+  }
+
+  .listDot {
+    margin-top: 7px;
+  }
+
+  .featureBullet {
+    font-size: 14px;
+    line-height: 20px;
+  }
+
+  .featureAction {
+    padding-top: 2px;
+  }
+
+  .featureActionButton {
+    height: 36px;
+    min-height: 36px;
+    padding-inline: 14px;
+    font-size: 13px;
+  }
+
+  .demoCardFrame {
+    padding: 12px;
+    gap: 10px;
+  }
+
+  .demoNetwork {
+    max-height: 180px;
+  }
+}
