@@ -1379,7 +1379,8 @@ export function SyncRoomView({ code }: { code: string }) {
       : undefined;
 
   const heroNextSummary = (() => {
-    if (!activeItinerary || !displayRider || !activeDisplayLeg || isSpecialWarning) return undefined;
+    if (!activeItinerary || !displayRider || !activeDisplayLeg || isSpecialWarning)
+      return undefined;
     const nextLeg = displayRider.legs[displayLegIdx + 1];
     if (nextLeg) {
       const destPart = activeItinerary.destination
@@ -1587,7 +1588,8 @@ export function SyncRoomView({ code }: { code: string }) {
     ? getStationName(session.destination)
     : "Meet on train";
   const showHostActions = isHost && Boolean(myRiderToken) && !SAMPLE_DATA_ONLY;
-  const showGuestSuggest = !isHost && isRecognizedRider && Boolean(myRiderToken) && !SAMPLE_DATA_ONLY;
+  const showGuestSuggest =
+    !isHost && isRecognizedRider && Boolean(myRiderToken) && !SAMPLE_DATA_ONLY;
 
   const tripSettingsBlock = (
     <div className={styles.directSettingsList}>
@@ -1744,11 +1746,7 @@ export function SyncRoomView({ code }: { code: string }) {
             </Button>
           )}
           {isRecognizedRider && (
-            <Button
-              variant="secondary"
-              disabled={leaveBusy}
-              onClick={() => void handleLeaveSync()}
-            >
+            <Button variant="secondary" disabled={leaveBusy} onClick={() => void handleLeaveSync()}>
               {leaveBusy ? "Leaving..." : "Leave sync"}
             </Button>
           )}
@@ -2147,11 +2145,17 @@ export function SyncRoomView({ code }: { code: string }) {
             className={styles.mobileSettingsTrigger}
             onClick={() => setRoomSettingsOpen(true)}
           >
-            <span className="type-small tnum" style={{ color: "var(--text-2)" }}>
+            <span
+              className={`type-small tnum ${styles.mobileSettingsSummary}`}
+              style={{ color: "var(--text-2)" }}
+            >
               {destinationLabel} · {session.padding.minMinutes}–{session.padding.maxMinutes}m ·{" "}
               {session.isLocked ? "Locked" : "Open"}
             </span>
-            <span className="type-small-strong" style={{ color: "var(--text-1)" }}>
+            <span
+              className={`type-small-strong ${styles.mobileSettingsAction}`}
+              style={{ color: "var(--text-1)" }}
+            >
               Room settings ›
             </span>
           </button>

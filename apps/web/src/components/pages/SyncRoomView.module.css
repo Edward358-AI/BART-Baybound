@@ -109,6 +109,16 @@
   border-color: var(--border-strong);
 }
 
+.mobileSettingsSummary {
+  min-width: 0;
+  flex: 1;
+}
+
+.mobileSettingsAction {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
 .directSettingsList {
   border-top: 1px solid var(--border);
   padding-top: 10px;
