@@ -14,6 +14,7 @@ import {
   parseDelayRingImageId,
   parseTrainIconId,
   resolveMapTap,
+  resolveMapTrains,
   SYNC_HIGHLIGHT_COLORS,
   trainArrowOffset,
   trainIconId,
@@ -915,5 +916,45 @@ describe("disruptions on the map", () => {
     expect(layerIds).toContain("bart-sync-station-labels");
     expect(layerIds).toContain("bart-sync-train-labels");
     expect(layerIds.slice(-2)).toEqual(TRAIN_LAYERS);
+  });
+});
+
+describe("resolveMapTrains", () => {
+  const baseTrain: TrackedTrain = {
+    tripId: "trip-1",
+    routeId: "orange",
+    lineId: "orange",
+    headsign: "Richmond",
+    directionId: 0,
+    lat: 37.68,
+    lng: -122.1,
+    bearingDeg: 317,
+    status: "IN_TRANSIT",
+    previousStationId: "HAYW",
+    nextStationId: "BAYF",
+    nextPlatformStopId: "BAYF_2",
+    nextPlatformCode: "2",
+    progress: 0.4,
+    delaySec: 60,
+    etaNextSec: 180,
+    realtime: true,
+    approximate: true,
+    upcomingStops: [],
+  };
+
+  it("keeps allTrains position on plain click (!liveSocket) so deselecting never rewinds the train", () => {
+    const detailed = { ...baseTrain, lat: 37.685, lng: -122.108, progress: 0.65 };
+    expect(resolveMapTrains([baseTrain], detailed, false)).toEqual([baseTrain]);
+  });
+
+  it("overrides with detailedTrain when liveSocket is active (Follow / Stop Alarm)", () => {
+    const detailed = { ...baseTrain, lat: 37.685, lng: -122.108, progress: 0.65 };
+    expect(resolveMapTrains([baseTrain], detailed, true)).toEqual([detailed]);
+  });
+
+  it("appends detailedTrain when missing from allTrains", () => {
+    const other = { ...baseTrain, tripId: "trip-2" };
+    expect(resolveMapTrains([baseTrain], other, false)).toEqual([baseTrain, other]);
+    expect(resolveMapTrains([baseTrain], null, false)).toEqual([baseTrain]);
   });
 });

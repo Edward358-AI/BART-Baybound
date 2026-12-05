@@ -326,6 +326,23 @@ export function trainArrowOffset(bearingDeg: number, zoom: number): { x: number;
   return { x: d * Math.cos(rad), y: d * Math.sin(rad) };
 }
 
+/**
+ * Merges single-train detail into the 10s network snapshot for map rendering.
+ * On plain clicks (`!liveSocket`), keeps `allTrains`'s synchronized position so selecting
+ * or deselecting a train never jumps it forward to a one-shot clock and backward on close.
+ */
+export function resolveMapTrains(
+  allTrains: readonly TrackedTrain[],
+  detailedTrain: TrackedTrain | null,
+  liveSocket: boolean,
+): readonly TrackedTrain[] {
+  if (!detailedTrain) return allTrains;
+  const exists = allTrains.some((t) => t.tripId === detailedTrain.tripId);
+  if (!exists) return [...allTrains, detailedTrain];
+  if (!liveSocket) return allTrains;
+  return allTrains.map((t) => (t.tripId === detailedTrain.tripId ? detailedTrain : t));
+}
+
 /** The trains drawn for a line filter (an empty filter shows every line). */
 export function visibleTrains<T extends { lineId: string; tripId?: string }>(
   trains: readonly T[],

@@ -36,7 +36,7 @@ import { ApiError, getSyncSession } from "@/lib/api";
 import { getStationName, lineById, railLines, stationById } from "@/lib/bart-static";
 import { formatClockTime, formatDelay, formatEpochClockTime, formatShareCode } from "@/lib/format";
 import { useLiveData, useLiveTrainDetail, useLiveTrains } from "@/lib/live-data";
-import { deriveMapSyncHighlight, SYNC_HIGHLIGHT_COLORS } from "@/lib/map-style";
+import { deriveMapSyncHighlight, resolveMapTrains, SYNC_HIGHLIGHT_COLORS } from "@/lib/map-style";
 import { buildMapSyncUrl } from "@/lib/map-url";
 import { SAMPLE_DATA_ONLY } from "@/lib/sample-mode";
 import { resolveRiderActiveLocation } from "@/lib/sync-perspective";
@@ -120,8 +120,10 @@ export function MapView() {
   const [syncSession, setSyncSession] = useState<SyncSession | null>(null);
   const [syncMyRiderId, setSyncMyRiderId] = useState<string | null>(null);
 
+  const liveTrainSocket =
+    selectedTripId !== null && (followedTripId === selectedTripId || showAlarm);
   const { train: detailedTrain, estimated: detailEstimated } = useLiveTrainDetail(selectedTripId, {
-    liveSocket: selectedTripId !== null && (followedTripId === selectedTripId || showAlarm),
+    liveSocket: liveTrainSocket,
   });
   const selectedTrainEstimated = detailEstimated || trainsEstimated;
   const [sheetSnap, setSheetSnap] = useState<MapSheetSnap>(
@@ -401,13 +403,10 @@ export function MapView() {
     };
   }, [activeSyncCode]);
 
-  const mapTrains = useMemo(() => {
-    if (!detailedTrain) return allTrains;
-    const exists = allTrains.some((t) => t.tripId === detailedTrain.tripId);
-    return exists
-      ? allTrains.map((t) => (t.tripId === detailedTrain.tripId ? detailedTrain : t))
-      : [...allTrains, detailedTrain];
-  }, [allTrains, detailedTrain]);
+  const mapTrains = useMemo(
+    () => resolveMapTrains(allTrains, detailedTrain, liveTrainSocket),
+    [allTrains, detailedTrain, liveTrainSocket],
+  );
 
   const syncHighlight = useMemo(
     () => deriveMapSyncHighlight(syncSession, syncMyRiderId, mapTrains),

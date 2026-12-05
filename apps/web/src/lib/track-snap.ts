@@ -42,10 +42,20 @@ function bearingDegrees(lat1: number, lng1: number, lat2: number, lng2: number):
   return Number.isFinite(deg) ? deg : 0;
 }
 
+function bearingDeltaDegrees(fromDeg: number, toDeg: number): number {
+  return ((((toDeg - fromDeg) % 360) + 540) % 360) - 180;
+}
+
 /** Shortest-arc angular interpolation between two bearings in degrees (`0..360`). */
 export function interpolateBearing(prevDeg: number, nextDeg: number, alpha: number): number {
-  const delta = ((((nextDeg - prevDeg) % 360) + 540) % 360) - 180;
+  const delta = bearingDeltaDegrees(prevDeg, nextDeg);
   return (prevDeg + delta * alpha + 360) % 360;
+}
+
+function alignBearingToReference(trackBearingFwd: number, refBearingDeg: number): number {
+  return Math.abs(bearingDeltaDegrees(refBearingDeg, trackBearingFwd)) <= 90
+    ? trackBearingFwd
+    : (trackBearingFwd + 180) % 360;
 }
 
 /**
@@ -276,6 +286,13 @@ export function prepareTrainTween<
     return { prev: next, next, prevAlongM: 0, deltaAlongM: 0, trackDistM: 0 };
   }
 
+  if (straightDistM >= 20 && Math.abs(bearingDeltaDegrees(prev.bearingDeg, next.bearingDeg)) <= 60) {
+    const moveBearing = bearingDegrees(prev.lat, prev.lng, next.lat, next.lng);
+    if (Math.abs(bearingDeltaDegrees(moveBearing, next.bearingDeg)) >= 135) {
+      return { prev: next, next, prevAlongM: 0, deltaAlongM: 0, trackDistM: 0 };
+    }
+  }
+
   const track = tracks.get(next.lineId);
   if (track && prev.lineId === next.lineId) {
     const projPrev = projectOntoTrack(track, prev.lat, prev.lng);
@@ -303,14 +320,23 @@ export function evalTrainTween<
 >(prepared: PreparedTrainTween<T>, alpha: number): T {
   const { prev, next, track, prevAlongM, deltaAlongM, trackDistM } = prepared;
   if (prev === next) return next;
+  const t = Math.min(1, Math.max(0, alpha));
   if (track) {
-    const sampled = sampleTrackAtDistance(track, prevAlongM + deltaAlongM * alpha);
+    const sampled = sampleTrackAtDistance(track, prevAlongM + deltaAlongM * t);
+    if (t >= 1) {
+      return {
+        ...next,
+        lat: sampled.lat,
+        lng: sampled.lng,
+        bearingDeg: next.bearingDeg,
+      };
+    }
+    const refBearing =
+      Math.abs(bearingDeltaDegrees(prev.bearingDeg, next.bearingDeg)) <= 120
+        ? interpolateBearing(prev.bearingDeg, next.bearingDeg, t)
+        : next.bearingDeg;
     const bearingDeg =
-      trackDistM >= 5
-        ? deltaAlongM > 0
-          ? sampled.segBearingFwd
-          : (sampled.segBearingFwd + 180) % 360
-        : interpolateBearing(prev.bearingDeg, next.bearingDeg, alpha);
+      trackDistM >= 5 ? alignBearingToReference(sampled.segBearingFwd, refBearing) : refBearing;
     return {
       ...next,
       lat: sampled.lat,
@@ -319,11 +345,12 @@ export function evalTrainTween<
     };
   }
 
+  if (t >= 1) return next;
   return {
     ...next,
-    lat: prev.lat + (next.lat - prev.lat) * alpha,
-    lng: prev.lng + (next.lng - prev.lng) * alpha,
-    bearingDeg: interpolateBearing(prev.bearingDeg, next.bearingDeg, alpha),
+    lat: prev.lat + (next.lat - prev.lat) * t,
+    lng: prev.lng + (next.lng - prev.lng) * t,
+    bearingDeg: interpolateBearing(prev.bearingDeg, next.bearingDeg, t),
   };
 }
 

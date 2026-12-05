@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  evalTrainTween,
   getStitchedTracks,
+  prepareTrainTween,
   projectOntoTrack,
   snapTrainToTrack,
   tweenTrainAlongTrack,
@@ -88,5 +90,65 @@ describe("track-snap", () => {
 
     // Should stay near lat 37.7005 instead of jumping to the apex at 37.71
     expect(mid.lat).toBeCloseTo(37.7005, 4);
+  });
+
+  it("never flips bearing 180 deg backwards when a train's target position regresses along the track", () => {
+    const tracks = getStitchedTracks();
+    const orangeTrack = tracks.get("orange")!;
+    // Between Hayward (37.6697, -122.087) and Bay Fair (37.697, -122.1265), Richmond-bound travels ~317 deg NW.
+    const fwdBearing = 317;
+    const prev = snapTrainToTrack(
+      { lineId: "orange", lat: 37.686, lng: -122.11, bearingDeg: fwdBearing },
+      tracks,
+    );
+    const prevProj = projectOntoTrack(orangeTrack, prev.lat, prev.lng)!;
+
+    // Tiny 10m backward slip (e.g. GTFS-RT ETA revision)
+    const tinyBack = snapTrainToTrack(
+      { lineId: "orange", lat: prev.lat - 0.00007, lng: prev.lng + 0.00007, bearingDeg: fwdBearing },
+      tracks,
+    );
+    const tinyPrepared = prepareTrainTween(prev, tinyBack, 2_000, tracks);
+    for (const alpha of [0, 0.5, 1]) {
+      const frame = evalTrainTween(tinyPrepared, alpha);
+      const diff = Math.abs((((frame.bearingDeg - fwdBearing) % 360) + 540) % 360 - 180);
+      expect(diff, `alpha=${alpha}`).toBeLessThan(30);
+    }
+    expect(evalTrainTween(tinyPrepared, 1).bearingDeg).toBe(fwdBearing);
+
+    // Larger 300m backward jump (e.g. falling back from socket/detail to an older poll snapshot)
+    const staleNext = snapTrainToTrack(
+      { lineId: "orange", lat: 37.6838, lng: -122.1072, bearingDeg: fwdBearing },
+      tracks,
+    );
+    const nextProj = projectOntoTrack(orangeTrack, staleNext.lat, staleNext.lng)!;
+    expect(nextProj.alongM).not.toBe(prevProj.alongM);
+
+    const regressed = prepareTrainTween(prev, staleNext, 2_000, tracks);
+    const mid = evalTrainTween(regressed, 0.5);
+    const midDiff = Math.abs((((mid.bearingDeg - fwdBearing) % 360) + 540) % 360 - 180);
+    expect(midDiff).toBeLessThan(30);
+    // Should snap cleanly to staleNext rather than sliding backwards in reverse for 10s
+    expect(mid.lat).toBeCloseTo(staleNext.lat, 5);
+    expect(mid.lng).toBeCloseTo(staleNext.lng, 5);
+  });
+
+  it("keeps southbound bearing when moving normally in the negative alongM track direction", () => {
+    const northTrack: StitchedTrack = {
+      coords: [
+        [-122.1, 37.65],
+        [-122.1, 37.75],
+      ],
+      alongM: [0, 11_132],
+      segBearings: [0],
+    };
+    const tracks = new Map<string, StitchedTrack>([["orange", northTrack]]);
+
+    const prev = { lineId: "orange", lat: 37.7, lng: -122.1, bearingDeg: 180 };
+    const next = { lineId: "orange", lat: 37.698, lng: -122.1, bearingDeg: 180 };
+    const mid = tweenTrainAlongTrack(prev, next, 0.5, 2_000, tracks);
+
+    expect(mid.lat).toBeCloseTo(37.699, 4);
+    expect(mid.bearingDeg).toBe(180);
   });
 });
