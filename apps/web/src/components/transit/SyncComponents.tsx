@@ -508,13 +508,18 @@ function formatRiderProgressText(
   }
   const live = rider.liveTrainStatus;
   const carSuffix = rider.carPosition ? ` · ${formatCarPosition(rider.carPosition)}` : "";
+  const isPreDeparture =
+    status === "BOARDED" && Boolean(rider.boardedTripId) && rider.departedLegTripId === null;
   if (live?.nextStationId) {
     const nextName = getStationName(live.nextStationId);
     const delayLabel = live.delaySec >= 60 ? ` · +${Math.round(live.delaySec / 60)}m` : "";
     const verb = live.status === "AT_STATION" ? "At" : "Approaching";
-    return { text: `On train · ${verb} ${nextName}${delayLabel}${carSuffix}`, tone: "fine" };
+    const prefix = isPreDeparture ? "Checked in" : "On train";
+    return { text: `${prefix} · ${verb} ${nextName}${delayLabel}${carSuffix}`, tone: "fine" };
   }
-  return { text: `On board${carSuffix}`, tone: "fine" };
+  return isPreDeparture
+    ? { text: `Checked in · waiting for train${carSuffix}`, tone: "fine" }
+    : { text: `On board${carSuffix}`, tone: "fine" };
 }
 
 export function RiderList({

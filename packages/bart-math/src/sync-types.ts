@@ -25,6 +25,8 @@ export interface SyncRiderInput {
   earliestDepartureSec?: number;
   /** Set when this rider is already riding a moving train (`BOARDED`). */
   lockedTrip?: SyncLockedTrip;
+  /** Trips explicitly skipped by this rider (`Catch next train`) so delays never re-select them. */
+  excludedTripIds?: string[];
 }
 
 export type SyncPriority = "meet-asap" | "fastest";
@@ -74,6 +76,7 @@ export interface SyncRequestSnapshot {
     origin: StationId;
     earliestDepartureSec: number;
     lockedTrip?: SyncLockedTrip;
+    excludedTripIds?: string[];
   }>;
   destination?: StationId;
   nexusHint?: StationId;
@@ -155,6 +158,7 @@ export interface NormalizedRider {
   origin: StationId;
   earliestDepartureSec: number;
   lockedTrip?: SyncLockedTrip;
+  excludedTripIds?: string[];
 }
 
 export interface ResolvedLockedTrip {

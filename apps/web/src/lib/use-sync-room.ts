@@ -43,7 +43,11 @@ import { usePreferences } from "@/lib/preferences";
 import { detectPushEnvironment, registerSyncPush, unregisterSyncPush } from "@/lib/push";
 import { getRealtimeSocket, subscribeSyncSession } from "@/lib/realtime";
 import { MOCK_NOW_SEC, SAMPLE_DATA_ONLY } from "@/lib/sample-mode";
-import { diffItineraryFields, pickLocalRiderPlan } from "@/lib/sync-perspective";
+import {
+  diffItineraryFields,
+  formatArrivalCountdown,
+  pickLocalRiderPlan,
+} from "@/lib/sync-perspective";
 import {
   enqueueSyncProgress,
   flushSyncProgressQueue,
@@ -576,6 +580,14 @@ export function useSyncRoom(code: string) {
         if (payload.nudgedRiderId && payload.nudgedRiderId === myRiderIdRef.current) {
           setIncomingNudgeFrom(payload.nudgedByLabel ?? "Host");
         }
+        if (
+          payload.event === "CHANGE_REQUEST_RESOLVED" &&
+          payload.changeSummary &&
+          myRiderIdRef.current &&
+          sessionRef.current?.hostRiderId !== myRiderIdRef.current
+        ) {
+          showToast(payload.changeSummary);
+        }
         setTriggerKey((k) => k + 1);
       },
       onError: () => {
@@ -719,10 +731,13 @@ export function useSyncRoom(code: string) {
     }
 
     if (progress === "ARRIVAL_PROMPT") {
+      const etaMin =
+        nowSec !== null ? Math.max(0, Math.round((activeLeg.arrivalSec - nowSec) / 60)) : null;
+      const arrFmt = formatArrivalCountdown(etaMin);
       return {
-        headlineOverride: "Arriving now",
+        headlineOverride: arrFmt.detail ? `${arrFmt.headline} · ${arrFmt.detail}` : arrFmt.headline,
         subtitle: `Exit at ${getStationName(activeLeg.destinationStationId)}`,
-        titleText: "Arriving now",
+        titleText: arrFmt.detail ? `${arrFmt.headline} (${arrFmt.detail})` : arrFmt.headline,
       };
     }
 
@@ -827,6 +842,10 @@ export function useSyncRoom(code: string) {
   }, [activeLeg, displayLegIdx, myRider?.id, myRider?.progress, normalized, showToast]);
 
   useEffect(() => {
+    if (terminatedMessage) {
+      document.title = "Sync ended | Tidebound";
+      return;
+    }
     if (!session) {
       document.title = `Sync ${formatShareCode(normalized)} | Tidebound`;
       return;
@@ -847,7 +866,7 @@ export function useSyncRoom(code: string) {
     } else if (session.status === "BROKEN") {
       document.title = "Plan no longer works | Tidebound";
     }
-  }, [countdownState, normalized, session]);
+  }, [countdownState, normalized, session, terminatedMessage]);
 
   const isHost = Boolean(session && myRider && session.hostRiderId === myRider.id);
 

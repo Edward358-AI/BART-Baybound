@@ -14,6 +14,7 @@ export const TRANSFER_LEAD_SEC = 10 * 60;
 export const AUTO_MISS_AFTER_SEC = 2 * 60;
 export const TRANSFER_AUTO_MISS_AFTER_SEC = 4 * 60;
 export const AUTO_MISS_GRACE_MS = 75_000;
+export const URGENT_AUTO_MISS_GRACE_MS = 25_000;
 export const ARRIVAL_LEAD_SEC = 5 * 60;
 export const QUIET_ARRIVAL_AFTER_SEC = 5 * 60;
 export const UNDO_WINDOW_MS = 5 * 60_000;
@@ -346,6 +347,7 @@ export function buildLockedTripsForRiders(
     origin: StationId;
     boardingStationId?: StationId;
     earliestDepartureSec?: number;
+    skippedTripId?: string | null;
     boardedTripId?: string | null;
     progress?: RiderLegStatus;
   }>,
@@ -361,11 +363,13 @@ export function buildLockedTripsForRiders(
         ? r.earliestDepartureSec
         : undefined;
     const isOnTrain = r.progress === "BOARDED" || r.progress === "ARRIVAL_PROMPT";
+    const excluded = r.skippedTripId ? [r.skippedTripId] : undefined;
     if (!isOnTrain || !r.boardedTripId) {
       return {
         id: r.id,
         origin: r.boardingStationId ?? r.origin,
         ...(effectiveEarliest !== undefined ? { earliestDepartureSec: effectiveEarliest } : {}),
+        ...(excluded ? { excludedTripIds: excluded } : {}),
       };
     }
     const upcoming = deriveUpcomingStops(data, overlay, r.boardedTripId, clock);
@@ -605,12 +609,34 @@ export function evaluateRiderProgressTick(
       };
     }
     const leadSec = legIdx > 0 ? TRANSFER_LEAD_SEC : BOARDING_LEAD_SEC;
+    if (state.progress === "BOARDING_PROMPT" && ctx.clock.timeSec < leg.departureSec - leadSec - 60) {
+      return {
+        changed: true,
+        next: {
+          ...state,
+          ...(previousExpired ? { previousBoardedTripId: null } : {}),
+          activeLegIndex: legIdx,
+          progress: "WAITING",
+          progressUpdatedAtMs: ctx.nowMs,
+        },
+      };
+    }
     if (state.progress === "WAITING" && ctx.clock.timeSec >= leg.departureSec - leadSec) {
+      const clearSkip =
+        Boolean(state.skippedTripId) &&
+        hasSkippedTripDeparted(
+          data,
+          overlay,
+          state.skippedTripId!,
+          state.skippedOriginStationId ?? state.origin,
+          state.skippedDepartureSec,
+          ctx,
+        );
       return {
         changed: true,
         pushHint: legIdx > 0 ? "TRANSFER_10M" : "BOARDING_10M",
         next: {
-          ...(state.skippedTripId ? clearSkipState(state) : state),
+          ...(clearSkip ? clearSkipState(state) : state),
           ...(previousExpired ? { previousBoardedTripId: null } : {}),
           activeLegIndex: legIdx,
           progress: "BOARDING_PROMPT",
@@ -620,15 +646,14 @@ export function evaluateRiderProgressTick(
     }
     if (
       state.skippedTripId &&
-      (state.progress === "BOARDING_PROMPT" ||
-        hasSkippedTripDeparted(
-          data,
-          overlay,
-          state.skippedTripId,
-          state.skippedOriginStationId ?? state.origin,
-          state.skippedDepartureSec,
-          ctx,
-        ))
+      hasSkippedTripDeparted(
+        data,
+        overlay,
+        state.skippedTripId,
+        state.skippedOriginStationId ?? state.origin,
+        state.skippedDepartureSec,
+        ctx,
+      )
     ) {
       return {
         changed: true,
@@ -651,9 +676,10 @@ export function evaluateRiderProgressTick(
   }
 
   if (state.progress === "ASSUMED_MISSED") {
-    const graceMs = ctx.graceMs ?? AUTO_MISS_GRACE_MS;
+    const graceMs =
+      ctx.graceMs ?? (ctx.urgentCommit ? URGENT_AUTO_MISS_GRACE_MS : AUTO_MISS_GRACE_MS);
     const elapsed = state.assumedMissedAtMs != null ? ctx.nowMs - state.assumedMissedAtMs : graceMs;
-    if (ctx.urgentCommit || elapsed >= graceMs) {
+    if (elapsed >= graceMs) {
       return {
         changed: true,
         triggerAutoMissCommit: {
@@ -718,6 +744,7 @@ export function evaluateRiderProgressTick(
           ...(withinTransferPromptWindow ? { pushHint: "TRANSFER_10M" as const } : {}),
           next: {
             ...state,
+            origin: nextLeg.originStationId,
             activeLegIndex: nextIdx,
             progress: nextProgress,
             boardedTripId: null,
@@ -730,7 +757,11 @@ export function evaluateRiderProgressTick(
         };
       }
     } else {
-      if (state.progress === "BOARDED" && ctx.clock.timeSec >= leg.arrivalSec - ARRIVAL_LEAD_SEC) {
+      if (
+        state.progress === "BOARDED" &&
+        startedDeparting &&
+        ctx.clock.timeSec >= leg.arrivalSec - ARRIVAL_LEAD_SEC
+      ) {
         return {
           changed: true,
           next: {

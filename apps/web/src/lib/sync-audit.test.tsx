@@ -368,6 +368,51 @@ describe("SYNC_AUDIT regressions (web)", () => {
     expect(html).toMatch(/tnum[^>]*>At Embarcadero · awaiting train/);
   });
 
+  it("Bug 6: RiderList renders Checked in instead of On train/On board when train has not departed origin yet", () => {
+    const itin = makeSampleItinerary(30_600, 30_600);
+    const sess: SyncSession = {
+      ...makeSession("SYNC_OK", "BOARDED", itin),
+      riders: [
+        {
+          id: "r1",
+          label: "Edward",
+          origin: "ROCK",
+          joinedAtMs: 1_000,
+          activeLegIndex: 0,
+          progress: "BOARDED",
+          boardedTripId: "T1",
+          departedLegTripId: null,
+          liveTrainStatus: {
+            tripId: "T1",
+            lineId: "yellow",
+            headsign: "SFO",
+            status: "IN_TRANSIT",
+            nextStationId: "ROCK",
+            etaNextSec: 120,
+            delaySec: 0,
+            stopIndex: 4,
+          },
+        },
+        {
+          id: "r2",
+          label: "Leon",
+          origin: "19TH",
+          joinedAtMs: 1_100,
+          activeLegIndex: 0,
+          progress: "BOARDED",
+          boardedTripId: "T1",
+          departedLegTripId: null,
+          liveTrainStatus: null,
+        },
+      ],
+    };
+    const html = renderToStaticMarkup(<RiderList session={sess} myRiderId="r1" />);
+    expect(html).toContain("Checked in · Approaching Rockridge");
+    expect(html).toContain("Checked in · waiting for train");
+    expect(html).not.toContain("On train ·");
+    expect(html).not.toContain("On board");
+  });
+
   it("computeMergeDiagramLayout leaves generous clearance between tracks and right-side text", () => {
     for (const count of [2, 3, 4, 5]) {
       for (const mobile of [true, false]) {

@@ -70,6 +70,7 @@ export function canShowMissedStop(
     SyncSessionRider,
     | "progress"
     | "boardedTripId"
+    | "departedLegTripId"
     | "previousBoardedTripId"
     | "activeLegIndex"
     | "undoDeadlineMs"
@@ -95,11 +96,23 @@ export function canShowMissedStop(
 
   const live = rider.liveTrainStatus;
   if (live) {
-    if (live.nextStationId === activeLeg.destinationStationId) return true;
-    if (live.stopIndex !== undefined && live.stopIndex >= activeLeg.destinationStopIndex) {
+    if (live.stopIndex !== undefined && live.stopIndex > activeLeg.destinationStopIndex) {
       return true;
     }
-    return nowSec !== null && nowSec >= activeLeg.arrivalSec - 60;
+    if (live.nextStationId === activeLeg.destinationStationId) {
+      return (
+        live.status === "AT_STATION" ||
+        live.etaNextSec <= 90 ||
+        (rider.departedLegTripId === rider.boardedTripId &&
+          nowSec !== null &&
+          nowSec >= activeLeg.arrivalSec - 90)
+      );
+    }
+    return (
+      nowSec !== null &&
+      nowSec >= activeLeg.arrivalSec - 60 &&
+      (rider.departedLegTripId !== null || nowSec >= activeLeg.departureSec)
+    );
   }
 
   if (rider.progress === "ARRIVAL_PROMPT") return true;
@@ -173,4 +186,14 @@ export function resolveRiderActiveLocation(
     mapStationId: waitStationId,
     arrived: false,
   };
+}
+
+export function formatArrivalCountdown(etaMin: number | null): {
+  headline: string;
+  detail: string | null;
+} {
+  if (etaMin !== null && etaMin >= 1) {
+    return { headline: "Arriving", detail: `~${etaMin} min` };
+  }
+  return { headline: "Arriving now", detail: null };
 }

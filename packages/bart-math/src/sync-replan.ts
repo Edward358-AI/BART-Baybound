@@ -267,6 +267,7 @@ export function replanSync(
     let lockedAnchorArrSec: number | null = null;
     if (itinerary.kind === "nexus-board" && approachLegs.length > 0 && sharedLeg) {
       const lastApp = approachLegs[approachLegs.length - 1]!;
+      const xferStationId = lastApp.destinationStationId;
       const minXfer = getTransferTimeSec(
         index,
         lastApp.destinationPlatformStopId,
@@ -281,15 +282,15 @@ export function replanSync(
         reasons.push({
           riderId: oldRider.riderId,
           kind: "MISSED_MEET_TRAIN",
-          stationId: itinerary.meetStationId,
+          stationId: xferStationId,
           tripId: sharedLeg.tripId,
           marginSec,
-          message: `Missed shared train ${sharedLeg.tripId} at ${itinerary.meetStationId} (margin ${marginSec}s)`,
+          message: `Missed shared train ${sharedLeg.tripId} at ${xferStationId} (margin ${marginSec}s)`,
         });
       }
-      meetWaitSec = waitSec;
+      meetWaitSec = xferStationId === itinerary.meetStationId ? waitSec : 0;
       allTransfers.push({
-        stationId: itinerary.meetStationId,
+        stationId: xferStationId,
         fromPlatformStopId: lastApp.destinationPlatformStopId,
         fromPlatformCode: lastApp.destinationPlatformCode,
         toPlatformStopId: sharedLeg.originPlatformStopId,
@@ -415,8 +416,9 @@ export function replanSync(
     if (itinerary.kind === "same-train") {
       arrivalAtMeetSec = meetTimeSec;
     } else if (itinerary.kind === "nexus-board") {
-      if (approachLegs.length > 0) {
-        arrivalAtMeetSec = approachLegs[approachLegs.length - 1]!.arrivalSec;
+      const lastApp = approachLegs[approachLegs.length - 1];
+      if (lastApp && lastApp.destinationStationId === itinerary.meetStationId) {
+        arrivalAtMeetSec = lastApp.arrivalSec;
       } else if (lockedAnchorArrSec !== null) {
         arrivalAtMeetSec = lockedAnchorArrSec;
       } else if (oldRider.origin === itinerary.meetStationId) {
@@ -511,8 +513,22 @@ export function replanSync(
     it.request.priority === "fastest" || it.destination === null
       ? it.scoreSec
       : computeMeetAsapScore(it);
+  const allLockedAtDestinationLeg =
+    itinerary.destination !== null &&
+    itinerary.riders.every((rp) => {
+      const reqR = reqRidersMap.get(rp.riderId);
+      const lastLeg = rp.legs[rp.legs.length - 1];
+      return (
+        rp.legs.length > 0 &&
+        lastLeg !== undefined &&
+        reqR?.lockedTrip?.tripId === lastLeg.tripId &&
+        lastLeg.destinationStationId === itinerary.destination
+      );
+    });
   const maxTimeShiftSec = computeMaxTimeShift(itinerary, updatedItinerary);
-  const shouldCheckRival = options?.checkRival ?? maxTimeShiftSec > 0;
+  const shouldCheckRival = allLockedAtDestinationLeg
+    ? false
+    : (options?.checkRival ?? maxTimeShiftSec > 0);
   const rival = shouldCheckRival ? planSync(data, newOverlay, replanRequest) : null;
   const planChanged = rival !== null && !isSameSyncPlan(updatedItinerary, rival);
   const scoreImprovementSec = rival ? metricScore(updatedItinerary) - metricScore(rival) : 0;

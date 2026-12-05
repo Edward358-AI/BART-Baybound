@@ -396,6 +396,17 @@ export function computeLockedReachableStations(
   );
 }
 
+export function findLockedOriginStopIndex(
+  locked: ResolvedLockedTrip,
+  riderOrigin: StationId,
+): number {
+  const anchorIdx = locked.anchorStop.stopIndex;
+  const match = locked.rt.stops.find(
+    (s) => !s.skipped && s.stopIndex <= anchorIdx && s.stationId === riderOrigin,
+  );
+  return match ? match.stopIndex : anchorIdx;
+}
+
 export function buildLockedAnchorLeg(
   locked: ResolvedLockedTrip,
   riderOrigin: StationId,
@@ -451,10 +462,11 @@ export function buildLockedFeederPareto(
     }
   }
 
+  const origStopIdx = findLockedOriginStopIndex(locked, riderOrigin);
   for (let i = 1; i < locked.stops.length; i++) {
     const exitStop = locked.stops[i]!;
     if (exitStop.arrivalSec > upperArrSec) break;
-    const lockedLeg = buildTripLeg(locked.rt, locked.anchorStop.stopIndex, exitStop.stopIndex);
+    const lockedLeg = buildTripLeg(locked.rt, origStopIdx, exitStop.stopIndex);
     if (exitStop.stationId === nexusId) {
       results.push([lockedLeg]);
       continue;
@@ -546,6 +558,32 @@ export function isBetterMeetAsap(a: SyncItinerary, b: SyncItinerary): boolean {
   }
   if (a.meetStationId !== b.meetStationId) return a.meetStationId < b.meetStationId;
   return (a.sharedTripId ?? "") < (b.sharedTripId ?? "");
+}
+
+export function hasBacktrackLoop(index: TransitIndex, legs: readonly TripLeg[]): boolean {
+  if (legs.length < 2) return false;
+  const visited = new Set<StationId>();
+  for (let li = 0; li < legs.length; li++) {
+    const leg = legs[li]!;
+    const trip = index.tripById.get(leg.tripId);
+    if (!trip) continue;
+    const end = Math.min(leg.destinationStopIndex, trip.stopTimes.length - 1);
+    const stationAt = (k: number): StationId | undefined => {
+      const tuple = trip.stopTimes[k];
+      return tuple ? index.platformByIndex[tuple[0]]?.stationId : undefined;
+    };
+    if (li > 0) {
+      for (let k = leg.originStopIndex + 1; k <= end; k++) {
+        const stn = stationAt(k);
+        if (stn && visited.has(stn)) return true;
+      }
+    }
+    for (let k = leg.originStopIndex; k < end; k++) {
+      const stn = stationAt(k);
+      if (stn) visited.add(stn);
+    }
+  }
+  return false;
 }
 
 export function buildFeederPlanFromLegs(

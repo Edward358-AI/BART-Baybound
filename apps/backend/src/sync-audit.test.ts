@@ -724,4 +724,190 @@ describe("SYNC_AUDIT regressions (backend)", () => {
       await h.dispose();
     }
   });
+
+  // Bug 1: Mid-transfer rider must never teleport back to join origin on live tick replan
+  it("Bug 1: advances rider.origin on transfer and preserves it across live-tick rival replanning", async () => {
+    const h = await createAuditHarness(baseEpochMs);
+    try {
+      const r1 = (await h.createRoom("DUBL", "SFIA", "Alice")).data;
+      const code = r1.session.code;
+      const r2 = (await h.joinRoom(code, "RICH", "Bob")).data;
+      const r1Plan = r2.session.itinerary!.riders.find((r) => r.riderId === r1.riderId)!;
+      expect(r1Plan.legs.length).toBeGreaterThanOrEqual(2);
+      const transferStation = r1Plan.legs[0]!.destinationStationId;
+
+      await h.progress(code, r1.riderId, { action: "BOARDED" }, r1.riderToken);
+      const arrived = await h.progress(code, r1.riderId, { action: "ARRIVED" }, r1.riderToken);
+      const r1Mid = arrived.data.session.riders.find((r) => r.id === r1.riderId)!;
+      expect(r1Mid.activeLegIndex).toBe(1);
+      expect(r1Mid.origin).toBe(transferStation);
+
+      // Trigger a significant delay on Leg 1 so socket tick runs replanSync with checkRival: true
+      const leg1 = r1Plan.legs[1]!;
+      h.advanceMs(30_000);
+      h.snapshotStore.update((cur) => ({
+        ...cur,
+        version: cur.version + 1,
+        tripUpdatesUpdatedAtMs: h.getNow(),
+        overlay: {
+          ...cur.overlay,
+          trips: {
+            ...cur.overlay.trips,
+            [leg1.tripId]: { tripId: leg1.tripId, serviceDate, delaySec: 240 },
+          },
+        },
+      }));
+      h.realtime.evaluateNow();
+
+      const afterRes = await h.reqJson<{ session: SyncSession }>("GET", `/v1/sync/${code}`);
+      const r1After = afterRes.data.session.riders.find((r) => r.id === r1.riderId)!;
+      const r1AfterPlan = afterRes.data.session.itinerary!.riders.find(
+        (r) => r.riderId === r1.riderId,
+      )!;
+      expect(r1After.origin).toBe(transferStation);
+      expect(r1AfterPlan.legs[0]!.originStationId).toBe(transferStation);
+    } finally {
+      await h.dispose();
+    }
+  });
+
+  // F-7 (backend): Delayed skippedTripId must stay excluded across live poll ticks
+  it("F-7: does not snap back onto a Catch-next skipped train when it gets delayed", async () => {
+    const eveningSec = 21 * 3600 + 30 * 60;
+    const h = await createAuditHarness(
+      serviceClockToEpochSec({ serviceDate, timeSec: eveningSec }) * 1000,
+    );
+    try {
+      const probe = (await h.createRoom("ROCK", "EMBR", "Probe")).data;
+      const probe2 = (await h.joinRoom(probe.session.code, "19TH", "Bob")).data;
+      const depSec = probe2.session.itinerary!.riders[0]!.legs[0]!.departureSec;
+      // Evening trains run ~20 min apart; 13 min before depSec gives > 10 min with no earlier train
+      h.setNow(serviceClockToEpochSec({ serviceDate, timeSec: depSec - 13 * 60 }) * 1000);
+
+      const r1 = (await h.createRoom("ROCK", "EMBR", "Alice")).data;
+      const code = r1.session.code;
+      const r2 = (await h.joinRoom(code, "19TH", "Bob")).data;
+      const skippedTripId = r2.session.itinerary!.riders[0]!.legs[0]!.tripId;
+
+      const catchNext = await h.reqJson<{ session: SyncSession }>(
+        "PATCH",
+        `/v1/sync/${code}/riders/${r1.riderId}`,
+        { readyMode: "CATCH_NEXT" },
+        r1.riderToken,
+      );
+      expect(catchNext.status).toBe(200);
+      expect(catchNext.data.session.itinerary!.sharedTripId).not.toBe(skippedTripId);
+
+      // Delay the skipped trip by +180s and delay the new trip slightly to trigger rival replanning
+      const currentTripId = catchNext.data.session.itinerary!.sharedTripId!;
+      h.advanceMs(30_000);
+      h.snapshotStore.update((cur) => ({
+        ...cur,
+        version: cur.version + 1,
+        tripUpdatesUpdatedAtMs: h.getNow(),
+        overlay: {
+          ...cur.overlay,
+          trips: {
+            ...cur.overlay.trips,
+            [skippedTripId]: { tripId: skippedTripId, serviceDate, delaySec: 180 },
+            [currentTripId]: { tripId: currentTripId, serviceDate, delaySec: 60 },
+          },
+        },
+      }));
+      h.realtime.evaluateNow();
+
+      const afterRes = await h.reqJson<{ session: SyncSession }>("GET", `/v1/sync/${code}`);
+      expect(afterRes.data.session.itinerary!.sharedTripId).not.toBe(skippedTripId);
+      const r1After = afterRes.data.session.riders.find((r) => r.id === r1.riderId)!;
+      expect(r1After.skippedTripId).toBe(skippedTripId);
+    } finally {
+      await h.dispose();
+    }
+  });
+
+  // Bug 4: ADJUSTED updates summary on planChanged and suppresses rapid ADJUSTED -> SYNC_OK flip-flop (< 60s)
+  it("Bug 4: updates lastChangeSummary when ADJUSTED changes the plan and holds ADJUSTED for 60s against transient SYNC_OK oscillation", async () => {
+    const h = await createAuditHarness(
+      serviceClockToEpochSec({ serviceDate, timeSec: 8 * 3600 + 30 * 60 }) * 1000,
+    );
+    try {
+      const r1 = (await h.createRoom("ROCK", "EMBR", "Alice")).data;
+      const code = r1.session.code;
+      const r2 = (await h.joinRoom(code, "19TH", "Bob")).data;
+      const origTripId = r2.session.itinerary!.sharedTripId!;
+      const origDepSec = r2.session.itinerary!.riders[0]!.legs[0]!.departureSec;
+      // Set clock > 12 min before departure and delay original train by +15 min so rival train takes over
+      h.setNow(serviceClockToEpochSec({ serviceDate, timeSec: origDepSec - 15 * 60 }) * 1000);
+      h.snapshotStore.update((cur) => ({
+        ...cur,
+        version: cur.version + 1,
+        tripUpdatesUpdatedAtMs: h.getNow(),
+        overlay: {
+          ...cur.overlay,
+          trips: {
+            ...cur.overlay.trips,
+            [origTripId]: { tripId: origTripId, serviceDate, delaySec: 900 },
+          },
+        },
+      }));
+      h.realtime.evaluateNow();
+
+      const adjustedRes = await h.reqJson<{ session: SyncSession }>("GET", `/v1/sync/${code}`);
+      expect(adjustedRes.data.session.status).toBe("ADJUSTED");
+      expect(adjustedRes.data.session.lastChangeSummary).toMatch(/Plan updated/i);
+      const newTripId = adjustedRes.data.session.itinerary!.sharedTripId!;
+      expect(newTripId).not.toBe(origTripId);
+
+      // Simulate a brief +120s delay then clearance within 20s (< 60s hold): status stays ADJUSTED
+      h.advanceMs(15_000);
+      h.snapshotStore.update((cur) => ({
+        ...cur,
+        version: cur.version + 1,
+        tripUpdatesUpdatedAtMs: h.getNow(),
+        overlay: {
+          ...cur.overlay,
+          trips: {
+            ...cur.overlay.trips,
+            [newTripId]: { tripId: newTripId, serviceDate, delaySec: 0 },
+          },
+        },
+      }));
+      h.realtime.evaluateNow();
+
+      const heldRes = await h.reqJson<{ session: SyncSession }>("GET", `/v1/sync/${code}`);
+      expect(heldRes.data.session.status).toBe("ADJUSTED");
+    } finally {
+      await h.dispose();
+    }
+  });
+
+  // E-5: Joining inside T-10m preserves BOARDING_PROMPT instead of flashing WAITING on reconcile
+  it("E-5: preserves BOARDING_PROMPT for riders already inside T-10m when a new rider joins", async () => {
+    const h = await createAuditHarness(
+      serviceClockToEpochSec({ serviceDate, timeSec: 8 * 3600 + 30 * 60 }) * 1000,
+    );
+    try {
+      const probe = (await h.createRoom("MCAR", "EMBR", "Probe")).data;
+      const probe2 = (await h.joinRoom(probe.session.code, "19TH", "Bob")).data;
+      const depSec = probe2.session.itinerary!.riders[0]!.legs[0]!.departureSec;
+      // Set clock to T-6 min before departure so r1/r2 are inside BOARDING_LEAD_SEC when r3 joins
+      h.setNow(serviceClockToEpochSec({ serviceDate, timeSec: depSec - 360 }) * 1000);
+
+      const r1 = (await h.createRoom("MCAR", "EMBR", "Alice")).data;
+      const code = r1.session.code;
+      await h.joinRoom(code, "19TH", "Bob");
+      h.realtime.evaluateNow();
+
+      const beforeJoin = await h.reqJson<{ session: SyncSession }>("GET", `/v1/sync/${code}`);
+      const r1Before = beforeJoin.data.session.riders.find((r) => r.id === r1.riderId)!;
+      expect(r1Before.progress).toBe("BOARDING_PROMPT");
+
+      await h.joinRoom(code, "12TH", "Cara");
+      const afterJoin = await h.reqJson<{ session: SyncSession }>("GET", `/v1/sync/${code}`);
+      const r1After = afterJoin.data.session.riders.find((r) => r.id === r1.riderId)!;
+      expect(r1After.progress).toBe("BOARDING_PROMPT");
+    } finally {
+      await h.dispose();
+    }
+  });
 });

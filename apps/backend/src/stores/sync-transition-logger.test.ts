@@ -351,4 +351,47 @@ describe("FileSyncTransitionLogger", () => {
     expect(deleted.prevStatus).toBe("ADJUSTED");
     expect(deleted.status).toBeNull();
   });
+
+  it("redacts labels of previously kicked riders on subsequent saves and room deletion", async () => {
+    const dir = makeTempDir();
+    let nowMs = Date.UTC(2026, 11, 5, 3, 0, 0);
+    const logger = new FileSyncTransitionLogger(dir);
+
+    const store = new InMemorySessionStore({
+      nowMs: () => nowMs,
+      onTransition: (prev, next, op, ts) => logger.log(prev, next, op, ts),
+    });
+
+    const initial = makeSession(nowMs, { code: "KICK01" });
+    store.create(initial);
+
+    // Kick rider-2 ("Edward"): Edward leaves riders[], summary retains "Edward"
+    nowMs += 5_000;
+    const afterKick: SyncSession = {
+      ...initial,
+      updatedAtMs: nowMs,
+      revision: 2,
+      riders: [initial.riders[0]!],
+      lastChangeSummary: "Removed Edward from this sync",
+    };
+    store.save(afterKick);
+
+    // Next unrelated save where neither prev nor next has rider-2 in riders[]
+    nowMs += 5_000;
+    store.save({
+      ...afterKick,
+      updatedAtMs: nowMs,
+      revision: 3,
+      status: "ADJUSTED",
+      lastChangeSummary: "Removed Edward from this sync",
+    });
+
+    nowMs += 5_000;
+    store.delete("KICK01");
+
+    await logger.flush();
+    const raw = readFileSync(path.join(dir, "2026-12-05-KICK01.ndjson"), "utf8");
+    expect(raw).not.toContain("Edward");
+    expect(raw).not.toContain("Leon");
+  });
 });

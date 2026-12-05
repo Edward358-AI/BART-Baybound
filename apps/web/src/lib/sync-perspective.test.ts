@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import {
   canShowMissedStop,
   diffItineraryFields,
+  formatArrivalCountdown,
   pickLocalRiderPlan,
   resolveBreakBannerActor,
   resolveRiderActiveLocation,
@@ -238,6 +239,36 @@ describe("sync-perspective helpers", () => {
         110_000,
       ),
     ).toBe(false);
+
+    // A-4: early manual Boarded check-in before train departs/reaches <=90s of exit hides Missed stop
+    expect(
+      canShowMissedStop(
+        {
+          progress: "BOARDED",
+          boardedTripId: "T1",
+          departedLegTripId: null,
+          liveTrainStatus: {
+            tripId: "T1",
+            lineId: "yellow",
+            headsign: "SFO",
+            status: "IN_TRANSIT",
+            nextStationId: "EMBR",
+            etaNextSec: 240,
+            delaySec: 0,
+            stopIndex: 5,
+          },
+        },
+        leg,
+        35_700,
+      ),
+    ).toBe(false);
+  });
+
+  it("A-3: formatArrivalCountdown shows minutes remaining until final <1m arrival", () => {
+    expect(formatArrivalCountdown(4)).toEqual({ headline: "Arriving", detail: "~4 min" });
+    expect(formatArrivalCountdown(1)).toEqual({ headline: "Arriving", detail: "~1 min" });
+    expect(formatArrivalCountdown(0)).toEqual({ headline: "Arriving now", detail: null });
+    expect(formatArrivalCountdown(null)).toEqual({ headline: "Arriving now", detail: null });
   });
 
   it("shows active location only and hides origin once boarded, transferred, or arrived", () => {

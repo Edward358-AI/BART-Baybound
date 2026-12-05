@@ -1,5 +1,6 @@
 import type { StationId } from "@tidebound/bart-data";
 import {
+  BOARDING_LEAD_SEC,
   TRANSFER_LEAD_SEC,
   type RiderLiveTrainStatus,
   type SyncItinerary,
@@ -126,12 +127,19 @@ export function reconcileRidersWithPlan(
       itinerary && (r.activeLegIndex ?? 0) > 0 && nextRiderPlan
         ? nextRiderPlan.origin
         : r.origin;
+    const firstLeg = nextRiderPlan?.legs[0];
+    const nextProgress =
+      r.progress === "BOARDING_PROMPT" &&
+      firstLeg &&
+      clock.timeSec >= firstLeg.departureSec - BOARDING_LEAD_SEC
+        ? ("BOARDING_PROMPT" as const)
+        : ("WAITING" as const);
 
     return {
       ...r,
       origin: anchoredOrigin,
       activeLegIndex: 0,
-      progress: "WAITING",
+      progress: nextProgress,
       boardedTripId: null,
       departedLegTripId: null,
       previousBoardedTripId: null,

@@ -28,9 +28,10 @@ function redactSummary(
   rawSummary: string | null | undefined,
   prev: SyncSession | null,
   next: SyncSession | null,
+  rememberedLabels?: ReadonlyMap<string, string>,
 ): string | null {
   if (!rawSummary) return null;
-  const byId = new Map<string, string>();
+  const byId = new Map<string, string>(rememberedLabels);
   for (const r of [...(prev?.riders ?? []), ...(next?.riders ?? [])]) {
     if (r.label) {
       byId.set(r.label, r.id);
@@ -82,6 +83,7 @@ function buildTransitionRecord(
   op: SyncTransitionOp,
   nowMs: number,
   code: string,
+  rememberedLabels?: ReadonlyMap<string, string>,
 ): Record<string, unknown> {
   const ref = next ?? prev!;
   const rawSummary = next?.lastChangeSummary ?? null;
@@ -95,7 +97,7 @@ function buildTransitionRecord(
     prevStatus: prev?.status ?? null,
     status: next?.status ?? null,
     snapshotVersion: ref.lastSnapshotVersion ?? 0,
-    summary: redactSummary(rawSummary, prev, next),
+    summary: redactSummary(rawSummary, prev, next, rememberedLabels),
     summaryChanged: rawSummary !== null && rawSummary !== prevSummary,
     destination: ref.destination ?? null,
     plan: ref.itinerary
@@ -117,6 +119,7 @@ function buildTransitionRecord(
  */
 export class FileSyncTransitionLogger implements SyncTransitionLogger {
   private readonly logDir: string;
+  private readonly labelsByCode = new Map<string, Map<string, string>>();
   private dirCreated = false;
   private pending: Promise<void> = Promise.resolve();
 
@@ -136,10 +139,23 @@ export class FileSyncTransitionLogger implements SyncTransitionLogger {
     }
     const rawCode = next?.code ?? prev?.code;
     if (!rawCode) return;
+    let codeLabels = this.labelsByCode.get(rawCode);
+    if (!codeLabels) {
+      codeLabels = new Map<string, string>();
+      this.labelsByCode.set(rawCode, codeLabels);
+    }
+    for (const r of [...(prev?.riders ?? []), ...(next?.riders ?? [])]) {
+      if (r.label) {
+        codeLabels.set(r.label, r.id);
+      }
+    }
     const safeCode = rawCode.replace(/[^A-Z0-9_-]/gi, "") || "UNKNOWN";
     const datePrefix = new Date(nowMs).toISOString().slice(0, 10);
     const filePath = path.join(this.logDir, `${datePrefix}-${safeCode}.ndjson`);
-    const line = `${JSON.stringify(buildTransitionRecord(prev, next, op, nowMs, rawCode))}\n`;
+    const line = `${JSON.stringify(buildTransitionRecord(prev, next, op, nowMs, rawCode, codeLabels))}\n`;
+    if (op === "delete") {
+      this.labelsByCode.delete(rawCode);
+    }
 
     this.pending = this.pending.then(async () => {
       try {

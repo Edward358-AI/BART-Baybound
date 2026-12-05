@@ -550,8 +550,13 @@ export function createSyncProgressRouter(ctx: V1Context): Router {
         const updatedRiders = session.riders.map((r) => {
           if (r.id !== rider.id) return r;
           if (hasNextLeg) {
+            const nextOrigin =
+              riderPlan?.legs[legIdx + 1]?.originStationId ??
+              riderLeg?.destinationStationId ??
+              r.origin;
             return {
               ...r,
+              origin: nextOrigin,
               activeLegIndex: legIdx + 1,
               progress: "WAITING" as const,
               boardedTripId: null,

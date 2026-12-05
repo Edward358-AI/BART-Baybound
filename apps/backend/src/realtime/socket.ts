@@ -236,6 +236,7 @@ export function attachRealtime(httpServer: HttpServer, deps: AttachRealtimeDeps)
 
   const lastCheckedVersionByCode = new Map<string, number>();
   const lastRivalCheckByCode = new Map<string, number>();
+  const lastAdjustedAtMsByCode = new Map<string, number>();
   const ghostTripsByCode = new Map<string, Set<string>>();
 
   const evaluateRidersStep = (
@@ -387,6 +388,7 @@ export function attachRealtime(httpServer: HttpServer, deps: AttachRealtimeDeps)
 
       nextRiders.push({
         ...r,
+        origin: tickRes.next.origin,
         earliestDepartureSec: tickRes.next.earliestDepartureSec,
         skippedTripId: tickRes.next.skippedTripId,
         skippedOriginStationId: tickRes.next.skippedOriginStationId,
@@ -777,16 +779,23 @@ export function attachRealtime(httpServer: HttpServer, deps: AttachRealtimeDeps)
           withLockOrigins(session.riders, session.itinerary, session.destination),
           clock,
         );
-        const lockedMap = new Map(lockedInputs.map((li) => [li.id, li.lockedTrip]));
+        const lockedById = new Map(lockedInputs.map((li) => [li.id, li]));
         const syncedItinerary: SyncItinerary = {
           ...session.itinerary,
           request: {
             ...session.itinerary.request,
             riders: session.itinerary.request.riders.map((r) => {
-              const rest = { ...r };
-              delete rest.lockedTrip;
-              const nextLock = lockedMap.get(r.id);
-              return nextLock ? { ...rest, lockedTrip: nextLock } : rest;
+              const li = lockedById.get(r.id);
+              const { lockedTrip: _dropLock, excludedTripIds: _dropEx, ...rest } = r;
+              void _dropLock;
+              void _dropEx;
+              return {
+                ...rest,
+                origin: li?.origin ?? r.origin,
+                earliestDepartureSec: li?.earliestDepartureSec ?? r.earliestDepartureSec,
+                ...(li?.lockedTrip ? { lockedTrip: li.lockedTrip } : {}),
+                ...(li?.excludedTripIds?.length ? { excludedTripIds: li.excludedTripIds } : {}),
+              };
             }),
           },
         };
@@ -960,7 +969,7 @@ export function attachRealtime(httpServer: HttpServer, deps: AttachRealtimeDeps)
             lastRivalCheckByCode.set(session.code, now);
           }
           if (result.status === "SYNC_OK") {
-            const wasNonOk = session.status !== "SYNC_OK";
+            const lastAdj = lastAdjustedAtMsByCode.get(session.code) ?? 0;
             const tick = evaluateRidersStep(
               session,
               result.itinerary,
@@ -973,14 +982,21 @@ export function attachRealtime(httpServer: HttpServer, deps: AttachRealtimeDeps)
               commitAutoMissedRiders(session, result.itinerary, tick, snapshot, clock, now);
               continue;
             }
-            if (!wasNonOk && !tick.changed && !tick.allArrived && result.maxTimeShiftSec === 0) {
+            const holdAdjusted =
+              session.status === "ADJUSTED" && !tick.allArrived && now - lastAdj < 60_000;
+            const targetStatus = tick.allArrived ? "COMPLETED" : holdAdjusted ? "ADJUSTED" : "SYNC_OK";
+            const statusChanged = session.status !== targetStatus;
+            if (!statusChanged && !tick.changed && !tick.allArrived && result.maxTimeShiftSec === 0) {
               continue;
+            }
+            if (targetStatus === "SYNC_OK" || targetStatus === "COMPLETED") {
+              lastAdjustedAtMsByCode.delete(session.code);
             }
             const saved = sessionStore.save({
               ...session,
               updatedAtMs: now,
               revision: (session.revision ?? 1) + 1,
-              status: tick.allArrived ? "COMPLETED" : "SYNC_OK",
+              status: targetStatus,
               itinerary: result.itinerary,
               riders: tick.riders,
               standbyItinerary: tick.standbyItinerary,
@@ -995,7 +1011,7 @@ export function attachRealtime(httpServer: HttpServer, deps: AttachRealtimeDeps)
               });
               continue;
             }
-            if (wasNonOk) {
+            if (statusChanged) {
               io.to(room).emit("sync:state", { session: saved, snapshot: snapshotMeta });
               planEmittedThisTick = true;
             } else if (tick.changed) {
@@ -1012,6 +1028,13 @@ export function attachRealtime(httpServer: HttpServer, deps: AttachRealtimeDeps)
             emitTickPushes(saved, tick);
             workingSession = saved;
           } else if (result.status === "ADJUSTED") {
+            lastAdjustedAtMsByCode.set(session.code, now);
+            const meetName =
+              staticData.stations.find((s) => s.id === result.itinerary.meetStationId)?.name ??
+              result.itinerary.meetStationId;
+            const adjustedSummary = result.planChanged
+              ? `Plan updated · Meet at ${meetName}`
+              : undefined;
             const baseRiders = result.planChanged
               ? reconcileRidersWithPlan(session.riders, result.itinerary, clock, now, {
                   prevItinerary: session.itinerary,
@@ -1052,6 +1075,7 @@ export function attachRealtime(httpServer: HttpServer, deps: AttachRealtimeDeps)
               brokenReplacementItinerary: null,
               lastSnapshotVersion: snapshot.version,
               lastBreakReasons: [],
+              ...(adjustedSummary ? { lastChangeSummary: adjustedSummary } : {}),
             });
             if (tick.allArrived) {
               broadcastPlanned(saved, snapshot, {
@@ -1068,6 +1092,7 @@ export function attachRealtime(httpServer: HttpServer, deps: AttachRealtimeDeps)
               planChanged: result.planChanged,
               maxTimeShiftSec: result.maxTimeShiftSec,
               scoreImprovementSec: result.scoreImprovementSec,
+              ...(adjustedSummary ? { changeSummary: adjustedSummary } : {}),
               snapshot: snapshotMeta,
             });
             deps.onSyncEvent?.({
@@ -1077,6 +1102,7 @@ export function attachRealtime(httpServer: HttpServer, deps: AttachRealtimeDeps)
               itinerary: result.itinerary,
               planChanged: result.planChanged,
               maxTimeShiftSec: result.maxTimeShiftSec,
+              ...(adjustedSummary ? { changeSummary: adjustedSummary } : {}),
             });
             planEmittedThisTick = true;
             emitTickPushes(saved, tick);

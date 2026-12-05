@@ -224,10 +224,12 @@ export function SyncRoomView({ code }: { code: string }) {
                       </Button>
                     ) : (
                       <span className="type-small-strong" style={{ color: "var(--signal-fine)" }}>
-                        On board
+                        {myRider.departedLegTripId === null ? "Checked in" : "On board"}
                         {myRider.liveTrainStatus?.nextStationId
                           ? ` · ${myRider.liveTrainStatus.status === "AT_STATION" ? "At" : "Next"} ${getStationName(myRider.liveTrainStatus.nextStationId)}`
-                          : ""}
+                          : myRider.departedLegTripId === null
+                            ? " · waiting for train"
+                            : ""}
                       </span>
                     )}
                     <Button

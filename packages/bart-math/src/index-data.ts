@@ -364,6 +364,29 @@ export function resolveTripSchedule(
   const updateByStopIndex = mapStopUpdates(trip, index, update?.stopTimeUpdates);
   let carriedDelaySec = update?.delaySec ?? 0;
   let hasRealtime = update?.delaySec !== undefined;
+  if (!hasRealtime && updateByStopIndex.size > 0 && !updateByStopIndex.has(0)) {
+    let minKey = Infinity;
+    for (const [k, s] of updateByStopIndex) {
+      if (k < minKey && !s.skipped) minKey = k;
+    }
+    const firstStu = Number.isFinite(minKey) ? updateByStopIndex.get(minKey) : undefined;
+    const rawTuple = Number.isFinite(minKey) ? trip.stopTimes[minKey] : undefined;
+    if (firstStu && rawTuple) {
+      if (firstStu.departureTimeSec !== undefined) {
+        carriedDelaySec = firstStu.departureTimeSec - rawTuple[2];
+        hasRealtime = true;
+      } else if (firstStu.departureDelaySec !== undefined) {
+        carriedDelaySec = firstStu.departureDelaySec;
+        hasRealtime = true;
+      } else if (firstStu.arrivalTimeSec !== undefined) {
+        carriedDelaySec = firstStu.arrivalTimeSec - rawTuple[1];
+        hasRealtime = true;
+      } else if (firstStu.arrivalDelaySec !== undefined) {
+        carriedDelaySec = firstStu.arrivalDelaySec;
+        hasRealtime = true;
+      }
+    }
+  }
   let prevDep = -Infinity;
 
   const stops: ResolvedStop[] = new Array(trip.stopTimes.length);
