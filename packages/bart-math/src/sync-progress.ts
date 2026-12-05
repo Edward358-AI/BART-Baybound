@@ -232,7 +232,7 @@ function sameLiveTrain(
     a.tripId === b.tripId &&
     a.status === b.status &&
     a.nextStationId === b.nextStationId &&
-    Math.abs(a.etaNextSec - b.etaNextSec) < 30 &&
+    (a.etaNextSec <= 90) === (b.etaNextSec <= 90) &&
     a.delaySec === b.delaySec &&
     a.stopIndex === b.stopIndex &&
     a.trainLength === b.trainLength

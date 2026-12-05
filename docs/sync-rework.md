@@ -282,30 +282,30 @@ All timing checks use **live predicted times** (`leg.departureSec` / `leg.arriva
 
 ---
 
-## §5. Support for 3–5 Riders & `"You"` Indicator
+## §5. Support for 3–4 Riders & `"You"` Indicator
 
 ### 5.1 Group Cap & Multi-Rider Lifecycle
 
-- **Confirmed cap:** **5 riders** (`MAX_RIDERS_PER_SYNC_SESSION` bumped from `4` to `5` in `apps/backend/src/routes/v1.ts`). Computationally safe (`planSync` per-rider reachability is linear in rider count and only ~15–20 transfer hubs exist), and fits mobile `MergeDiagram` cleanly using compact `12 px` track spacing for 4–5 tracks (vs. `16 px` for 2–3 tracks).
-- **Let Riders 3–5 join an already-planned room (`SyncRoomView.tsx`):**
+- **Confirmed cap:** **4 riders** (`MAX_RIDERS_PER_SYNC_SESSION = 4` in `apps/backend/src/routes/v1-context.ts`). Computationally safe (`planSync` per-rider reachability is linear in rider count and only ~15–20 transfer hubs exist), and fits mobile `MergeDiagram` cleanly.
+- **Let Riders 3–4 join an already-planned room (`SyncRoomView.tsx`):**
   - Fix the current check (`recognized || res.session.status !== "WAITING"`) that forces unrecognized visitors in a `SYNC_OK` room into passive spectator mode.
   - When a visitor opens `/sync/[code]` without a stored `riderId`:
-    - Show the **Room Preview** (§7) + **Join this sync** form as long as `riders.length < 5` and `!session.isLocked` (and offer a quiet `"Just watch live plan"` toggle below).
+    - Show the **Room Preview** (§7) + **Join this sync** form as long as `riders.length < 4` and `!session.isLocked` (and offer a quiet `"Just watch live plan"` toggle below).
     - If `session.isLocked`, show `"This sync is locked by the host"`.
-    - If `riders.length >= 5`, show `"Room is full (5/5 riders)"` with read-only live tracking.
-  - **Auto-replan on 3rd–5th join:** `POST /v1/sync/:code/join` triggers `planSync` automatically whenever `riders.length >= 2` (respecting `lockedTrip` for riders already `BOARDED`) and broadcasts `sync:update` (`RIDER_JOINED`) to everyone in the room.
+    - If `riders.length >= 4`, show `"Room is full (4/4 riders)"` with read-only live tracking.
+  - **Auto-replan on 3rd–4th join:** `POST /v1/sync/:code/join` triggers `planSync` automatically whenever `riders.length >= 2` (respecting `lockedTrip` for riders already `BOARDED`) and broadcasts `sync:update` (`RIDER_JOINED`) to everyone in the room.
 - **Multi-track `MergeDiagram`:**
-  - Generalize `apps/web/src/components/transit/MergeDiagram.tsx` from hardcoded `riderA`/`riderB` to `N = 2..5` parallel rider tracks converging onto `meetStationId` (`16 px` gap for 2–3 riders, `12 px` gap for 4–5 riders on the 350 px mobile viewBox; supporting mixed convergence cleanly), highlighting your own track and marking `BOARDED` / `ARRIVED` nodes.
+  - Generalize `apps/web/src/components/transit/MergeDiagram.tsx` from hardcoded `riderA`/`riderB` to `N = 2..4` parallel rider tracks converging onto `meetStationId`, highlighting your own track and marking `BOARDED` / `ARRIVED` nodes.
 - **Group-aware copy & push:**
-  - Replace hardcoded `"Two riders"` / `"your friend"` copy across `SyncHomeView`, `SyncComponents`, `sync-perspective.ts`, and `push-service.ts` with dynamic rider names (`"Maya & Sam"`, `"Waiting for more riders (up to 5)"`).
+  - Replace hardcoded `"Two riders"` / `"your friend"` copy across `SyncHomeView`, `SyncComponents`, `sync-perspective.ts`, and `push-service.ts` with dynamic rider names (`"Maya & Sam"`, `"Waiting for more riders (up to 4)"`).
 
 ### 5.2 `"You"` & `"Host"` Indicators in `RiderList`
 
-Today `RiderList` (`apps/web/src/components/transit/SyncComponents.tsx`) ignores `myRiderId` and hardcodes two slots (`riders[0]`, `riders[1]`), so Riders 2–5 or users with default names (`"Rider 1"`, `"Rider 2"`) cannot tell which row is theirs or who created the room.
+Today `RiderList` (`apps/web/src/components/transit/SyncComponents.tsx`) ignores `myRiderId` and hardcodes two slots (`riders[0]`, `riders[1]`), so Riders 2–4 or users with default names (`"Rider 1"`, `"Rider 2"`) cannot tell which row is theirs or who created the room.
 
 Update `RiderList` to accept `session`, `myRiderId`, and host/self callbacks:
 
-- Render all current riders (`2..5` rows, plus one optional `"Open spot · Share code (2/5)"` footer row when `< 5` and unlocked).
+- Render all current riders (`2..4` rows, plus one optional `"Open spot · Share code (2/4)"` footer row when `< 4` and unlocked).
 - Clearly show the **`Host`** badge (visible to everyone in the room) on the row where `rider.id === session.hostRiderId`.
 - Clearly mark the row where `rider.id === myRiderId`:
   - Accent dot + **`You`** badge right next to the rider's name and any `Host` badge (e.g., `Alex [Host] [You] · Fremont`).
@@ -382,7 +382,7 @@ Whether entering a 6-character code on `/sync` (`SyncHomeView.tsx`) or opening `
   - **Edge states:**
     - `404` / expired: inline _"No active sync with code `K7P-4M2` (expired or check for typos)."_
     - `isLocked`: _"This sync is locked by the host"_ (plus optional read-only plan link if enabled).
-    - `5 / 5` full: _"This sync is full (5/5 riders)"_ + **"View live plan"** button.
+    - `4 / 4` full: _"This sync is full (4/4 riders)"_ + **"View live plan"** button.
 
 ---
 
@@ -404,7 +404,7 @@ Mutating room and rider routes verify `x-rider-token` (host-only vs self-only):
 | ------------------------------------------------- | --------- | ----------------------------------------- | ------------------------------------------------------------------------------------------ |
 | `GET /v1/sync/check`                              | None      | Pre-flight service check                  | Returns `SyncAvailabilityResult` for `origin`, `destination?`, `timeSec`, `code?`          |
 | `POST /v1/sync`                                   | None      | Create room (creator becomes Host)        | Runs availability check; returns `{ session, riderId, riderToken }`                        |
-| `POST /v1/sync/:code/join`                        | None      | Join room (up to 5; blocked if locked)    | Runs availability check; replans if `>= 2` (`lockedTrip`); returns `riderToken`            |
+| `POST /v1/sync/:code/join`                        | None      | Join room (up to 4; blocked if locked)    | Runs availability check; replans if `>= 2` (`lockedTrip`); returns `riderToken`            |
 | `PATCH /v1/sync/:code`                            | Host      | Edit destination / nexus / padding / lock | Auto-replans (`lockedTrip`); broadcasts `SETTINGS_UPDATED` / `ROOM_LOCKED` / `ADJUSTED`    |
 | `DELETE /v1/sync/:code`                           | Host      | End sync for everyone                     | Deletes session + push watchers; broadcasts `ROOM_ENDED`                                   |
 | `POST /v1/sync/:code/host`                        | Host      | Transfer host role                        | Sets `hostRiderId = nextHostRiderId`; broadcasts `HOST_CHANGED`                            |
@@ -442,10 +442,10 @@ Each slice can land and pass `pnpm check` independently:
    - `bart-math`: `diagnoseSyncAvailability`, scheduled GTFS bus bridge transfer buffer (`+10m`), coordinate-based emergency bus hint + far-station redirect.
    - `backend`: `GET /v1/sync/check`, pre-flight enforcement on `POST /v1/sync` & `/join`.
    - `web`: inline blocking messages + next-train cue + far-station emergency bridge CTA on Start/Join, 6-char debounced Room Preview card on `/sync` & `/sync/[code]` (including `(Host)` and lock state).
-2. **Slice B — Dynamic Edits, Host Controls & 3–5 Rider Support (§2 + §5 + §6)**
+2. **Slice B — Dynamic Edits, Host Controls & 3–4 Rider Support (§2 + §5 + §6)**
    - `bart-math`: `lockedTrip` support in `planSync` / `replanSync`.
-   - `backend`: bump `MAX_RIDERS_PER_SYNC_SESSION = 5`, `hostRiderId` + `riderToken` auth, Host-only `PATCH /v1/sync/:code` (`destination`, `isLocked`), `DELETE /v1/sync/:code`, `POST .../host` + auto-succession, destination change requests with live impact preview, `PATCH .../riders/:riderId`, `DELETE .../riders/:riderId` (self leave + Host kick), auto-replan on rider 3–5 join.
-   - `web`: general 2–5 track `MergeDiagram`, `RiderList` with **`Host`** + **`You`** badges + inline `Edit` / `Remove` / `Make host` + real `Leave` + Host request approval UI, join-in-progress on `/sync/[code]`, group copy.
+   - `backend`: `MAX_RIDERS_PER_SYNC_SESSION = 4`, `hostRiderId` + `riderToken` auth, Host-only `PATCH /v1/sync/:code` (`destination`, `isLocked`), `DELETE /v1/sync/:code`, `POST .../host` + auto-succession, destination change requests with live impact preview, `PATCH .../riders/:riderId`, `DELETE .../riders/:riderId` (self leave + Host kick), auto-replan on rider 3–4 join.
+   - `web`: general 2–4 track `MergeDiagram`, `RiderList` with **`Host`** + **`You`** badges + inline `Edit` / `Remove` / `Make host` + real `Leave` + Host request approval UI, join-in-progress on `/sync/[code]`, group copy.
 3. **Slice C — Live Check-In State Machine, "Went Dark" Recovery & Host Nudge (§3 + §4 + §6.7)**
    - `bart-math` + `backend`: `RiderLegStatus` state machine, `POST .../progress`, 10s backend watcher for `T-10m` prompts (`BOARDING_10M`), `+2m` live-departure `ASSUMED_MISSED` with 60–90 s grace + dynamic group rollback on `"I actually made it"`, rate-limited `POST .../nudge`, unconfirmed ghost-train check, `NO_SERVICE_REMAINING`, `T+5m` quiet `LIKELY_ARRIVED`, `MISSED_STOP` overshoot finder.
    - `web`: interactive instruction buttons (`Boarded`/`Missed`, `Arrived`/`Missed stop`, `I actually made it` rollback), Host `Nudge` action, live other-rider train tracking row, went-dark recovery CTA, offline tap queue.
@@ -465,7 +465,7 @@ Verification requirements across slices:
 | ------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **1. Unplanned emergency bus bridges**      | Block creating/joining inside an unscheduled bridge gap, show rough estimated bridge time for context, and provide a 1-tap button to start/join at the far rail station after the bus.          |
 | **2. Auto-miss at live departure `+2 min`** | Hold in `ASSUMED_MISSED` (60–90 s grace window with standby plan ready) before switching everyone; tapping `"I actually made it"` dynamically locks `BOARDED` and rolls the group back cleanly. |
-| **3. Group rider cap**                      | Cap at **5 riders** (`MAX_RIDERS_PER_SYNC_SESSION = 5`), with `12 px` compact mobile track spacing on `MergeDiagram` for 4–5 riders.                                                            |
+| **3. Group rider cap**                      | Cap at **4 riders** (`MAX_RIDERS_PER_SYNC_SESSION = 4`), with compact mobile track spacing on `MergeDiagram`.                                                                  |
 | **4. Extra features (§8)**                  | Two-phase `On time` / `Catch next train` toggle (`> 10m` out, 30s cooldown & live auto-reset), 1-tap Car Picker in `Boarded`, and `Return Sync`.                                                            |
 | **5. Host / organizer controls (§6)**       | Creator is visible `Host`; Host-only destination/lock/end/kick/succession/nudge + rider change requests with live impact preview, secured with invisible per-device ephemeral `riderToken`.     |
 

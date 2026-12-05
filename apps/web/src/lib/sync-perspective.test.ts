@@ -5,6 +5,7 @@ import {
   canShowMissedStop,
   diffItineraryFields,
   formatArrivalCountdown,
+  formatBoardingCountdown,
   pickLocalRiderPlan,
   resolveBreakBannerActor,
   resolveRiderActiveLocation,
@@ -269,6 +270,27 @@ describe("sync-perspective helpers", () => {
     expect(formatArrivalCountdown(1)).toEqual({ headline: "Arriving", detail: "~1 min" });
     expect(formatArrivalCountdown(0)).toEqual({ headline: "Arriving now", detail: null });
     expect(formatArrivalCountdown(null)).toEqual({ headline: "Arriving now", detail: null });
+  });
+
+  it("S-5: formatBoardingCountdown does not clamp to 1 min once departureSec has passed", () => {
+    expect(formatBoardingCountdown(36_000, 35_700, false)).toEqual({
+      label: "Board in",
+      minutes: 5,
+      headlineOverride: undefined,
+      titleText: "Board in 5 min",
+    });
+    expect(formatBoardingCountdown(36_000, 35_990, false)).toEqual({
+      label: "Board in",
+      minutes: null,
+      headlineOverride: "Departing now",
+      titleText: "Departing now",
+    });
+    expect(formatBoardingCountdown(36_000, 36_045, false)).toEqual({
+      label: "Board in",
+      minutes: null,
+      headlineOverride: "Train departed",
+      titleText: "Train departed",
+    });
   });
 
   it("shows active location only and hides origin once boarded, transferred, or arrived", () => {

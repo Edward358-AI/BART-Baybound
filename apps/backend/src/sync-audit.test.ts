@@ -246,6 +246,7 @@ describe("SYNC_AUDIT regressions (backend)", () => {
       const r3Legs = r3.session.itinerary!.riders.find((r) => r.riderId === r3.riderId)!.legs;
 
       for (let i = 0; i < r3Legs.length; i++) {
+        h.setNow(serviceClockToEpochSec({ serviceDate, timeSec: r3Legs[i]!.departureSec - 300 }) * 1000);
         await h.progress(code, r3.riderId, { action: "BOARDED" }, r3.riderToken);
         await h.progress(code, r3.riderId, { action: "ARRIVED" }, r3.riderToken);
       }
@@ -906,6 +907,131 @@ describe("SYNC_AUDIT regressions (backend)", () => {
       const afterJoin = await h.reqJson<{ session: SyncSession }>("GET", `/v1/sync/${code}`);
       const r1After = afterJoin.data.session.riders.find((r) => r.id === r1.riderId)!;
       expect(r1After.progress).toBe("BOARDING_PROMPT");
+    } finally {
+      await h.dispose();
+    }
+  });
+
+  // S-1 (spec.md): Reject BOARDED check-in when train is > BOARDING_LEAD_SEC away
+  it("S-1: rejects BOARDED check-in with 409 when departure is more than BOARDING_LEAD_SEC away", async () => {
+    const eveningSec = 20 * 3600 + 30 * 60;
+    const h = await createAuditHarness(
+      serviceClockToEpochSec({ serviceDate, timeSec: eveningSec }) * 1000,
+    );
+    try {
+      const probe = (await h.createRoom("ROCK", "EMBR", "Probe")).data;
+      const probe2 = (await h.joinRoom(probe.session.code, "19TH", "Bob")).data;
+      const depSec = probe2.session.itinerary!.riders[0]!.legs[0]!.departureSec;
+      // Set clock 15 min before departure (outside 10-min BOARDING_LEAD_SEC)
+      h.setNow(serviceClockToEpochSec({ serviceDate, timeSec: depSec - 15 * 60 }) * 1000);
+
+      const r1 = (await h.createRoom("ROCK", "EMBR", "Alice")).data;
+      const code = r1.session.code;
+      await h.joinRoom(code, "19TH", "Bob");
+
+      const earlyBoard = await h.progress(code, r1.riderId, { action: "BOARDED" }, r1.riderToken);
+      expect(earlyBoard.status).toBe(409);
+
+      const current = (await h.getRoom(code)).data.session;
+      expect(current.riders.find((r) => r.id === r1.riderId)?.progress).toBe("WAITING");
+    } finally {
+      await h.dispose();
+    }
+  });
+
+  // S-3 (spec.md): Clear/replace stale lastChangeSummary after POST /plan and timing-only ADJUSTED
+  it("S-3: replaces or clears stale rider-action lastChangeSummary across POST /plan and timing-only ADJUSTED ticks", async () => {
+    const h = await createAuditHarness(baseEpochMs);
+    try {
+      const r1 = (await h.createRoom("FTVL", "WCRK", "Alice")).data;
+      const code = r1.session.code;
+      const r2 = (await h.joinRoom(code, "DBRK", "Bob")).data;
+      const r2Legs = r2.session.itinerary!.riders.find((r) => r.riderId === r2.riderId)!.legs;
+      expect(r2Legs.length).toBeGreaterThanOrEqual(2);
+      const leg0 = r2Legs[0]!;
+      const leg1 = r2Legs[1]!;
+
+      // Board leg 0 -> arrive leg 0 -> board leg 1 ("Bob boarded their transfer train")
+      h.setNow(serviceClockToEpochSec({ serviceDate, timeSec: leg0.departureSec - 300 }) * 1000);
+      await h.progress(code, r2.riderId, { action: "BOARDED" }, r2.riderToken);
+      h.setNow(serviceClockToEpochSec({ serviceDate, timeSec: leg0.arrivalSec + 40 }) * 1000);
+      await h.progress(code, r2.riderId, { action: "ARRIVED" }, r2.riderToken);
+      h.setNow(serviceClockToEpochSec({ serviceDate, timeSec: leg1.departureSec - 300 }) * 1000);
+      const boardTransfer = await h.progress(code, r2.riderId, { action: "BOARDED" }, r2.riderToken);
+      expect(boardTransfer.data.session.lastChangeSummary).toContain("boarded their transfer train");
+
+      // Host replans via POST /plan -> stale transfer summary must clear
+      const replanRes = await h.reqJson<{ session: SyncSession }>(
+        "POST",
+        `/v1/sync/${code}/plan`,
+        {},
+        r1.riderToken,
+      );
+      expect(replanRes.status).toBe(200);
+      expect(replanRes.data.session.lastChangeSummary ?? "").not.toMatch(
+        /boarded their transfer train/i,
+      );
+
+      const replanLegTripId =
+        replanRes.data.session.itinerary?.riders.find((r) => r.riderId === r2.riderId)?.legs[0]
+          ?.tripId ?? leg1.tripId;
+
+      // Small +120s live delay -> timing-only ADJUSTED tick must not show stale action text
+      h.advanceMs(15_000);
+      h.snapshotStore.update((cur) => ({
+        ...cur,
+        version: cur.version + 1,
+        tripUpdatesUpdatedAtMs: h.getNow(),
+        overlay: {
+          ...cur.overlay,
+          trips: {
+            ...cur.overlay.trips,
+            [replanLegTripId]: { tripId: replanLegTripId, serviceDate, delaySec: 120 },
+          },
+        },
+      }));
+      h.realtime.evaluateNow();
+
+      const afterAdj = (await h.getRoom(code)).data.session;
+      expect(afterAdj.status).toBe("ADJUSTED");
+      expect(afterAdj.lastChangeSummary ?? "").not.toMatch(/boarded their transfer train/i);
+    } finally {
+      await h.dispose();
+    }
+  });
+
+  // S-8 / F-5 (spec.md): Room-wide cooldown prevents sequential Catch next train cascading within 30s
+  it("S-8 (F-5): enforces CATCH_NEXT cooldown across riders in the same room", async () => {
+    const eveningSec = 20 * 3600 + 30 * 60;
+    const h = await createAuditHarness(
+      serviceClockToEpochSec({ serviceDate, timeSec: eveningSec }) * 1000,
+    );
+    try {
+      const probe = (await h.createRoom("MCAR", "DBRK", "Probe")).data;
+      const probe2 = (await h.joinRoom(probe.session.code, "12TH", "Bob")).data;
+      const depSec = probe2.session.itinerary!.riders[0]!.legs[0]!.departureSec;
+      h.setNow(serviceClockToEpochSec({ serviceDate, timeSec: depSec - 15 * 60 }) * 1000);
+
+      const r1 = (await h.createRoom("MCAR", "DBRK", "Alice")).data;
+      const code = r1.session.code;
+      const r2 = (await h.joinRoom(code, "12TH", "Bob")).data;
+
+      const firstCatch = await h.patchRider(
+        code,
+        r1.riderId,
+        { readyMode: "CATCH_NEXT" },
+        r1.riderToken,
+      );
+      expect(firstCatch.status).toBe(200);
+
+      h.advanceMs(10_000);
+      const secondCatch = await h.patchRider(
+        code,
+        r2.riderId,
+        { readyMode: "CATCH_NEXT" },
+        r2.riderToken,
+      );
+      expect(secondCatch.status).toBe(429);
     } finally {
       await h.dispose();
     }

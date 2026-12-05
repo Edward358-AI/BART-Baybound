@@ -370,6 +370,39 @@ export function RoomSettingsModal({
             <X size={18} strokeWidth={1.75} aria-hidden="true" />
           </IconButton>
         </div>
+        {showHostActions &&
+          (session.pendingRequests ?? []).map((pendingReq) => (
+            <div
+              key={pendingReq.id}
+              className={styles.controlCard}
+              role="region"
+              aria-label="Destination suggestion"
+            >
+              <p className="type-small-strong">
+                {pendingReq.riderLabel} suggested{" "}
+                {pendingReq.destination ? getStationName(pendingReq.destination) : "no destination"}
+              </p>
+              <p className="type-small" style={{ color: "var(--text-2)" }}>
+                {pendingReq.impactSummary}
+              </p>
+              <div className={styles.rightActions}>
+                <Button
+                  variant="primary"
+                  disabled={room.hostBusy || !pendingReq.compatible}
+                  onClick={() => void room.handleResolveRequest(pendingReq.id, "APPROVE")}
+                >
+                  Approve &amp; replan
+                </Button>
+                <Button
+                  variant="secondary"
+                  disabled={room.hostBusy}
+                  onClick={() => void room.handleResolveRequest(pendingReq.id, "DECLINE")}
+                >
+                  Decline
+                </Button>
+              </div>
+            </div>
+          ))}
         <TripSettingsContent
           room={room}
           session={session}

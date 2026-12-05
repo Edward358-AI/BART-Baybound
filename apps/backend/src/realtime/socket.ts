@@ -1034,7 +1034,7 @@ export function attachRealtime(httpServer: HttpServer, deps: AttachRealtimeDeps)
               result.itinerary.meetStationId;
             const adjustedSummary = result.planChanged
               ? `Plan updated · Meet at ${meetName}`
-              : undefined;
+              : "Live train times updated";
             const baseRiders = result.planChanged
               ? reconcileRidersWithPlan(session.riders, result.itinerary, clock, now, {
                   prevItinerary: session.itinerary,

@@ -225,11 +225,22 @@ export function SyncRoomView({ code }: { code: string }) {
                     ) : (
                       <span className="type-small-strong" style={{ color: "var(--signal-fine)" }}>
                         {myRider.departedLegTripId === null ? "Checked in" : "On board"}
-                        {myRider.liveTrainStatus?.nextStationId
-                          ? ` · ${myRider.liveTrainStatus.status === "AT_STATION" ? "At" : "Next"} ${getStationName(myRider.liveTrainStatus.nextStationId)}`
-                          : myRider.departedLegTripId === null
-                            ? " · waiting for train"
-                            : ""}
+                        {(() => {
+                          const live = myRider.liveTrainStatus;
+                          if (!live?.nextStationId) {
+                            return myRider.departedLegTripId === null ? " · waiting for train" : "";
+                          }
+                          const preDepartureBeforeOrigin =
+                            myRider.departedLegTripId === null &&
+                            activeDisplayLeg !== undefined &&
+                            live.nextStationId !== activeDisplayLeg.originStationId &&
+                            (live.stopIndex === undefined ||
+                              live.stopIndex < activeDisplayLeg.originStopIndex);
+                          if (preDepartureBeforeOrigin) {
+                            return " · train on the way";
+                          }
+                          return ` · ${live.status === "AT_STATION" ? "At" : "Next"} ${getStationName(live.nextStationId)}`;
+                        })()}
                       </span>
                     )}
                     <Button
@@ -619,6 +630,7 @@ export function SyncRoomView({ code }: { code: string }) {
                 localRiderId={myRiderId}
                 localProgress={myRider?.progress}
                 localActiveLegIndex={myRider?.activeLegIndex ?? 0}
+                localDepartedLegTripId={myRider?.departedLegTripId}
                 changedFields={session.changedFields}
                 changeTriggerKey={triggerKey}
                 collapsibleInstructions

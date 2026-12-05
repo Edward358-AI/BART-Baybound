@@ -197,3 +197,30 @@ export function formatArrivalCountdown(etaMin: number | null): {
   }
   return { headline: "Arriving now", detail: null };
 }
+
+export function formatBoardingCountdown(
+  departureSec: number,
+  nowSec: number,
+  isTransfer: boolean,
+): {
+  label: string;
+  minutes: number | null;
+  headlineOverride: string | undefined;
+  titleText: string;
+} {
+  const label = isTransfer ? "Transfer in" : "Board in";
+  const deltaSec = departureSec - nowSec;
+  if (deltaSec <= -30) {
+    return { label, minutes: null, headlineOverride: "Train departed", titleText: "Train departed" };
+  }
+  if (deltaSec <= 30) {
+    return { label, minutes: null, headlineOverride: "Departing now", titleText: "Departing now" };
+  }
+  const minutes = Math.max(1, Math.round(deltaSec / 60));
+  return {
+    label,
+    minutes,
+    headlineOverride: undefined,
+    titleText: `${label} ${minutes} min`,
+  };
+}

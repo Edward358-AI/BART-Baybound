@@ -5,6 +5,7 @@ import {
   formatCarPosition,
   toServiceClock,
   type SyncAvailabilityResult,
+  type TripLeg,
 } from "@tidebound/bart-math";
 import { formatSyncBreakReason } from "@tidebound/bart-ui";
 import { Check, Copy, MoreHorizontal, Share2, SlidersHorizontal } from "lucide-react";
@@ -150,11 +151,13 @@ export function SyncStatusBanner({
           supporting = `Board the ${formatClockTime(activeLeg.departureSec)} ${activeLineName} line train at Platform ${activeLeg.originPlatformCode}.`;
         } else {
           headline = "Plan updated";
-          const scheduled = formatClockTime(activeLeg.scheduledDepartureSec);
+          const diffMin = Math.round(
+            (activeLeg.departureSec - activeLeg.scheduledDepartureSec) / 60,
+          );
           const actual = formatClockTime(activeLeg.departureSec);
           supporting =
-            actual !== scheduled
-              ? `Board at ${actual} instead of ${scheduled}. Same train as the group.`
+            diffMin !== 0
+              ? `Running ${Math.abs(diffMin)} min ${diffMin > 0 ? "late" : "early"} — now departs ${actual}. Same train as the group.`
               : (session.lastChangeSummary ??
                 `Board at ${getStationName(activeLeg.originStationId)} at ${actual}, Platform ${activeLeg.originPlatformCode}.`);
         }
@@ -289,12 +292,18 @@ export function SyncStatusBanner({
   );
 }
 
-function LiveCountdownMinutes({
+function LiveCountdownHeadline({
+  label,
   targetTimeSec,
   fallbackMinutes,
+  changed,
+  changeTriggerKey,
 }: {
-  targetTimeSec: number;
+  label: string;
+  targetTimeSec?: number;
   fallbackMinutes?: number | null;
+  changed: boolean;
+  changeTriggerKey?: string | number;
 }) {
   const nowMs = useClockNowMs();
   const elapsedTickSec = useElapsedTickSec();
@@ -303,9 +312,30 @@ function LiveCountdownMinutes({
     : nowMs > 0
       ? toServiceClock(new Date(nowMs)).timeSec
       : null;
+  const deltaSec =
+    targetTimeSec !== undefined && nowSec !== null ? targetTimeSec - nowSec : undefined;
+  if (deltaSec !== undefined && deltaSec <= 30) {
+    const text = deltaSec <= -30 ? "Train departed" : "Departing now";
+    return (
+      <ChangedValue changed={changed} triggerKey={changeTriggerKey}>
+        <span className="type-heading">{text}</span>
+      </ChangedValue>
+    );
+  }
   const minutes =
-    nowSec !== null ? Math.max(1, Math.round((targetTimeSec - nowSec) / 60)) : fallbackMinutes;
-  return <span className="type-numeric-xl tnum">{minutes ?? "—"}</span>;
+    deltaSec !== undefined ? Math.max(1, Math.round(deltaSec / 60)) : fallbackMinutes;
+  return (
+    <>
+      <span className="type-heading">{label} </span>
+      <ChangedValue changed={changed} triggerKey={changeTriggerKey}>
+        <span className="type-numeric-xl tnum">{minutes ?? "—"}</span>
+      </ChangedValue>
+      <span className="type-small" style={{ color: "var(--text-2)" }}>
+        {" "}
+        min
+      </span>
+    </>
+  );
 }
 
 export function SyncCountdown({
@@ -372,20 +402,13 @@ export function SyncCountdown({
             <span className="type-heading">{headlineOverride}</span>
           </ChangedValue>
         ) : (
-          <>
-            <span className="type-heading">{label} </span>
-            <ChangedValue changed={changed} triggerKey={changeTriggerKey}>
-              {targetTimeSec !== undefined ? (
-                <LiveCountdownMinutes targetTimeSec={targetTimeSec} fallbackMinutes={minutes} />
-              ) : (
-                <span className="type-numeric-xl tnum">{minutes ?? "—"}</span>
-              )}
-            </ChangedValue>
-            <span className="type-small" style={{ color: "var(--text-2)" }}>
-              {" "}
-              min
-            </span>
-          </>
+          <LiveCountdownHeadline
+            label={label}
+            targetTimeSec={targetTimeSec}
+            fallbackMinutes={minutes}
+            changed={changed}
+            changeTriggerKey={changeTriggerKey}
+          />
         )}
       </p>
       {detailText && (
@@ -453,11 +476,25 @@ export function ShareCard({ code, expiresAtMs }: { code: string; expiresAtMs: nu
   );
 }
 
+export type RiderAdminConfirmState = { kind: "remove" | "host"; riderId: string } | null;
+
+export function advanceRiderAdminConfirm(
+  current: RiderAdminConfirmState,
+  kind: "remove" | "host",
+  riderId: string,
+): { next: RiderAdminConfirmState; confirmed: boolean } {
+  if (current && current.kind === kind && current.riderId === riderId) {
+    return { next: null, confirmed: true };
+  }
+  return { next: { kind, riderId }, confirmed: false };
+}
+
 function formatRiderProgressText(
   rider: SyncSessionRider,
   destinationStationId?: StationId | null,
   waitStationId?: StationId | null,
   hasItinerary?: boolean,
+  activeLeg?: TripLeg,
 ): {
   text: string | null;
   tone: SignalTone;
@@ -511,8 +548,16 @@ function formatRiderProgressText(
   const isPreDeparture =
     status === "BOARDED" && Boolean(rider.boardedTripId) && rider.departedLegTripId === null;
   if (live?.nextStationId) {
-    const nextName = getStationName(live.nextStationId);
     const delayLabel = live.delaySec >= 60 ? ` · +${Math.round(live.delaySec / 60)}m` : "";
+    const trainBeforeOrigin =
+      isPreDeparture &&
+      activeLeg !== undefined &&
+      live.nextStationId !== activeLeg.originStationId &&
+      (live.stopIndex === undefined || live.stopIndex < activeLeg.originStopIndex);
+    if (trainBeforeOrigin) {
+      return { text: `Checked in · train on the way${delayLabel}${carSuffix}`, tone: "fine" };
+    }
+    const nextName = getStationName(live.nextStationId);
     const verb = live.status === "AT_STATION" ? "At" : "Approaching";
     const prefix = isPreDeparture ? "Checked in" : "On train";
     return { text: `${prefix} · ${verb} ${nextName}${delayLabel}${carSuffix}`, tone: "fine" };
@@ -543,7 +588,7 @@ export function RiderList({
   nowMs?: number;
   busyRiderId?: string | null;
 }) {
-  const [confirmRemoveId, setConfirmRemoveId] = useState<string | null>(null);
+  const [confirmAction, setConfirmAction] = useState<RiderAdminConfirmState>(null);
   const [openMenuRiderId, setOpenMenuRiderId] = useState<string | null>(null);
   const isHost = Boolean(myRiderId && myRiderId === session.hostRiderId);
   const maxRiders = 4;
@@ -559,15 +604,18 @@ export function RiderList({
       {session.riders.map((rider) => {
         const isSelf = myRiderId === rider.id;
         const isRiderHost = rider.id === session.hostRiderId;
-        const confirming = confirmRemoveId === rider.id;
+        const confirming = confirmAction?.riderId === rider.id ? confirmAction.kind : null;
         const menuOpen = openMenuRiderId === rider.id;
         const isBusy = busyRiderId === rider.id;
         const location = resolveRiderActiveLocation(rider, session);
+        const riderLegs = session.itinerary?.riders.find((rp) => rp.riderId === rider.id)?.legs;
+        const activeLeg = riderLegs?.[Math.max(0, rider.activeLegIndex ?? 0)];
         const { text: progressText, tone: progressTone } = formatRiderProgressText(
           rider,
           location.arrived ? location.mapStationId : null,
           location.stationId,
           Boolean(session.itinerary),
+          activeLeg,
         );
         const boardedTrip = location.boardedTripId;
         const mapHref = boardedTrip
@@ -631,20 +679,40 @@ export function RiderList({
                   {nudgeCooldown ? "Nudged" : "Nudge"}
                 </Button>
               )}
-              {hasHostAdmin && confirming && onRemoveRider && (
+              {hasHostAdmin && confirming === "remove" && onRemoveRider && (
                 <>
                   <Button
                     variant="secondary"
                     disabled={isBusy}
                     onClick={() => {
-                      setConfirmRemoveId(null);
+                      const res = advanceRiderAdminConfirm(confirmAction, "remove", rider.id);
+                      setConfirmAction(res.next);
                       setOpenMenuRiderId(null);
-                      onRemoveRider(rider.id);
+                      if (res.confirmed) onRemoveRider(rider.id);
                     }}
                   >
                     Remove
                   </Button>
-                  <Button variant="quiet" onClick={() => setConfirmRemoveId(null)}>
+                  <Button variant="quiet" onClick={() => setConfirmAction(null)}>
+                    Cancel
+                  </Button>
+                </>
+              )}
+              {hasHostAdmin && confirming === "host" && onTransferHost && (
+                <>
+                  <Button
+                    variant="secondary"
+                    disabled={isBusy}
+                    onClick={() => {
+                      const res = advanceRiderAdminConfirm(confirmAction, "host", rider.id);
+                      setConfirmAction(res.next);
+                      setOpenMenuRiderId(null);
+                      if (res.confirmed) onTransferHost(rider.id);
+                    }}
+                  >
+                    Confirm host
+                  </Button>
+                  <Button variant="quiet" onClick={() => setConfirmAction(null)}>
                     Cancel
                   </Button>
                 </>
@@ -657,7 +725,9 @@ export function RiderList({
                       disabled={isBusy}
                       onClick={() => {
                         setOpenMenuRiderId(null);
-                        onTransferHost(rider.id);
+                        setConfirmAction(
+                          advanceRiderAdminConfirm(confirmAction, "host", rider.id).next,
+                        );
                       }}
                     >
                       Make host
@@ -669,7 +739,9 @@ export function RiderList({
                       disabled={isBusy}
                       onClick={() => {
                         setOpenMenuRiderId(null);
-                        setConfirmRemoveId(rider.id);
+                        setConfirmAction(
+                          advanceRiderAdminConfirm(confirmAction, "remove", rider.id).next,
+                        );
                       }}
                     >
                       Remove

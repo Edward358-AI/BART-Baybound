@@ -12,10 +12,19 @@ vi.mock("next/link", () => ({
 
 vi.mock("@/lib/preferences", () => ({
   usePreferences: () => ({ showToast: vi.fn() }),
+  useClockNowMs: () => 0,
+  useElapsedTickSec: () => 0,
 }));
 
-import { computeMergeDiagramLayout } from "@/components/transit/MergeDiagram";
-import { RiderList, SyncCountdown, SyncStatusBanner } from "@/components/transit/SyncComponents";
+import { computeMergeDiagramLayout, MergeDiagram } from "@/components/transit/MergeDiagram";
+import {
+  advanceRiderAdminConfirm,
+  RiderList,
+  SyncCountdown,
+  SyncStatusBanner,
+} from "@/components/transit/SyncComponents";
+import { RoomSettingsModal } from "@/components/transit/SyncRoomModals";
+import type { UseSyncRoomResult } from "@/lib/use-sync-room";
 import {
   clearStoredSyncSession,
   readStoredSyncSession,
@@ -411,6 +420,149 @@ describe("SYNC_AUDIT regressions (web)", () => {
     expect(html).toContain("Checked in · waiting for train");
     expect(html).not.toContain("On train ·");
     expect(html).not.toContain("On board");
+  });
+
+  it("S-1: RiderList hides upstream nextStationId when pre-departure stopIndex precedes activeLeg.originStopIndex", () => {
+    const itin = makeSampleItinerary(30_600, 30_600);
+    const sess: SyncSession = {
+      ...makeSession("SYNC_OK", "BOARDED", itin),
+      riders: [
+        {
+          id: "r1",
+          label: "Edward",
+          origin: "ROCK",
+          joinedAtMs: 1_000,
+          activeLegIndex: 0,
+          progress: "BOARDED",
+          boardedTripId: "T1",
+          departedLegTripId: null,
+          liveTrainStatus: {
+            tripId: "T1",
+            lineId: "yellow",
+            headsign: "SFO",
+            status: "IN_TRANSIT",
+            nextStationId: "CIVC",
+            etaNextSec: 120,
+            delaySec: 0,
+            stopIndex: 2,
+          },
+        },
+        {
+          id: "r2",
+          label: "Leon",
+          origin: "19TH",
+          joinedAtMs: 1_100,
+          activeLegIndex: 0,
+          progress: "WAITING",
+          boardedTripId: null,
+        },
+      ],
+    };
+    const html = renderToStaticMarkup(<RiderList session={sess} myRiderId="r1" />);
+    expect(html).toContain("Checked in · train on the way");
+    expect(html).not.toContain("Civic Center");
+    expect(html).not.toContain("On train");
+  });
+
+  it("S-1: MergeDiagram keeps Step 1 unstruck when pre-departure boarded rider has departedLegTripId === null", () => {
+    const itin = makeSampleItinerary(30_600, 30_600);
+    itin.riders[0]!.instructions = [
+      "Board Yellow (SFO) at ROCK Platform 2 at 8:30 am",
+      "Exit at EMBR at 8:45 am",
+    ];
+    const html = renderToStaticMarkup(
+      <MergeDiagram
+        itinerary={itin}
+        riderNames={["Edward", "Leon"]}
+        localRiderId="r1"
+        localProgress="BOARDED"
+        localActiveLegIndex={0}
+        localDepartedLegTripId={null}
+      />,
+    );
+    expect(html).toContain("Board Yellow (SFO)");
+    expect(html).not.toContain("✓ Board Yellow");
+  });
+
+  it("S-4: SyncStatusBanner phrases live delay on same train without 'instead of <scheduled>'", () => {
+    const itin = makeSampleItinerary(30_720, 30_600);
+    const sess = makeSession("ADJUSTED", "BOARDED", itin);
+    sess.riders[0]!.progress = "WAITING";
+    sess.riders[0]!.boardedTripId = null;
+    sess.planChanged = false;
+    const html = renderToStaticMarkup(
+      <SyncStatusBanner session={sess} myRiderId="r1" boardInMinutes={8} />,
+    );
+    expect(html).toContain("Running 2 min late");
+    expect(html).not.toContain("instead of");
+  });
+
+  it("S-7: RoomSettingsModal renders pending destination request controls for host while open", () => {
+    const itin = makeSampleItinerary(30_600, 30_600);
+    const sess: SyncSession = {
+      ...makeSession("SYNC_OK", "BOARDED", itin),
+      pendingRequests: [
+        {
+          id: "req-1",
+          riderId: "r2",
+          riderLabel: "Sam",
+          destination: "DBRK",
+          createdAtMs: 5_000,
+          compatible: true,
+          impactSummary: "Same meet train",
+        },
+      ],
+    };
+    const fakeRoom = {
+      roomSettingsOpen: true,
+      setRoomSettingsOpen: vi.fn(),
+      hostBusy: false,
+      suggestBusy: false,
+      leaveBusy: false,
+      hostControlsOpen: false,
+      setHostControlsOpen: vi.fn(),
+      hostDestInput: "EMBR",
+      setHostDestInput: vi.fn(),
+      handleHostSettings: vi.fn(),
+      nexusControlsOpen: false,
+      setNexusControlsOpen: vi.fn(),
+      hostNexusInput: null,
+      setHostNexusInput: vi.fn(),
+      suggestOpen: false,
+      setSuggestOpen: vi.fn(),
+      suggestDest: null,
+      setSuggestDest: vi.fn(),
+      handleSubmitSuggestion: vi.fn(),
+      handleResolveRequest: vi.fn(),
+      handleCancelRequest: vi.fn(),
+      openBufferModal: vi.fn(),
+      confirmEndOpen: false,
+      setConfirmEndOpen: vi.fn(),
+      handleEndSyncForAll: vi.fn(),
+    } as unknown as UseSyncRoomResult;
+    const html = renderToStaticMarkup(
+      <RoomSettingsModal
+        room={fakeRoom}
+        session={sess}
+        destinationLabel="Embarcadero"
+        showHostActions={true}
+        showGuestSuggest={false}
+      />,
+    );
+    expect(html).toContain("Sam suggested Downtown Berkeley");
+    expect(html).toContain("Approve");
+    expect(html).toContain("Decline");
+  });
+
+  it("S-8 (E-4): advanceRiderAdminConfirm requires two steps before transferring host", () => {
+    expect(advanceRiderAdminConfirm(null, "host", "r2")).toEqual({
+      next: { kind: "host", riderId: "r2" },
+      confirmed: false,
+    });
+    expect(advanceRiderAdminConfirm({ kind: "host", riderId: "r2" }, "host", "r2")).toEqual({
+      next: null,
+      confirmed: true,
+    });
   });
 
   it("computeMergeDiagramLayout leaves generous clearance between tracks and right-side text", () => {

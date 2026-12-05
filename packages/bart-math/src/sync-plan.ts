@@ -180,6 +180,11 @@ export function planSyncWithTransferCap(
   const effectiveAnchorStation = (rIdx: number): StationId =>
     lockedByRider[rIdx]?.anchorStop.stationId ?? riders[rIdx]!.origin;
 
+  const lockedServesDestination = (locked: ResolvedLockedTrip | null | undefined): boolean =>
+    Boolean(
+      locked && params.destination && locked.stops.some((s) => s.stationId === params.destination),
+    );
+
   const filterActiveTripsForRider = (rider: NormalizedRider) =>
     rider.excludedTripIds?.length
       ? activeTrips.filter((t) => !rider.excludedTripIds!.includes(t.trip.id))
@@ -767,6 +772,14 @@ export function planSyncWithTransferCap(
 
       // Rider needs a feeder itinerary from rider.origin (or locked anchor) -> nexusId to board `rt` at `meetStop`
       const locked = lockedByRider[rIdx];
+      if (
+        lockedServesDestination(locked) &&
+        rt.route.lineId === locked!.rt.route.lineId &&
+        rt.route.directionId === locked!.rt.route.directionId
+      ) {
+        candidateValid = false;
+        break;
+      }
       if (!params.nexusHint && !locked && params.destination) {
         const endIdx = tailExtraLegs.length > 0 ? destStopIdx : destStopIdx - 1;
         let servesDownstreamOrigin = false;
@@ -1130,6 +1143,15 @@ export function planSyncWithTransferCap(
             ]);
             continue;
           }
+          const isSameLineRedundant = (sub: TripItinerary): boolean => {
+            const firstSub = sub.legs[0];
+            return Boolean(
+              firstSub &&
+                firstSub.lineId === locked.rt.route.lineId &&
+                firstSub.directionId === locked.rt.route.directionId &&
+                locked.stops.some((s) => s.stationId === firstSub.destinationStationId),
+            );
+          };
           const lockedItins: TripItinerary[] = [];
           if (
             maxTransfersPerRider >= 1 &&
@@ -1149,18 +1171,19 @@ export function planSyncWithTransferCap(
               minBusTransferBufferSec: MIN_BUS_TRANSFER_BUFFER_SEC,
             });
             for (const sub of subFromAnchor) {
-              if (sub.legs.length === 0) continue;
+              if (sub.legs.length === 0 || isSameLineRedundant(sub)) continue;
+              const firstSub = sub.legs[0]!;
               const minXfer = getTransferTimeSec(
                 index,
                 locked.anchorStop.platformStopId,
-                sub.legs[0]!.originPlatformStopId,
+                firstSub.originPlatformStopId,
                 locked.rt.route.routeId,
-                sub.legs[0]!.routeId,
+                firstSub.routeId,
                 BUS_XFER_OPTS,
               );
               if (
                 minXfer !== null &&
-                sub.legs[0]!.departureSec - locked.anchorStop.arrivalSec >= minXfer
+                firstSub.departureSec - locked.anchorStop.arrivalSec >= minXfer
               ) {
                 lockedItins.push(sub);
               }
@@ -1206,7 +1229,7 @@ export function planSyncWithTransferCap(
               minBusTransferBufferSec: MIN_BUS_TRANSFER_BUFFER_SEC,
             });
             for (const sub of subTrips) {
-              if (sub.legs.length === 0) continue;
+              if (sub.legs.length === 0 || isSameLineRedundant(sub)) continue;
               const minXfer = getTransferTimeSec(
                 index,
                 lockedLeg.destinationPlatformStopId,

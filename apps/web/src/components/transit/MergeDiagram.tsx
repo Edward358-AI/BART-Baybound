@@ -20,6 +20,7 @@ export interface MergeDiagramProps {
   localRiderId?: string | null;
   localProgress?: RiderProgress;
   localActiveLegIndex?: number;
+  localDepartedLegTripId?: string | null;
   changedFields?: SyncChangedFields;
   changeTriggerKey?: string | number;
   showInstructions?: boolean;
@@ -31,11 +32,15 @@ function resolveInstructionStepState(
   total: number,
   progress: RiderProgress,
   activeLegIndex: number,
+  localDepartedLegTripId?: string | null,
 ): "done" | "current" | "upcoming" | null {
   if (!progress) return null;
   if (progress === "ARRIVED" || progress === "LIKELY_ARRIVED") return "done";
   if (progress === "ARRIVAL_PROMPT") return idx < total - 1 ? "done" : "current";
   if (progress === "BOARDED") {
+    if (localDepartedLegTripId === null) {
+      return idx < activeLegIndex ? "done" : idx === activeLegIndex ? "current" : "upcoming";
+    }
     return idx <= activeLegIndex ? "done" : idx === activeLegIndex + 1 ? "current" : "upcoming";
   }
   if (progress === "WAITING" || progress === "BOARDING_PROMPT" || progress === "ASSUMED_MISSED") {
@@ -70,6 +75,7 @@ export function MergeDiagram({
   localRiderId,
   localProgress,
   localActiveLegIndex = 0,
+  localDepartedLegTripId,
   changedFields,
   changeTriggerKey,
   showInstructions = true,
@@ -349,6 +355,7 @@ export function MergeDiagram({
                   localRider.instructions.length,
                   localProgress,
                   Math.max(0, localActiveLegIndex),
+                  localDepartedLegTripId,
                 );
                 const cls =
                   stepState === "done"

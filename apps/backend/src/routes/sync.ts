@@ -776,17 +776,35 @@ export function createSyncRouter(ctx: V1Context): Router {
         return;
       }
 
-      if (
+      const blockedBySelf =
         existingRider.lastReadyToggleAtMs != null &&
-        now - existingRider.lastReadyToggleAtMs < READY_TOGGLE_COOLDOWN_MS
-      ) {
+        now - existingRider.lastReadyToggleAtMs < READY_TOGGLE_COOLDOWN_MS;
+      const otherCooldownAtMs =
+        requestedReadyMode === "CATCH_NEXT"
+          ? session.riders.reduce<number | null>((latest, r) => {
+              if (
+                r.id !== existingRider.id &&
+                r.lastReadyToggleAtMs != null &&
+                now - r.lastReadyToggleAtMs < READY_TOGGLE_COOLDOWN_MS
+              ) {
+                return latest === null || r.lastReadyToggleAtMs > latest
+                  ? r.lastReadyToggleAtMs
+                  : latest;
+              }
+              return latest;
+            }, null)
+          : null;
+      const cooldownAtMs = blockedBySelf ? existingRider.lastReadyToggleAtMs! : otherCooldownAtMs;
+      if (cooldownAtMs != null) {
         const retryAfterSec = Math.max(
           1,
-          Math.ceil((READY_TOGGLE_COOLDOWN_MS - (now - existingRider.lastReadyToggleAtMs)) / 1000),
+          Math.ceil((READY_TOGGLE_COOLDOWN_MS - (now - cooldownAtMs)) / 1000),
         );
         res.setHeader("Retry-After", String(retryAfterSec));
         res.status(429).json({
-          error: `Wait ${retryAfterSec}s before switching again.`,
+          error: blockedBySelf
+            ? `Wait ${retryAfterSec}s before switching again.`
+            : `Wait ${retryAfterSec}s — another rider just switched trains.`,
           retryAfterSec,
         });
         return;
@@ -1464,6 +1482,7 @@ export function createSyncRouter(ctx: V1Context): Router {
         nexusHint,
         priority,
         padding,
+        lastChangeSummary: overridesRoomSettings ? "Plan updated" : null,
       };
       const updated: SyncSession = {
         ...baseUpdated,

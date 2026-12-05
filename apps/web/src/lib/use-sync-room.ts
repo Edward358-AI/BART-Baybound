@@ -46,6 +46,7 @@ import { MOCK_NOW_SEC, SAMPLE_DATA_ONLY } from "@/lib/sample-mode";
 import {
   diffItineraryFields,
   formatArrivalCountdown,
+  formatBoardingCountdown,
   pickLocalRiderPlan,
 } from "@/lib/sync-perspective";
 import {
@@ -773,21 +774,22 @@ export function useSyncRoom(code: string) {
       };
     }
 
-    if (boardInMinutes === null) return null;
-    const label = displayLegIdx > 0 ? "Transfer in" : "Board in";
+    if (nowSec === null) return null;
+    const fmt = formatBoardingCountdown(activeLeg.departureSec, nowSec, displayLegIdx > 0);
     const prevLeg = displayLegIdx > 0 ? displayRider.legs[displayLegIdx - 1] : undefined;
     const subtitle =
-      displayLegIdx > 0 && prevLeg && nowSec !== null && nowSec < prevLeg.arrivalSec
+      displayLegIdx > 0 && prevLeg && nowSec < prevLeg.arrivalSec
         ? `Get off at ${getStationName(activeLeg.originStationId)} at ${formatClockTime(prevLeg.arrivalSec)} · Board Platform ${activeLeg.originPlatformCode}`
         : `${getStationName(activeLeg.originStationId)}${
             activeLeg.originPlatformCode ? `, Platform ${activeLeg.originPlatformCode}` : ""
           }`;
     return {
-      label,
-      minutes: boardInMinutes,
+      label: fmt.label,
+      minutes: fmt.minutes,
+      ...(fmt.headlineOverride ? { headlineOverride: fmt.headlineOverride } : {}),
       targetTimeSec: activeLeg.departureSec,
       subtitle,
-      titleText: `${label.toLowerCase()} ${boardInMinutes} min`,
+      titleText: fmt.titleText,
     };
   }, [
     activeItinerary,
@@ -968,11 +970,13 @@ export function useSyncRoom(code: string) {
         showToast(patch.isLocked ? "Room locked" : "Room unlocked");
       } else if (patch.nexusHint !== undefined) {
         setNexusControlsOpen(false);
+        setRoomSettingsOpen(false);
         showToast(patch.nexusHint ? "Meeting station updated" : "Meeting station set to auto");
       } else if (patch.priority !== undefined) {
         showToast("Route mode updated");
       } else {
         setHostControlsOpen(false);
+        setRoomSettingsOpen(false);
         showToast("Destination updated");
       }
     } catch (err) {

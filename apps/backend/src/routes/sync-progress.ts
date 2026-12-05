@@ -1,7 +1,9 @@
 import {
+  BOARDING_LEAD_SEC,
   deriveMissedStopRecovery,
   hasLegStartedDeparting,
   QUIET_ARRIVAL_AFTER_SEC,
+  TRANSFER_LEAD_SEC,
   UNDO_WINDOW_MS,
   type TripLeg,
 } from "@tidebound/bart-math";
@@ -208,6 +210,17 @@ export function createSyncProgressRouter(ctx: V1Context): Router {
           res.json({
             session,
             snapshot: buildSnapshotMeta(snapshot, now, snapshot.tripUpdatesUpdatedAtMs),
+          });
+          return;
+        }
+        const leadSec = legIdx > 0 ? TRANSFER_LEAD_SEC : BOARDING_LEAD_SEC;
+        if (
+          riderLeg &&
+          riderLeg.tripId === tripId &&
+          clock.timeSec < riderLeg.departureSec - leadSec
+        ) {
+          res.status(409).json({
+            error: "Train hasn't arrived yet — check in within 10 minutes of departure.",
           });
           return;
         }

@@ -7,6 +7,7 @@ import {
   ARRIVAL_LEAD_SEC,
   BOARDING_LEAD_SEC,
   buildLockedTripsForRiders,
+  deriveRiderLiveTrainStatus,
   evaluateRiderProgressTick,
   URGENT_AUTO_MISS_GRACE_MS,
 } from "./sync-progress";
@@ -550,5 +551,216 @@ describe("Train Sync simulation regressions — Batch 3 (bart-math progress & pr
     );
     expect(res.changed).toBe(true);
     expect(res.next.progress).toBe("WAITING");
+  });
+});
+
+describe("Spec S-2 & S-6 regressions (bart-math)", () => {
+  const staticData = getRealBartStaticData();
+  const index = getTransitIndex(staticData);
+  const serviceDate = findActiveServiceDate(staticData);
+  const eveningSec = 20 * 3600 + 20 * 60;
+
+  it("S-2: does not tell a locked rider whose train already serves destination to alight and wait on the same platform for a later same-line train", () => {
+    const active = getActiveResolvedTrips(index, EMPTY_OVERLAY, serviceDate);
+    const trip1 = active.find((rt) => {
+      if (rt.route.lineId !== "yellow") return false;
+      const s12 = rt.stops.find((s) => s.stationId === "12TH");
+      const s19 = rt.stops.find((s) => s.stationId === "19TH");
+      const wcrk = rt.stops.find((s) => s.stationId === "WCRK");
+      return (
+        s12 &&
+        s19 &&
+        wcrk &&
+        s12.stopIndex < s19.stopIndex &&
+        s19.stopIndex < wcrk.stopIndex &&
+        s12.departureSec >= eveningSec &&
+        s12.departureSec <= eveningSec + 2400
+      );
+    })!;
+    const stop12 = trip1.stops.find((s) => s.stationId === "12TH")!;
+    const stop19 = trip1.stops.find((s) => s.stationId === "19TH")!;
+
+    const itin = planSync(staticData, EMPTY_OVERLAY, {
+      riders: [
+        {
+          id: "r1",
+          origin: "12TH",
+          lockedTrip: { tripId: trip1.trip.id, currentStopIndex: stop12.stopIndex },
+        },
+        {
+          id: "r2",
+          origin: "19TH",
+          // Missed trip1 at 19TH by 2 min so r2 must catch the next Yellow train
+          earliestDepartureSec: stop19.departureSec + 120,
+        },
+      ],
+      destination: "WCRK",
+      serviceDate,
+      timeSec: stop12.departureSec,
+    });
+    expect(itin).not.toBeNull();
+    expect(itin!.kind).toBe("nexus-meet");
+    expect(itin!.meetStationId).toBe("WCRK");
+    const r1Plan = itin!.riders.find((rp) => rp.riderId === "r1")!;
+    expect(r1Plan.legs).toHaveLength(1);
+    expect(r1Plan.legs[0]!.tripId).toBe(trip1.trip.id);
+    expect(r1Plan.legs[0]!.destinationStationId).toBe("WCRK");
+  });
+
+  it("S-6: evaluateRiderProgressTick ignores 30s etaNextSec drift above 90s while signaling <=90s threshold crossing", () => {
+    const active = getActiveResolvedTrips(index, EMPTY_OVERLAY, serviceDate);
+    let targetTripId = "";
+    let evalClockSec = 0;
+    let derivedHigh: ReturnType<typeof deriveRiderLiveTrainStatus> = null;
+    for (const rt of active) {
+      if (rt.stops.length < 6) continue;
+      const midClockSec = rt.stops[1]!.departureSec + 60;
+      const status = deriveRiderLiveTrainStatus(staticData, EMPTY_OVERLAY, rt.trip.id, {
+        serviceDate,
+        timeSec: midClockSec,
+      });
+      if (status && status.status === "IN_TRANSIT" && status.etaNextSec >= 120) {
+        targetTripId = rt.trip.id;
+        evalClockSec = midClockSec;
+        derivedHigh = status;
+        break;
+      }
+    }
+    expect(derivedHigh).not.toBeNull();
+
+    const rt = active.find((t) => t.trip.id === targetTripId)!;
+    const dummyItin = {
+      kind: "same-train" as const,
+      serviceDate,
+      meetStationId: rt.stops[4]!.stationId,
+      sharedTripId: rt.trip.id,
+      sharedLineId: rt.route.lineId,
+      meetTimeSec: rt.stops[4]!.arrivalSec,
+      destination: rt.stops[4]!.stationId,
+      arrivalSpreadSec: 0,
+      totalWaitSec: 0,
+      withinPadding: true,
+      scoreSec: 100,
+      request: {
+        serviceDate,
+        timeSec: evalClockSec,
+        destination: rt.stops[4]!.stationId,
+        padding: { minMinutes: 5, maxMinutes: 8 },
+        maxTransfersPerRider: 2,
+        searchWindowSec: 3600,
+        fareCategory: "clipper" as const,
+        allowRelaxedPadding: true,
+        includeBus: true,
+        riders: [
+          { id: "r1", origin: rt.stops[0]!.stationId, earliestDepartureSec: rt.stops[0]!.departureSec },
+          { id: "r2", origin: rt.stops[1]!.stationId, earliestDepartureSec: rt.stops[1]!.departureSec },
+        ],
+      },
+      riders: [
+        {
+          riderId: "r1",
+          origin: rt.stops[0]!.stationId,
+          departureSec: rt.stops[0]!.departureSec,
+          arrivalAtMeetSec: rt.stops[4]!.arrivalSec,
+          finalArrivalSec: rt.stops[4]!.arrivalSec,
+          meetWaitSec: 0,
+          approachLegs: [],
+          approachTransfers: [],
+          sharedLeg: null,
+          instructions: [],
+          transfers: [],
+          legs: [
+            {
+              tripId: rt.trip.id,
+              routeId: rt.route.routeId,
+              lineId: rt.route.lineId,
+              directionId: rt.route.directionId,
+              headsign: rt.destinationName,
+              originStationId: rt.stops[0]!.stationId,
+              originPlatformCode: rt.stops[0]!.platformCode,
+              originPlatformStopId: rt.stops[0]!.platformStopId,
+              originStopIndex: rt.stops[0]!.stopIndex,
+              destinationStationId: rt.stops[4]!.stationId,
+              destinationPlatformCode: rt.stops[4]!.platformCode,
+              destinationPlatformStopId: rt.stops[4]!.platformStopId,
+              destinationStopIndex: rt.stops[4]!.stopIndex,
+              departureSec: rt.stops[0]!.departureSec,
+              scheduledDepartureSec: rt.stops[0]!.scheduledDepartureSec,
+              departureDelaySec: 0,
+              arrivalSec: rt.stops[4]!.arrivalSec,
+              scheduledArrivalSec: rt.stops[4]!.scheduledArrivalSec,
+              arrivalDelaySec: 0,
+              stopCount: 4,
+              realtime: true,
+            },
+          ],
+        },
+        {
+          riderId: "r2",
+          origin: rt.stops[1]!.stationId,
+          departureSec: rt.stops[1]!.departureSec,
+          arrivalAtMeetSec: rt.stops[4]!.arrivalSec,
+          finalArrivalSec: rt.stops[4]!.arrivalSec,
+          meetWaitSec: 0,
+          approachLegs: [],
+          approachTransfers: [],
+          sharedLeg: null,
+          instructions: [],
+          transfers: [],
+          legs: [],
+        },
+      ],
+    };
+
+    const resNoDrift = evaluateRiderProgressTick(
+      staticData,
+      EMPTY_OVERLAY,
+      dummyItin,
+      {
+        id: "r1",
+        origin: rt.stops[0]!.stationId,
+        activeLegIndex: 0,
+        progress: "BOARDED",
+        boardedTripId: rt.trip.id,
+        departedLegTripId: rt.trip.id,
+        progressUpdatedAtMs: 500_000,
+        liveTrainStatus: { ...derivedHigh!, etaNextSec: derivedHigh!.etaNextSec + 30 },
+      },
+      {
+        clock: { serviceDate, timeSec: evalClockSec },
+        nowMs: 530_000,
+        feedsFresh: true,
+      },
+    );
+    expect(resNoDrift.changed).toBe(false);
+
+    // Crossing the <=90s boundary must still signal changed: true
+    const nearClockSec = evalClockSec + (derivedHigh!.etaNextSec - 60);
+    const derivedNear = deriveRiderLiveTrainStatus(staticData, EMPTY_OVERLAY, rt.trip.id, {
+      serviceDate,
+      timeSec: nearClockSec,
+    })!;
+    expect(derivedNear.etaNextSec).toBeLessThanOrEqual(90);
+    const resCrossing = evaluateRiderProgressTick(
+      staticData,
+      EMPTY_OVERLAY,
+      dummyItin,
+      {
+        id: "r1",
+        origin: rt.stops[0]!.stationId,
+        activeLegIndex: 0,
+        progress: "BOARDED",
+        boardedTripId: rt.trip.id,
+        departedLegTripId: rt.trip.id,
+        progressUpdatedAtMs: 500_000,
+        liveTrainStatus: { ...derivedNear, etaNextSec: 100 },
+      },
+      {
+        clock: { serviceDate, timeSec: nearClockSec },
+        nowMs: 600_000,
+        feedsFresh: true,
+      },
+    );
+    expect(resCrossing.changed).toBe(true);
   });
 });
