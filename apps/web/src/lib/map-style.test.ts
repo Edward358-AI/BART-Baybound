@@ -958,3 +958,68 @@ describe("resolveMapTrains", () => {
     expect(resolveMapTrains([baseTrain], null, false)).toEqual([baseTrain]);
   });
 });
+
+describe("buildTrainsGeoJson overlapping train fan-out", () => {
+  const trainA: TrackedTrain = {
+    tripId: "trip-a",
+    routeId: "R",
+    lineId: "RED",
+    directionId: 0,
+    headsign: "Richmond",
+    lat: 37.616,
+    lng: -122.392,
+    bearingDeg: 90,
+    status: "IN_TRANSIT",
+    previousStationId: "SBRN",
+    nextStationId: "SFIA",
+    nextPlatformStopId: "SFIA_1",
+    nextPlatformCode: "1",
+    progress: 0.9,
+    delaySec: 0,
+    etaNextSec: 60,
+    realtime: true,
+    approximate: true,
+    upcomingStops: [],
+  };
+
+  it("offsets and angles the second train when two same-direction trains overlap", () => {
+    const trainB: TrackedTrain = {
+      ...trainA,
+      tripId: "trip-b",
+      lineId: "YELLOW",
+      headsign: "Antioch",
+    };
+    const fc = buildTrainsGeoJson("dark", {
+      trains: [trainA, trainB],
+      activeLineIds: [],
+      selectedTripId: null,
+      followedTripId: null,
+    });
+    expect(fc.features).toHaveLength(2);
+    const [fA, fB] = fc.features;
+    expect(fA!.properties.bearing).toBe(90);
+    expect(fB!.properties.bearing).not.toBe(90);
+    expect(fB!.properties.iconOffset).not.toEqual(fA!.properties.iconOffset);
+  });
+
+  it("does not fan out opposite-direction trains or trains at different locations", () => {
+    const opposite: TrackedTrain = {
+      ...trainA,
+      tripId: "trip-opp",
+      bearingDeg: 270,
+    };
+    const farAway: TrackedTrain = {
+      ...trainA,
+      tripId: "trip-far",
+      lat: 37.78,
+      lng: -122.41,
+    };
+    const fc = buildTrainsGeoJson("dark", {
+      trains: [trainA, opposite, farAway],
+      activeLineIds: [],
+      selectedTripId: null,
+      followedTripId: null,
+    });
+    expect(fc.features.map((f) => f.properties.bearing)).toEqual([90, 270, 90]);
+  });
+});

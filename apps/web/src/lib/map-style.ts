@@ -443,6 +443,48 @@ export function resolveMapTap<T>({
   return { kind: "empty" };
 }
 
+const STACK_OVERLAP_DEG = 0.00025;
+const STACK_HEADING_DEG = 45;
+
+function angularDiffDeg(a: number, b: number): number {
+  const diff = Math.abs(a - b) % 360;
+  return diff > 180 ? 360 - diff : diff;
+}
+
+function computeTrainStackOffsets(
+  trains: readonly TrackedTrain[],
+): Map<string, { angleDelta: number; iconOffset: [number, number] }> {
+  const sorted = [...trains].sort((a, b) => a.tripId.localeCompare(b.tripId));
+  const placed: Array<{ train: TrackedTrain; count: number }> = [];
+  const result = new Map<string, { angleDelta: number; iconOffset: [number, number] }>();
+
+  for (const train of sorted) {
+    const match = placed.find(
+      (entry) =>
+        Math.abs(entry.train.lat - train.lat) <= STACK_OVERLAP_DEG &&
+        Math.abs(entry.train.lng - train.lng) <= STACK_OVERLAP_DEG &&
+        angularDiffDeg(entry.train.bearingDeg, train.bearingDeg) <= STACK_HEADING_DEG,
+    );
+
+    if (!match) {
+      placed.push({ train, count: 1 });
+      result.set(train.tripId, { angleDelta: 0, iconOffset: [TRAIN_LANE_OFFSET, 0] });
+      continue;
+    }
+
+    const rank = match.count;
+    match.count += 1;
+    const side = rank % 2 === 1 ? 1 : -1;
+    const tier = Math.ceil(rank / 2);
+    result.set(train.tripId, {
+      angleDelta: side * 18 * tier,
+      iconOffset: [TRAIN_LANE_OFFSET + side * 7 * tier, -5 * tier],
+    });
+  }
+
+  return result;
+}
+
 export function buildTrainsGeoJson(
   theme: ResolvedTheme,
   { trains, activeLineIds, selectedTripId, followedTripId, syncHighlight }: MapOverlayState,
@@ -451,18 +493,25 @@ export function buildTrainsGeoJson(
   const syncTrainByTrip = new Map(syncHighlight?.trains.map((e) => [e.tripId, e]) ?? []);
   const syncTripSet = syncTrainByTrip.size > 0 ? new Set(syncTrainByTrip.keys()) : undefined;
   const syncPalette = SYNC_HIGHLIGHT_COLORS[theme];
-  const trainFeatures = visibleTrains(trains, activeLineIds, syncTripSet).map((train) => {
+  const shown = visibleTrains(trains, activeLineIds, syncTripSet);
+  const stackOffsets = computeTrainStackOffsets(shown);
+  const trainFeatures = shown.map((train) => {
     const selected = train.tripId === selectedTripId;
     const syncEntry = syncTrainByTrip.get(train.tripId);
     const syncColor = syncEntry ? syncPalette[syncEntry.role] : null;
     const held = trainHeldText(train);
     const delay = held ?? trainDelayText(train);
     const delayTier = held ? (3 as const) : trainDelayTier(train);
+    const stack = stackOffsets.get(train.tripId) ?? {
+      angleDelta: 0,
+      iconOffset: [TRAIN_LANE_OFFSET, 0] as [number, number],
+    };
     return {
       type: "Feature" as const,
       properties: {
         tripId: train.tripId,
-        bearing: train.bearingDeg,
+        bearing: train.bearingDeg + stack.angleDelta,
+        iconOffset: stack.iconOffset,
         // The selected, followed, and active-sync trains draw in a layer above the rest.
         top: selected || train.tripId === followedTripId || Boolean(syncEntry),
         icon: trainIconId(
@@ -580,7 +629,7 @@ export function buildMapStyle(
       TRAIN_SIZE_ZOOMS[1],
       TRAIN_SIZES[1],
     ],
-    "icon-offset": [TRAIN_LANE_OFFSET, 0],
+    "icon-offset": ["get", "iconOffset"],
     // Never hide a train to make room: a missing train is worse than a crowded map.
     "icon-allow-overlap": true,
     "icon-ignore-placement": true,
@@ -837,7 +886,7 @@ export function buildMapStyle(
           TRAIN_SIZE_ZOOMS[1],
           TRAIN_SIZES[1],
         ],
-        "icon-offset": [TRAIN_LANE_OFFSET, 0],
+        "icon-offset": ["get", "iconOffset"],
         "icon-allow-overlap": true,
         "icon-ignore-placement": true,
       },
