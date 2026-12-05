@@ -47,9 +47,13 @@ import {
   trainHeldText,
 } from "@/lib/map-disruptions";
 import {
+  DEFAULT_OFFLINE_MAP_BYTES,
   formatOfflineMapStatusLabel,
+  getOfflineMapDownloadState,
   getOfflineMapStatus,
   onOfflineMapChange,
+  subscribeOfflineMapDownload,
+  type OfflineMapDownloadState,
   type OfflineMapStatus,
 } from "@/lib/offline-map";
 import { readStoredSyncSession, writeStoredSyncSession } from "@/lib/offline-store";
@@ -146,6 +150,9 @@ export function MapView() {
     bytes: null,
     backend: null,
   });
+  const [offlineDownload, setOfflineDownload] = useState<OfflineMapDownloadState>(() =>
+    getOfflineMapDownloadState(),
+  );
 
   useEffect(() => {
     let active = true;
@@ -155,10 +162,15 @@ export function MapView() {
       });
     };
     refreshStatus();
-    const unsub = onOfflineMapChange(refreshStatus);
+    setOfflineDownload(getOfflineMapDownloadState());
+    const unsubStatus = onOfflineMapChange(refreshStatus);
+    const unsubDownload = subscribeOfflineMapDownload((next) => {
+      if (active) setOfflineDownload(next);
+    });
     return () => {
       active = false;
-      unsub();
+      unsubStatus();
+      unsubDownload();
     };
   }, []);
 
@@ -1173,7 +1185,7 @@ export function MapView() {
 
         <div className={styles.panelLegal}>
           <p className="type-small tnum" style={{ margin: 0, color: "var(--text-2)" }}>
-            {formatOfflineMapStatusLabel(offlineStatus)}
+            {formatOfflineMapStatusLabel(offlineStatus, DEFAULT_OFFLINE_MAP_BYTES, offlineDownload)}
             {" · "}
             <Link href="/settings#settings-offline-heading" className="hairline-link">
               Settings

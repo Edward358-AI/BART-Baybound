@@ -25,11 +25,19 @@ function createMockCacheStorage(initial: Record<string, Record<string, Response>
       return {
         async match(req: Request | string) {
           const key = typeof req === "string" ? req : req.url;
-          return map!.get(key);
+          const res = map!.get(key);
+          return res ? res.clone() : undefined;
         },
         async put(req: Request | string, res: Response) {
           const key = typeof req === "string" ? req : req.url;
           map!.set(key, res);
+        },
+        async keys() {
+          return [...map!.keys()];
+        },
+        async delete(req: Request | string) {
+          const key = typeof req === "string" ? req : req.url;
+          return map!.delete(key);
         },
       };
     },
@@ -40,6 +48,13 @@ function createMockCacheStorage(initial: Record<string, Record<string, Response>
       return stores.delete(name);
     },
   };
+}
+
+function makeFakePmtilesBytes(size = 256, version = 3): Uint8Array<ArrayBuffer> {
+  const bytes = new Uint8Array(new ArrayBuffer(Math.max(127, size)));
+  bytes.set([0x50, 0x4d, 0x54, 0x69, 0x6c, 0x65, 0x73, version], 0);
+  // Version/cluster/offset fields can stay 0; PMTiles.getHeader parses 127 bytes starting with "PMTiles"
+  return bytes;
 }
 
 function loadServiceWorker({
@@ -57,6 +72,7 @@ function loadServiceWorker({
     url: string;
     focus?: () => Promise<unknown>;
     navigate?: (url: string) => Promise<unknown>;
+    postMessage?: (data: unknown) => void;
   }>;
 }) {
   const listeners = new Map<string, Array<(event: unknown) => void>>();
@@ -68,6 +84,15 @@ function loadServiceWorker({
   const openWindow = vi.fn().mockResolvedValue(undefined);
   const setAppBadge = vi.fn().mockResolvedValue(undefined);
   const clearAppBadge = vi.fn().mockResolvedValue(undefined);
+  const broadcastMessages: Array<{ channel: string; data: unknown }> = [];
+
+  class MockBroadcastChannel {
+    constructor(public readonly name: string) {}
+    postMessage(data: unknown) {
+      broadcastMessages.push({ channel: this.name, data });
+    }
+    close() {}
+  }
 
   const devParam = dev ? "&dev=1" : "";
   const selfObj = {
@@ -93,6 +118,9 @@ function loadServiceWorker({
     URL,
     Response,
     Headers,
+    Blob,
+    Uint8Array,
+    BroadcastChannel: MockBroadcastChannel,
     AbortController,
     setTimeout,
     clearTimeout,
@@ -165,6 +193,47 @@ function loadServiceWorker({
     return { close };
   }
 
+  async function dispatchBackgroundFetch(
+    type:
+      | "backgroundfetchsuccess"
+      | "backgroundfetchfail"
+      | "backgroundfetchabort"
+      | "backgroundfetchclick",
+    registration: {
+      id?: string;
+      failureReason?: string;
+      matchAll?: () => Promise<Array<{ responseReady: Promise<Response> }>>;
+    },
+  ) {
+    const updateUI = vi.fn().mockResolvedValue(undefined);
+    const promises: Promise<unknown>[] = [];
+    for (const cb of listeners.get(type) ?? []) {
+      cb({
+        registration,
+        updateUI,
+        waitUntil(p: Promise<unknown>) {
+          promises.push(p);
+        },
+      });
+    }
+    await Promise.all(promises);
+    return { updateUI };
+  }
+
+  async function dispatchMessage(data: unknown, sourcePostMessage?: (msg: unknown) => void) {
+    const promises: Promise<unknown>[] = [];
+    for (const cb of listeners.get("message") ?? []) {
+      cb({
+        data,
+        source: sourcePostMessage ? { postMessage: sourcePostMessage } : undefined,
+        waitUntil(p: Promise<unknown>) {
+          promises.push(p);
+        },
+      });
+    }
+    await Promise.all(promises);
+  }
+
   return {
     cacheStorage,
     skipWaiting,
@@ -174,10 +243,13 @@ function loadServiceWorker({
     openWindow,
     setAppBadge,
     clearAppBadge,
+    broadcastMessages,
     dispatchLifecycle,
     dispatchFetch,
     dispatchPush,
     dispatchNotificationClick,
+    dispatchBackgroundFetch,
+    dispatchMessage,
   };
 }
 
@@ -483,5 +555,321 @@ describe("service worker (public/sw.js)", () => {
       "Dev push",
       expect.objectContaining({ body: "Ready" }),
     );
+  });
+
+  it("preserves both offline-map-v1 and offline-map-parts-v1 during activate cleanup", async () => {
+    const sw = loadServiceWorker({
+      version: "v2",
+      initialCaches: {
+        "tidebound-v1": {},
+        "tidebound-v2": {},
+        "offline-map-v1": {},
+        "offline-map-parts-v1": {},
+      },
+      fetchImpl: async () => new Response("ok", { status: 200 }),
+    });
+
+    await sw.dispatchLifecycle("activate");
+    expect(sw.cacheStorage.stores.has("tidebound-v1")).toBe(false);
+    expect(sw.cacheStorage.stores.has("tidebound-v2")).toBe(true);
+    expect(sw.cacheStorage.stores.has("offline-map-v1")).toBe(true);
+    expect(sw.cacheStorage.stores.has("offline-map-parts-v1")).toBe(true);
+  });
+
+  it("commits validated PMTiles on backgroundfetchsuccess, removes parts cache, and broadcasts saved state", async () => {
+    const clientPostMessage = vi.fn();
+    const pmtilesBytes = makeFakePmtilesBytes(512, 3);
+    const sw = loadServiceWorker({
+      initialCaches: {
+        "offline-map-parts-v1": { "/offline/__parts_meta__": new Response("{}") },
+      },
+      fetchImpl: async () => new Response("ok"),
+      clientsList: [{ url: "https://tidebound.org/map", postMessage: clientPostMessage }],
+    });
+
+    const { updateUI } = await sw.dispatchBackgroundFetch("backgroundfetchsuccess", {
+      id: "tidebound-offline-map-v1",
+      matchAll: async () => [
+        {
+          responseReady: Promise.resolve(
+            new Response(new Uint8Array(pmtilesBytes), {
+              status: 200,
+              headers: { "content-length": String(pmtilesBytes.byteLength) },
+            }),
+          ),
+        },
+      ],
+    });
+
+    expect(updateUI).toHaveBeenCalledWith({ title: "Offline map saved" });
+    const storedMap = sw.cacheStorage.stores.get("offline-map-v1");
+    expect(storedMap?.has("/offline/bay-area-offline.pmtiles")).toBe(true);
+    expect(sw.cacheStorage.stores.has("offline-map-parts-v1")).toBe(false);
+    expect(clientPostMessage).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: "OFFLINE_MAP_STATE",
+        phase: "saved",
+        bytes: pmtilesBytes.byteLength,
+        mode: "background-fetch",
+      }),
+    );
+    expect(
+      sw.broadcastMessages.some(
+        (m) =>
+          m.channel === "tidebound-offline-map" &&
+          (m.data as { phase?: string }).phase === "saved",
+      ),
+    ).toBe(true);
+  });
+
+  it("rejects truncated or non-PMTiles payloads on backgroundfetchsuccess without saving", async () => {
+    const clientPostMessage = vi.fn();
+    const sw = loadServiceWorker({
+      fetchImpl: async () => new Response("ok"),
+      clientsList: [{ url: "https://tidebound.org/settings", postMessage: clientPostMessage }],
+    });
+
+    // Wrong size vs content-length
+    const validBytes = makeFakePmtilesBytes(256, 3);
+    const { updateUI: ui1 } = await sw.dispatchBackgroundFetch("backgroundfetchsuccess", {
+      id: "tidebound-offline-map-v1",
+      matchAll: async () => [
+        {
+          responseReady: Promise.resolve(
+            new Response(new Uint8Array(validBytes), {
+              status: 200,
+              headers: { "content-length": "9999" },
+            }),
+          ),
+        },
+      ],
+    });
+    expect(ui1).toHaveBeenCalledWith({ title: "Offline map download failed" });
+    expect(sw.cacheStorage.stores.get("offline-map-v1")?.has("/offline/bay-area-offline.pmtiles")).toBeFalsy();
+    expect(clientPostMessage).toHaveBeenCalledWith(
+      expect.objectContaining({ type: "OFFLINE_MAP_STATE", phase: "error" }),
+    );
+
+    // Non-PMTiles HTML response
+    await sw.dispatchBackgroundFetch("backgroundfetchsuccess", {
+      id: "tidebound-offline-map-v1",
+      matchAll: async () => [
+        {
+          responseReady: Promise.resolve(
+            new Response("<html>bad gateway</html>".repeat(10), { status: 200 }),
+          ),
+        },
+      ],
+    });
+    expect(sw.cacheStorage.stores.get("offline-map-v1")?.has("/offline/bay-area-offline.pmtiles")).toBeFalsy();
+  });
+
+  it("handles backgroundfetchfail, backgroundfetchabort, and backgroundfetchclick cleanly", async () => {
+    const focusExisting = vi.fn().mockResolvedValue(undefined);
+    const navigateExisting = vi.fn().mockResolvedValue(undefined);
+    const clientPostMessage = vi.fn();
+
+    const sw = loadServiceWorker({
+      initialCaches: {
+        "offline-map-parts-v1": { "/offline/__part__/0": new Response("part") },
+      },
+      fetchImpl: async () => new Response("ok"),
+      clientsList: [
+        {
+          url: "https://tidebound.org/map",
+          focus: focusExisting,
+          navigate: navigateExisting,
+          postMessage: clientPostMessage,
+        },
+      ],
+    });
+
+    const { updateUI: failUi } = await sw.dispatchBackgroundFetch("backgroundfetchfail", {
+      id: "tidebound-offline-map-v1",
+      failureReason: "quota-exceeded",
+    });
+    expect(failUi).toHaveBeenCalledWith({ title: "Offline map download failed" });
+    expect(clientPostMessage).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: "OFFLINE_MAP_STATE",
+        phase: "error",
+        error: expect.stringMatching(/storage/i),
+      }),
+    );
+
+    await sw.dispatchBackgroundFetch("backgroundfetchabort", {
+      id: "tidebound-offline-map-v1",
+    });
+    expect(sw.cacheStorage.stores.has("offline-map-parts-v1")).toBe(false);
+    expect(clientPostMessage).toHaveBeenCalledWith(
+      expect.objectContaining({ type: "OFFLINE_MAP_STATE", phase: "idle" }),
+    );
+
+    await sw.dispatchBackgroundFetch("backgroundfetchclick", {
+      id: "tidebound-offline-map-v1",
+    });
+    expect(navigateExisting).toHaveBeenCalledWith(
+      "https://tidebound.org/settings#settings-offline-heading",
+    );
+    expect(focusExisting).toHaveBeenCalledTimes(1);
+  });
+
+  it("downloads in resumable 206 Range chunks via SW message, recovers partial progress, restarts on ETag change, and handles cancel/status", async () => {
+    const fullBytes = makeFakePmtilesBytes(9_000_000, 3); // > 2 x 4MB chunks
+    const chunkSize = 4 * 1024 * 1024;
+    let currentEtag = '"etag-v1"';
+    const rangeRequests: string[] = [];
+
+    // Pre-seed chunk 0 in offline-map-parts-v1 to test resuming from offset 4MB
+    const chunk0 = fullBytes.slice(0, chunkSize);
+    const sw = loadServiceWorker({
+      initialCaches: {
+        "offline-map-parts-v1": {
+          "/offline/__parts_meta__": new Response(
+            JSON.stringify({
+              url: "https://tidebound.org/map/bay-area-offline.pmtiles",
+              totalBytes: fullBytes.byteLength,
+              etag: '"etag-v1"',
+              lastModified: null,
+              chunkCount: 1,
+              loadedBytes: chunk0.byteLength,
+              updatedAt: Date.now(),
+            }),
+          ),
+          "/offline/__part__/0": new Response(chunk0, { status: 200 }),
+        },
+      },
+      fetchImpl: async (_input, init) => {
+        const rangeHeader = new Headers(init?.headers).get("range") ?? "";
+        rangeRequests.push(rangeHeader);
+        const match = /^bytes=(\d+)-(\d+)$/.exec(rangeHeader);
+        if (!match) {
+          return new Response(fullBytes, {
+            status: 200,
+            headers: {
+              "content-length": String(fullBytes.byteLength),
+              etag: currentEtag,
+            },
+          });
+        }
+        const start = Number(match[1]);
+        const end = Math.min(fullBytes.byteLength - 1, Number(match[2]));
+        const slice = fullBytes.slice(start, end + 1);
+        return new Response(slice, {
+          status: 206,
+          headers: {
+            "content-length": String(slice.byteLength),
+            "content-range": `bytes ${start}-${end}/${fullBytes.byteLength}`,
+            etag: currentEtag,
+          },
+        });
+      },
+    });
+
+    const sourcePost = vi.fn();
+    await sw.dispatchMessage({ type: "OFFLINE_MAP_STATUS" }, sourcePost);
+    expect(sourcePost).toHaveBeenCalledWith(
+      expect.objectContaining({ type: "OFFLINE_MAP_STATE", phase: "sw-idle" }),
+    );
+
+    await sw.dispatchMessage({
+      type: "OFFLINE_MAP_START",
+      url: "https://tidebound.org/map/bay-area-offline.pmtiles",
+      expectedBytes: fullBytes.byteLength,
+      resume: true,
+    });
+
+    // First range request should resume at chunkSize rather than 0
+    expect(rangeRequests[0]).toMatch(new RegExp(`^bytes=${chunkSize}-`));
+    const saved = await sw.cacheStorage.stores
+      .get("offline-map-v1")
+      ?.get("/offline/bay-area-offline.pmtiles")
+      ?.arrayBuffer();
+    expect(saved?.byteLength).toBe(fullBytes.byteLength);
+    expect(sw.cacheStorage.stores.has("offline-map-parts-v1")).toBe(false);
+
+    // ETag change should restart cleanly from byte 0
+    rangeRequests.length = 0;
+    currentEtag = '"etag-v2"';
+    const sw2 = loadServiceWorker({
+      initialCaches: {
+        "offline-map-parts-v1": {
+          "/offline/__parts_meta__": new Response(
+            JSON.stringify({
+              url: "https://tidebound.org/map/bay-area-offline.pmtiles",
+              totalBytes: fullBytes.byteLength,
+              etag: '"etag-v1"',
+              lastModified: null,
+              chunkCount: 1,
+              loadedBytes: chunk0.byteLength,
+              updatedAt: Date.now(),
+            }),
+          ),
+          "/offline/__part__/0": new Response(chunk0, { status: 200 }),
+        },
+      },
+      fetchImpl: async (_input, init) => {
+        const rangeHeader = new Headers(init?.headers).get("range") ?? "";
+        rangeRequests.push(rangeHeader);
+        const match = /^bytes=(\d+)-(\d+)$/.exec(rangeHeader);
+        const start = match ? Number(match[1]) : 0;
+        const end = match ? Math.min(fullBytes.byteLength - 1, Number(match[2])) : fullBytes.byteLength - 1;
+        const slice = fullBytes.slice(start, end + 1);
+        return new Response(slice, {
+          status: 206,
+          headers: {
+            "content-length": String(slice.byteLength),
+            "content-range": `bytes ${start}-${end}/${fullBytes.byteLength}`,
+            etag: currentEtag,
+          },
+        });
+      },
+    });
+
+    await sw2.dispatchMessage({
+      type: "OFFLINE_MAP_START",
+      url: "https://tidebound.org/map/bay-area-offline.pmtiles",
+      expectedBytes: fullBytes.byteLength,
+      resume: true,
+    });
+    expect(rangeRequests[0]).toMatch(new RegExp(`^bytes=${chunkSize}-`));
+    expect(rangeRequests[1]).toMatch(/^bytes=0-/);
+    const saved2 = await sw2.cacheStorage.stores
+      .get("offline-map-v1")
+      ?.get("/offline/bay-area-offline.pmtiles")
+      ?.arrayBuffer();
+    expect(saved2?.byteLength).toBe(fullBytes.byteLength);
+
+    // Cancel aborts active SW download and removes parts cache
+    let resolvePendingFetch: ((res: Response) => void) | null = null;
+    const sw3 = loadServiceWorker({
+      fetchImpl: (_input, init) =>
+        new Promise<Response>((resolve, reject) => {
+          resolvePendingFetch = resolve;
+          init?.signal?.addEventListener("abort", () => {
+            reject(new DOMException("Aborted", "AbortError"));
+          });
+        }),
+    });
+    const startPromise = sw3.dispatchMessage({
+      type: "OFFLINE_MAP_START",
+      url: "https://tidebound.org/map/bay-area-offline.pmtiles",
+      expectedBytes: 512,
+    });
+    await new Promise((r) => setTimeout(r, 10));
+    expect(resolvePendingFetch).not.toBeNull();
+
+    const statusPost = vi.fn();
+    await sw3.dispatchMessage({ type: "OFFLINE_MAP_STATUS" }, statusPost);
+    expect(statusPost).toHaveBeenCalledWith(
+      expect.objectContaining({ type: "OFFLINE_MAP_STATE", phase: "downloading", mode: "sw" }),
+    );
+
+    await sw3.dispatchMessage({ type: "OFFLINE_MAP_CANCEL" });
+    await startPromise;
+    expect(sw3.cacheStorage.stores.has("offline-map-parts-v1")).toBe(false);
+    expect(
+      sw3.broadcastMessages.some((m) => (m.data as { phase?: string }).phase === "idle"),
+    ).toBe(true);
   });
 });

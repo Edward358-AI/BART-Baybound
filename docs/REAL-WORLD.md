@@ -179,6 +179,13 @@ See [`OFFLINE.md`](OFFLINE.md).
   - Save it, then ride somewhere with no signal.
   - Pass if the streets around BART still draw, and the BART lines and trains draw wherever
     the saved map doesn't cover.
+- [ ] **Offline map background download & sleep/reload recovery** 🏠
+  - Android Chrome / PWA: start saving the offline map on `/settings`, lock the phone or close
+    the app, wait until OS notification finishes, and verify `/map` works offline.
+  - iOS Safari / Home Screen PWA: start saving on `/settings`, switch to `/map` (confirm progress
+    keeps running in the legal bar and finishes cleanly), and also lock the phone / reload
+    mid-download (confirm progress resumes cleanly without restarting from 0% or saving a corrupt
+    file).
 
 ## Train Sync live check-ins (`T-52`, `T-53`)
 

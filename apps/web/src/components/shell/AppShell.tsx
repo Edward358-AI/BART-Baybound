@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 
 import { AdvisoryBar } from "./AdvisoryBar";
 import { AppBadgeSync } from "./AppBadgeSync";
+import { OfflineMapMonitor } from "./OfflineMapMonitor";
 import { PreviewBar } from "./PreviewBar";
 import { ScrollStateMonitor } from "./ScrollStateMonitor";
 import { StopAlarmMonitor } from "./StopAlarmMonitor";
@@ -34,6 +35,7 @@ export function AppShell({ children, hideFooter = false }: AppShellProps) {
       <PreviewBar />
       <AdvisoryBar />
       <AppBadgeSync />
+      <OfflineMapMonitor />
       <ScrollStateMonitor />
       <StopAlarmMonitor />
       <Header />

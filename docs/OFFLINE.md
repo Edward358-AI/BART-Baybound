@@ -236,6 +236,25 @@ MapLibre stretches zoom-14 tiles when the rider zooms in further, so streets sta
   builder finds works on iPhone Safari. Drawing the map must not read the whole file into
   memory.
 
+**Background & resumable downloading (`offline-map.ts` + `sw.js`)**
+
+- Download state lives in a module-level singleton in `apps/web/src/lib/offline-map.ts` with a
+  global `<OfflineMapMonitor />` in `AppShell`, so switching off `/settings` (e.g., to `/map` or
+  `/departures`) never aborts or hides progress, and a completion toast still fires when saved.
+- **Tier 1 — Background Fetch (`registration.backgroundFetch`)** on Chromium / Android Chrome PWAs:
+  delegates the transfer to the OS via `sw.js` (`backgroundfetchsuccess` / `fail` / `abort` /
+  `click`) so the download completes even if the user locks their phone or closes the app, and
+  re-attaches live progress automatically on reload.
+- **Tier 2 & 3 — Resumable Service Worker / page 4 MB HTTP `Range` chunks** on Safari, Firefox,
+  or environments without Background Fetch: runs in `sw.js` (`OFFLINE_MAP_START`, surviving route
+  reloads) with a page-level fallback, persisting finished chunks in `offline-map-parts-v1` with
+  `ETag` / `Last-Modified` validation, exponential-backoff retries, `visibilitychange` / `online`
+  auto-resume after phone sleep, and clean `Paused (X%)` recovery or >24 h stale cleanup on
+  cold reload.
+- **Integrity & quota checks:** verifies `navigator.storage.estimate()` before starting, checks
+  byte length against `content-length` / `content-range`, and validates both the `"PMTiles"` magic
+  bytes and `PMTiles.getHeader()` before committing atomically to `offline-map-v1`.
+
 **Drawing the map from it**
 
 - **Tile by tile:** ask the online file first, and use the saved file when that fails. Both

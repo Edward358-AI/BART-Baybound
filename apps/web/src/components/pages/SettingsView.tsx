@@ -10,14 +10,19 @@ import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { allStations } from "@/lib/bart-static";
 import { SAMPLE_DATA_ONLY } from "@/lib/mock-data";
 import {
+  cancelOfflineMapDownload,
   DEFAULT_OFFLINE_MAP_BYTES,
   fetchOfflineMapSize,
   formatMb,
+  getOfflineMapDownloadState,
   getOfflineMapStatus,
   isIosSafariNotStandalone,
   onOfflineMapChange,
+  reconcileOfflineMapDownload,
   removeOfflineMap,
-  saveOfflineMap,
+  startOfflineMapDownload,
+  subscribeOfflineMapDownload,
+  type OfflineMapDownloadState,
   type OfflineMapStatus,
 } from "@/lib/offline-map";
 import { applyResolvedTheme, usePreferences } from "@/lib/preferences";
@@ -149,18 +154,17 @@ export function SettingsView() {
     null,
   );
 
-  // Offline street map state
+  // Offline street map state (backed by singleton manager so downloads survive navigation/sleep)
   const [offlineStatus, setOfflineStatus] = useState<OfflineMapStatus>({
     saved: false,
     bytes: null,
     backend: null,
   });
   const [offlineSizeBytes, setOfflineSizeBytes] = useState(DEFAULT_OFFLINE_MAP_BYTES);
-  const [savingOfflineMap, setSavingOfflineMap] = useState(false);
-  const [saveProgressPct, setSaveProgressPct] = useState(0);
-  const [offlineMapError, setOfflineMapError] = useState<string | null>(null);
+  const [downloadState, setDownloadState] = useState<OfflineMapDownloadState>(() =>
+    getOfflineMapDownloadState(),
+  );
   const [iosSafariHint, setIosSafariHint] = useState(false);
-  const saveMapAbortRef = useRef<AbortController | null>(null);
   const mountedRef = useRef(true);
 
   useEffect(() => {
@@ -192,15 +196,23 @@ export function SettingsView() {
       });
     };
     refreshMapStatus();
+    setDownloadState(getOfflineMapDownloadState());
+    void reconcileOfflineMapDownload().then((st) => {
+      if (active) setDownloadState(st);
+    });
     const ac = new AbortController();
     void fetchOfflineMapSize(ac.signal).then((bytes) => {
       if (active) setOfflineSizeBytes(bytes);
     });
-    const unsub = onOfflineMapChange(refreshMapStatus);
+    const unsubStatus = onOfflineMapChange(refreshMapStatus);
+    const unsubDownload = subscribeOfflineMapDownload((next) => {
+      if (active) setDownloadState(next);
+    });
     return () => {
       active = false;
       ac.abort();
-      unsub();
+      unsubStatus();
+      unsubDownload();
     };
   }, []);
 
@@ -370,52 +382,15 @@ export function SettingsView() {
     setThemeMode(next);
   };
 
-  const handleSaveOfflineMap = async () => {
-    saveMapAbortRef.current?.abort();
-    const ac = new AbortController();
-    saveMapAbortRef.current = ac;
-    setSavingOfflineMap(true);
-    setSaveProgressPct(0);
-    setOfflineMapError(null);
-    try {
-      const { bytes, backend } = await saveOfflineMap({
-        signal: ac.signal,
-        onProgress: (loaded, total) => {
-          if (saveMapAbortRef.current === ac) {
-            setSaveProgressPct(Math.min(100, Math.round((loaded / Math.max(1, total)) * 100)));
-          }
-        },
-      });
-      if (saveMapAbortRef.current === ac && mountedRef.current) {
-        setOfflineStatus({ saved: true, bytes, backend });
-        showToast("Offline map saved");
-      }
-    } catch (err) {
-      if (
-        saveMapAbortRef.current === ac &&
-        mountedRef.current &&
-        !(err instanceof Error && err.name === "AbortError")
-      ) {
-        setOfflineMapError(err instanceof Error ? err.message : "Could not save offline map.");
-      }
-    } finally {
-      if (saveMapAbortRef.current === ac) {
-        if (mountedRef.current) {
-          setSavingOfflineMap(false);
-        }
-        saveMapAbortRef.current = null;
-      }
-    }
+  const handleSaveOfflineMap = (resume = true) => {
+    void startOfflineMapDownload({ resume, expectedBytes: offlineSizeBytes });
   };
 
   const handleCancelOfflineSave = () => {
-    saveMapAbortRef.current?.abort();
-    saveMapAbortRef.current = null;
-    setSavingOfflineMap(false);
+    void cancelOfflineMapDownload();
   };
 
   const handleRemoveOfflineMap = async () => {
-    setOfflineMapError(null);
     await removeOfflineMap();
     setOfflineStatus({ saved: false, bytes: null, backend: null });
     showToast("Offline map removed");
@@ -669,57 +644,101 @@ export function SettingsView() {
         </h2>
 
         <div className={styles.rowStack}>
-          <div className={styles.row}>
-            <div className={styles.rowCopy}>
-              <span className="type-small-strong" style={{ color: "var(--text-1)" }}>
-                Offline street map
-              </span>
-              <span className="type-small tnum" style={{ color: "var(--text-2)" }}>
-                {savingOfflineMap
-                  ? `Saving map tiles... ${saveProgressPct}%`
-                  : offlineStatus.saved
-                    ? `Saved (${formatMb(offlineStatus.bytes ?? offlineSizeBytes)})`
-                    : `Not saved (${formatMb(offlineSizeBytes)} download)`}
-              </span>
-            </div>
-            {savingOfflineMap ? (
-              <Button variant="quiet" onClick={handleCancelOfflineSave}>
-                Cancel
-              </Button>
-            ) : offlineStatus.saved ? (
-              <Button variant="quiet" onClick={() => void handleRemoveOfflineMap()}>
-                Remove
-              </Button>
-            ) : (
-              <Button variant="secondary" onClick={() => void handleSaveOfflineMap()}>
-                Save map
-              </Button>
-            )}
-          </div>
+          {(() => {
+            const isDownloading = downloadState.phase === "downloading";
+            const isSaving = downloadState.phase === "saving";
+            const isPaused = downloadState.phase === "paused";
+            const isActiveTransfer = isDownloading || isSaving;
+            const totalMb = formatMb(downloadState.totalBytes || offlineSizeBytes);
+            const loadedMb = formatMb(downloadState.loadedBytes);
+            const showBar = isActiveTransfer || isPaused;
 
-          {savingOfflineMap && (
-            <div
-              className={styles.progressTrack}
-              role="progressbar"
-              aria-valuenow={saveProgressPct}
-              aria-valuemin={0}
-              aria-valuemax={100}
-            >
-              <div className={styles.progressFill} style={{ width: `${saveProgressPct}%` }} />
-            </div>
-          )}
+            return (
+              <>
+                <div className={styles.row}>
+                  <div className={styles.rowCopy}>
+                    <span className="type-small-strong" style={{ color: "var(--text-1)" }}>
+                      Offline street map
+                    </span>
+                    <span className="type-small tnum" style={{ color: "var(--text-2)" }}>
+                      {isDownloading
+                        ? downloadState.mode === "background-fetch"
+                          ? `Downloading in background... ${downloadState.pct}% (${loadedMb} / ${totalMb})`
+                          : `Saving map tiles... ${downloadState.pct}% (${loadedMb} / ${totalMb})`
+                        : isSaving
+                          ? "Verifying and saving map..."
+                          : isPaused
+                            ? `Download paused at ${downloadState.pct}% (${loadedMb} / ${totalMb})`
+                            : offlineStatus.saved
+                              ? `Saved (${formatMb(offlineStatus.bytes ?? offlineSizeBytes)})`
+                              : `Not saved (${formatMb(offlineSizeBytes)} download)`}
+                    </span>
+                  </div>
+                  {isActiveTransfer ? (
+                    <Button variant="quiet" onClick={handleCancelOfflineSave}>
+                      Cancel
+                    </Button>
+                  ) : isPaused ? (
+                    <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
+                      <Button variant="secondary" onClick={() => handleSaveOfflineMap(true)}>
+                        Resume
+                      </Button>
+                      <Button variant="quiet" onClick={handleCancelOfflineSave}>
+                        Cancel
+                      </Button>
+                    </div>
+                  ) : offlineStatus.saved ? (
+                    <Button variant="quiet" onClick={() => void handleRemoveOfflineMap()}>
+                      Remove
+                    </Button>
+                  ) : (
+                    <Button variant="secondary" onClick={() => handleSaveOfflineMap(true)}>
+                      {downloadState.phase === "error" ? "Retry" : "Save map"}
+                    </Button>
+                  )}
+                </div>
 
-          {iosSafariHint && (
-            <p className="type-small" style={{ color: "var(--text-3)" }}>
-              Safari may clear cached map files after 7 days without a visit. Add Tidebound to your
-              Home Screen to keep them.
-            </p>
-          )}
-          {offlineMapError && (
-            <p className="type-small" role="alert" style={{ color: "var(--signal-critical)" }}>
-              {offlineMapError}
-            </p>
-          )}
+                {showBar && (
+                  <div
+                    className={styles.progressTrack}
+                    role="progressbar"
+                    aria-valuenow={downloadState.pct}
+                    aria-valuemin={0}
+                    aria-valuemax={100}
+                  >
+                    <div
+                      className={styles.progressFill}
+                      style={{ width: `${downloadState.pct}%` }}
+                    />
+                  </div>
+                )}
+
+                {isDownloading && (
+                  <p className="type-small" style={{ color: "var(--text-3)" }}>
+                    {downloadState.mode === "background-fetch"
+                      ? "Continues downloading even if you switch pages, lock your phone, or close Tidebound."
+                      : "Continues downloading if you leave this page; progress resumes automatically after brief drops."}
+                  </p>
+                )}
+
+                {iosSafariHint && (
+                  <p className="type-small" style={{ color: "var(--text-3)" }}>
+                    Safari may clear cached map files after 7 days without a visit. Add Tidebound to
+                    your Home Screen to keep them.
+                  </p>
+                )}
+                {downloadState.error && (
+                  <p
+                    className="type-small"
+                    role="alert"
+                    style={{ color: "var(--signal-critical)" }}
+                  >
+                    {downloadState.error}
+                  </p>
+                )}
+              </>
+            );
+          })()}
         </div>
 
         <div className={styles.divider} aria-hidden="true" />
