@@ -1,8 +1,10 @@
 # Train Sync bug hunt
 
-A three-step loop run by Neon and Claude together. Use it only when the maintainer asks for
-a sync bug hunt or names this folder. After reading this file, read your own role file in
-this folder: `NEON.md` for Neon (Antigravity), `CLAUDE.md` for Claude (Claude Code).
+A three-step loop run by Neon and Claude together. Use it only when the maintainer types
+`/sync-bug-hunt`, optionally followed by focus text for the run. Both agents have that
+command: `.claude/skills/sync-bug-hunt/` for Claude, `.agents/skills/sync-bug-hunt/` for
+Neon. After reading this file, read your own role file in this folder: `NEON.md` for Neon
+(Antigravity), `CLAUDE.md` for Claude (Claude Code).
 
 ## The loop
 
@@ -16,13 +18,14 @@ this folder: `NEON.md` for Neon (Antigravity), `CLAUDE.md` for Claude (Claude Co
 The loop ends at `spec.md`. The maintainer decides what gets fixed, when, and by whom.
 Nobody edits app code during the loop.
 
-The maintainer passes the turn ("plan is ready", "findings are ready"). Don't start your step
-until you're told the previous one is ready.
+The maintainer runs `/sync-bug-hunt` in Neon's chat, then Claude's, then Neon's again. Each
+agent works out its own step from the handoff files (see "Which step is mine"); nobody has to
+say "plan is ready" or give file paths.
 
 ## Handoff files
 
 Each agent writes only in its own worktree, in a `.sync-bug-hunt/` folder at the worktree root.
-The folder is gitignored and never committed. **A new run overwrites the last run's files.**
+The folder is gitignored and never committed. **A new run replaces the last run's files.**
 Old bug reports must not stay around where a later agent could take them for current truth.
 
 | File          | Written by | Lives in          |
@@ -35,8 +38,36 @@ Read the other agent's file directly from its worktree, the sibling folder endin
 `-neon` or `-claude` (for example `../BART-Baybound-neon/.sync-bug-hunt/plan.md`). Reading
 another worktree is fine. Never edit it or run git in it.
 
-Start every file with one line giving the run date, the commit Neon's dev servers are
-running (`git rev-parse --short HEAD` in Neon's worktree), and the plan's title.
+### The run line
+
+The first line of `plan.md` identifies the run:
+
+```
+Run: <YYYY-MM-DD HH:MM Pacific> | Neon <short commit> | <plan title>
+```
+
+The commit is the one Neon's dev servers are running (`git rev-parse --short HEAD` in Neon's
+worktree). `findings.md` and `spec.md` start with that exact line, copied character for
+character. A handoff file belongs to the current run only if its first line matches the first
+line of Neon's current `plan.md`. A file that doesn't match is stale: ignore it (don't delete
+it); it gets replaced when its owner next writes.
+
+### Which step is mine
+
+Read Neon's `plan.md` and `spec.md` and Claude's `findings.md` (whichever exist), compare first
+lines, then:
+
+| State of the files                                        | Neon                     | Claude                                   |
+| --------------------------------------------------------- | ------------------------ | ---------------------------------------- |
+| No `plan.md`                                              | Start a new run (step 1) | Reply: Neon has to start the run         |
+| `plan.md`, but `findings.md` missing or stale             | Reply: waiting on Claude | Run the plan (step 2)                    |
+| `plan.md` + matching `findings.md`, no matching `spec.md` | Write `spec.md` (step 3) | Reply: waiting on Neon's spec            |
+| `plan.md` + matching `spec.md` (the run is over)          | Start a new run (step 1) | Reply: run is over; Neon starts the next |
+
+Starting a new run means: delete your old `spec.md`, then overwrite `plan.md` with a new run
+line. If the maintainer explicitly asks Neon to replace a plan Claude hasn't run yet, Neon
+starts a new run instead of waiting. Focus text after the command narrows the run: for Neon
+it shapes the plan, for Claude it can limit which scenarios to run (say so in the findings).
 
 ## Test environment
 

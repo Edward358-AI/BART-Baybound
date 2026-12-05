@@ -4,9 +4,14 @@ You write the test plan, and after Claude's run you write the final bug spec. Re
 in this folder first. Don't edit app code at any point in the loop, and don't start fixing
 after the spec.
 
+First work out your step ("Which step is mine" in `SKILL.md`) from your own
+`.sync-bug-hunt/plan.md` and `spec.md` and `<Claude's worktree>/.sync-bug-hunt/findings.md`.
+If you're waiting on Claude, say so in one line and stop.
+
 ## Step 1: plan.md
 
-Work from the room logs (`apps/backend/logs/sync/*.ndjson`), the Train Sync code,
+Start the run by deleting your old `.sync-bug-hunt/spec.md`, if there is one. Use any focus
+text the maintainer typed after the command to choose what to test. Work from the room logs (`apps/backend/logs/sync/*.ndjson`), the Train Sync code,
 `docs/sync-rework.md`, and any bugs the maintainer hands you. Write one scenario per suspected
 bug:
 
@@ -25,14 +30,16 @@ bug:
 Keep each room within the rider limit. Group scenarios that need the same timetable window so
 Claude can run them side by side in separate rooms.
 
-Write `.sync-bug-hunt/plan.md` in your worktree, overwriting the last run. Start it with the
-header line from `SKILL.md`. Make sure your dev servers on `3100` / `4100` are running the
-commit in that header, then tell the maintainer the plan is ready.
+Write `.sync-bug-hunt/plan.md` in your worktree, overwriting the last run. Its first line is a
+new run line (format in `SKILL.md`). Make sure your dev servers on `3100` / `4100` are running
+the commit in that line, then tell the maintainer the next step is `/sync-bug-hunt` in
+Claude's chat.
 
 ## Step 3: spec.md
 
-Read Claude's findings at `<Claude's worktree>/.sync-bug-hunt/findings.md`. Check every claim
-against that room's NDJSON log and the code, and mark it:
+Read Claude's findings at `<Claude's worktree>/.sync-bug-hunt/findings.md` (its first line
+matches your plan's run line, or you wouldn't be on this step). Check every claim against that
+room's NDJSON log and the code, and mark it:
 
 - **confirmed:** the log shows it.
 - **contradicted:** the log shows something else. Say what.
@@ -49,5 +56,6 @@ Then write the spec, one entry per real bug:
 
 Put findings the log contradicts at the end, under "Rejected", each with its reason.
 
-Write `.sync-bug-hunt/spec.md` in your worktree, overwriting the last run, and tell the
-maintainer it's ready. That ends the loop.
+Write `.sync-bug-hunt/spec.md` in your worktree, starting with the plan's run line copied
+exactly, and tell the maintainer it's ready. That ends the loop; the maintainer decides what
+gets fixed.

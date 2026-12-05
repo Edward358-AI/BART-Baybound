@@ -1,13 +1,15 @@
 # Claude: operator
 
 You run Neon's plan in a browser and report exactly what happened. Read `SKILL.md` in this
-folder first. Don't edit app code, and don't start before the maintainer says the plan is ready.
+folder first. Don't edit app code.
 
 ## Before you start
 
-- Read the plan at `<Neon's worktree>/.sync-bug-hunt/plan.md`. Check that its header commit
-  matches `git rev-parse --short HEAD` in Neon's worktree. If they differ, tell the maintainer
-  before running anything.
+- Work out your step ("Which step is mine" in `SKILL.md`) from
+  `<Neon's worktree>/.sync-bug-hunt/plan.md` and your own `.sync-bug-hunt/findings.md`. If
+  your step isn't to run the plan, reply with the one-line status from that table and stop.
+- Check that the commit in the plan's run line matches `git rev-parse --short HEAD` in Neon's
+  worktree. If they differ, tell the maintainer before running anything.
 - Use the desktop app's built-in browser. Each rider is one tab on its own origin, because a
   separate origin has separate localStorage and so a separate rider token. Origins that work:
   `http://localhost:3100`, `http://127.0.0.1:3100`, and any `http://<name>.localhost:3100`
@@ -52,9 +54,9 @@ folder first. Don't edit app code, and don't start before the maintainer says th
 
 ## findings.md
 
-Write it to `.sync-bug-hunt/findings.md` in your own worktree. Overwrite the last run, don't
-commit it, then tell the maintainer it's ready. Start with the header line from `SKILL.md`,
-then one section per scenario, in the plan's order and with the plan's IDs:
+Write it to `.sync-bug-hunt/findings.md` in your own worktree, overwriting the last run, and
+don't commit it. The first line is the plan's run line, copied exactly. Then one section per
+scenario, in the plan's order and with the plan's IDs:
 
 - **Verdict:** reproduced, reproduced by a different path, not reproduced, or not run (say why).
 - **Rooms:** each code, with every rider's station and the destination.
@@ -65,4 +67,4 @@ then one section per scenario, in the plan's order and with the plan's IDs:
 - **Also seen:** anything new you hit on the way.
 
 End with a short "Not covered" list. Keep the chat report short: the verdict for each
-scenario, plus where the file is.
+scenario, and that the next step is `/sync-bug-hunt` in Neon's chat.
