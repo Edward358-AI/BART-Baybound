@@ -47,14 +47,9 @@ import {
   trainHeldText,
 } from "@/lib/map-disruptions";
 import {
-  DEFAULT_OFFLINE_MAP_BYTES,
-  fetchOfflineMapSize,
-  formatMb,
+  formatOfflineMapStatusLabel,
   getOfflineMapStatus,
-  isIosSafariNotStandalone,
   onOfflineMapChange,
-  removeOfflineMap,
-  saveOfflineMap,
   type OfflineMapStatus,
 } from "@/lib/offline-map";
 import { readStoredSyncSession, writeStoredSyncSession } from "@/lib/offline-store";
@@ -151,15 +146,8 @@ export function MapView() {
     bytes: null,
     backend: null,
   });
-  const [offlineSizeBytes, setOfflineSizeBytes] = useState(DEFAULT_OFFLINE_MAP_BYTES);
-  const [savingOfflineMap, setSavingOfflineMap] = useState(false);
-  const [saveProgressPct, setSaveProgressPct] = useState(0);
-  const [offlineMapError, setOfflineMapError] = useState<string | null>(null);
-  const [iosSafariHint, setIosSafariHint] = useState(false);
-  const saveMapAbortRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
-    setIosSafariHint(isIosSafariNotStandalone());
     let active = true;
     const refreshStatus = () => {
       void getOfflineMapStatus().then((st) => {
@@ -167,60 +155,12 @@ export function MapView() {
       });
     };
     refreshStatus();
-    const ac = new AbortController();
-    void fetchOfflineMapSize(ac.signal).then((bytes) => {
-      if (active) setOfflineSizeBytes(bytes);
-    });
     const unsub = onOfflineMapChange(refreshStatus);
     return () => {
       active = false;
-      ac.abort();
       unsub();
     };
   }, []);
-
-  const handleSaveOfflineMap = async () => {
-    saveMapAbortRef.current?.abort();
-    const ac = new AbortController();
-    saveMapAbortRef.current = ac;
-    setSavingOfflineMap(true);
-    setSaveProgressPct(0);
-    setOfflineMapError(null);
-    try {
-      const { bytes, backend } = await saveOfflineMap({
-        signal: ac.signal,
-        onProgress: (loaded, total) => {
-          if (saveMapAbortRef.current === ac) {
-            setSaveProgressPct(Math.min(100, Math.round((loaded / Math.max(1, total)) * 100)));
-          }
-        },
-      });
-      if (saveMapAbortRef.current === ac) {
-        setOfflineStatus({ saved: true, bytes, backend });
-      }
-    } catch (err) {
-      if (saveMapAbortRef.current === ac && !(err instanceof Error && err.name === "AbortError")) {
-        setOfflineMapError(err instanceof Error ? err.message : "Could not save offline map.");
-      }
-    } finally {
-      if (saveMapAbortRef.current === ac) {
-        setSavingOfflineMap(false);
-        saveMapAbortRef.current = null;
-      }
-    }
-  };
-
-  const handleCancelOfflineSave = () => {
-    saveMapAbortRef.current?.abort();
-    saveMapAbortRef.current = null;
-    setSavingOfflineMap(false);
-  };
-
-  const handleRemoveOfflineMap = async () => {
-    setOfflineMapError(null);
-    await removeOfflineMap();
-    setOfflineStatus({ saved: false, bytes: null, backend: null });
-  };
 
   const clampDesktopWidth = (rawWidth: number) => {
     const viewportCap =
@@ -1232,59 +1172,13 @@ export function MapView() {
         )}
 
         <div className={styles.panelLegal}>
-          <div className={styles.offlineMapRow}>
-            {savingOfflineMap ? (
-              <>
-                <div className={styles.offlineMapSaved}>
-                  <span className="type-small tnum" style={{ color: "var(--text-2)" }}>
-                    Saving offline map… {saveProgressPct}%
-                  </span>
-                  <Button variant="quiet" onClick={handleCancelOfflineSave}>
-                    Cancel
-                  </Button>
-                </div>
-                <div
-                  className={styles.offlineMapProgress}
-                  role="progressbar"
-                  aria-valuenow={saveProgressPct}
-                  aria-valuemin={0}
-                  aria-valuemax={100}
-                >
-                  <div
-                    className={styles.offlineMapProgressFill}
-                    style={{ width: `${saveProgressPct}%` }}
-                  />
-                </div>
-              </>
-            ) : offlineStatus.saved ? (
-              <div className={styles.offlineMapSaved}>
-                <span className="type-small tnum" style={{ color: "var(--text-2)" }}>
-                  Offline map saved ({formatMb(offlineStatus.bytes ?? offlineSizeBytes)})
-                </span>
-                <Button variant="quiet" onClick={() => void handleRemoveOfflineMap()}>
-                  Remove
-                </Button>
-              </div>
-            ) : (
-              <div>
-                <Button variant="secondary" onClick={() => void handleSaveOfflineMap()}>
-                  Save offline map ({formatMb(offlineSizeBytes)})
-                </Button>
-              </div>
-            )}
-
-            {iosSafariHint && (
-              <p className="type-micro" style={{ margin: 0, color: "var(--text-3)" }}>
-                Safari may delete it after a week without a visit. Add Tidebound to your Home Screen
-                to keep it.
-              </p>
-            )}
-            {offlineMapError && (
-              <p className="type-micro" style={{ margin: 0, color: "var(--signal-critical)" }}>
-                {offlineMapError}
-              </p>
-            )}
-          </div>
+          <p className="type-small tnum" style={{ margin: 0, color: "var(--text-2)" }}>
+            {formatOfflineMapStatusLabel(offlineStatus)}
+            {" · "}
+            <Link href="/settings#settings-offline-heading" className="hairline-link">
+              Settings
+            </Link>
+          </p>
 
           <div className={styles.panelLegalLinks}>
             <Link href="/privacy" className="type-micro" style={{ color: "var(--text-3)" }}>

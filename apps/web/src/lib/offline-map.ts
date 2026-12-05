@@ -196,9 +196,7 @@ export async function saveOfflineMap(opts?: {
 
           const partFile = await partHandle.getFile();
           const finalHandle = await root.getFileHandle(OFFLINE_OPFS_FILENAME, { create: true });
-          const moveFn = (
-            partHandle as unknown as { move?: (name: string) => Promise<void> }
-          ).move;
+          const moveFn = (partHandle as unknown as { move?: (name: string) => Promise<void> }).move;
           if (typeof moveFn === "function") {
             await moveFn.call(partHandle, OFFLINE_OPFS_FILENAME);
           } else {
@@ -276,6 +274,15 @@ export function formatMb(bytes: number): string {
   return mb >= 100 ? `${Math.round(mb)} MB` : `${mb.toFixed(1)} MB`;
 }
 
+export function formatOfflineMapStatusLabel(
+  status: OfflineMapStatus,
+  fallbackBytes = DEFAULT_OFFLINE_MAP_BYTES,
+): string {
+  return status.saved
+    ? `Offline map saved (${formatMb(status.bytes ?? fallbackBytes)})`
+    : "Offline map not saved";
+}
+
 export function isIosSafariNotStandalone(): boolean {
   if (typeof window === "undefined" || typeof navigator === "undefined") return false;
   const ua = navigator.userAgent;
@@ -289,13 +296,17 @@ export function isIosSafariNotStandalone(): boolean {
 }
 
 export interface PmtilesArchiveLike {
-  getHeader(): Promise<Pick<Header, "minZoom" | "maxZoom" | "minLon" | "minLat" | "maxLon" | "maxLat">>;
+  getHeader(): Promise<
+    Pick<Header, "minZoom" | "maxZoom" | "minLon" | "minLat" | "maxLon" | "maxLat">
+  >;
   getZxy(
     z: number,
     x: number,
     y: number,
     signal?: AbortSignal,
-  ): Promise<{ data: ArrayBuffer | ArrayBufferView; cacheControl?: string; expires?: string } | undefined>;
+  ): Promise<
+    { data: ArrayBuffer | ArrayBufferView; cacheControl?: string; expires?: string } | undefined
+  >;
 }
 
 const DEFAULT_FALLBACK_HEADER: Pick<
@@ -315,7 +326,10 @@ function stripHash(url: string): string {
   return idx >= 0 ? url.slice(0, idx) : url;
 }
 
-function withTimeoutSignal(parent: AbortSignal, timeoutMs: number): {
+function withTimeoutSignal(
+  parent: AbortSignal,
+  timeoutMs: number,
+): {
   signal: AbortSignal;
   cleanup: () => void;
 } {

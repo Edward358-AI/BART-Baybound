@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   createFallbackPmtilesHandler,
   formatMb,
+  formatOfflineMapStatusLabel,
   type PmtilesArchiveLike,
 } from "./offline-map";
 
@@ -19,6 +20,18 @@ describe("offline map tile fallback", () => {
   it("formats archive sizes cleanly in MB", () => {
     expect(formatMb(43_736_592)).toBe("43.7 MB");
     expect(formatMb(195 * 1_000_000)).toBe("195 MB");
+  });
+
+  it("formats compact 1-line offline map link labels for saved and unsaved states", () => {
+    expect(formatOfflineMapStatusLabel({ saved: false, bytes: null, backend: null })).toBe(
+      "Offline map not saved",
+    );
+    expect(formatOfflineMapStatusLabel({ saved: true, bytes: 43_736_592, backend: "opfs" })).toBe(
+      "Offline map saved (43.7 MB)",
+    );
+    expect(formatOfflineMapStatusLabel({ saved: true, bytes: null, backend: "cache" })).toBe(
+      "Offline map saved (43.7 MB)",
+    );
   });
 
   it("uses online tiles when reachable and falls back per tile when online fails", async () => {
