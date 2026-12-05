@@ -110,7 +110,11 @@ export function MergeDiagram({
     itinerary.kind !== "nexus-meet" &&
     itinerary.destination !== null &&
     itinerary.sharedLineId !== null;
-  const yDest = hasSharedLeg ? yMeet + 56 : yMeet + 16;
+  const sharedLegs = hasSharedLeg ? localRider.legs.slice(localRider.approachLegs.length) : [];
+  const sharedCount = hasSharedLeg ? Math.max(1, sharedLegs.length) : 0;
+  const sharedStep = 46;
+  const yDest =
+    sharedCount > 1 ? yMeet + sharedCount * sharedStep : hasSharedLeg ? yMeet + 56 : yMeet + 16;
   const svgHeight = yDest + 28;
 
   const meetName = getStationName(itinerary.meetStationId);
@@ -164,18 +168,74 @@ export function MergeDiagram({
           );
         })}
 
-        {/* Shared leg after convergence */}
-        {hasSharedLeg && (
-          <line
-            x1={xMerge}
-            y1={yMeet}
-            x2={xMerge}
-            y2={yDest}
-            stroke={sharedColor}
-            strokeWidth={3}
-            strokeLinecap="round"
-          />
-        )}
+        {/* Shared leg(s) after convergence */}
+        {hasSharedLeg &&
+          (sharedLegs.length > 1 ? (
+            sharedLegs.map((sLeg, sIdx) => {
+              const segLine = lineById.get(sLeg.lineId);
+              const segColor = segLine
+                ? getLineCssColor(segLine.id, segLine.color)
+                : sharedColor;
+              const y1 = yMeet + sIdx * sharedStep;
+              const y2 = yMeet + (sIdx + 1) * sharedStep;
+              return (
+                <g key={`${sLeg.tripId}-${sIdx}`}>
+                  <line
+                    x1={xMerge}
+                    y1={y1}
+                    x2={xMerge}
+                    y2={y2}
+                    stroke={segColor}
+                    strokeWidth={3}
+                    strokeLinecap="round"
+                  />
+                  {sIdx > 0 && (
+                    <>
+                      <circle
+                        cx={xMerge}
+                        cy={y1}
+                        r={4.5}
+                        fill="var(--bg)"
+                        stroke="var(--text-1)"
+                        strokeWidth={2}
+                      />
+                      <foreignObject
+                        x={labelsX}
+                        y={y1 - 12}
+                        width={svgWidth - labelsX}
+                        height={36}
+                      >
+                        <div className={styles.nodeLabelRow}>
+                          <span className={`${styles.nodeTime} tnum`}>
+                            {formatClockTime(sLeg.departureSec)}
+                          </span>
+                          <span>{getStationName(sLeg.originStationId)}</span>
+                          {sLeg.originPlatformCode && (
+                            <span
+                              className={`type-small tnum ${styles.inlineMeta}`}
+                              style={{ color: "var(--text-2)" }}
+                            >
+                              · Pl. {sLeg.originPlatformCode}
+                            </span>
+                          )}
+                        </div>
+                      </foreignObject>
+                    </>
+                  )}
+                </g>
+              );
+            })
+          ) : (
+            <line
+              x1={xMerge}
+              y1={yMeet}
+              x2={xMerge}
+              y2={yDest}
+              stroke={sharedColor}
+              strokeWidth={3}
+              strokeLinecap="round"
+            />
+          ))}
 
         {/* Meeting station 12px ring */}
         <circle

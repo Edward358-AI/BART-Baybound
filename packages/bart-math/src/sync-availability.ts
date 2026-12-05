@@ -570,11 +570,26 @@ export function diagnoseSyncAvailability(
     }
   }
 
-  // 3. nexusHint direct-to-destination guard (applies even with 1 rider)
+  // 3. nexusHint reachability guard (allows transfers after meeting, blocks only if unreachable)
   if (params.nexusHint && params.destination && params.nexusHint !== params.destination) {
     const nexusName = stationLabel(index, params.nexusHint);
     const destName = stationLabel(index, params.destination);
-    if (!hasDirectTrip(activeTrips, params.nexusHint, params.destination, fromSec)) {
+    const directOk = hasDirectTrip(activeTrips, params.nexusHint, params.destination, fromSec);
+    const reachableFromNexus =
+      directOk ||
+      planTrip(data, overlay, {
+        origin: params.nexusHint,
+        destination: params.destination,
+        serviceDate: params.serviceDate,
+        timeSec: fromSec,
+        mode: "departAt",
+        maxTransfers: 2,
+        maxResults: 1,
+        searchWindowSec,
+        includeBus,
+        minBusTransferBufferSec: 10 * 60,
+      }).length > 0;
+    if (!reachableFromNexus) {
       let suggestedStationId: StationId | undefined;
       if (params.existingRiders && params.existingRiders.length > 0) {
         const optimal = planSync(data, overlay, {
@@ -596,7 +611,7 @@ export function diagnoseSyncAvailability(
         severity: "block",
         stationId: params.nexusHint,
         suggestedStationId,
-        message: `No direct train runs from ${nexusName} to ${destName}. Pick another meeting station or let Tidebound choose.`,
+        message: `No trains currently connect ${nexusName} to ${destName}. Pick another meeting station or let Tidebound choose.`,
       });
       return { canProceed: false, issues };
     }

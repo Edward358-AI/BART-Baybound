@@ -94,28 +94,60 @@ describe("sync-availability & bus-bridge guardrails", () => {
     expect(res.canProceed).toBe(true);
   });
 
-  it("blocks impossible nexusHint with no direct train to destination (e.g. WCRK -> DUBL)", () => {
-    const res = diagnoseSyncAvailability(staticData, EMPTY_OVERLAY, [], {
-      origin: "ANTC",
-      destination: "DUBL",
-      nexusHint: "WCRK",
+  it("allows nexusHint hubs requiring a shared transfer (BAYF -> NCON) and blocks only when destination is unreachable from nexusHint", () => {
+    const bayf = diagnoseSyncAvailability(staticData, EMPTY_OVERLAY, [], {
+      origin: "WDUB",
+      destination: "NCON",
+      nexusHint: "BAYF",
       serviceDate: weekdayDate,
       timeSec: 9 * 3600,
+      existingRiders: [{ id: "r1", origin: "WARM", earliestDepartureSec: 9 * 3600 }],
     });
-    expect(res.canProceed).toBe(false);
-    expect(res.issues[0]?.code).toBe("NEXUS_NO_DIRECT_TO_DEST");
-    // Ensure planSync itself no longer silently returns a nexus-meet stopping at WCRK without reaching DUBL
-    const plan = planSync(staticData, EMPTY_OVERLAY, {
+    expect(bayf.canProceed).toBe(true);
+
+    const bayfPlan = planSync(staticData, EMPTY_OVERLAY, {
       riders: [
-        { id: "r1", origin: "ANTC", earliestDepartureSec: 9 * 3600 },
-        { id: "r2", origin: "BAYF", earliestDepartureSec: 9 * 3600 },
+        { id: "r1", origin: "WARM", earliestDepartureSec: 9 * 3600 },
+        { id: "r2", origin: "WDUB", earliestDepartureSec: 9 * 3600 },
       ],
-      destination: "DUBL",
-      nexusHint: "WCRK",
+      destination: "NCON",
+      nexusHint: "BAYF",
       serviceDate: weekdayDate,
       timeSec: 9 * 3600,
     });
-    expect(plan).toBeNull();
+    expect(bayfPlan).not.toBeNull();
+    expect(bayfPlan?.meetStationId).toBe("BAYF");
+
+    // Skip all stops at WCRK via overlay so WCRK cannot reach DUBL at all,
+    // while EMBR -> DUBL via Blue remains open.
+    const wcrkSouthboundSkip: Record<
+      string,
+      { tripId: string; serviceDate: string; stopTimeUpdates: Array<{ stopId: string; skipped: true }> }
+    > = {};
+    for (const t of staticData.timetable.trips) {
+      const hasWcrk = t.stopTimes.some(([pi]) => index.platformByIndex[pi]?.stationId === "WCRK");
+      if (hasWcrk) {
+        wcrkSouthboundSkip[t.id] = {
+          tripId: t.id,
+          serviceDate: weekdayDate,
+          stopTimeUpdates: [{ stopId: "WCRK", skipped: true }],
+        };
+      }
+    }
+    const blocked = diagnoseSyncAvailability(
+      staticData,
+      { trips: wcrkSouthboundSkip },
+      [],
+      {
+        origin: "EMBR",
+        destination: "DUBL",
+        nexusHint: "WCRK",
+        serviceDate: weekdayDate,
+        timeSec: 9 * 3600,
+      },
+    );
+    expect(blocked.canProceed).toBe(false);
+    expect(blocked.issues[0]?.code).toBe("NEXUS_NO_DIRECT_TO_DEST");
   });
 
   it("warns on extreme nexusHint backtracking while letting optimal OAKL <-> ANTC 3-transfer syncs succeed", () => {

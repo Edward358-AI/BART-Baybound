@@ -477,4 +477,49 @@ describe("planSync & replanSync (real BART dataset invariants)", () => {
       }
     }
   });
+
+  it("supports multi-leg shared journeys when meeting at a transfer hub (e.g. WDUB + WARM meeting at BAYF for NCON)", () => {
+    const sync = planSync(realData, EMPTY_OVERLAY, {
+      riders: [
+        { id: "edward", origin: "WDUB", earliestDepartureSec: 9 * 3600 },
+        { id: "leon", origin: "WARM", earliestDepartureSec: 9 * 3600 },
+      ],
+      destination: "NCON",
+      nexusHint: "BAYF",
+      serviceDate,
+      timeSec: 9 * 3600,
+    });
+    expect(sync).not.toBeNull();
+    if (!sync) return;
+
+    expect(sync.kind).toBe("nexus-board");
+    expect(sync.meetStationId).toBe("BAYF");
+    expect(sync.destination).toBe("NCON");
+
+    const sharedTails = sync.riders.map((r) => {
+      const tail = r.legs.slice(r.approachLegs.length);
+      expect(tail.length).toBeGreaterThanOrEqual(2);
+      expect(r.sharedLeg?.tripId).toBe(tail[0]!.tripId);
+      expect(r.legs[r.legs.length - 1]!.destinationStationId).toBe("NCON");
+      expect(r.transfers.length).toBeGreaterThanOrEqual(1);
+      return tail.map((l) => l.tripId);
+    });
+    expect(sharedTails[0]).toEqual(sharedTails[1]);
+
+    // Replan with no delays preserves all shared legs cleanly
+    const cleanReplan = replanSync(realData, EMPTY_OVERLAY, sync);
+    expect(cleanReplan.status).toBe("SYNC_OK");
+
+    // Heavy delay on the first shared leg breaks the shared-tail transfer onto Yellow
+    const firstShared = sync.riders[0]!.legs[sync.riders[0]!.approachLegs.length]!;
+    const missedTailReplan = replanSync(
+      realData,
+      { trips: { [firstShared.tripId]: { tripId: firstShared.tripId, delaySec: 2400 } } },
+      sync,
+    );
+    expect(missedTailReplan.status).toBe("BROKEN");
+    if (missedTailReplan.status === "BROKEN") {
+      expect(missedTailReplan.reasons.some((r) => r.kind === "MISSED_TRANSFER")).toBe(true);
+    }
+  });
 });
