@@ -1,16 +1,16 @@
 .page {
-  padding-top: 24px;
+  padding-top: 28px;
   padding-bottom: 48px;
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: 24px;
   max-width: 720px;
 }
 
 .header {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 10px;
 }
 
 .section {
