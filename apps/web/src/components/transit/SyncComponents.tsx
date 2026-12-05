@@ -456,20 +456,46 @@ export function ShareCard({ code, expiresAtMs }: { code: string; expiresAtMs: nu
 function formatRiderProgressText(
   rider: SyncSessionRider,
   destinationStationId?: StationId | null,
+  waitStationId?: StationId | null,
+  hasItinerary?: boolean,
 ): {
   text: string | null;
   tone: SignalTone;
 } {
   const status = rider.progress;
-  if (!status || status === "WAITING") return { text: null, tone: "muted" };
-  if (status === "BOARDING_PROMPT") {
+  const waitStationName = waitStationId ? getStationName(waitStationId) : null;
+  if (!status || status === "WAITING") {
+    if (!waitStationName) return { text: null, tone: "muted" };
     return {
-      text: (rider.activeLegIndex ?? 0) > 0 ? "Transferring soon" : "Boarding soon",
+      text: hasItinerary ? `At ${waitStationName} · awaiting train` : `At ${waitStationName}`,
+      tone: "muted",
+    };
+  }
+  if (status === "BOARDING_PROMPT") {
+    const action = (rider.activeLegIndex ?? 0) > 0 ? "transferring soon" : "boarding soon";
+    return {
+      text: waitStationName
+        ? `At ${waitStationName} · ${action}`
+        : (rider.activeLegIndex ?? 0) > 0
+          ? "Transferring soon"
+          : "Boarding soon",
       tone: "attention",
     };
   }
-  if (status === "ASSUMED_MISSED") return { text: "Missed train?", tone: "attention" };
-  if (status === "MISSED") return { text: "Missed train · replanning", tone: "attention" };
+  if (status === "ASSUMED_MISSED") {
+    return {
+      text: waitStationName ? `At ${waitStationName} · missed train?` : "Missed train?",
+      tone: "attention",
+    };
+  }
+  if (status === "MISSED") {
+    return {
+      text: waitStationName
+        ? `At ${waitStationName} · missed train · replanning`
+        : "Missed train · replanning",
+      tone: "attention",
+    };
+  }
   if (status === "MISSED_STOP") return { text: "Missed stop · heading back", tone: "attention" };
   if (status === "ARRIVED" || status === "LIKELY_ARRIVED") {
     return {
@@ -535,6 +561,8 @@ export function RiderList({
         const { text: progressText, tone: progressTone } = formatRiderProgressText(
           rider,
           location.arrived ? location.mapStationId : null,
+          location.stationId,
+          Boolean(session.itinerary),
         );
         const boardedTrip = location.boardedTripId;
         const mapHref = boardedTrip
@@ -561,7 +589,7 @@ export function RiderList({
                 <span className="type-body-strong">{rider.label || "Rider"}</span>
                 {isRiderHost && <span className={`type-small ${styles.roleBadge}`}>Host</span>}
                 {isSelf && <span className={`type-small ${styles.youBadge}`}>You</span>}
-                {location.stationId && (
+                {!progressText && location.stationId && (
                   <span className="type-small" style={{ color: "var(--text-2)" }}>
                     {getStationName(location.stationId)}
                   </span>

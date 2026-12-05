@@ -14,6 +14,7 @@ vi.mock("@/lib/preferences", () => ({
   usePreferences: () => ({ showToast: vi.fn() }),
 }));
 
+import { computeMergeDiagramLayout } from "@/components/transit/MergeDiagram";
 import { RiderList, SyncCountdown, SyncStatusBanner } from "@/components/transit/SyncComponents";
 import {
   clearStoredSyncSession,
@@ -335,5 +336,44 @@ describe("SYNC_AUDIT regressions (web)", () => {
     expect(html).toContain("Red");
     expect(html).toContain("Millbrae");
     expect(html).toContain("Transfer at MacArthur");
+  });
+
+  it("RiderList renders JetBrains Mono status text for unboarded WAITING riders", () => {
+    const itin = makeSampleItinerary(30_600, 30_600);
+    const sess: SyncSession = {
+      ...makeSession("SYNC_OK", "BOARDED", itin),
+      riders: [
+        {
+          id: "r1",
+          label: "Edward",
+          origin: "ROCK",
+          joinedAtMs: 1_000,
+          activeLegIndex: 0,
+          progress: "BOARDED",
+          boardedTripId: "t1",
+        },
+        {
+          id: "r2",
+          label: "Leon",
+          origin: "EMBR",
+          joinedAtMs: 1_100,
+          activeLegIndex: 0,
+          progress: "WAITING",
+          boardedTripId: null,
+        },
+      ],
+    };
+    const html = renderToStaticMarkup(<RiderList session={sess} myRiderId="r1" />);
+    expect(html).toContain("At Embarcadero · awaiting train");
+    expect(html).toMatch(/tnum[^>]*>At Embarcadero · awaiting train/);
+  });
+
+  it("computeMergeDiagramLayout leaves generous clearance between tracks and right-side text", () => {
+    for (const count of [2, 3, 4, 5]) {
+      for (const mobile of [true, false]) {
+        const layout = computeMergeDiagramLayout(count, mobile);
+        expect(layout.labelsX - layout.xLast).toBeGreaterThanOrEqual(46);
+      }
+    }
   });
 });

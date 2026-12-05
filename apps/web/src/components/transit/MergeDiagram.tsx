@@ -44,6 +44,26 @@ function resolveInstructionStepState(
   return null;
 }
 
+export function computeMergeDiagramLayout(riderCount: number, isMobile: boolean) {
+  const trackGap = isMobile
+    ? riderCount <= 3
+      ? 16
+      : 12
+    : riderCount <= 2
+      ? 52
+      : riderCount === 3
+        ? 36
+        : 26;
+  const xFirst = 14;
+  const trackXs = Array.from({ length: riderCount }, (_, idx) => xFirst + idx * trackGap);
+  const xLast = trackXs[riderCount - 1] ?? xFirst;
+  const xMerge = (xFirst + xLast) / 2;
+  const labelsX = xLast + 48;
+  const bendSize = Math.max(8, Math.round((xLast - xFirst) / 2));
+  const svgWidth = isMobile ? 384 : 530;
+  return { trackXs, xFirst, xLast, xMerge, labelsX, bendSize, svgWidth };
+}
+
 export function MergeDiagram({
   itinerary,
   riderNames = ["You", "Your friend"],
@@ -80,13 +100,7 @@ export function MergeDiagram({
 
   // Responsive track separation across 2..5 riders (docs/sync-rework.md §5.1).
   const n = riders.length;
-  const trackGap = isMobile ? (n <= 3 ? 16 : 12) : n <= 2 ? 52 : n === 3 ? 36 : 26;
-  const xFirst = 20;
-  const trackXs = riders.map((_, idx) => xFirst + idx * trackGap);
-  const xLast = trackXs[n - 1]!;
-  const xMerge = (xFirst + xLast) / 2;
-  const labelsX = xLast + (isMobile ? 34 : 32);
-  const bendSize = Math.max(8, Math.round((xLast - xFirst) / 2));
+  const { trackXs, xMerge, labelsX, bendSize, svgWidth } = computeMergeDiagramLayout(n, isMobile);
 
   const rowStep = n <= 2 ? 56 : 60;
   const yStartByIdx = riders.map((_, idx) => 30 + idx * rowStep);
@@ -98,7 +112,6 @@ export function MergeDiagram({
     itinerary.sharedLineId !== null;
   const yDest = hasSharedLeg ? yMeet + 56 : yMeet + 16;
   const svgHeight = yDest + 28;
-  const svgWidth = isMobile ? 370 : 520;
 
   const meetName = getStationName(itinerary.meetStationId);
   const destName = itinerary.destination ? getStationName(itinerary.destination) : null;
@@ -200,14 +213,22 @@ export function MergeDiagram({
                   >
                     {formatClockTime(riderPlan.departureSec)}
                   </ChangedValue>
-                  <span>{getStationName(riderPlan.legs[0]?.originStationId ?? riderPlan.origin)}</span>
+                  <span>
+                    {getStationName(riderPlan.legs[0]?.originStationId ?? riderPlan.origin)}
+                  </span>
                   {hasBus ? (
-                    <span className={`type-small ${styles.inlineMeta}`} style={{ color: "var(--signal-attention)" }}>
+                    <span
+                      className={`type-small ${styles.inlineMeta}`}
+                      style={{ color: "var(--signal-attention)" }}
+                    >
                       · Bus bridge
                     </span>
                   ) : (
                     platform && (
-                      <span className={`type-small tnum ${styles.inlineMeta}`} style={{ color: "var(--text-2)" }}>
+                      <span
+                        className={`type-small tnum ${styles.inlineMeta}`}
+                        style={{ color: "var(--text-2)" }}
+                      >
                         · Pl. {platform}
                       </span>
                     )
