@@ -47,12 +47,15 @@ room's NDJSON log and the code, and mark it:
 
 Then write the spec, one entry per real bug:
 
-- **Title and severity:** breaks a sync, misleads a rider, or cosmetic.
+- **ID, title, and severity:** `S-1`, `S-2`, …; severity is breaks a sync, misleads a rider, or
+  cosmetic.
 - **Evidence:** room code, revisions, and the log lines that show it.
 - **Steps to reproduce:** the shortest path that actually worked.
 - **Expected vs actual.**
 - **Root cause:** file and line, and a suggested fix direction. Not a patch.
-- **Test to add:** a name and what it asserts (AGENTS.md rule 9: tests come before fixes).
+- **Test to add:** the test case that would catch this bug: a name describing the behavior,
+  which package it goes in, the inputs (riders, trips, live times, actions), and the expected
+  result. Whoever fixes the bug writes this test first ("After the loop" in `SKILL.md`).
 
 Put findings the log contradicts at the end, under "Rejected", each with its reason.
 

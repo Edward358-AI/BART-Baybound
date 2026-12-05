@@ -120,3 +120,19 @@ Check these against `apps/backend/src/routes/` before relying on them. Details d
 - Never put rider tokens in the handoff files or in chat.
 - Give times as Pacific clock time plus the room revision, e.g. `22:31:08 rev 4`.
 - The loop ends at `spec.md`.
+
+## After the loop: a regression test for every fix
+
+Whoever the maintainer assigns to fix a bug from `spec.md` adds a test that replays that exact
+case, in the same commit as the fix:
+
+- Write the test first and confirm it fails on the buggy code (AGENTS.md rule 9). Start from the
+  test case in the spec entry.
+- Put it where the bug lives: `bart-math` for transit logic, `apps/backend` for the room engine
+  or socket handling, `apps/web` for what the rider sees.
+- Name the test for the behavior it protects, for example "keeps the on-board rider's
+  itinerary when another rider misses the last train". Leave spec IDs out of test names: the
+  bug-hunt files are gitignored and replaced every run, so an ID means nothing later. Put the
+  one-line why in the commit message.
+
+Then `pnpm check` keeps old bugs fixed, and later hunts only need to look for new ones.
