@@ -29,3 +29,7 @@ brag-output*/
 
 # sync bug hunt handoff files (skills/sync-bug-hunt); overwritten each run, never committed
 .sync-bug-hunt/
+
+# playwright E2E artifacts
+playwright-report/
+test-results/

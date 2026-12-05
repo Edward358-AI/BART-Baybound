@@ -14,7 +14,7 @@ TypeScript. One maintainer works on it with AI coding agents.
 ## Where things stand
 
 See **PLAN.md §1 (Status)** for the current state. In short: Phases 0, 1a (`bart-data`, on BART's `google_transit_20260810-20270108_v04.zip`, service through `2027-01-10`), 1b
-(`bart-math` including `deriveUpcomingStops`, `deriveDisruptions`, `diagnoseSyncAvailability`, `lockedTrip`, and `sync-progress`), 1c (`apps/backend`, verified against live BART GTFS-RT & legacy feeds, with `DisruptionWatcher` on `/v1/trains`, Web Push, and Train Sync v2 5-rider Host/check-in engine on `neon`), `packages/bart-ui`, and `apps/web` (built to [`docs/DESIGN.md`](docs/DESIGN.md) with live `apps/backend` REST + `socket.io` wiring, shared-track map offsets, 10s map tweening verified on live weekday peak traffic, visual-review fixes `T-09`–`T-15`, `StopAlarmMonitor`, map disruptions `T-29`, offline mode `T-17`–`T-23`, and Train Sync v2 Slices A–D on `neon`) are complete. Remaining for Phase 2 launch:
+(`bart-math` including `deriveUpcomingStops`, `deriveDisruptions`, `diagnoseSyncAvailability`, `lockedTrip`, and `sync-progress`), 1c (`apps/backend`, verified against live BART GTFS-RT & legacy feeds, with `DisruptionWatcher` on `/v1/trains`, Web Push, and Train Sync v2 4-rider Host/check-in engine on `neon`), `packages/bart-ui`, and `apps/web` (built to [`docs/DESIGN.md`](docs/DESIGN.md) with live `apps/backend` REST + `socket.io` wiring, shared-track map offsets, 10s map tweening verified on live weekday peak traffic, visual-review fixes `T-09`–`T-15`, `StopAlarmMonitor`, map disruptions `T-29`, offline mode `T-17`–`T-23`, and Train Sync v2 Slices A–D on `neon`) are complete. Remaining for Phase 2 launch:
 
 - the maintainer's final read of the Privacy / Terms copy before public launch (plus ongoing work in `TASKS.md`).
 
@@ -42,7 +42,7 @@ Web Push registrations survive routine backend restarts.
 | `docs/OFFLINE.md`      | Offline mode spec: what works with no signal, the estimates computed on the device, and the saved street map                                                                              |
 | `docs/REAL-WORLD.md`   | Checklist of what only real BART, phones, or riders can confirm; add a check whenever you build something that depends on them                                                            |
 | `docs/DISRUPTIONS.md`  | Map disruptions spec (T-29): closed and delayed stretches, minutes badges, elevator badges, and the backend watcher                                                                       |
-| `docs/sync-rework.md`  | Train Sync v2 spec (T-50–T-53): pre-flight checks, 5-rider Host controls, live check-ins, went-dark recovery, readiness chips, car picker, and return sync                                |
+| `docs/sync-rework.md`  | Train Sync v2 spec (T-50–T-53): pre-flight checks, 4-rider Host controls, live check-ins, went-dark recovery, readiness chips, car picker, and return sync                                |
 | `docs/design/`         | Locked logo vector masters (`tidebound-mark.svg` transparent, `tidebound-app-icon.svg` on `#090B0E`). Shipped/optimized copies go in `bart-ui/assets/`                                    |
 
 ## Two agents, two worktrees
@@ -75,7 +75,7 @@ edits files the other has open:
   `pnpm --filter @tidebound/web dev --port <web port>`.
 - **Landing work,** all from your own worktree:
   1. Commit your changes on your own worktree branch (`neon` / `claude`).
-  2. Run `pnpm check`. It must be green.
+  2. Run `pnpm check` (covering `apps/web` jsdom provider/hook tests and `apps/backend` real-feed replay tests). Whenever your change touches routing/math, polling/offline, the Service Worker, Train Sync, or core UI flows, also run `pnpm test:e2e` for browser/SW/socket E2E. Both must be green.
   3. **Wait for the maintainer to review before pushing to `origin/main`** (unless the maintainer
      explicitly asks you to push, or for a standalone `TASKS.md`-only claim commit). If your
      change affects the web app, leave the worktree dev server running on your port (`3100` /
@@ -92,6 +92,7 @@ pnpm install
 node scripts/worktree.mjs <name> <web port> <api port>   # set up an agent's worktree
 pnpm check          # lint + typecheck + test + build across the workspace (what CI runs)
 pnpm test           # tests only
+pnpm test:e2e       # builds @tidebound/web with NEXT_PUBLIC_API_URL=http://127.0.0.1:4399 and runs Playwright Chromium across Desktop & Mobile (offline, no live BART)
 pnpm refresh-data   # re-download BART GTFS and regenerate packages/bart-data/generated (network!)
 pnpm --filter @tidebound/bart-data refresh -- --from-file path/to/google_transit.zip   # offline
 pnpm --filter @tidebound/bart-data check-schedule   # which file BART's link points to (network!)
@@ -114,7 +115,8 @@ pnpm --filter @tidebound/bart-data check-schedule   # which file BART's link poi
    transfers, and lines from data; never hard-code them.
 5. **Never hand-edit `packages/bart-data/generated/*.json`.** Change the pipeline and
    regenerate. Validation runs before any file is written, so a bad feed can't land.
-6. **`pnpm check` must be green and the maintainer must review before pushing to `main`.**
+6. **`pnpm check` (plus `pnpm test:e2e` on major changes) must be green and the maintainer must review before pushing to `main`.**
+   Run the full test-hardening suite (`pnpm check` covering `apps/web` jsdom provider/hook tests and `apps/backend` real-feed replay tests, plus `pnpm test:e2e` for browser/SW/socket E2E) after major codebase changes (routing/math, polling/offline, Service Worker, Train Sync, or core UI flows).
    Commit freely on your own branch in your worktree, but **do not run `git push origin HEAD:main`
    until the maintainer reviews and approves** (the only exception is a standalone
    `TASKS.md`-only claim commit when your branch has nothing else waiting to land). Once

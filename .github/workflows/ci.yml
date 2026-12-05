@@ -21,3 +21,27 @@ jobs:
       - run: pnpm install --frozen-lockfile
 
       - run: pnpm turbo run lint typecheck test build
+
+  e2e:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4 # version comes from packageManager in package.json
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - run: pnpm exec playwright install --with-deps chromium
+
+      - run: pnpm --filter @tidebound/web build
+        env:
+          NEXT_PUBLIC_API_URL: http://127.0.0.1:4399
+
+      - run: pnpm test:e2e
+        env:
+          E2E_SKIP_BUILD: "1"

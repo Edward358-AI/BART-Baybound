@@ -16,6 +16,7 @@
     "lint": "turbo run lint",
     "typecheck": "turbo run typecheck",
     "test": "turbo run test",
+    "test:e2e": "node scripts/run-e2e.mjs",
     "check": "turbo run lint typecheck test build",
     "refresh-data": "pnpm --filter @tidebound/bart-data refresh",
     "format": "prettier --write .",
@@ -23,6 +24,7 @@
   },
   "prettier": "@tidebound/bart-config/prettier",
   "devDependencies": {
+    "@playwright/test": "^1.65.2",
     "@tidebound/bart-config": "workspace:*",
     "prettier": "^3.3.3",
     "turbo": "^2.5.0"
