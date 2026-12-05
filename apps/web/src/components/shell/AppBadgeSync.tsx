@@ -4,7 +4,7 @@ import { useEffect } from "react";
 
 import { computeAppBadgeCount, syncAppBadge } from "@/lib/app-badge";
 import { useLiveData } from "@/lib/live-data";
-import { SAMPLE_DATA_ONLY } from "@/lib/mock-data";
+import { SAMPLE_DATA_ONLY } from "@/lib/sample-mode";
 import { usePreferences } from "@/lib/preferences";
 
 export function AppBadgeSync() {

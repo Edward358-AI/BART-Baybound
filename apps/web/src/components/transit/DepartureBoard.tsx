@@ -16,7 +16,7 @@ import { compactPlatformLimit, groupDeparturesByPlatform } from "@/lib/departure
 import { formatDelay, formatOfflineEstimateNote } from "@/lib/format";
 import { useLiveData, useLiveDepartures } from "@/lib/live-data";
 import { buildFollowTrainMapHref } from "@/lib/map-url";
-import { MOCK_NOW_SEC, SAMPLE_DATA_ONLY } from "@/lib/mock-data";
+import { MOCK_NOW_SEC, SAMPLE_DATA_ONLY } from "@/lib/sample-mode";
 import { useHydratedReducedMotion } from "@/lib/motion";
 import { useClockNowMs, useElapsedTickSec } from "@/lib/preferences";
 import type { EnrichedDeparture } from "@/lib/types";

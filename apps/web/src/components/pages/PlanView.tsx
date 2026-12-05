@@ -23,7 +23,7 @@ import { ApiError, fetchTrips, isOfflineError } from "@/lib/api";
 import { fareTable, getStationName, stationById } from "@/lib/bart-static";
 import { formatClockTime, formatOfflineEstimateNote } from "@/lib/format";
 import { useLiveData, useLiveTrainDetail } from "@/lib/live-data";
-import { MOCK_NOW_SEC, SAMPLE_DATA_ONLY, getMockItineraries } from "@/lib/mock-data";
+import { getMockItineraries } from "@/lib/mock-data";
 import { loadOfflineEngine } from "@/lib/offline-loader";
 import { readStoredOverlay, resolveOfflineOverlay } from "@/lib/offline-store";
 import {
@@ -33,6 +33,7 @@ import {
   writeSpaSlice,
 } from "@/lib/page-state";
 import { useClockNowMs, usePreferences } from "@/lib/preferences";
+import { MOCK_NOW_SEC, SAMPLE_DATA_ONLY } from "@/lib/sample-mode";
 import { serverNowMs } from "@/lib/server-clock";
 import type { ItineraryWithWarnings, TrackedTrain } from "@/lib/types";
 

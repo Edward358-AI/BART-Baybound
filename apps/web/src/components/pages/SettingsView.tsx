@@ -8,7 +8,7 @@ import { SavedStationsSheet } from "@/components/transit/SavedStationsSheet";
 import { Button } from "@/components/ui/Button";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { allStations } from "@/lib/bart-static";
-import { SAMPLE_DATA_ONLY } from "@/lib/mock-data";
+import { SAMPLE_DATA_ONLY } from "@/lib/sample-mode";
 import {
   cancelOfflineMapDownload,
   DEFAULT_OFFLINE_MAP_BYTES,

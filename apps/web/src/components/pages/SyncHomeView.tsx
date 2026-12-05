@@ -23,7 +23,7 @@ import {
 } from "@/lib/api";
 import { stationById } from "@/lib/bart-static";
 import { formatEpochClockTime, formatShareCode, normalizeShareCodeInput } from "@/lib/format";
-import { SAMPLE_DATA_ONLY, SYNC_PREVIEW_LINKS } from "@/lib/mock-data";
+import { SYNC_PREVIEW_LINKS } from "@/lib/mock-data";
 import { clearStoredSyncSession, writeStoredSyncSession } from "@/lib/offline-store";
 import {
   readPersistentSlice,
@@ -35,6 +35,7 @@ import {
 } from "@/lib/page-state";
 import { useActiveSync, usePreferences } from "@/lib/preferences";
 import { unregisterSyncPush } from "@/lib/push";
+import { SAMPLE_DATA_ONLY } from "@/lib/sample-mode";
 import {
   clampSyncPadding,
   SYNC_PADDING_MAX_CAP,

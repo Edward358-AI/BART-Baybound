@@ -11,7 +11,7 @@ import { ApiError, getSyncSession, removeSyncRider } from "@/lib/api";
 import { getStationName } from "@/lib/bart-static";
 import { formatClockTime, formatShareCode } from "@/lib/format";
 import { useLiveData } from "@/lib/live-data";
-import { MOCK_NOW_SEC, MOCK_SYNC_SESSIONS, SAMPLE_DATA_ONLY } from "@/lib/mock-data";
+import { MOCK_SYNC_SESSIONS } from "@/lib/mock-data";
 import { readStoredSyncSession, writeStoredSyncSession } from "@/lib/offline-store";
 import { useClockNowMs, useElapsedTickSec, usePreferences } from "@/lib/preferences";
 import {
@@ -21,6 +21,7 @@ import {
   unregisterSyncPush,
 } from "@/lib/push";
 import { subscribeSyncSession } from "@/lib/realtime";
+import { MOCK_NOW_SEC, SAMPLE_DATA_ONLY } from "@/lib/sample-mode";
 import {
   clearStoredRiderCredentials,
   readStoredRiderId,

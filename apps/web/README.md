@@ -6,7 +6,7 @@ Next.js App Router web portal for Tidebound, built to [`docs/DESIGN.md`](../../d
 
 `apps/web` implements the full design system (desktop `>= 768px` plus the streamlined `< 768px` native-style mobile layout with `BottomSheet` drawers shared with the Phase 3 Expo app spec), pages, motion choreography, light/dark themes, Open Graph link previews, targeted itinerary alert filtering (`filterRelevantItineraryWarnings` in `src/lib/format.ts`), and interactive client preferences backed by `@tidebound/bart-data`, `@tidebound/bart-math`, and live `apps/backend` REST + `socket.io` integration (`src/lib/api.ts`, `src/lib/realtime.ts`, `src/lib/live-data.tsx`, `src/components/shell/StopAlarmMonitor.tsx`). The map (`/map`) renders a live MapLibre map over our self-hosted street tiles (below) with 10-second linear marker tweening over `GeoJSONSource.setData()`.
 
-By default, `SAMPLE_DATA_ONLY` (`src/lib/mock-data.ts`) is `false` in development (connecting to `NEXT_PUBLIC_API_URL` or `<protocol>//<hostname>:4000`) and `true` in static production builds unless `NEXT_PUBLIC_API_URL` is configured (or `NEXT_PUBLIC_SAMPLE_DATA=true` is set).
+By default, `SAMPLE_DATA_ONLY` (`src/lib/sample-mode.ts`) is `false` in development (connecting to `NEXT_PUBLIC_API_URL` or `<protocol>//<hostname>:4000`) and `true` in static production builds unless `NEXT_PUBLIC_API_URL` is configured (or `NEXT_PUBLIC_SAMPLE_DATA=true` is set).
 
 ## Commands
 
@@ -48,7 +48,7 @@ pmtiles extract public/map/bay-area.pmtiles public/map/bay-area-offline.pmtiles 
 
 ## Deploy (Vercel + Cloudflare R2)
 
-The site runs on Vercel at https://tidebound.org. The tile file is too big for git, so it lives on Cloudflare R2, which serves the byte ranges MapLibre asks for and doesn't charge for bandwidth. Until the app reads live data, every page shows a "Sample data only" bar (`SAMPLE_DATA_ONLY` in `src/lib/mock-data.ts`).
+The site runs on Vercel at https://tidebound.org. The tile file is too big for git, so it lives on Cloudflare R2, which serves the byte ranges MapLibre asks for and doesn't charge for bandwidth. Until the app reads live data, every page shows a "Sample data only" bar (`SAMPLE_DATA_ONLY` in `src/lib/sample-mode.ts`).
 
 **Map tiles on R2:**
 

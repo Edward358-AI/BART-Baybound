@@ -15,7 +15,7 @@ import { StationPicker } from "@/components/ui/StationPicker";
 import { getStationName, lineById, stationById } from "@/lib/bart-static";
 import { shouldOpenManageStationsSheet } from "@/lib/home-dashboard";
 import { useLiveDepartures } from "@/lib/live-data";
-import { MOCK_NOW_SEC, SAMPLE_DATA_ONLY } from "@/lib/mock-data";
+import { MOCK_NOW_SEC, SAMPLE_DATA_ONLY } from "@/lib/sample-mode";
 import {
   readPersistentSlice,
   resolveDeparturesStation,

@@ -16,7 +16,7 @@ import { lineById } from "@/lib/bart-static";
 import type { PlatformLineUsage, StationTimetableGroup } from "@/lib/bart-timetable";
 import { formatClockTime } from "@/lib/format";
 import { useLiveData } from "@/lib/live-data";
-import { SAMPLE_DATA_ONLY } from "@/lib/mock-data";
+import { SAMPLE_DATA_ONLY } from "@/lib/sample-mode";
 import {
   readSpaSlice,
   resolveStationDetailSelection,

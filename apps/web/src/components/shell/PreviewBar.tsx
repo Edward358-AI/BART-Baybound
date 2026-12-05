@@ -1,4 +1,4 @@
-import { SAMPLE_DATA_ONLY } from "@/lib/mock-data";
+import { SAMPLE_DATA_ONLY } from "@/lib/sample-mode";
 
 import styles from "./Shell.module.css";
 

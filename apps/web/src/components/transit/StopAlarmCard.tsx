@@ -14,7 +14,7 @@ import { SignalGlyph } from "@/components/ui/SignalGlyph";
 import { getStationName } from "@/lib/bart-static";
 import { formatClockTime } from "@/lib/format";
 import { useLiveData } from "@/lib/live-data";
-import { SAMPLE_DATA_ONLY } from "@/lib/mock-data";
+import { SAMPLE_DATA_ONLY } from "@/lib/sample-mode";
 import { useClockNowMs, usePreferences } from "@/lib/preferences";
 import {
   detectPushEnvironment,

@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/Button";
 import { getStationName } from "@/lib/bart-static";
 import { formatClockTime } from "@/lib/format";
 import { useLiveData } from "@/lib/live-data";
-import { SAMPLE_DATA_ONLY } from "@/lib/mock-data";
+import { SAMPLE_DATA_ONLY } from "@/lib/sample-mode";
 import { loadOfflineEngine } from "@/lib/offline-loader";
 import { readStoredOverlay, resolveOfflineOverlay } from "@/lib/offline-store";
 import { useClockNowMs, usePreferences } from "@/lib/preferences";

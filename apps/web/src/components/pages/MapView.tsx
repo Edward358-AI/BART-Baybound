@@ -38,7 +38,7 @@ import { formatClockTime, formatDelay, formatEpochClockTime, formatShareCode } f
 import { useLiveData, useLiveTrainDetail, useLiveTrains } from "@/lib/live-data";
 import { deriveMapSyncHighlight, SYNC_HIGHLIGHT_COLORS } from "@/lib/map-style";
 import { buildMapSyncUrl } from "@/lib/map-url";
-import { SAMPLE_DATA_ONLY } from "@/lib/mock-data";
+import { SAMPLE_DATA_ONLY } from "@/lib/sample-mode";
 import { resolveRiderActiveLocation } from "@/lib/sync-perspective";
 import {
   disruptionLabel,

@@ -27,7 +27,6 @@ import {
   MOCK_ALERTS,
   MOCK_SNAPSHOT,
   MOCK_TRAINS,
-  SAMPLE_DATA_ONLY,
   getMockDeparturesForStation,
 } from "./mock-data";
 import { loadOfflineEngine } from "./offline-loader";
@@ -40,6 +39,7 @@ import {
   type StoredOverlayRecord,
 } from "./offline-store";
 import { normalizeSocketTrain, subscribeTrain } from "./realtime";
+import { SAMPLE_DATA_ONLY } from "./sample-mode";
 import { noteServerTime, serverNowMs } from "./server-clock";
 import type {
   EnrichedDeparture,

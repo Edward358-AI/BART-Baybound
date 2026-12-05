@@ -16,7 +16,7 @@ import { LineTag } from "@/components/ui/LineTag";
 import { SignalGlyph, type SignalTone } from "@/components/ui/SignalGlyph";
 import { getStationName, lineById } from "@/lib/bart-static";
 import { formatClockTime, formatEpochClockTime, formatShareCode } from "@/lib/format";
-import { MOCK_NOW_SEC, SAMPLE_DATA_ONLY } from "@/lib/mock-data";
+import { MOCK_NOW_SEC, SAMPLE_DATA_ONLY } from "@/lib/sample-mode";
 import { useClockNowMs, useElapsedTickSec, usePreferences } from "@/lib/preferences";
 import {
   pickLocalRiderPlan,

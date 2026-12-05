@@ -2,7 +2,7 @@ import type { SyncBreakReason, SyncItinerary, TrainPosition } from "@tidebound/b
 import { io, type Socket } from "socket.io-client";
 
 import { getApiBaseUrl } from "./api";
-import { SAMPLE_DATA_ONLY } from "./mock-data";
+import { SAMPLE_DATA_ONLY } from "./sample-mode";
 import type { SnapshotMeta, SyncSession, TrackedTrain, UpcomingStop } from "./types";
 
 export interface TrainPositionEvent {

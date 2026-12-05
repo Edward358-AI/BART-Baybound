@@ -5,7 +5,7 @@ import { usePathname } from "next/navigation";
 import { SignalGlyph } from "@/components/ui/SignalGlyph";
 import { formatFreshness, snapshotAgeMs } from "@/lib/format";
 import { useLiveData } from "@/lib/live-data";
-import { SAMPLE_DATA_ONLY } from "@/lib/mock-data";
+import { SAMPLE_DATA_ONLY } from "@/lib/sample-mode";
 import { resolveOfflineOverlay } from "@/lib/offline-store";
 import { useClockNowMs } from "@/lib/preferences";
 

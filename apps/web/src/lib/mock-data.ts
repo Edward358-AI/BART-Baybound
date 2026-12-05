@@ -9,15 +9,7 @@ import {
 
 import { fareTable, getStationName, stationById } from "./bart-static";
 import { formatClockTime } from "./format";
-
-/**
- * True when running fixture-only preview builds (explicit NEXT_PUBLIC_SAMPLE_DATA=true or a
- * production build without NEXT_PUBLIC_API_URL configured). When false, the app talks to
- * the Tidebound backend via NEXT_PUBLIC_API_URL (defaulting to http(s)://<host>:4000 in dev).
- */
-export const SAMPLE_DATA_ONLY =
-  process.env.NEXT_PUBLIC_SAMPLE_DATA === "true" ||
-  (process.env.NODE_ENV === "production" && !process.env.NEXT_PUBLIC_API_URL);
+import { MOCK_NOW_SEC } from "./sample-mode";
 import type {
   EnrichedDeparture,
   ItineraryWithWarnings,
@@ -27,8 +19,7 @@ import type {
   TrackedTrain,
 } from "./types";
 
-/** Anchor service clock: 5:38 pm (63,480s) for deterministic, realistic fixture rendering. */
-export const MOCK_NOW_SEC = 17 * 3600 + 38 * 60;
+export { MOCK_NOW_SEC, SAMPLE_DATA_ONLY } from "./sample-mode";
 export const MOCK_SERVICE_DATE = "20261202";
 export const MOCK_SNAPSHOT_EPOCH_MS = Date.UTC(2026, 11, 2, 17 + 8, 41, 0);
 

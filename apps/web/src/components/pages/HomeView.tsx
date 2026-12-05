@@ -33,7 +33,7 @@ import {
 } from "@/lib/home-dashboard";
 import { EXAMPLE_STOP_ALARM_TRAIN, EXAMPLE_SYNC_ITINERARY } from "@/lib/home-examples";
 import { useLiveData, useLiveTrains } from "@/lib/live-data";
-import { MOCK_NOW_SEC, MOCK_SYNC_SESSIONS, SAMPLE_DATA_ONLY } from "@/lib/mock-data";
+import { MOCK_SYNC_SESSIONS } from "@/lib/mock-data";
 import { useHydratedReducedMotion } from "@/lib/motion";
 import { readStoredSyncSession, writeStoredSyncSession } from "@/lib/offline-store";
 import {
@@ -45,6 +45,7 @@ import {
 } from "@/lib/page-state";
 import { useClockNowMs, useElapsedTickSec, usePreferences } from "@/lib/preferences";
 import { subscribeSyncSession } from "@/lib/realtime";
+import { MOCK_NOW_SEC, SAMPLE_DATA_ONLY } from "@/lib/sample-mode";
 import { clearStoredRiderCredentials, readStoredRiderId } from "@/lib/sync-storage";
 import type { SyncSession } from "@/lib/types";
 import {
