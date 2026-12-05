@@ -39,6 +39,7 @@ import {
   type AlarmLeadMinutes,
   type ExportedSettingsData,
 } from "@/lib/settings-transfer";
+import { clearAppCaches } from "@/lib/sw-client";
 import { readStoredRiderId } from "@/lib/sync-storage";
 import { readSyncAlertOverrides, resolveEffectiveSyncCategories } from "@/lib/upcoming-alerts";
 
@@ -178,6 +179,7 @@ export function SettingsView() {
     summary: string;
   } | null>(null);
   const [confirmResetOpen, setConfirmResetOpen] = useState(false);
+  const [clearingCache, setClearingCache] = useState(false);
   const [savedStationsSheetOpen, setSavedStationsSheetOpen] = useState(false);
 
   useEffect(() => {
@@ -467,6 +469,21 @@ export function SettingsView() {
       });
     }
     showToast("Settings imported");
+  };
+
+  const handleClearAppCache = async () => {
+    if (clearingCache) return;
+    setClearingCache(true);
+    try {
+      await clearAppCaches();
+      if (typeof window !== "undefined") {
+        window.location.reload();
+      }
+    } finally {
+      if (mountedRef.current) {
+        setClearingCache(false);
+      }
+    }
   };
 
   const handleConfirmReset = async () => {
@@ -843,6 +860,27 @@ export function SettingsView() {
               </div>
             </div>
           )}
+        </div>
+
+        <div className={styles.divider} aria-hidden="true" />
+
+        <div className={styles.row}>
+          <div className={styles.rowCopy}>
+            <span className="type-small-strong" style={{ color: "var(--text-1)" }}>
+              Clear app cache
+            </span>
+            <p className="type-small" style={{ color: "var(--text-2)" }}>
+              Clear cached pages and styles and reload. Keeps saved stations, offline map, alarms,
+              and settings.
+            </p>
+          </div>
+          <Button
+            variant="secondary"
+            disabled={clearingCache}
+            onClick={() => void handleClearAppCache()}
+          >
+            {clearingCache ? "Clearing..." : "Clear cache"}
+          </Button>
         </div>
 
         <div className={styles.divider} aria-hidden="true" />

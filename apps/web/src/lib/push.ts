@@ -1,6 +1,7 @@
 import type { StationId } from "@tidebound/bart-data";
 
 import { getApiBaseUrl } from "./api";
+import { buildServiceWorkerUrl } from "./sw-client";
 import { readStoredRiderToken } from "./sync-storage";
 
 export interface SyncPushCategories {
@@ -142,8 +143,9 @@ async function resolvePushServiceWorkerRegistration(
   try {
     let registration = await navigator.serviceWorker.getRegistration("/");
     if (!registration && allowRegister) {
-      const version = encodeURIComponent(process.env.NEXT_PUBLIC_SW_VERSION || "v3");
-      registration = await navigator.serviceWorker.register(`/sw.js?v=${version}`, { scope: "/" });
+      registration = await navigator.serviceWorker.register(buildServiceWorkerUrl(), {
+        scope: "/",
+      });
     }
     if (!registration) return null;
     if (registration.active) return registration;

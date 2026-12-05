@@ -1,6 +1,7 @@
 /* global AbortController, Response, URL, caches, clearTimeout, fetch, self, setTimeout */
 const swUrl = new URL(self.location.href);
 const VERSION = swUrl.searchParams.get("v") || "v1";
+const IS_DEV = swUrl.searchParams.get("dev") === "1";
 const CACHE_PREFIX = "tidebound-";
 const CACHE_NAME = `${CACHE_PREFIX}${VERSION}`;
 const NETWORK_TIMEOUT_MS = 3000;
@@ -97,6 +98,7 @@ function extractNextStaticUrls(html) {
 
 self.addEventListener("install", (event) => {
   self.skipWaiting();
+  if (IS_DEV) return;
   event.waitUntil(
     caches.open(CACHE_NAME).then(async (cache) => {
       const staticAssets = new Set();
@@ -135,7 +137,7 @@ self.addEventListener("activate", (event) => {
       .then((keys) =>
         Promise.all(
           keys
-            .filter((k) => k.startsWith(CACHE_PREFIX) && k !== CACHE_NAME)
+            .filter((k) => k.startsWith(CACHE_PREFIX) && (IS_DEV || k !== CACHE_NAME))
             .map((k) => caches.delete(k)),
         ),
       )
@@ -144,6 +146,7 @@ self.addEventListener("activate", (event) => {
 });
 
 self.addEventListener("fetch", (event) => {
+  if (IS_DEV) return;
   const { request } = event;
   const url = new URL(request.url);
   if (isIgnoredRequest(request, url)) return;

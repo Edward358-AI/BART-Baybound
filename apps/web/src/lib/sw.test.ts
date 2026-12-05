@@ -44,11 +44,13 @@ function createMockCacheStorage(initial: Record<string, Record<string, Response>
 
 function loadServiceWorker({
   version = "abc123",
+  dev = false,
   initialCaches = {},
   fetchImpl,
   clientsList = [],
 }: {
   version?: string;
+  dev?: boolean;
   initialCaches?: Record<string, Record<string, Response>>;
   fetchImpl: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
   clientsList?: Array<{
@@ -67,9 +69,10 @@ function loadServiceWorker({
   const setAppBadge = vi.fn().mockResolvedValue(undefined);
   const clearAppBadge = vi.fn().mockResolvedValue(undefined);
 
+  const devParam = dev ? "&dev=1" : "";
   const selfObj = {
     location: {
-      href: `https://tidebound.org/sw.js?v=${encodeURIComponent(version)}`,
+      href: `https://tidebound.org/sw.js?v=${encodeURIComponent(version)}${devParam}`,
       origin: "https://tidebound.org",
     },
     skipWaiting,
@@ -419,5 +422,66 @@ describe("service worker (public/sw.js)", () => {
     });
     await coldSw.dispatchNotificationClick({ url: "/sync/K7P4M2" });
     expect(coldSw.openWindow).toHaveBeenCalledWith("https://tidebound.org/sync/K7P4M2");
+  });
+
+  it("bypasses precaching, static asset caching, and navigation caching in dev mode while wiping tidebound caches", async () => {
+    const fetchSpy = vi.fn(async () => new Response("fresh", { status: 200 }));
+    const sw = loadServiceWorker({
+      version: "dev",
+      dev: true,
+      initialCaches: {
+        "tidebound-olddev": {
+          "https://tidebound.org/_next/static/chunks/app.css": new Response("stale", {
+            status: 200,
+          }),
+        },
+        "offline-map-v1": {},
+      },
+      fetchImpl: fetchSpy,
+    });
+
+    await sw.dispatchLifecycle("install");
+    expect(sw.skipWaiting).toHaveBeenCalledTimes(1);
+    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(sw.cacheStorage.stores.has("tidebound-dev")).toBe(false);
+
+    await sw.dispatchLifecycle("activate");
+    expect(sw.claim).toHaveBeenCalledTimes(1);
+    expect(sw.cacheStorage.stores.has("tidebound-olddev")).toBe(false);
+    expect(sw.cacheStorage.stores.has("offline-map-v1")).toBe(true);
+
+    expect(
+      (
+        await sw.dispatchFetch({
+          url: "https://tidebound.org/_next/static/chunks/apps_web_src_components_123._.css",
+        })
+      ).handled,
+    ).toBe(false);
+    expect(
+      (
+        await sw.dispatchFetch({
+          url: "https://tidebound.org/",
+          mode: "navigate",
+        })
+      ).handled,
+    ).toBe(false);
+    expect(
+      (
+        await sw.dispatchFetch({
+          url: "https://tidebound.org/settings?_rsc=1",
+          headers: { rsc: "1" },
+        })
+      ).handled,
+    ).toBe(false);
+    expect(fetchSpy).not.toHaveBeenCalled();
+
+    // Web Push continues working in dev mode.
+    await sw.dispatchPush({
+      json: () => ({ title: "Dev push", body: "Ready", url: "/settings" }),
+    });
+    expect(sw.showNotification).toHaveBeenCalledWith(
+      "Dev push",
+      expect.objectContaining({ body: "Ready" }),
+    );
   });
 });
