@@ -26,12 +26,12 @@ import { formatEpochClockTime, formatShareCode, normalizeShareCodeInput } from "
 import { SAMPLE_DATA_ONLY, SYNC_PREVIEW_LINKS } from "@/lib/mock-data";
 import { clearStoredSyncSession, writeStoredSyncSession } from "@/lib/offline-store";
 import {
-  readPageSlice,
-  readTextDraft,
+  readPersistentSlice,
+  readSpaSlice,
   resolveSyncHomeMobileTab,
-  subscribeTextDraftReset,
-  writePageSlice,
-  writeTextDraft,
+  subscribeSpaStateReset,
+  writePersistentSlice,
+  writeSpaSlice,
 } from "@/lib/page-state";
 import { useActiveSync, usePreferences } from "@/lib/preferences";
 import { unregisterSyncPush } from "@/lib/push";
@@ -89,77 +89,89 @@ export function SyncHomeView() {
 
   useEffect(() => {
     if (!hydrated || stateRestored) return;
-    const saved = readPageSlice("syncHome");
-    const textDraft = readTextDraft("syncHome");
+    const spa = readSpaSlice("syncHome");
+    const activeTabSaved = readPersistentSlice("syncActiveTab");
     setMobileTab(
       resolveSyncHomeMobileTab({
         hasActiveSync: Boolean(activeSync),
-        savedMobileTab: saved?.mobileTab ?? null,
-        draftMobileTab: textDraft?.mobileTab ?? null,
+        savedMobileTab: activeTabSaved?.mobileTab ?? null,
+        spaMobileTab: spa?.mobileTab ?? null,
       }),
     );
-    if (saved) {
-      if (saved.startOrigin && stationById.has(saved.startOrigin)) {
-        setStartOrigin(saved.startOrigin);
-      } else if (saved.startOrigin === null) {
-        setStartOrigin(null);
+    if (spa) {
+      if (spa.startOrigin && stationById.has(spa.startOrigin)) {
+        setStartOrigin(spa.startOrigin);
       }
-      if (saved.startDest && stationById.has(saved.startDest)) {
-        setStartDest(saved.startDest);
-      } else if (saved.startDest === null) {
-        setStartDest(null);
+      if (typeof spa.startName === "string") setStartName(spa.startName);
+      if (spa.startDest && stationById.has(spa.startDest)) {
+        setStartDest(spa.startDest);
       }
-      if (typeof saved.moreOpen === "boolean") setMoreOpen(saved.moreOpen);
-      if (saved.nexusHint && stationById.has(saved.nexusHint)) {
-        setNexusHint(saved.nexusHint);
-      } else if (saved.nexusHint === null) {
-        setNexusHint(null);
+      if (typeof spa.moreOpen === "boolean") setMoreOpen(spa.moreOpen);
+      if (spa.nexusHint && stationById.has(spa.nexusHint)) {
+        setNexusHint(spa.nexusHint);
       }
       if (
-        saved.padding &&
-        typeof saved.padding.minMinutes === "number" &&
-        typeof saved.padding.maxMinutes === "number"
+        spa.padding &&
+        typeof spa.padding.minMinutes === "number" &&
+        typeof spa.padding.maxMinutes === "number"
       ) {
-        setPadding(clampSyncPadding(saved.padding.minMinutes, saved.padding.maxMinutes, "min"));
+        setPadding(clampSyncPadding(spa.padding.minMinutes, spa.padding.maxMinutes, "min"));
       }
-      if (saved.joinOrigin && stationById.has(saved.joinOrigin)) {
-        setJoinOrigin(saved.joinOrigin);
-      } else if (saved.joinOrigin === null) {
-        setJoinOrigin(null);
+      if (typeof spa.rawCode === "string") setRawCode(spa.rawCode);
+      if (spa.joinOrigin && stationById.has(spa.joinOrigin)) {
+        setJoinOrigin(spa.joinOrigin);
       }
-    }
-    if (textDraft) {
-      setStartName(textDraft.startName);
-      setRawCode(textDraft.rawCode);
-      setJoinName(textDraft.joinName);
+      if (typeof spa.joinName === "string") setJoinName(spa.joinName);
     }
     setStateRestored(true);
   }, [activeSync, hydrated, stateRestored]);
 
   useEffect(() => {
     if (!stateRestored) return;
-    writePageSlice("syncHome", {
+    writeSpaSlice("syncHome", {
       mobileTab,
       startOrigin,
+      startName,
       startDest,
       moreOpen,
       nexusHint,
       padding,
+      rawCode,
       joinOrigin,
+      joinName,
     });
-  }, [joinOrigin, mobileTab, moreOpen, nexusHint, padding, startDest, startOrigin, stateRestored]);
-
-  useEffect(() => {
-    if (!stateRestored) return;
-    writeTextDraft("syncHome", { startName, rawCode, joinName, mobileTab });
-  }, [joinName, mobileTab, rawCode, startName, stateRestored]);
+    if (activeSync) {
+      writePersistentSlice("syncActiveTab", { mobileTab });
+    }
+  }, [
+    activeSync,
+    joinName,
+    joinOrigin,
+    mobileTab,
+    moreOpen,
+    nexusHint,
+    padding,
+    rawCode,
+    startDest,
+    startName,
+    startOrigin,
+    stateRestored,
+  ]);
 
   useEffect(
     () =>
-      subscribeTextDraftReset(() => {
+      subscribeSpaStateReset(() => {
+        setStartOrigin(null);
         setStartName("");
+        setStartDest(null);
+        setMoreOpen(false);
+        setNexusHint(null);
+        setPadding({ ...DEFAULT_SYNC_PADDING });
         setRawCode("");
+        setJoinOrigin(null);
         setJoinName("");
+        setStartError(null);
+        setJoinError(null);
         if (!activeSyncRef.current) {
           setMobileTab("start");
         }

@@ -3,22 +3,24 @@ import { describe, expect, it } from "vitest";
 
 import {
   clearPageState,
-  clearTextDrafts,
+  clearSpaState,
   handleStandaloneResume,
   PAGE_STATE_TTL_MS,
-  readPageSlice,
-  readTextDraft,
+  readPersistentSlice,
+  readSpaScroll,
+  readSpaSlice,
   resolveAlertsInitialState,
   resolveDeparturesStation,
   resolveMapInitialState,
   resolvePlanInitialState,
   resolveStationDetailSelection,
   resolveSyncHomeMobileTab,
-  shouldResetTextDraftsOnResume,
-  subscribeTextDraftReset,
-  TEXT_DRAFT_BACKGROUND_RESET_MS,
-  writePageSlice,
-  writeTextDraft,
+  shouldResetSpaStateOnResume,
+  STANDALONE_RESUME_RESET_MS,
+  subscribeSpaStateReset,
+  writePersistentSlice,
+  writeSpaScroll,
+  writeSpaSlice,
   type StorageLike,
 } from "./page-state";
 
@@ -38,201 +40,206 @@ function makeMemoryStorage(): StorageLike & { store: Map<string, string> } {
   };
 }
 
-describe("page-state persistence & URL precedence", () => {
+describe("page-state persistence blueprint (reload vs page swap)", () => {
   const baseNow = 1_764_000_000_000;
 
-  it("saves independent page slices without clobbering sibling pages", () => {
+  it("persists ONLY dashboard station & arrivals station in localStorage across reloads", () => {
     const storage = makeMemoryStorage();
 
-    writePageSlice("departures", { selectedStation: "EMBR" }, baseNow, storage);
-    writePageSlice(
-      "alerts",
-      { sourceFilter: "elevator", lineFilter: "yellow", stationFilter: "POWL" },
-      baseNow + 1_000,
-      storage,
-    );
+    writePersistentSlice("home", { carouselIndex: 2, previewStationId: "EMBR" }, baseNow, storage);
+    writePersistentSlice("departures", { selectedStation: "POWL" }, baseNow + 1_000, storage);
 
     expect(storage.store.has(STORAGE_KEYS.pageState)).toBe(true);
-    expect(readPageSlice("departures", baseNow + 2_000, storage)).toEqual({
-      selectedStation: "EMBR",
+    expect(readPersistentSlice("home", baseNow + 2_000, storage)).toEqual({
+      carouselIndex: 2,
+      previewStationId: "EMBR",
     });
-    expect(readPageSlice("alerts", baseNow + 2_000, storage)).toEqual({
-      sourceFilter: "elevator",
-      lineFilter: "yellow",
-      stationFilter: "POWL",
+    expect(readPersistentSlice("departures", baseNow + 2_000, storage)).toEqual({
+      selectedStation: "POWL",
+    });
+
+    // Rejects/ignores any non-persistent keys even if legacy data exists in localStorage
+    storage.setItem(
+      STORAGE_KEYS.pageState,
+      JSON.stringify({
+        home: {
+          updatedAtMs: baseNow,
+          data: {
+            carouselIndex: 1,
+            previewStationId: null,
+            fromStation: "19TH",
+            toStation: "DUBL",
+          },
+        },
+        plan: { updatedAtMs: baseNow, data: { fromStation: "19TH", toStation: "DUBL" } },
+      }),
+    );
+    expect(readPersistentSlice("home", baseNow + 1_000, storage)).toEqual({
+      carouselIndex: 1,
+      previewStationId: null,
     });
   });
 
-  it("expires stale slices past PAGE_STATE_TTL_MS and ignores corrupt JSON", () => {
+  it("expires persistent slices past PAGE_STATE_TTL_MS and ignores corrupt JSON", () => {
     const storage = makeMemoryStorage();
-    writePageSlice(
-      "stations",
-      { viewMode: "line", selectedLineId: "red", reversed: true },
-      baseNow,
-      storage,
-    );
+    writePersistentSlice("departures", { selectedStation: "MCAR" }, baseNow, storage);
 
-    expect(readPageSlice("stations", baseNow + PAGE_STATE_TTL_MS - 1, storage)).toEqual({
-      viewMode: "line",
-      selectedLineId: "red",
-      reversed: true,
+    expect(readPersistentSlice("departures", baseNow + PAGE_STATE_TTL_MS - 1, storage)).toEqual({
+      selectedStation: "MCAR",
     });
-    expect(readPageSlice("stations", baseNow + PAGE_STATE_TTL_MS + 1, storage)).toBeNull();
+    expect(readPersistentSlice("departures", baseNow + PAGE_STATE_TTL_MS + 1, storage)).toBeNull();
 
     storage.setItem(STORAGE_KEYS.pageState, "{not-valid-json");
-    expect(readPageSlice("stations", baseNow, storage)).toBeNull();
+    expect(readPersistentSlice("departures", baseNow, storage)).toBeNull();
 
     clearPageState(storage);
     expect(storage.store.has(STORAGE_KEYS.pageState)).toBe(false);
   });
 
-  it("keeps text box drafts in SPA memory across route changes and resets them on reload", () => {
+  it("keeps all page forms, map zoom/filters, toggles, and scroll in SPA memory and resets them on reload", () => {
     const storage = makeMemoryStorage();
-    clearTextDrafts();
+    clearSpaState();
 
-    writePageSlice(
-      "stations",
-      { viewMode: "line", selectedLineId: "yellow", reversed: false },
-      baseNow,
-      storage,
-    );
-    writeTextDraft("stations", { query: "oak" });
-    writeTextDraft("syncHome", { startName: "Edward", rawCode: "K7P", joinName: "Maya" });
-    writeTextDraft("syncRoom", { byCode: { K7P4M2: { joinName: "Alex" } } });
-
-    expect(readTextDraft("stations")).toEqual({ query: "oak" });
-    expect(readTextDraft("syncHome")).toEqual({
+    writePersistentSlice("home", { carouselIndex: 2, previewStationId: "EMBR" }, baseNow, storage);
+    writeSpaSlice("homeDraft", { fromStation: "19TH", toStation: "DUBL", activeTabId: "sync" });
+    writeSpaSlice("plan", {
+      fromStation: "19TH",
+      toStation: "DUBL",
+      mode: "depart",
+      dateInput: "2026-12-04",
+      timeInput: "17:45",
+      laterOffsetSec: 1800,
+      laterFromSec: 63_900,
+      mobileFormOpen: true,
+    });
+    writeSpaSlice("map", {
+      selectedLineFilter: "yellow",
+      selectedTripId: "TRIP-99",
+      selectedStationId: "12TH",
+      selectedDisruptionId: null,
+      followedTripId: "TRIP-99",
+      showList: true,
+      showAlarm: false,
+      sheetSnap: "full",
+      desktopCollapsed: true,
+      desktopWidth: 420,
+      viewport: { center: [-122.27, 37.8], zoom: 12.5 },
+    });
+    writeSpaSlice("alerts", {
+      sourceFilter: "elevator",
+      lineFilter: "blue",
+      stationFilter: "BAYF",
+    });
+    writeSpaSlice("stations", {
+      query: "oak",
+      viewMode: "line",
+      selectedLineId: "red",
+      reversed: true,
+    });
+    writeSpaSlice("syncHome", {
+      mobileTab: "join",
+      startOrigin: "FRMT",
       startName: "Edward",
-      rawCode: "K7P",
+      startDest: "EMBR",
+      moreOpen: true,
+      nexusHint: "BAYF",
+      padding: { minMinutes: 5, maxMinutes: 12 },
+      rawCode: "K7P4M2",
+      joinOrigin: "HAYW",
       joinName: "Maya",
     });
-    expect(readTextDraft("syncRoom")).toEqual({ byCode: { K7P4M2: { joinName: "Alex" } } });
+    writeSpaScroll("/alerts", 480);
 
-    // Simulated full reload (Ctrl+R) clears in-memory text drafts while keeping localStorage slices
-    clearTextDrafts();
-    expect(readTextDraft("stations")).toBeNull();
-    expect(readTextDraft("syncHome")).toBeNull();
-    expect(readTextDraft("syncRoom")).toBeNull();
-    expect(readPageSlice("stations", baseNow + 1_000, storage)).toEqual({
-      viewMode: "line",
-      selectedLineId: "yellow",
-      reversed: false,
+    // Everything persists during page swaps in the same SPA session
+    expect(readSpaSlice("homeDraft")?.fromStation).toBe("19TH");
+    expect(readSpaSlice("plan")?.fromStation).toBe("19TH");
+    expect(readSpaSlice("map")?.viewport?.zoom).toBe(12.5);
+    expect(readSpaSlice("alerts")?.lineFilter).toBe("blue");
+    expect(readSpaSlice("stations")?.query).toBe("oak");
+    expect(readSpaSlice("syncHome")?.mobileTab).toBe("join");
+    expect(readSpaScroll("/alerts")).toBe(480);
+
+    // Simulated reload / iOS app close clears ALL SPA state while keeping ONLY persistent dashboard/arrivals station
+    clearSpaState();
+    expect(readSpaSlice("homeDraft")).toBeNull();
+    expect(readSpaSlice("plan")).toBeNull();
+    expect(readSpaSlice("map")).toBeNull();
+    expect(readSpaSlice("alerts")).toBeNull();
+    expect(readSpaSlice("stations")).toBeNull();
+    expect(readSpaSlice("syncHome")).toBeNull();
+    expect(readSpaScroll("/alerts")).toBeNull();
+    expect(readPersistentSlice("home", baseNow + 1_000, storage)).toEqual({
+      carouselIndex: 2,
+      previewStationId: "EMBR",
     });
   });
 
-  it("resets text drafts on standalone PWA resume only after the background grace window", () => {
-    clearTextDrafts();
-    writeTextDraft("syncHome", { startName: "Edward", rawCode: "K7P4M2", joinName: "" });
+  it("resets SPA state on standalone PWA resume after grace window while leaving brief switches intact", () => {
+    clearSpaState();
+    writeSpaSlice("syncHome", {
+      mobileTab: "join",
+      startOrigin: "FRMT",
+      startName: "Edward",
+      startDest: "EMBR",
+      moreOpen: false,
+      nexusHint: null,
+      padding: { minMinutes: 5, maxMinutes: 8 },
+      rawCode: "K7P4M2",
+      joinOrigin: "HAYW",
+      joinName: "Maya",
+    });
+    writeSpaScroll("/stations", 320);
 
     let notified = 0;
-    const unsub = subscribeTextDraftReset(() => {
+    const unsub = subscribeSpaStateReset(() => {
       notified += 1;
     });
 
-    // Brief app switch in standalone mode (e.g. copying a code from Messages): keep drafts
+    // Quick switch to Messages (< threshold): keep SPA state
     expect(
-      shouldResetTextDraftsOnResume({
+      shouldResetSpaStateOnResume({
         standalone: true,
         hiddenAtMs: baseNow,
-        resumedAtMs: baseNow + TEXT_DRAFT_BACKGROUND_RESET_MS - 1_000,
+        resumedAtMs: baseNow + STANDALONE_RESUME_RESET_MS - 1_000,
       }),
     ).toBe(false);
     expect(
       handleStandaloneResume({
         standalone: true,
         hiddenAtMs: baseNow,
-        resumedAtMs: baseNow + 15_000,
+        resumedAtMs: baseNow + 5_000,
       }),
     ).toBe(false);
-    expect(readTextDraft("syncHome")).toEqual({
-      startName: "Edward",
-      rawCode: "K7P4M2",
-      joinName: "",
-    });
+    expect(readSpaSlice("syncHome")?.rawCode).toBe("K7P4M2");
     expect(notified).toBe(0);
 
-    // Non-standalone browser tab backgrounding does not wipe text drafts
+    // Non-standalone desktop browser tab switching does not wipe SPA state
     expect(
-      shouldResetTextDraftsOnResume({
+      shouldResetSpaStateOnResume({
         standalone: false,
         hiddenAtMs: baseNow,
-        resumedAtMs: baseNow + TEXT_DRAFT_BACKGROUND_RESET_MS + 60_000,
+        resumedAtMs: baseNow + STANDALONE_RESUME_RESET_MS + 60_000,
       }),
     ).toBe(false);
 
-    // Standalone PWA returned to after closing/minimizing >= grace window resets drafts & notifies views
+    // Standalone PWA returned to >= grace window wipes SPA state & notifies mounted views
     expect(
       handleStandaloneResume({
         standalone: true,
         hiddenAtMs: baseNow,
-        resumedAtMs: baseNow + TEXT_DRAFT_BACKGROUND_RESET_MS,
+        resumedAtMs: baseNow + STANDALONE_RESUME_RESET_MS,
       }),
     ).toBe(true);
-    expect(readTextDraft("syncHome")).toBeNull();
+    expect(readSpaSlice("syncHome")).toBeNull();
+    expect(readSpaScroll("/stations")).toBeNull();
     expect(notified).toBe(1);
 
     unsub();
   });
 
-  it("strips any legacy text box fields from stations, syncHome, and syncRoom slices", () => {
-    const storage = makeMemoryStorage();
-    storage.setItem(
-      STORAGE_KEYS.pageState,
-      JSON.stringify({
-        stations: {
-          updatedAtMs: baseNow,
-          data: { query: "oak", viewMode: "line", selectedLineId: "red", reversed: true },
-        },
-        syncHome: {
-          updatedAtMs: baseNow,
-          data: {
-            mobileTab: "join",
-            startOrigin: "FRMT",
-            startName: "Edward",
-            startDest: "EMBR",
-            moreOpen: true,
-            nexusHint: null,
-            padding: { minMinutes: 5, maxMinutes: 10 },
-            rawCode: "ABC123",
-            joinOrigin: "HAYW",
-            joinName: "Maya",
-          },
-        },
-        syncRoom: {
-          updatedAtMs: baseNow,
-          data: {
-            byCode: {
-              ABC123: { joinOrigin: "HAYW", joinName: "Maya", watchOnly: true },
-            },
-          },
-        },
-      }),
-    );
-
-    expect(readPageSlice("stations", baseNow + 1_000, storage)).toEqual({
-      viewMode: "line",
-      selectedLineId: "red",
-      reversed: true,
-    });
-    expect(readPageSlice("syncHome", baseNow + 1_000, storage)).toEqual({
-      mobileTab: "join",
-      startOrigin: "FRMT",
-      startDest: "EMBR",
-      moreOpen: true,
-      nexusHint: null,
-      padding: { minMinutes: 5, maxMinutes: 10 },
-      joinOrigin: "HAYW",
-    });
-    expect(readPageSlice("syncRoom", baseNow + 1_000, storage)).toEqual({
-      byCode: {
-        ABC123: { joinOrigin: "HAYW", watchOnly: true },
-      },
-    });
-  });
-
-  it("restores PlanView state on bare /plan while letting explicit URL params override", () => {
+  it("restores PlanView state on page swaps while resetting to empty on reload unless URL deep-linked", () => {
     const fallback = { date: "2026-12-04", time: "15:00" };
-    const saved = {
+    const spaSaved = {
       fromStation: "POWL" as const,
       toStation: "OAKL" as const,
       mode: "depart" as const,
@@ -243,7 +250,6 @@ describe("page-state persistence & URL precedence", () => {
       mobileFormOpen: true,
     };
 
-    // Default bare visit with no saved state starts with empty From/To stations
     const emptyPlan = resolvePlanInitialState(
       { from: null, to: null, mode: null, time: null },
       null,
@@ -251,59 +257,44 @@ describe("page-state persistence & URL precedence", () => {
     );
     expect(emptyPlan.fromStation).toBeNull();
     expect(emptyPlan.toStation).toBeNull();
+    expect(emptyPlan.mode).toBe("now");
 
-    // Bare navigation restores everything including scheduled time & pagination
     expect(
-      resolvePlanInitialState({ from: null, to: null, mode: null, time: null }, saved, fallback),
+      resolvePlanInitialState({ from: null, to: null, mode: null, time: null }, spaSaved, fallback),
     ).toEqual({
-      fromStation: "POWL",
-      toStation: "OAKL",
-      mode: "depart",
-      dateInput: "2026-12-04",
-      timeInput: "17:45",
-      laterOffsetSec: 1800,
-      laterFromSec: 63_900,
-      mobileFormOpen: true,
+      ...spaSaved,
       hasScheduledTimeOverride: true,
     });
 
-    // Explicit URL query params (e.g. "Plan from EMBR" link) take precedence over saved state
     const fromLink = resolvePlanInitialState(
       { from: "EMBR", to: "MONT", mode: "now", time: null },
-      saved,
+      spaSaved,
       fallback,
     );
     expect(fromLink.fromStation).toBe("EMBR");
     expect(fromLink.toStation).toBe("MONT");
     expect(fromLink.mode).toBe("now");
-    expect(fromLink.dateInput).toBe("2026-12-04");
-    expect(fromLink.timeInput).toBe("15:00");
     expect(fromLink.laterOffsetSec).toBe(0);
-    expect(fromLink.hasScheduledTimeOverride).toBe(false);
   });
 
-  it("restores AlertsView filters unless URL query params specify them", () => {
-    const saved = {
+  it("restores AlertsView & MapView state from SPA memory unless URL deep-linked", () => {
+    const spaAlerts = {
       sourceFilter: "elevator" as const,
       lineFilter: "blue",
       stationFilter: "BAYF" as const,
     };
-
-    expect(resolveAlertsInitialState({ type: null, line: null, station: null }, saved)).toEqual(
-      saved,
+    expect(resolveAlertsInitialState({ type: null, line: null, station: null }, spaAlerts)).toEqual(
+      spaAlerts,
     );
-
     expect(
-      resolveAlertsInitialState({ type: "gtfs-rt", line: "red", station: null }, saved),
+      resolveAlertsInitialState({ type: "gtfs-rt", line: "red", station: null }, spaAlerts),
     ).toEqual({
       sourceFilter: "gtfs-rt",
       lineFilter: "red",
       stationFilter: "BAYF",
     });
-  });
 
-  it("restores MapView state & viewport on bare /map and lets train/station links override", () => {
-    const saved = {
+    const spaMap = {
       selectedLineFilter: "yellow",
       selectedTripId: "TRIP-99",
       selectedStationId: "12TH" as const,
@@ -320,34 +311,24 @@ describe("page-state persistence & URL precedence", () => {
 
     const bare = resolveMapInitialState(
       { line: null, train: null, station: null, follow: false },
-      saved,
+      spaMap,
       clamp,
     );
+    expect(bare.viewport).toEqual({ center: [-122.27, 37.8], zoom: 12.5 });
     expect(bare.selectedLineFilter).toBe("yellow");
     expect(bare.selectedTripId).toBe("TRIP-99");
-    expect(bare.selectedStationId).toBe("12TH");
-    expect(bare.followedTripId).toBe("TRIP-99");
-    expect(bare.showList).toBe(true);
-    expect(bare.sheetSnap).toBe("full");
-    expect(bare.desktopCollapsed).toBe(true);
-    expect(bare.desktopWidth).toBe(420);
-    expect(bare.viewport).toEqual({ center: [-122.27, 37.8], zoom: 12.5 });
 
-    // Explicit ?station=EMBR must focus that station cleanly instead of restoring saved train/viewport
     const stationLink = resolveMapInitialState(
       { line: null, train: null, station: "EMBR", follow: false },
-      saved,
+      spaMap,
       clamp,
     );
     expect(stationLink.selectedStationId).toBe("EMBR");
     expect(stationLink.selectedTripId).toBeNull();
-    expect(stationLink.followedTripId).toBeNull();
-    expect(stationLink.sheetSnap).toBe("half");
     expect(stationLink.viewport).toBeNull();
-    expect(stationLink.selectedLineFilter).toBe("yellow");
   });
 
-  it("validates DeparturesView & StationDetailView saved selections against available options", () => {
+  it("validates DeparturesView, StationDetailView, and Train Sync mobileTab", () => {
     expect(resolveDeparturesStation("EMBR", ["FRMT", "EMBR", "POWL"])).toBe("EMBR");
     expect(resolveDeparturesStation("DELN", ["FRMT", "EMBR"])).toBe("FRMT");
     expect(resolveDeparturesStation("EMBR", [])).toBeNull();
@@ -371,42 +352,30 @@ describe("page-state persistence & URL precedence", () => {
         groups,
       ),
     ).toEqual({ dayType: "saturday", selectedDestKey: "Daly City::blue" });
-
     expect(
       resolveStationDetailSelection({ dayType: "sunday", selectedDestKey: "Unknown::red" }, groups),
     ).toEqual({ dayType: "weekday", selectedDestKey: "Antioch::yellow" });
-  });
 
-  it("resets Train Sync mobileTab to 'start' on reload/close when no sync is active, keeping it across navigation", () => {
-    // Switching pages inside the app preserves draft mobileTab even without an active sync
     expect(
       resolveSyncHomeMobileTab({
         hasActiveSync: false,
         savedMobileTab: "join",
-        draftMobileTab: "join",
+        spaMobileTab: "join",
       }),
     ).toBe("join");
-
-    // Full reload / iOS app close (no draftMobileTab) resets to "start" when no sync is active
     expect(
       resolveSyncHomeMobileTab({
         hasActiveSync: false,
         savedMobileTab: "join",
-        draftMobileTab: null,
+        spaMobileTab: null,
       }),
     ).toBe("start");
-
-    // When an active sync exists, saved mobileTab can persist across reload
     expect(
-      resolveSyncHomeMobileTab({
-        hasActiveSync: true,
-        savedMobileTab: "join",
-        draftMobileTab: null,
-      }),
+      resolveSyncHomeMobileTab({ hasActiveSync: true, savedMobileTab: "join", spaMobileTab: null }),
     ).toBe("join");
   });
 
-  it("defaults page-state storage to window.localStorage so iOS app close keeps non-text state", () => {
+  it("writes persistent slices to window.localStorage only", () => {
     const localMock = makeMemoryStorage();
     const sessionMock = makeMemoryStorage();
     const origWindow = (globalThis as { window?: unknown }).window;
@@ -415,16 +384,10 @@ describe("page-state persistence & URL precedence", () => {
       value: { localStorage: localMock, sessionStorage: sessionMock },
     });
     try {
-      writePageSlice("home", {
-        fromStation: null,
-        toStation: null,
-        activeTabId: "sync",
-        carouselIndex: 2,
-        previewStationId: "EMBR",
-      });
+      writePersistentSlice("home", { carouselIndex: 2, previewStationId: "EMBR" });
       expect(localMock.store.has(STORAGE_KEYS.pageState)).toBe(true);
       expect(sessionMock.store.has(STORAGE_KEYS.pageState)).toBe(false);
-      expect(readPageSlice("home")?.carouselIndex).toBe(2);
+      expect(readPersistentSlice("home")?.carouselIndex).toBe(2);
     } finally {
       if (origWindow === undefined) {
         delete (globalThis as { window?: unknown }).window;

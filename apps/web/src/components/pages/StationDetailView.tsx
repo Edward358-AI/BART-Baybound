@@ -17,7 +17,12 @@ import type { PlatformLineUsage, StationTimetableGroup } from "@/lib/bart-timeta
 import { formatClockTime } from "@/lib/format";
 import { useLiveData } from "@/lib/live-data";
 import { SAMPLE_DATA_ONLY } from "@/lib/mock-data";
-import { readPageSlice, resolveStationDetailSelection, writePageSlice } from "@/lib/page-state";
+import {
+  readSpaSlice,
+  resolveStationDetailSelection,
+  subscribeSpaStateReset,
+  writeSpaSlice,
+} from "@/lib/page-state";
 import { useClockNowMs, usePreferences } from "@/lib/preferences";
 
 import styles from "./StationDetailView.module.css";
@@ -61,7 +66,7 @@ export function StationDetailView({
   const [stateRestored, setStateRestored] = useState(false);
 
   useEffect(() => {
-    const saved = readPageSlice("stationDetail")?.byStationId?.[station.id];
+    const saved = readSpaSlice("stationDetail")?.byStationId?.[station.id];
     const resolved = resolveStationDetailSelection(saved, timetableGroups);
     setDayType(resolved.dayType);
     setSelectedDestKey(resolved.selectedDestKey);
@@ -70,14 +75,24 @@ export function StationDetailView({
 
   useEffect(() => {
     if (!stateRestored) return;
-    const prev = readPageSlice("stationDetail")?.byStationId ?? {};
-    writePageSlice("stationDetail", {
+    const prev = readSpaSlice("stationDetail")?.byStationId ?? {};
+    writeSpaSlice("stationDetail", {
       byStationId: {
         ...prev,
         [station.id]: { dayType, selectedDestKey },
       },
     });
   }, [dayType, selectedDestKey, stateRestored, station.id]);
+
+  useEffect(
+    () =>
+      subscribeSpaStateReset(() => {
+        const defaults = resolveStationDetailSelection(null, timetableGroups);
+        setDayType(defaults.dayType);
+        setSelectedDestKey(defaults.selectedDestKey);
+      }),
+    [timetableGroups],
+  );
 
   const activeDest =
     currentGroup?.destinations.find((d) => destKey(d) === selectedDestKey) ??

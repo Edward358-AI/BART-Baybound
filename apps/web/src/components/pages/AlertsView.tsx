@@ -16,7 +16,12 @@ import { StationPicker } from "@/components/ui/StationPicker";
 import { getStationName, railLines, stationById } from "@/lib/bart-static";
 import { formatEpochClockTime, splitAdvisoryTitle } from "@/lib/format";
 import { useLiveData } from "@/lib/live-data";
-import { readPageSlice, resolveAlertsInitialState, writePageSlice } from "@/lib/page-state";
+import {
+  readSpaSlice,
+  resolveAlertsInitialState,
+  subscribeSpaStateReset,
+  writeSpaSlice,
+} from "@/lib/page-state";
 import { usePreferences } from "@/lib/preferences";
 import type { PlannedAdvisory } from "@/lib/types";
 
@@ -67,29 +72,33 @@ export function AlertsView() {
         line: paramLine,
         station: paramStation && stationById.has(paramStation) ? paramStation : null,
       },
-      readPageSlice("alerts"),
+      readSpaSlice("alerts"),
     );
     setSourceFilter(resolved.sourceFilter);
     setLineFilter(resolved.lineFilter);
     setStationFilter(resolved.stationFilter);
     setStateRestored(true);
+    if (window.location.search) {
+      window.history.replaceState(null, "", "/alerts");
+    }
   }, []);
 
   const activeFilterCount = (lineFilter ? 1 : 0) + (stationFilter ? 1 : 0);
 
   useEffect(() => {
     if (!stateRestored) return;
-    writePageSlice("alerts", { sourceFilter, lineFilter, stationFilter });
-    const params = new URLSearchParams();
-    if (sourceFilter !== "all") params.set("type", sourceFilter);
-    if (lineFilter) params.set("line", lineFilter);
-    if (stationFilter) params.set("station", stationFilter);
-    const qs = params.toString();
-    const target = qs ? `/alerts?${qs}` : "/alerts";
-    if (window.location.pathname + window.location.search !== target) {
-      window.history.replaceState(null, "", target);
-    }
+    writeSpaSlice("alerts", { sourceFilter, lineFilter, stationFilter });
   }, [lineFilter, sourceFilter, stateRestored, stationFilter]);
+
+  useEffect(
+    () =>
+      subscribeSpaStateReset(() => {
+        setSourceFilter("all");
+        setLineFilter(null);
+        setStationFilter(null);
+      }),
+    [],
+  );
 
   const filteredAlerts = useMemo(() => {
     return alerts

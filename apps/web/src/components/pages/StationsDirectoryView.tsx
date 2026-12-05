@@ -11,13 +11,7 @@ import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { TextInput } from "@/components/ui/TextInput";
 import { allStations, lineById, matchesStationQuery, railLines } from "@/lib/bart-static";
 import type { LineStationOrder } from "@/lib/bart-timetable";
-import {
-  readPageSlice,
-  readTextDraft,
-  subscribeTextDraftReset,
-  writePageSlice,
-  writeTextDraft,
-} from "@/lib/page-state";
+import { readSpaSlice, subscribeSpaStateReset, writeSpaSlice } from "@/lib/page-state";
 import { usePreferences } from "@/lib/preferences";
 
 import styles from "./StationsDirectoryView.module.css";
@@ -41,32 +35,33 @@ export function StationsDirectoryView({
   const [stateRestored, setStateRestored] = useState(false);
 
   useEffect(() => {
-    const saved = readPageSlice("stations");
+    const saved = readSpaSlice("stations");
     if (saved) {
+      if (typeof saved.query === "string") setQuery(saved.query);
       if (saved.viewMode === "az" || saved.viewMode === "line") setViewMode(saved.viewMode);
       if (typeof saved.selectedLineId === "string" && lineOrders[saved.selectedLineId]) {
         setSelectedLineId(saved.selectedLineId);
       }
       if (typeof saved.reversed === "boolean") setReversed(saved.reversed);
     }
-    const textDraft = readTextDraft("stations");
-    if (textDraft) {
-      setQuery(textDraft.query);
-    }
     setStateRestored(true);
   }, [lineOrders]);
 
   useEffect(() => {
     if (!stateRestored) return;
-    writePageSlice("stations", { viewMode, selectedLineId, reversed });
-  }, [reversed, selectedLineId, stateRestored, viewMode]);
+    writeSpaSlice("stations", { query, viewMode, selectedLineId, reversed });
+  }, [query, reversed, selectedLineId, stateRestored, viewMode]);
 
-  useEffect(() => {
-    if (!stateRestored) return;
-    writeTextDraft("stations", { query });
-  }, [query, stateRestored]);
-
-  useEffect(() => subscribeTextDraftReset(() => setQuery("")), []);
+  useEffect(
+    () =>
+      subscribeSpaStateReset(() => {
+        setQuery("");
+        setViewMode("az");
+        setSelectedLineId(railLines[0]?.id ?? "yellow");
+        setReversed(false);
+      }),
+    [],
+  );
 
   const groupedStations = useMemo(() => {
     const filtered = allStations.filter((st) => matchesStationQuery(st, query));

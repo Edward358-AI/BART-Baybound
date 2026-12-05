@@ -61,13 +61,7 @@ import {
   readStoredSyncSession,
   writeStoredSyncSession,
 } from "@/lib/offline-store";
-import {
-  readPageSlice,
-  readTextDraft,
-  subscribeTextDraftReset,
-  writePageSlice,
-  writeTextDraft,
-} from "@/lib/page-state";
+import { readSpaSlice, subscribeSpaStateReset, writeSpaSlice } from "@/lib/page-state";
 import { useClockNowMs, usePreferences } from "@/lib/preferences";
 import { getRealtimeSocket, subscribeSyncSession } from "@/lib/realtime";
 import { detectPushEnvironment, registerSyncPush, unregisterSyncPush } from "@/lib/push";
@@ -171,27 +165,24 @@ export function SyncRoomView({ code }: { code: string }) {
 
   useEffect(() => {
     if (!roomDraftRestored || SAMPLE_DATA_ONLY || !normalized) return;
-    const prev = readPageSlice("syncRoom")?.byCode ?? {};
-    writePageSlice("syncRoom", {
+    const prev = readSpaSlice("syncRoom")?.byCode ?? {};
+    writeSpaSlice("syncRoom", {
       byCode: {
         ...prev,
-        [normalized]: { joinOrigin, watchOnly },
+        [normalized]: { joinOrigin, joinName, watchOnly },
       },
     });
-  }, [joinOrigin, normalized, roomDraftRestored, watchOnly]);
+  }, [joinName, joinOrigin, normalized, roomDraftRestored, watchOnly]);
 
-  useEffect(() => {
-    if (!roomDraftRestored || SAMPLE_DATA_ONLY || !normalized) return;
-    const prev = readTextDraft("syncRoom")?.byCode ?? {};
-    writeTextDraft("syncRoom", {
-      byCode: {
-        ...prev,
-        [normalized]: { joinName },
-      },
-    });
-  }, [joinName, normalized, roomDraftRestored]);
-
-  useEffect(() => subscribeTextDraftReset(() => setJoinName("")), []);
+  useEffect(
+    () =>
+      subscribeSpaStateReset(() => {
+        setJoinOrigin(null);
+        setJoinName("");
+        setWatchOnly(false);
+      }),
+    [],
+  );
 
   // Inline self-edit & host/rider controls (Slice B)
   const [editingSelf, setEditingSelf] = useState(false);
@@ -300,14 +291,13 @@ export function SyncRoomView({ code }: { code: string }) {
     const storedToken = readStoredRiderToken(normalized);
     const cached = readStoredSyncSession(normalized);
     const hasFreshCache = Boolean(cached && cached.expiresAtMs > Date.now());
-    const savedDraft = readPageSlice("syncRoom")?.byCode?.[normalized];
-    const savedTextDraft = readTextDraft("syncRoom")?.byCode?.[normalized];
+    const savedDraft = readSpaSlice("syncRoom")?.byCode?.[normalized];
     setJoinOrigin(
       savedDraft?.joinOrigin && stationById.has(savedDraft.joinOrigin)
         ? savedDraft.joinOrigin
         : null,
     );
-    setJoinName(savedTextDraft?.joinName ?? "");
+    setJoinName(typeof savedDraft?.joinName === "string" ? savedDraft.joinName : "");
     setWatchOnly(Boolean(savedDraft?.watchOnly));
     setRoomDraftRestored(true);
     setEditingSelf(false);

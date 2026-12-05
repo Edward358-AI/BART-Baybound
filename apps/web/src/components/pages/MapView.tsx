@@ -59,9 +59,10 @@ import {
 } from "@/lib/offline-map";
 import { readStoredSyncSession, writeStoredSyncSession } from "@/lib/offline-store";
 import {
-  readPageSlice,
+  readSpaSlice,
   resolveMapInitialState,
-  writePageSlice,
+  subscribeSpaStateReset,
+  writeSpaSlice,
   type MapViewportState,
 } from "@/lib/page-state";
 import { useActiveSync, usePreferences } from "@/lib/preferences";
@@ -238,7 +239,7 @@ export function MapView() {
         station: initialStation,
         follow: initialFollow,
       },
-      readPageSlice("map"),
+      readSpaSlice("map"),
       clampDesktopWidth,
     );
     setSelectedLineFilter(
@@ -261,6 +262,10 @@ export function MapView() {
     setDesktopWidth(resolved.desktopWidth);
     viewportRef.current = resolved.viewport;
     setStateRestored(true);
+    const cleanTarget = buildMapSyncUrl({ sync: initialSyncCode });
+    if (window.location.pathname + window.location.search !== cleanTarget) {
+      window.history.replaceState(null, "", cleanTarget);
+    }
   }, []);
 
   const startDesktopResize = (e: PointerEvent<HTMLDivElement>) => {
@@ -457,10 +462,10 @@ export function MapView() {
     [syncSession, syncMyRiderId, mapTrains],
   );
 
-  // Persist map UI/selection state and sync persistent URL state (`/map?line=<lineId>&sync=<code>`).
+  // Keep map UI, selections, and camera in SPA memory across route swaps; reload resets cleanly.
   useEffect(() => {
     if (!stateRestored) return;
-    writePageSlice("map", {
+    writeSpaSlice("map", {
       selectedLineFilter,
       selectedTripId,
       selectedStationId,
@@ -473,18 +478,10 @@ export function MapView() {
       desktopWidth,
       viewport: viewportRef.current,
     });
-    const target = buildMapSyncUrl({
-      line: selectedLineFilter,
-      sync: initialSyncCode,
-    });
-    if (window.location.pathname + window.location.search !== target) {
-      window.history.replaceState(null, "", target);
-    }
   }, [
     desktopCollapsed,
     desktopWidth,
     followedTripId,
-    initialSyncCode,
     selectedDisruptionId,
     selectedLineFilter,
     selectedStationId,
@@ -495,10 +492,31 @@ export function MapView() {
     stateRestored,
   ]);
 
+  useEffect(
+    () =>
+      subscribeSpaStateReset(() => {
+        setSelectedLineFilter(null);
+        setSelectedTripId(null);
+        setSelectedStationId(null);
+        setSelectedDisruptionId(null);
+        setFollowedTripId(null);
+        setShowList(false);
+        setShowAlarm(false);
+        setShowDisruptionsMenu(false);
+        setFocusDisruptionReq(null);
+        setFocusStationReq(null);
+        setSheetSnap("peek");
+        setDesktopCollapsed(false);
+        setDesktopWidth(DESKTOP_PANEL_DEFAULT_PX);
+        viewportRef.current = null;
+      }),
+    [],
+  );
+
   const handleViewportChange = (viewport: MapViewportState) => {
     viewportRef.current = viewport;
     if (!stateRestored) return;
-    writePageSlice("map", {
+    writeSpaSlice("map", {
       selectedLineFilter,
       selectedTripId,
       selectedStationId,

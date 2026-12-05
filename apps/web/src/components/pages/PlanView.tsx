@@ -26,7 +26,12 @@ import { useLiveData, useLiveTrainDetail } from "@/lib/live-data";
 import { MOCK_NOW_SEC, SAMPLE_DATA_ONLY, getMockItineraries } from "@/lib/mock-data";
 import { loadOfflineEngine } from "@/lib/offline-loader";
 import { readStoredOverlay, resolveOfflineOverlay } from "@/lib/offline-store";
-import { readPageSlice, resolvePlanInitialState, writePageSlice } from "@/lib/page-state";
+import {
+  readSpaSlice,
+  resolvePlanInitialState,
+  subscribeSpaStateReset,
+  writeSpaSlice,
+} from "@/lib/page-state";
 import { useClockNowMs, usePreferences } from "@/lib/preferences";
 import { serverNowMs } from "@/lib/server-clock";
 import type { ItineraryWithWarnings, TrackedTrain } from "@/lib/types";
@@ -139,7 +144,7 @@ export function PlanView() {
         mode: explicitMode,
         time: paramTime,
       },
-      readPageSlice("plan"),
+      readSpaSlice("plan"),
       fallback,
     );
     setFromStation(
@@ -155,12 +160,15 @@ export function PlanView() {
     setLaterFromSec(resolved.laterFromSec);
     setMobileFormOpen(resolved.mobileFormOpen);
     setStateRestored(true);
+    if (window.location.search) {
+      window.history.replaceState(null, "", "/plan");
+    }
   }, []);
 
-  // Persist page state and sync URL query params whenever form changes cleanly.
+  // Keep planner state in SPA memory across route swaps (never in URL so reload resets cleanly).
   useEffect(() => {
     if (!stateRestored) return;
-    writePageSlice("plan", {
+    writeSpaSlice("plan", {
       fromStation,
       toStation,
       mode,
@@ -170,18 +178,6 @@ export function PlanView() {
       laterFromSec,
       mobileFormOpen,
     });
-    const next = new URLSearchParams();
-    if (fromStation) next.set("from", fromStation);
-    if (toStation) next.set("to", toStation);
-    if (mode !== "now") {
-      next.set("mode", mode);
-      next.set("t", `${dateInput}T${timeInput}`);
-    }
-    const qs = next.toString();
-    const target = qs ? `/plan?${qs}` : "/plan";
-    if (window.location.pathname + window.location.search !== target) {
-      window.history.replaceState(null, "", target);
-    }
   }, [
     dateInput,
     fromStation,
@@ -193,6 +189,25 @@ export function PlanView() {
     timeInput,
     toStation,
   ]);
+
+  useEffect(
+    () =>
+      subscribeSpaStateReset(() => {
+        const dt = SAMPLE_DATA_ONLY
+          ? { date: "2026-12-02", time: "17:42" }
+          : formatPacificDateTime(serverNowMs());
+        setFromStation(null);
+        setToStation(null);
+        setMode("now");
+        setDateInput(dt.date);
+        setTimeInput(dt.time);
+        setLaterOffsetSec(0);
+        setLaterFromSec(null);
+        setMobileFormOpen(false);
+        setAlarmLeg(null);
+      }),
+    [],
+  );
 
   const sameStation = Boolean(fromStation && toStation && fromStation === toStation);
 

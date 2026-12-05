@@ -36,7 +36,13 @@ import { useLiveData, useLiveTrains } from "@/lib/live-data";
 import { MOCK_NOW_SEC, MOCK_SYNC_SESSIONS, SAMPLE_DATA_ONLY } from "@/lib/mock-data";
 import { useHydratedReducedMotion } from "@/lib/motion";
 import { readStoredSyncSession, writeStoredSyncSession } from "@/lib/offline-store";
-import { readPageSlice, writePageSlice } from "@/lib/page-state";
+import {
+  readPersistentSlice,
+  readSpaSlice,
+  subscribeSpaStateReset,
+  writePersistentSlice,
+  writeSpaSlice,
+} from "@/lib/page-state";
 import { useClockNowMs, useElapsedTickSec, usePreferences } from "@/lib/preferences";
 import { subscribeSyncSession } from "@/lib/realtime";
 import { clearStoredRiderCredentials, readStoredRiderId } from "@/lib/sync-storage";
@@ -93,27 +99,33 @@ export function HomeView() {
   const [stateRestored, setStateRestored] = useState(false);
 
   useEffect(() => {
-    const saved = readPageSlice("home");
-    if (saved) {
-      if (saved.fromStation && stationById.has(saved.fromStation)) {
-        setFromStation(saved.fromStation);
+    const persistent = readPersistentSlice("home");
+    if (persistent) {
+      if (
+        typeof persistent.carouselIndex === "number" &&
+        Number.isFinite(persistent.carouselIndex)
+      ) {
+        setCarouselIndex(persistent.carouselIndex);
       }
-      if (saved.toStation && stationById.has(saved.toStation)) {
-        setToStation(saved.toStation);
+      if (persistent.previewStationId && stationById.has(persistent.previewStationId)) {
+        setPreviewStationId(persistent.previewStationId);
+      }
+    }
+    const draft = readSpaSlice("homeDraft");
+    if (draft) {
+      if (draft.fromStation && stationById.has(draft.fromStation)) {
+        setFromStation(draft.fromStation);
+      }
+      if (draft.toStation && stationById.has(draft.toStation)) {
+        setToStation(draft.toStation);
       }
       if (
-        saved.activeTabId === "arrivals" ||
-        saved.activeTabId === "tracking" ||
-        saved.activeTabId === "alarms" ||
-        saved.activeTabId === "sync"
+        draft.activeTabId === "arrivals" ||
+        draft.activeTabId === "tracking" ||
+        draft.activeTabId === "alarms" ||
+        draft.activeTabId === "sync"
       ) {
-        setActiveTabId(saved.activeTabId);
-      }
-      if (typeof saved.carouselIndex === "number" && Number.isFinite(saved.carouselIndex)) {
-        setCarouselIndex(saved.carouselIndex);
-      }
-      if (saved.previewStationId && stationById.has(saved.previewStationId)) {
-        setPreviewStationId(saved.previewStationId);
+        setActiveTabId(draft.activeTabId);
       }
     }
     setStateRestored(true);
@@ -126,14 +138,24 @@ export function HomeView() {
 
   useEffect(() => {
     if (!stateRestored) return;
-    writePageSlice("home", {
-      fromStation,
-      toStation,
-      activeTabId,
-      carouselIndex,
-      previewStationId,
-    });
-  }, [activeTabId, carouselIndex, fromStation, previewStationId, stateRestored, toStation]);
+    writePersistentSlice("home", { carouselIndex, previewStationId });
+  }, [carouselIndex, previewStationId, stateRestored]);
+
+  useEffect(() => {
+    if (!stateRestored) return;
+    writeSpaSlice("homeDraft", { fromStation, toStation, activeTabId });
+  }, [activeTabId, fromStation, stateRestored, toStation]);
+
+  useEffect(
+    () =>
+      subscribeSpaStateReset(() => {
+        setFromStation(null);
+        setToStation(null);
+        setActiveTabId("arrivals");
+        setTripError(null);
+      }),
+    [],
+  );
 
   const validActiveSync =
     hydrated && activeSync && (nowMs <= 0 || activeSync.expiresAtMs > nowMs) ? activeSync : null;

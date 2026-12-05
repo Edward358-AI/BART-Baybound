@@ -30,7 +30,7 @@ import {
 } from "@/lib/map-style";
 import { useHydratedReducedMotion } from "@/lib/motion";
 import { createFallbackPmtilesHandler, onOfflineMapChange } from "@/lib/offline-map";
-import { readPageSlice, type MapViewportState } from "@/lib/page-state";
+import { readSpaSlice, subscribeSpaStateReset, type MapViewportState } from "@/lib/page-state";
 import { usePreferences } from "@/lib/preferences";
 import { approxDistM, evalTrainTween, prepareTrainTween, snapTrainToTrack } from "@/lib/track-snap";
 import { TRAIN_ARROW_PATH, TRAIN_ARROW_RING } from "@/lib/train-arrow";
@@ -499,7 +499,7 @@ export function MapCanvas({
       }
 
       const savedViewport = !skipSavedViewportRef.current
-        ? (readPageSlice("map")?.viewport ?? null)
+        ? (readSpaSlice("map")?.viewport ?? null)
         : null;
       const validSavedViewport =
         savedViewport &&
@@ -679,12 +679,21 @@ export function MapCanvas({
       setMap(m);
     });
 
+    const unsubSpaReset = subscribeSpaStateReset(() => {
+      if (!instance) return;
+      instance.fitBounds(MAP_BOUNDS, {
+        padding: panelPadding(desktopPanelWidthRef.current, containerRef.current?.clientWidth),
+        duration: 0,
+      });
+    });
+
     const unsubOfflineMap = onOfflineMapChange(() => {
       setOfflineMapRev((r) => r + 1);
     });
 
     return () => {
       disposed = true;
+      unsubSpaReset();
       unsubOfflineMap();
       instance?.remove();
     };

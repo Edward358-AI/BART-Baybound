@@ -21,7 +21,7 @@ import {
 
 import { getStationName } from "./bart-static";
 import { readShowHomeFeatures, writeShowHomeFeatures } from "./home-dashboard";
-import { clearPageState, subscribeTextDraftReset } from "./page-state";
+import { clearPageState, subscribeSpaStateReset } from "./page-state";
 import { detectPushEnvironment, getExistingPushEndpoint } from "./push";
 import { serverNowMs } from "./server-clock";
 import {
@@ -262,7 +262,7 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
   }, []);
 
   // Keep standalone iOS PWA background-resume monitor alive across all routes.
-  useEffect(() => subscribeTextDraftReset(() => {}), []);
+  useEffect(() => subscribeSpaStateReset(() => {}), []);
 
   // Sync theme attribute, color-scheme, and meta theme-color.
   useEffect(() => {

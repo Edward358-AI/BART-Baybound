@@ -11,32 +11,62 @@ export interface StorageLike {
 }
 
 export const PAGE_STATE_TTL_MS = 4 * 60 * 60 * 1000;
+export const STANDALONE_RESUME_RESET_MS = 30_000;
 
 export interface MapViewportState {
   center: [number, number];
   zoom: number;
 }
 
-export interface HomePageState {
+/**
+ * Only these slices survive full reloads (Ctrl+R / Ctrl+Shift+R) and iOS Home Screen app close.
+ */
+export interface PersistentHomeState {
+  carouselIndex: number;
+  previewStationId: StationId | null;
+}
+
+export interface PersistentDeparturesState {
+  selectedStation: StationId | null;
+}
+
+export interface PersistentSyncTabState {
+  mobileTab: "start" | "join";
+}
+
+export interface PersistentStateMap {
+  home: PersistentHomeState;
+  departures: PersistentDeparturesState;
+  syncActiveTab: PersistentSyncTabState;
+}
+
+export type PersistentStateKey = keyof PersistentStateMap;
+
+/**
+ * Everything below stays in JS module memory across in-app route swaps and resets on reload / iOS close.
+ */
+export interface HomeDraftState {
   fromStation: StationId | null;
   toStation: StationId | null;
   activeTabId: "arrivals" | "tracking" | "alarms" | "sync";
-  carouselIndex: number;
-  previewStationId: StationId | null;
 }
 
 export interface SyncHomePageState {
   mobileTab: "start" | "join";
   startOrigin: StationId | null;
+  startName: string;
   startDest: StationId | null;
   moreOpen: boolean;
   nexusHint: StationId | null;
   padding: SyncPadding;
+  rawCode: string;
   joinOrigin: StationId | null;
+  joinName: string;
 }
 
 export interface SyncRoomJoinDraft {
   joinOrigin: StationId | null;
+  joinName: string;
   watchOnly: boolean;
 }
 
@@ -53,10 +83,6 @@ export interface PlanPageState {
   laterOffsetSec: number;
   laterFromSec: number | null;
   mobileFormOpen: boolean;
-}
-
-export interface DeparturesPageState {
-  selectedStation: StationId | null;
 }
 
 export interface MapPageState {
@@ -80,6 +106,7 @@ export interface AlertsPageState {
 }
 
 export interface StationsDirectoryPageState {
+  query: string;
   viewMode: "az" | "line";
   selectedLineId: string;
   reversed: boolean;
@@ -94,28 +121,27 @@ export interface StationDetailPageState {
   byStationId: Record<string, StationDetailEntry>;
 }
 
-export interface PageStateMap {
-  home: HomePageState;
+export interface SpaStateMap {
+  homeDraft: HomeDraftState;
   syncHome: SyncHomePageState;
   syncRoom: SyncRoomPageState;
   plan: PlanPageState;
-  departures: DeparturesPageState;
   map: MapPageState;
   alerts: AlertsPageState;
   stations: StationsDirectoryPageState;
   stationDetail: StationDetailPageState;
 }
 
-export type PageStateKey = keyof PageStateMap;
+export type SpaStateKey = keyof SpaStateMap;
 
 interface StoredEntry<T> {
   updatedAtMs: number;
   data: T;
 }
 
-type StoredEnvelope = Partial<{ [K in PageStateKey]: StoredEntry<PageStateMap[K]> }>;
+type StoredEnvelope = Partial<{ [K in PersistentStateKey]: StoredEntry<PersistentStateMap[K]> }>;
 
-function resolveStorage(storage?: StorageLike): StorageLike | null {
+function resolvePersistentStorage(storage?: StorageLike): StorageLike | null {
   if (storage) return storage;
   if (typeof window === "undefined") return null;
   try {
@@ -138,83 +164,80 @@ function readEnvelope(storage: StorageLike | null): StoredEnvelope {
   }
 }
 
-function sanitizePageSlice<K extends PageStateKey>(
+function sanitizePersistentSlice<K extends PersistentStateKey>(
   key: K,
-  rawData: PageStateMap[K],
-): PageStateMap[K] {
-  if (key === "stations") {
-    const { viewMode, selectedLineId, reversed } = rawData as StationsDirectoryPageState;
-    return { viewMode, selectedLineId, reversed } as PageStateMap[K];
+  rawData: unknown,
+): PersistentStateMap[K] | null {
+  if (!rawData || typeof rawData !== "object" || Array.isArray(rawData)) return null;
+  const obj = rawData as Record<string, unknown>;
+  if (key === "home") {
+    const carouselIndex =
+      typeof obj.carouselIndex === "number" && Number.isFinite(obj.carouselIndex)
+        ? Math.max(0, Math.floor(obj.carouselIndex))
+        : 0;
+    const previewStationId =
+      typeof obj.previewStationId === "string" && obj.previewStationId.length > 0
+        ? (obj.previewStationId as StationId)
+        : null;
+    return { carouselIndex, previewStationId } as PersistentStateMap[K];
   }
-  if (key === "syncHome") {
-    const { mobileTab, startOrigin, startDest, moreOpen, nexusHint, padding, joinOrigin } =
-      rawData as SyncHomePageState;
-    return {
-      mobileTab,
-      startOrigin,
-      startDest,
-      moreOpen,
-      nexusHint,
-      padding,
-      joinOrigin,
-    } as PageStateMap[K];
+  if (key === "departures") {
+    const selectedStation =
+      typeof obj.selectedStation === "string" && obj.selectedStation.length > 0
+        ? (obj.selectedStation as StationId)
+        : null;
+    return { selectedStation } as PersistentStateMap[K];
   }
-  if (key === "syncRoom") {
-    const rawByCode = (rawData as SyncRoomPageState).byCode;
-    const cleanedByCode: Record<string, SyncRoomJoinDraft> = {};
-    if (rawByCode && typeof rawByCode === "object") {
-      for (const [code, draft] of Object.entries(rawByCode)) {
-        if (!draft || typeof draft !== "object") continue;
-        cleanedByCode[code] = {
-          joinOrigin: draft.joinOrigin ?? null,
-          watchOnly: Boolean(draft.watchOnly),
-        };
-      }
-    }
-    return { byCode: cleanedByCode } as PageStateMap[K];
+  if (key === "syncActiveTab") {
+    const mobileTab = obj.mobileTab === "join" ? "join" : "start";
+    return { mobileTab } as PersistentStateMap[K];
   }
-  return rawData;
+  return null;
 }
 
-export function readPageSlice<K extends PageStateKey>(
+export function readPersistentSlice<K extends PersistentStateKey>(
   key: K,
   nowMs: number = Date.now(),
   storage?: StorageLike,
-): PageStateMap[K] | null {
-  const store = resolveStorage(storage);
+): PersistentStateMap[K] | null {
+  const store = resolvePersistentStorage(storage);
   const env = readEnvelope(store);
   const entry = env[key];
   if (!entry || typeof entry !== "object") return null;
   if (typeof entry.updatedAtMs !== "number" || !Number.isFinite(entry.updatedAtMs)) return null;
   if (nowMs - entry.updatedAtMs > PAGE_STATE_TTL_MS) return null;
-  if (entry.data === undefined || entry.data === null || typeof entry.data !== "object") {
-    return null;
-  }
-  return sanitizePageSlice(key, entry.data);
+  return sanitizePersistentSlice(key, entry.data);
 }
 
-export function writePageSlice<K extends PageStateKey>(
+export function writePersistentSlice<K extends PersistentStateKey>(
   key: K,
-  data: PageStateMap[K],
+  data: PersistentStateMap[K],
   nowMs: number = Date.now(),
   storage?: StorageLike,
 ): void {
-  const store = resolveStorage(storage);
+  const store = resolvePersistentStorage(storage);
   if (!store) return;
   try {
-    const sanitized = sanitizePageSlice(key, data);
+    const sanitized = sanitizePersistentSlice(key, data);
+    if (!sanitized) return;
     const env = readEnvelope(store);
     const next: StoredEnvelope = {};
-    for (const [k, entry] of Object.entries(env) as Array<
-      [PageStateKey, StoredEntry<PageStateMap[PageStateKey]> | undefined]
-    >) {
-      if (k === key || !entry) continue;
+    for (const k of ["home", "departures", "syncActiveTab"] as const) {
+      if (k === key) continue;
+      const entry = env[k];
+      if (!entry || typeof entry !== "object") continue;
       if (
         typeof entry.updatedAtMs === "number" &&
         Number.isFinite(entry.updatedAtMs) &&
         nowMs - entry.updatedAtMs <= PAGE_STATE_TTL_MS
       ) {
-        (next as Record<string, unknown>)[k] = entry;
+        const cleanOther = sanitizePersistentSlice(k, entry.data);
+        if (cleanOther) {
+          (next as Record<string, unknown>)[k] = {
+            updatedAtMs: entry.updatedAtMs,
+            data: cleanOther,
+          };
+        }
       }
     }
     (next as Record<string, unknown>)[key] = { updatedAtMs: nowMs, data: sanitized };
@@ -224,49 +247,36 @@ export function writePageSlice<K extends PageStateKey>(
   }
 }
 
-export interface StationsDirectoryTextDraft {
-  query: string;
+// Pure SPA-session memory: persists across route swaps, resets on reload or iOS app close.
+const spaStateStore: Partial<{ [K in SpaStateKey]: SpaStateMap[K] }> = {};
+const spaScrollStore = new Map<string, number>();
+
+export function readSpaSlice<K extends SpaStateKey>(key: K): SpaStateMap[K] | null {
+  return (spaStateStore[key] as SpaStateMap[K] | undefined) ?? null;
 }
 
-export interface SyncHomeTextDraft {
-  startName: string;
-  rawCode: string;
-  joinName: string;
-  mobileTab?: "start" | "join";
+export function writeSpaSlice<K extends SpaStateKey>(key: K, data: SpaStateMap[K]): void {
+  (spaStateStore as Record<string, unknown>)[key] = data;
 }
 
-export interface SyncRoomTextDraft {
-  byCode: Record<string, { joinName: string }>;
+export function readSpaScroll(pathname: string): number | null {
+  const y = spaScrollStore.get(pathname);
+  return typeof y === "number" && Number.isFinite(y) ? y : null;
 }
 
-export interface TextDraftMap {
-  stations: StationsDirectoryTextDraft;
-  syncHome: SyncHomeTextDraft;
-  syncRoom: SyncRoomTextDraft;
+export function writeSpaScroll(pathname: string, scrollY: number): void {
+  if (!pathname || !Number.isFinite(scrollY)) return;
+  spaScrollStore.set(pathname, Math.max(0, Math.round(scrollY)));
 }
 
-export type TextDraftKey = keyof TextDraftMap;
-
-// Lives in module memory for the current SPA session: survives route switches, clears on full reload.
-const spaTextDrafts: Partial<{ [K in TextDraftKey]: TextDraftMap[K] }> = {};
-
-export function readTextDraft<K extends TextDraftKey>(key: K): TextDraftMap[K] | null {
-  return (spaTextDrafts[key] as TextDraftMap[K] | undefined) ?? null;
-}
-
-export function writeTextDraft<K extends TextDraftKey>(key: K, data: TextDraftMap[K]): void {
-  (spaTextDrafts as Record<string, unknown>)[key] = data;
-}
-
-export function clearTextDrafts(): void {
-  for (const key of Object.keys(spaTextDrafts)) {
-    delete (spaTextDrafts as Record<string, unknown>)[key];
+export function clearSpaState(): void {
+  for (const key of Object.keys(spaStateStore)) {
+    delete (spaStateStore as Record<string, unknown>)[key];
   }
+  spaScrollStore.clear();
 }
 
-export const TEXT_DRAFT_BACKGROUND_RESET_MS = 60_000;
-
-const textDraftResetListeners = new Set<() => void>();
+const spaResetListeners = new Set<() => void>();
 let hiddenAtMs: number | null = null;
 let detachResumeListeners: (() => void) | null = null;
 
@@ -277,13 +287,13 @@ export function isStandaloneDisplay(): boolean {
   return navStandalone || mediaStandalone;
 }
 
-export function shouldResetTextDraftsOnResume(params: {
+export function shouldResetSpaStateOnResume(params: {
   standalone: boolean;
   hiddenAtMs: number | null;
   resumedAtMs: number;
   thresholdMs?: number;
 }): boolean {
-  const threshold = params.thresholdMs ?? TEXT_DRAFT_BACKGROUND_RESET_MS;
+  const threshold = params.thresholdMs ?? STANDALONE_RESUME_RESET_MS;
   return (
     params.standalone &&
     params.hiddenAtMs !== null &&
@@ -297,9 +307,9 @@ export function handleStandaloneResume(params: {
   resumedAtMs: number;
   thresholdMs?: number;
 }): boolean {
-  if (!shouldResetTextDraftsOnResume(params)) return false;
-  clearTextDrafts();
-  for (const listener of textDraftResetListeners) {
+  if (!shouldResetSpaStateOnResume(params)) return false;
+  clearSpaState();
+  for (const listener of spaResetListeners) {
     listener();
   }
   return true;
@@ -341,20 +351,20 @@ function attachResumeListenersIfNeeded(): void {
   };
 }
 
-export function subscribeTextDraftReset(listener: () => void): () => void {
-  textDraftResetListeners.add(listener);
+export function subscribeSpaStateReset(listener: () => void): () => void {
+  spaResetListeners.add(listener);
   attachResumeListenersIfNeeded();
   return () => {
-    textDraftResetListeners.delete(listener);
-    if (textDraftResetListeners.size === 0 && detachResumeListeners) {
+    spaResetListeners.delete(listener);
+    if (spaResetListeners.size === 0 && detachResumeListeners) {
       detachResumeListeners();
     }
   };
 }
 
 export function clearPageState(storage?: StorageLike): void {
-  clearTextDrafts();
-  const store = resolveStorage(storage);
+  clearSpaState();
+  const store = resolvePersistentStorage(storage);
   if (!store) return;
   try {
     store.removeItem(STORAGE_KEYS.pageState);
@@ -366,10 +376,10 @@ export function clearPageState(storage?: StorageLike): void {
 export function resolveSyncHomeMobileTab(params: {
   hasActiveSync: boolean;
   savedMobileTab: "start" | "join" | null | undefined;
-  draftMobileTab: "start" | "join" | null | undefined;
+  spaMobileTab: "start" | "join" | null | undefined;
 }): "start" | "join" {
-  if (params.draftMobileTab === "start" || params.draftMobileTab === "join") {
-    return params.draftMobileTab;
+  if (params.spaMobileTab === "start" || params.spaMobileTab === "join") {
+    return params.spaMobileTab;
   }
   if (
     params.hasActiveSync &&

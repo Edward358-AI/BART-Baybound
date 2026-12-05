@@ -16,7 +16,11 @@ import { getStationName, lineById, stationById } from "@/lib/bart-static";
 import { shouldOpenManageStationsSheet } from "@/lib/home-dashboard";
 import { useLiveDepartures } from "@/lib/live-data";
 import { MOCK_NOW_SEC, SAMPLE_DATA_ONLY } from "@/lib/mock-data";
-import { readPageSlice, resolveDeparturesStation, writePageSlice } from "@/lib/page-state";
+import {
+  readPersistentSlice,
+  resolveDeparturesStation,
+  writePersistentSlice,
+} from "@/lib/page-state";
 import { useClockNowMs, useElapsedTickSec, usePreferences } from "@/lib/preferences";
 
 import styles from "./DeparturesView.module.css";
@@ -66,7 +70,7 @@ export function DeparturesView() {
   useEffect(() => {
     if (!hydrated) return;
     if (!stateRestored) {
-      const saved = readPageSlice("departures");
+      const saved = readPersistentSlice("departures");
       setSelectedStation(resolveDeparturesStation(saved?.selectedStation, savedStations));
       setStateRestored(true);
       return;
@@ -79,7 +83,7 @@ export function DeparturesView() {
 
   useEffect(() => {
     if (!hydrated || !stateRestored) return;
-    writePageSlice("departures", { selectedStation });
+    writePersistentSlice("departures", { selectedStation });
   }, [hydrated, selectedStation, stateRestored]);
 
   useEffect(() => {
