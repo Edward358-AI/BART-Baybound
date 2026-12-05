@@ -63,6 +63,7 @@ import { reconcileRidersWithPlan, withLockOrigins } from "../sync-reconcile";
 
 export const MAX_ACTIVE_SYNC_SESSIONS = 1_000;
 export const MAX_RIDERS_PER_SYNC_SESSION = 5;
+export const NEXUS_CHANGE_COOLDOWN_MS = 30_000;
 
 export interface V1RouterDeps {
   staticData: BartStaticData;
@@ -1293,6 +1294,23 @@ export function createV1Router(deps: V1RouterDeps): Router {
           : body.nexusHint.trim().toUpperCase();
     const nextPadding = body.padding ?? session.padding;
     const nextLocked = body.isLocked ?? session.isLocked;
+    const nexusChanged = nextNexus !== session.nexusHint;
+
+    if (
+      nexusChanged &&
+      session.lastNexusChangeAtMs != null &&
+      now - session.lastNexusChangeAtMs < NEXUS_CHANGE_COOLDOWN_MS
+    ) {
+      const retryAfterSec = Math.max(
+        1,
+        Math.ceil((session.lastNexusChangeAtMs + NEXUS_CHANGE_COOLDOWN_MS - now) / 1000),
+      );
+      res.status(429).json({
+        error: `Meeting station can be changed again in ${retryAfterSec}s.`,
+        retryAfterSec,
+      });
+      return;
+    }
 
     if (
       !validateSyncStations(res, {
@@ -1361,6 +1379,7 @@ export function createV1Router(deps: V1RouterDeps): Router {
       revision: (session.revision ?? 1) + 1,
       destination: nextDest,
       nexusHint: nextNexus,
+      lastNexusChangeAtMs: nexusChanged ? now : session.lastNexusChangeAtMs,
       padding: nextPadding,
       isLocked: nextLocked,
       pendingRequests: nextDest !== session.destination ? [] : (session.pendingRequests ?? []),

@@ -152,6 +152,7 @@ export interface SyncSession {
   lastBreakReasons: SyncBreakReason[];
   unplannableReason?: SyncAvailabilityIssue | null;
   lastReevalAtMs?: number;
+  lastNexusChangeAtMs?: number;
 }
 
 export interface SessionStore {

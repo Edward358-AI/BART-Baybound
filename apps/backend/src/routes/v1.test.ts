@@ -1046,6 +1046,38 @@ describe("REST /v1 routes", () => {
       });
       expect(lockedJoin.status).toBe(403);
 
+      // 6b. Host edits nexusHint -> succeeds and enforces 30s cooldown on subsequent nexus changes only
+      const nexusRes = await fetch(`${baseUrl}/v1/sync/${code}`, {
+        method: "PATCH",
+        headers: { "content-type": "application/json", "x-rider-token": hostTok },
+        body: JSON.stringify({ nexusHint: "WOAK" }),
+      });
+      expect(nexusRes.status).toBe(200);
+      const nexusBody = (await nexusRes.json()) as {
+        session: { nexusHint?: string; lastNexusChangeAtMs?: number };
+      };
+      expect(nexusBody.session.nexusHint).toBe("WOAK");
+      expect(typeof nexusBody.session.lastNexusChangeAtMs).toBe("number");
+
+      const nexusCooldownRes = await fetch(`${baseUrl}/v1/sync/${code}`, {
+        method: "PATCH",
+        headers: { "content-type": "application/json", "x-rider-token": hostTok },
+        body: JSON.stringify({ nexusHint: null }),
+      });
+      expect(nexusCooldownRes.status).toBe(429);
+      const nexusCooldownBody = (await nexusCooldownRes.json()) as {
+        error: string;
+        retryAfterSec?: number;
+      };
+      expect(nexusCooldownBody.retryAfterSec).toBeGreaterThan(0);
+
+      const unlockRes = await fetch(`${baseUrl}/v1/sync/${code}`, {
+        method: "PATCH",
+        headers: { "content-type": "application/json", "x-rider-token": hostTok },
+        body: JSON.stringify({ isLocked: false }),
+      });
+      expect(unlockRes.status).toBe(200);
+
       // 7. Host leaves -> auto-succession promotes rider-2 ("Maya")
       const hostLeaveRes = await fetch(`${baseUrl}/v1/sync/${code}/riders/rider-1`, {
         method: "DELETE",

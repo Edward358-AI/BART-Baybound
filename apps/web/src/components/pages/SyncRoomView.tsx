@@ -87,6 +87,8 @@ import { useSyncAvailabilityCheck } from "@/lib/use-sync-check";
 
 import styles from "./SyncRoomView.module.css";
 
+const NEXUS_CHANGE_COOLDOWN_MS = 30_000;
+
 const BUFFER_PRESETS: ReadonlyArray<{ label: string; minMinutes: number; maxMinutes: number }> = [
   { label: "Tight · 2–5m", minMinutes: 2, maxMinutes: 5 },
   { label: "Default · 5–8m", minMinutes: 5, maxMinutes: 8 },
@@ -193,6 +195,8 @@ export function SyncRoomView({ code }: { code: string }) {
   const [actionBusyRiderId, setActionBusyRiderId] = useState<string | null>(null);
   const [hostControlsOpen, setHostControlsOpen] = useState(false);
   const [hostDestInput, setHostDestInput] = useState<StationId | null>(null);
+  const [nexusControlsOpen, setNexusControlsOpen] = useState(false);
+  const [hostNexusInput, setHostNexusInput] = useState<StationId | null>(null);
   const [hostBusy, setHostBusy] = useState(false);
   const [bufferModalOpen, setBufferModalOpen] = useState(false);
   const [bufferMinInput, setBufferMinInput] = useState("5");
@@ -303,6 +307,7 @@ export function SyncRoomView({ code }: { code: string }) {
     setRoomDraftRestored(true);
     setEditingSelf(false);
     setHostControlsOpen(false);
+    setNexusControlsOpen(false);
     setBufferModalOpen(false);
     setConfirmEndOpen(false);
     setRoomSettingsOpen(false);
@@ -956,7 +961,8 @@ export function SyncRoomView({ code }: { code: string }) {
       } else if (patch.isLocked !== undefined) {
         showToast(patch.isLocked ? "Room locked" : "Room unlocked");
       } else if (patch.nexusHint !== undefined) {
-        showToast("Meeting station cleared");
+        setNexusControlsOpen(false);
+        showToast(patch.nexusHint ? "Meeting station updated" : "Meeting station set to auto");
       } else {
         setHostControlsOpen(false);
         showToast("Destination updated");
@@ -1673,23 +1679,58 @@ export function SyncRoomView({ code }: { code: string }) {
         </form>
       )}
 
-      {session.nexusHint && (
-        <div className={styles.directSettingRow}>
-          <div className={styles.directSettingCopy}>
-            <span className="type-small" style={{ color: "var(--text-2)" }}>
-              Meeting station
-            </span>
-            <span className="type-small-strong">{getStationName(session.nexusHint)}</span>
-          </div>
-          {showHostActions && (
+      <div className={styles.directSettingRow}>
+        <div className={styles.directSettingCopy}>
+          <span className="type-small" style={{ color: "var(--text-2)" }}>
+            Meeting station
+          </span>
+          <span className="type-small-strong">
+            {session.nexusHint ? getStationName(session.nexusHint) : "Auto"}
+          </span>
+        </div>
+        {showHostActions && (
+          <NexusChangeButton
+            open={nexusControlsOpen}
+            hasNexus={Boolean(session.nexusHint)}
+            lastNexusChangeAtMs={session.lastNexusChangeAtMs}
+            busy={hostBusy}
+            onToggle={() => {
+              setHostNexusInput(session.nexusHint ?? null);
+              setNexusControlsOpen((o) => !o);
+            }}
+          />
+        )}
+      </div>
+
+      {showHostActions && nexusControlsOpen && (
+        <div className={styles.inlineEditor}>
+          <StationPicker
+            label="Meeting station"
+            placeholder="Search transfer station"
+            value={hostNexusInput}
+            onSelect={(id) => setHostNexusInput(id)}
+          />
+          <div className={styles.rightActions}>
             <Button
-              variant="quiet"
-              disabled={hostBusy}
-              onClick={() => void handleHostSettings({ nexusHint: null })}
+              variant="primary"
+              disabled={hostBusy || !hostNexusInput || hostNexusInput === session.nexusHint}
+              onClick={() => void handleHostSettings({ nexusHint: hostNexusInput })}
             >
-              Clear
+              Save meeting station
             </Button>
-          )}
+            {session.nexusHint && (
+              <Button
+                variant="secondary"
+                disabled={hostBusy}
+                onClick={() => void handleHostSettings({ nexusHint: null })}
+              >
+                Let Tidebound pick
+              </Button>
+            )}
+            <Button variant="quiet" onClick={() => setNexusControlsOpen(false)}>
+              Cancel
+            </Button>
+          </div>
         </div>
       )}
 
@@ -2303,6 +2344,33 @@ export function SyncRoomView({ code }: { code: string }) {
         />
       )}
     </div>
+  );
+}
+
+function NexusChangeButton({
+  open,
+  hasNexus,
+  lastNexusChangeAtMs,
+  busy,
+  onToggle,
+}: {
+  open: boolean;
+  hasNexus: boolean;
+  lastNexusChangeAtMs?: number | null;
+  busy: boolean;
+  onToggle: () => void;
+}) {
+  const nowMs = useClockNowMs();
+  const cooldownSec =
+    lastNexusChangeAtMs != null && nowMs > 0
+      ? Math.max(0, Math.ceil((lastNexusChangeAtMs + NEXUS_CHANGE_COOLDOWN_MS - nowMs) / 1000))
+      : 0;
+  const label = cooldownSec > 0 ? `Wait ${cooldownSec}s` : open ? "Close" : hasNexus ? "Change" : "Set";
+
+  return (
+    <Button variant="quiet" disabled={busy || cooldownSec > 0} onClick={onToggle}>
+      {label}
+    </Button>
   );
 }
 

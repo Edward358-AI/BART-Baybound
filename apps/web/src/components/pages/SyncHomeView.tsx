@@ -436,6 +436,15 @@ export function SyncHomeView() {
             }}
           />
 
+          <StationPicker
+            label="Meeting station (optional)"
+            placeholder="Any best transfer station"
+            value={nexusHint}
+            allowClear
+            onClear={() => setNexusHint(null)}
+            onSelect={(id) => setNexusHint(id)}
+          />
+
           <div>
             <Button
               variant="quiet"
@@ -453,14 +462,6 @@ export function SyncHomeView() {
 
             {moreOpen && (
               <div className={styles.moreOptions}>
-                <StationPicker
-                  label="Meeting station (optional)"
-                  placeholder="Any best transfer station"
-                  value={nexusHint}
-                  allowClear
-                  onClear={() => setNexusHint(null)}
-                  onSelect={(id) => setNexusHint(id)}
-                />
 
                 <div className={styles.bufferField}>
                   <span className="type-small" style={{ color: "var(--text-2)" }}>

@@ -168,6 +168,7 @@ export interface SyncSession {
   brokenReplacementItinerary?: SyncItinerary | null;
   standbyItinerary?: SyncItinerary | null;
   lastReevalAtMs?: number | null;
+  lastNexusChangeAtMs?: number | null;
 }
 
 export interface StopAlarm {
