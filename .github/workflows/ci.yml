@@ -20,7 +20,8 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
-      - run: pnpm turbo run lint typecheck test build
+      # ubuntu-latest has 2 vCPUs; capping concurrency avoids CPU starvation across parallel Vitest pools and Next.js build.
+      - run: pnpm turbo run lint typecheck test build --concurrency=2
 
   e2e:
     runs-on: ubuntu-latest

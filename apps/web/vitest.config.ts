@@ -11,4 +11,8 @@ export default defineConfig({
   esbuild: {
     jsx: "automatic",
   },
+  test: {
+    testTimeout: 20_000,
+    hookTimeout: 20_000,
+  },
 });
