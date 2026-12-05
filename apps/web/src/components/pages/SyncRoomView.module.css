@@ -73,7 +73,104 @@
 }
 
 .planCardCountdown {
-  padding-left: 8px;
+  padding-left: 2px;
+}
+
+.routeCard {
+  background-color: var(--surface-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.desktopTripSettings {
+  display: none;
+}
+
+.mobileSettingsTrigger {
+  width: 100%;
+  background-color: var(--surface-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  padding: 12px 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  cursor: pointer;
+  text-align: left;
+  transition: border-color var(--dur-1) var(--ease-out);
+}
+
+.mobileSettingsTrigger:hover {
+  border-color: var(--border-strong);
+}
+
+.directSettingsList {
+  border-top: 1px solid var(--border);
+  padding-top: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.directSettingRow {
+  min-height: 40px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.directSettingCopy {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.directSettingsFooter {
+  border-top: 1px solid var(--border);
+  padding-top: 12px;
+  margin-top: 4px;
+}
+
+@media (min-width: 1024px) {
+  .desktopTripSettings {
+    display: block;
+  }
+
+  .mobileSettingsTrigger {
+    display: none;
+  }
+}
+
+.sheetScrimMobile {
+  align-items: flex-end;
+  padding: 0;
+}
+
+.sheetDialogMobile {
+  max-width: 100%;
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+  max-height: 85dvh;
+  overflow-y: auto;
+}
+
+@media (min-width: 640px) {
+  .sheetScrimMobile {
+    align-items: center;
+    padding: 16px;
+  }
+
+  .sheetDialogMobile {
+    max-width: 440px;
+    border-radius: var(--radius-panel);
+  }
 }
 
 .planCardSection + .planCardSection {
@@ -104,6 +201,10 @@
   .planCard {
     padding: 20px;
     gap: 20px;
+  }
+
+  .routeCard {
+    padding: 16px 20px;
   }
 
   .planCardSection + .planCardSection {

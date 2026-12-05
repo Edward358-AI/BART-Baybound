@@ -1,7 +1,7 @@
 .wrap {
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: 12px;
 }
 
 .svg {
@@ -32,6 +32,44 @@
 .nodeTime {
   margin-right: 8px;
   white-space: nowrap;
+}
+
+.inlineMeta {
+  margin-left: 6px;
+  white-space: nowrap;
+}
+
+.stepsDetails {
+  border-top: 1px solid var(--border);
+  padding-top: 10px;
+}
+
+.stepsSummary {
+  cursor: pointer;
+  color: var(--text-2);
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 2px 0;
+}
+
+.stepsSummary::-webkit-details-marker {
+  display: none;
+}
+
+.stepsSummary::after {
+  content: "›";
+  font-size: 16px;
+  color: var(--text-3);
+}
+
+.stepsDetails[open] .stepsSummary {
+  margin-bottom: 10px;
+}
+
+.stepsDetails[open] .stepsSummary::after {
+  transform: rotate(90deg);
 }
 
 @media (min-width: 640px) {

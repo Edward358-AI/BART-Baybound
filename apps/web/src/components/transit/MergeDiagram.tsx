@@ -23,6 +23,7 @@ export interface MergeDiagramProps {
   changedFields?: SyncChangedFields;
   changeTriggerKey?: string | number;
   showInstructions?: boolean;
+  collapsibleInstructions?: boolean;
 }
 
 function resolveInstructionStepState(
@@ -52,6 +53,7 @@ export function MergeDiagram({
   changedFields,
   changeTriggerKey,
   showInstructions = true,
+  collapsibleInstructions = false,
 }: MergeDiagramProps) {
   const [isMobile, setIsMobile] = useState(false);
 
@@ -86,16 +88,16 @@ export function MergeDiagram({
   const labelsX = xLast + (isMobile ? 34 : 32);
   const bendSize = Math.max(8, Math.round((xLast - xFirst) / 2));
 
-  const rowStep = n <= 2 ? 90 : 94;
-  const yStartByIdx = riders.map((_, idx) => 46 + idx * rowStep);
-  const yMeetPre = yStartByIdx[n - 1]! + 72;
+  const rowStep = n <= 2 ? 56 : 60;
+  const yStartByIdx = riders.map((_, idx) => 30 + idx * rowStep);
+  const yMeetPre = yStartByIdx[n - 1]! + 42;
   const yMeet = yMeetPre + bendSize;
   const hasSharedLeg =
     itinerary.kind !== "nexus-meet" &&
     itinerary.destination !== null &&
     itinerary.sharedLineId !== null;
-  const yDest = hasSharedLeg ? yMeet + 96 : yMeet + 28;
-  const svgHeight = yDest + 56;
+  const yDest = hasSharedLeg ? yMeet + 56 : yMeet + 16;
+  const svgHeight = yDest + 28;
   const svgWidth = isMobile ? 370 : 520;
 
   const meetName = getStationName(itinerary.meetStationId);
@@ -187,7 +189,7 @@ export function MergeDiagram({
               x={labelsX}
               y={yStart - 12}
               width={svgWidth - labelsX}
-              height={82}
+              height={46}
             >
               <div className={styles.nodeLabelBlock}>
                 <div className={styles.nodeLabelRow}>
@@ -199,24 +201,24 @@ export function MergeDiagram({
                     {formatClockTime(riderPlan.departureSec)}
                   </ChangedValue>
                   <span>{getStationName(riderPlan.legs[0]?.originStationId ?? riderPlan.origin)}</span>
-                </div>
-                {hasBus ? (
-                  <span className="type-small" style={{ color: "var(--signal-attention)" }}>
-                    Bus bridge
-                  </span>
-                ) : (
-                  platform && (
-                    <span className="type-small tnum" style={{ color: "var(--text-2)" }}>
-                      Platform {platform}
+                  {hasBus ? (
+                    <span className={`type-small ${styles.inlineMeta}`} style={{ color: "var(--signal-attention)" }}>
+                      · Bus bridge
                     </span>
-                  )
-                )}
+                  ) : (
+                    platform && (
+                      <span className={`type-small tnum ${styles.inlineMeta}`} style={{ color: "var(--text-2)" }}>
+                        · Pl. {platform}
+                      </span>
+                    )
+                  )}
+                </div>
               </div>
             </foreignObject>
           );
         })}
 
-        <foreignObject x={labelsX} y={yMeet - 14} width={svgWidth - labelsX} height={82}>
+        <foreignObject x={labelsX} y={yMeet - 14} width={svgWidth - labelsX} height={48}>
           <div className={styles.meetLabelBlock}>
             <div className={styles.nodeLabelRow}>
               <ChangedValue
@@ -240,7 +242,7 @@ export function MergeDiagram({
         </foreignObject>
 
         {hasSharedLeg && destName && (
-          <foreignObject x={labelsX} y={yDest - 12} width={svgWidth - labelsX} height={62}>
+          <foreignObject x={labelsX} y={yDest - 12} width={svgWidth - labelsX} height={36}>
             <div className={styles.nodeLabelRow}>
               <ChangedValue
                 changed={changedFields?.arrivalTime}
@@ -255,31 +257,44 @@ export function MergeDiagram({
         )}
       </svg>
 
-      {showInstructions && localRider.instructions.length > 0 && (
-        <ol className={styles.instructions}>
-          {localRider.instructions.map((step, idx) => {
-            const stepState = resolveInstructionStepState(
-              idx,
-              localRider.instructions.length,
-              localProgress,
-              Math.max(0, localActiveLegIndex),
-            );
-            const cls =
-              stepState === "done"
-                ? `type-body ${styles.stepDone}`
-                : stepState === "current"
-                  ? `type-body ${styles.stepCurrent}`
-                  : "type-body";
-            return (
-              <li key={idx} className={cls}>
-                {stepState === "done"
-                  ? `✓ ${formatSyncInstructionText(step, getStationName)}`
-                  : formatSyncInstructionText(step, getStationName)}
-              </li>
-            );
-          })}
-        </ol>
-      )}
+      {showInstructions &&
+        localRider.instructions.length > 0 &&
+        (() => {
+          const list = (
+            <ol className={styles.instructions}>
+              {localRider.instructions.map((step, idx) => {
+                const stepState = resolveInstructionStepState(
+                  idx,
+                  localRider.instructions.length,
+                  localProgress,
+                  Math.max(0, localActiveLegIndex),
+                );
+                const cls =
+                  stepState === "done"
+                    ? `type-body ${styles.stepDone}`
+                    : stepState === "current"
+                      ? `type-body ${styles.stepCurrent}`
+                      : "type-body";
+                return (
+                  <li key={idx} className={cls}>
+                    {stepState === "done"
+                      ? `✓ ${formatSyncInstructionText(step, getStationName)}`
+                      : formatSyncInstructionText(step, getStationName)}
+                  </li>
+                );
+              })}
+            </ol>
+          );
+          if (!collapsibleInstructions) return list;
+          return (
+            <details className={styles.stepsDetails}>
+              <summary className={`type-small-strong ${styles.stepsSummary}`}>
+                Step-by-step ({localRider.instructions.length})
+              </summary>
+              {list}
+            </details>
+          );
+        })()}
     </div>
   );
 }

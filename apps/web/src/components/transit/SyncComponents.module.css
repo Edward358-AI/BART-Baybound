@@ -9,6 +9,10 @@
   transition: border-color var(--dur-2) var(--ease-out);
 }
 
+.bannerCompact {
+  padding: 10px 14px;
+}
+
 .bannerHeader {
   display: flex;
   flex-wrap: wrap;
@@ -41,10 +45,78 @@
   margin: -9px -8px -9px 0;
 }
 
+.bannerSettingsBtn {
+  margin-left: 2px;
+}
+
+@media (min-width: 1024px) {
+  .bannerSettingsBtn {
+    display: none;
+  }
+}
+
 .countdownBlock {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 8px;
+}
+
+.heroLineStrip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.heroLineLeft {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.heroStationRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+}
+
+.heroStation {
+  font-size: 20px;
+  line-height: 26px;
+  font-weight: 600;
+  color: var(--text-1);
+  letter-spacing: -0.015em;
+}
+
+@media (min-width: 768px) {
+  .heroStation {
+    font-size: 22px;
+    line-height: 28px;
+  }
+}
+
+.platformBadge {
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 600;
+  color: var(--text-1);
+  background-color: var(--surface-2);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-control);
+  padding: 3px 9px;
+}
+
+.heroActions {
+  padding-top: 4px;
+}
+
+.heroNextFooter {
+  border-top: 1px solid var(--border);
+  padding-top: 10px;
+  margin-top: 2px;
 }
 
 .countdownHeadline {
@@ -83,6 +155,36 @@
 .riderList {
   display: flex;
   flex-direction: column;
+}
+
+.riderListHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 2px 4px 8px;
+  border-bottom: 1px solid var(--border);
+}
+
+.statusPill {
+  display: inline-flex;
+  align-self: flex-start;
+  color: var(--text-2);
+  background-color: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 2px 8px;
+  margin-top: 2px;
+}
+
+.statusPillFine {
+  color: var(--signal-fine);
+  border-color: color-mix(in srgb, var(--signal-fine) 35%, var(--border));
+}
+
+.statusPillAttention {
+  color: var(--signal-attention);
+  border-color: color-mix(in srgb, var(--signal-attention) 45%, var(--border));
 }
 
 .riderRow {

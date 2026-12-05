@@ -7,11 +7,12 @@ import {
   type SyncAvailabilityResult,
 } from "@tidebound/bart-math";
 import { formatSyncBreakReason } from "@tidebound/bart-ui";
-import { Check, Copy, Share2 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { Check, Copy, MoreHorizontal, Share2, SlidersHorizontal } from "lucide-react";
+import { useEffect, useState, type ReactNode } from "react";
 
 import { Button, ButtonLink, IconButton } from "@/components/ui/Button";
 import { ChangedValue } from "@/components/ui/ChangedValue";
+import { LineTag } from "@/components/ui/LineTag";
 import { SignalGlyph, type SignalTone } from "@/components/ui/SignalGlyph";
 import { getStationName, lineById } from "@/lib/bart-static";
 import { formatClockTime, formatEpochClockTime, formatShareCode } from "@/lib/format";
@@ -72,11 +73,11 @@ function useCopySyncLink(code: string) {
 export function SyncStatusBanner({
   session,
   myRiderId,
-  boardInMinutes,
   onFindNewPlan,
   onChangeOrigin,
   onLeaveSync,
   onReturnSync,
+  onOpenRoomSettings,
   returnBusy = false,
 }: {
   session: SyncSession;
@@ -86,6 +87,7 @@ export function SyncStatusBanner({
   onChangeOrigin?: () => void;
   onLeaveSync?: () => void;
   onReturnSync?: () => void;
+  onOpenRoomSettings?: () => void;
   returnBusy?: boolean;
 }) {
   const { copied, handleCopy } = useCopySyncLink(session.code);
@@ -103,6 +105,7 @@ export function SyncStatusBanner({
   let headline = session.riders.length > 1 ? "Waiting to plan" : "Waiting for riders";
   let supporting = "Share the code below so friends can join.";
   let borderColor = "var(--border-strong)";
+  let isCompactOk = false;
 
   if ((session.status === "SYNC_OK" || session.status === "ADJUSTED") && session.itinerary) {
     const isAdjusted = session.status === "ADJUSTED";
@@ -118,41 +121,28 @@ export function SyncStatusBanner({
       borderColor = "var(--signal-attention)";
       headline = "Missed train?";
       supporting = "Confirm whether you made your train or switch to the next departure.";
-    } else if (myRider?.progress === "BOARDED" && activeLeg) {
-      tone = isAdjusted ? "attention" : "fine";
-      borderColor = isAdjusted ? "var(--signal-attention)" : "var(--border-strong)";
-      headline = isAdjusted ? "Plan updated" : "In sync";
-      if (localPlan && legIdx < localPlan.legs.length - 1) {
-        supporting = `On board to ${getStationName(activeLeg.destinationStationId)} · transfer around ${formatClockTime(activeLeg.arrivalSec)}.`;
-      } else {
-        supporting = `On board to ${getStationName(activeLeg.destinationStationId)} · arrives ${formatClockTime(activeLeg.arrivalSec)}.`;
-      }
-    } else if (myRider?.progress === "ARRIVAL_PROMPT" && activeLeg) {
-      tone = isAdjusted ? "attention" : "fine";
-      borderColor = isAdjusted ? "var(--signal-attention)" : "var(--border-strong)";
-      headline = isAdjusted ? "Plan updated" : "In sync";
-      supporting = `Approaching ${getStationName(activeLeg.destinationStationId)} — get ready to exit.`;
-    } else if (myRider?.progress === "ARRIVED" || myRider?.progress === "LIKELY_ARRIVED") {
-      tone = isAdjusted ? "attention" : "fine";
-      borderColor = isAdjusted ? "var(--signal-attention)" : "var(--border-strong)";
-      headline = isAdjusted ? "Plan updated" : "In sync";
-      supporting = `Arrived at ${getStationName(session.destination ?? session.itinerary.destination ?? session.itinerary.meetStationId)}.`;
     } else if (!isAdjusted) {
       tone = "fine";
       borderColor = "var(--border-strong)";
       headline = "In sync";
-      if (localPlan && activeLeg) {
-        const mins =
-          boardInMinutes ??
-          Math.max(1, Math.round((activeLeg.departureSec - session.itinerary.request.timeSec) / 60));
-        supporting = `Board at ${getStationName(activeLeg.originStationId)} in ${mins} min, Platform ${activeLeg.originPlatformCode}.`;
-      } else {
-        supporting = `Meet at ${getStationName(session.itinerary.meetStationId)} at ${formatClockTime(session.itinerary.meetTimeSec)}.`;
-      }
+      supporting = "";
+      isCompactOk = true;
     } else {
       tone = "attention";
       borderColor = "var(--signal-attention)";
-      if (localPlan && activeLeg) {
+      if (myRider?.progress === "BOARDED" && activeLeg) {
+        headline = "Plan updated";
+        supporting =
+          localPlan && legIdx < localPlan.legs.length - 1
+            ? `On board to ${getStationName(activeLeg.destinationStationId)} · transfer around ${formatClockTime(activeLeg.arrivalSec)}.`
+            : `On board to ${getStationName(activeLeg.destinationStationId)} · arrives ${formatClockTime(activeLeg.arrivalSec)}.`;
+      } else if (myRider?.progress === "ARRIVAL_PROMPT" && activeLeg) {
+        headline = "Plan updated";
+        supporting = `Approaching ${getStationName(activeLeg.destinationStationId)} — get ready to exit.`;
+      } else if (myRider?.progress === "ARRIVED" || myRider?.progress === "LIKELY_ARRIVED") {
+        headline = "Plan updated";
+        supporting = `Arrived at ${getStationName(session.destination ?? session.itinerary.destination ?? session.itinerary.meetStationId)}.`;
+      } else if (localPlan && activeLeg) {
         if (session.planChanged) {
           headline = "New train";
           supporting = `Board the ${formatClockTime(activeLeg.departureSec)} ${activeLineName} line train at Platform ${activeLeg.originPlatformCode}.`;
@@ -210,7 +200,7 @@ export function SyncStatusBanner({
 
   return (
     <div
-      className={styles.banner}
+      className={`${styles.banner} ${isCompactOk ? styles.bannerCompact : ""}`}
       style={{ borderColor }}
       role="status"
       aria-live={
@@ -227,29 +217,42 @@ export function SyncStatusBanner({
           <h2 className="type-subheading">{headline}</h2>
         </div>
 
-        {showInlineCode && (
-          <div className={styles.bannerCodeRow}>
-            <span className="type-small-strong tnum" aria-label={`Sync code ${spacedCode}`}>
-              <span className={styles.bannerCodeLabel}>Code </span>
-              {spacedCode}
-            </span>
+        <div className={styles.bannerCodeRow}>
+          {showInlineCode && (
+            <>
+              <span className="type-small-strong tnum" aria-label={`Sync code ${spacedCode}`}>
+                <span className={styles.bannerCodeLabel}>Code </span>
+                {spacedCode}
+              </span>
+              <IconButton
+                aria-label="Copy link"
+                onClick={handleCopy}
+                className={styles.bannerCopyBtn}
+              >
+                {copied ? (
+                  <Check size={16} strokeWidth={1.5} />
+                ) : (
+                  <Copy size={16} strokeWidth={1.5} />
+                )}
+              </IconButton>
+            </>
+          )}
+          {onOpenRoomSettings && (
             <IconButton
-              aria-label="Copy link"
-              onClick={handleCopy}
-              className={styles.bannerCopyBtn}
+              aria-label="Room settings"
+              onClick={onOpenRoomSettings}
+              className={`${styles.bannerCopyBtn} ${styles.bannerSettingsBtn}`}
             >
-              {copied ? (
-                <Check size={16} strokeWidth={1.5} />
-              ) : (
-                <Copy size={16} strokeWidth={1.5} />
-              )}
+              <SlidersHorizontal size={16} strokeWidth={1.5} />
             </IconButton>
-          </div>
-        )}
+          )}
+        </div>
       </div>
-      <p className="type-small" style={{ color: "var(--text-2)" }}>
-        {supporting}
-      </p>
+      {supporting && (
+        <p className="type-small" style={{ color: "var(--text-2)" }}>
+          {supporting}
+        </p>
+      )}
       {(session.status === "BROKEN" || session.status === "NO_SERVICE") &&
         !session.brokenReplacementItinerary &&
         onFindNewPlan && (
@@ -309,6 +312,13 @@ export function SyncCountdown({
   targetTimeSec,
   headlineOverride,
   subtitle,
+  lineId,
+  headsign,
+  stationName,
+  platformCode,
+  clockTime,
+  nextSummary,
+  actions,
   changed = false,
   changeTriggerKey,
 }: {
@@ -317,13 +327,43 @@ export function SyncCountdown({
   targetTimeSec?: number;
   headlineOverride?: string;
   subtitle?: string;
+  lineId?: string;
+  headsign?: string;
+  stationName?: string;
+  platformCode?: string;
+  clockTime?: string;
+  nextSummary?: string;
+  actions?: ReactNode;
   changed?: boolean;
   changeTriggerKey?: string | number;
 }) {
-  const detailText = subtitle ?? "";
+  const detailText = subtitle && subtitle !== stationName ? subtitle : "";
 
   return (
     <div className={styles.countdownBlock}>
+      {(lineId || clockTime) && (
+        <div className={styles.heroLineStrip}>
+          <div className={styles.heroLineLeft}>
+            {lineId && <LineTag lineId={lineId} />}
+            {headsign && (
+              <span className="type-small" style={{ color: "var(--text-2)" }}>
+                → {headsign}
+              </span>
+            )}
+          </div>
+          {clockTime && <span className="type-small-strong tnum">{clockTime}</span>}
+        </div>
+      )}
+
+      {stationName && (
+        <div className={styles.heroStationRow}>
+          <span className={styles.heroStation}>{stationName}</span>
+          {platformCode && (
+            <span className={`${styles.platformBadge} tnum`}>Platform {platformCode}</span>
+          )}
+        </div>
+      )}
+
       <p className={styles.countdownHeadline}>
         {headlineOverride ? (
           <ChangedValue changed={changed} triggerKey={changeTriggerKey}>
@@ -349,6 +389,12 @@ export function SyncCountdown({
       {detailText && (
         <p className="type-small" style={{ color: "var(--text-2)" }}>
           {detailText}
+        </p>
+      )}
+      {actions && <div className={styles.heroActions}>{actions}</div>}
+      {nextSummary && (
+        <p className={`type-small ${styles.heroNextFooter}`} style={{ color: "var(--text-2)" }}>
+          {nextSummary}
         </p>
       )}
     </div>
@@ -465,15 +511,23 @@ export function RiderList({
   busyRiderId?: string | null;
 }) {
   const [confirmRemoveId, setConfirmRemoveId] = useState<string | null>(null);
+  const [openMenuRiderId, setOpenMenuRiderId] = useState<string | null>(null);
   const isHost = Boolean(myRiderId && myRiderId === session.hostRiderId);
   const maxRiders = 5;
 
   return (
     <div className={styles.riderList} role="list" aria-label="Riders">
+      <div className={styles.riderListHeader}>
+        <span className="type-small-strong tnum" style={{ color: "var(--text-2)" }}>
+          Riders ({session.riders.length}/{maxRiders})
+        </span>
+        {session.isLocked && <span className={`type-small ${styles.roleBadge}`}>Locked</span>}
+      </div>
       {session.riders.map((rider) => {
         const isSelf = myRiderId === rider.id;
         const isRiderHost = rider.id === session.hostRiderId;
         const confirming = confirmRemoveId === rider.id;
+        const menuOpen = openMenuRiderId === rider.id;
         const isBusy = busyRiderId === rider.id;
         const location = resolveRiderActiveLocation(rider, session);
         const { text: progressText, tone: progressTone } = formatRiderProgressText(
@@ -491,6 +545,7 @@ export function RiderList({
           (rider.progress === "BOARDING_PROMPT" || rider.progress === "ASSUMED_MISSED");
         const nudgeCooldown =
           rider.lastNudgedAtMs != null && nowMs > 0 && nowMs - rider.lastNudgedAtMs < 120_000;
+        const hasHostAdmin = isHost && !isSelf && (Boolean(onTransferHost) || Boolean(onRemoveRider));
 
         return (
           <div key={rider.id} className={styles.riderRow} role="listitem">
@@ -510,15 +565,17 @@ export function RiderList({
                 )}
               </div>
               {progressText && (
-                <p
-                  className="type-small"
-                  style={{
-                    color:
-                      progressTone === "attention" ? "var(--signal-attention)" : "var(--text-2)",
-                  }}
+                <span
+                  className={`type-small ${styles.statusPill} ${
+                    progressTone === "attention"
+                      ? styles.statusPillAttention
+                      : progressTone === "fine"
+                        ? styles.statusPillFine
+                        : ""
+                  }`}
                 >
                   {progressText}
-                </p>
+                </span>
               )}
             </div>
 
@@ -542,13 +599,14 @@ export function RiderList({
                   {nudgeCooldown ? "Nudged" : "Nudge"}
                 </Button>
               )}
-              {isHost && !isSelf && confirming && onRemoveRider && (
+              {hasHostAdmin && confirming && onRemoveRider && (
                 <>
                   <Button
                     variant="secondary"
                     disabled={isBusy}
                     onClick={() => {
                       setConfirmRemoveId(null);
+                      setOpenMenuRiderId(null);
                       onRemoveRider(rider.id);
                     }}
                   >
@@ -559,13 +617,16 @@ export function RiderList({
                   </Button>
                 </>
               )}
-              {isHost && !isSelf && !confirming && (
+              {hasHostAdmin && !confirming && menuOpen && (
                 <>
                   {onTransferHost && (
                     <Button
                       variant="quiet"
                       disabled={isBusy}
-                      onClick={() => onTransferHost(rider.id)}
+                      onClick={() => {
+                        setOpenMenuRiderId(null);
+                        onTransferHost(rider.id);
+                      }}
                     >
                       Make host
                     </Button>
@@ -574,28 +635,31 @@ export function RiderList({
                     <Button
                       variant="quiet"
                       disabled={isBusy}
-                      onClick={() => setConfirmRemoveId(rider.id)}
+                      onClick={() => {
+                        setOpenMenuRiderId(null);
+                        setConfirmRemoveId(rider.id);
+                      }}
                     >
                       Remove
                     </Button>
                   )}
                 </>
               )}
+              {hasHostAdmin && !confirming && (
+                <IconButton
+                  aria-label={`Manage ${rider.label || "rider"}`}
+                  aria-expanded={menuOpen}
+                  onClick={() =>
+                    setOpenMenuRiderId((cur) => (cur === rider.id ? null : rider.id))
+                  }
+                >
+                  <MoreHorizontal size={16} strokeWidth={1.5} />
+                </IconButton>
+              )}
             </div>
           </div>
         );
       })}
-
-      {session.riders.length < maxRiders && !session.isLocked && (
-        <div className={styles.riderRow} role="listitem">
-          <div className={styles.riderLeft}>
-            <SignalGlyph tone="muted" size={9} />
-            <span className="type-small" style={{ color: "var(--text-3)" }}>
-              Open spot · Share code ({session.riders.length}/{maxRiders})
-            </span>
-          </div>
-        </div>
-      )}
     </div>
   );
 }

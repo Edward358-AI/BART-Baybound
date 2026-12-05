@@ -14,7 +14,7 @@ vi.mock("@/lib/preferences", () => ({
   usePreferences: () => ({ showToast: vi.fn() }),
 }));
 
-import { RiderList, SyncStatusBanner } from "@/components/transit/SyncComponents";
+import { RiderList, SyncCountdown, SyncStatusBanner } from "@/components/transit/SyncComponents";
 import {
   clearStoredSyncSession,
   readStoredSyncSession,
@@ -282,5 +282,58 @@ describe("SYNC_AUDIT regressions (web)", () => {
     const html = renderToStaticMarkup(<RiderList session={sess} myRiderId="r2" />);
     expect(html).toContain("At station");
     expect(html).not.toContain("On board");
+  });
+
+  it("SyncStatusBanner renders compactly on healthy SYNC_OK without repeating 'Board at '", () => {
+    const itin = makeSampleItinerary(30_600, 30_600);
+    const sess: SyncSession = {
+      ...makeSession("SYNC_OK", "BOARDED", itin),
+      riders: [
+        {
+          id: "r1",
+          label: "Alice",
+          origin: "ROCK",
+          joinedAtMs: 1_000,
+          activeLegIndex: 0,
+          progress: "WAITING",
+          boardedTripId: null,
+        },
+        {
+          id: "r2",
+          label: "Bob",
+          origin: "19TH",
+          joinedAtMs: 1_100,
+          activeLegIndex: 0,
+          progress: "WAITING",
+          boardedTripId: null,
+        },
+      ],
+    };
+    const html = renderToStaticMarkup(
+      <SyncStatusBanner session={sess} myRiderId="r1" boardInMinutes={8} />,
+    );
+    expect(html).toContain("In sync");
+    expect(html).toContain("ABC 123");
+    expect(html).not.toContain("Board at ");
+  });
+
+  it("SyncCountdown renders prominent station, platform badge, line tag, and next summary", () => {
+    const html = renderToStaticMarkup(
+      <SyncCountdown
+        label="Board in"
+        minutes={8}
+        lineId="red"
+        headsign="Millbrae"
+        stationName="Downtown Berkeley"
+        platformCode="2"
+        clockTime="6:47 pm"
+        nextSummary="Transfer at MacArthur · Walnut Creek 7:13 pm"
+      />,
+    );
+    expect(html).toContain("Downtown Berkeley");
+    expect(html).toContain("Platform 2");
+    expect(html).toContain("Red");
+    expect(html).toContain("Millbrae");
+    expect(html).toContain("Transfer at MacArthur");
   });
 });

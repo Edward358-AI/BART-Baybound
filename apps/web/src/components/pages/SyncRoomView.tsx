@@ -199,6 +199,7 @@ export function SyncRoomView({ code }: { code: string }) {
   const [bufferMaxInput, setBufferMaxInput] = useState("8");
   const [bufferError, setBufferError] = useState<string | null>(null);
   const [confirmEndOpen, setConfirmEndOpen] = useState(false);
+  const [roomSettingsOpen, setRoomSettingsOpen] = useState(false);
   const [suggestOpen, setSuggestOpen] = useState(false);
   const [suggestDest, setSuggestDest] = useState<StationId | null>(null);
   const [suggestBusy, setSuggestBusy] = useState(false);
@@ -304,6 +305,7 @@ export function SyncRoomView({ code }: { code: string }) {
     setHostControlsOpen(false);
     setBufferModalOpen(false);
     setConfirmEndOpen(false);
+    setRoomSettingsOpen(false);
     setSuggestOpen(false);
     setIncomingNudgeFrom(null);
     setMyRiderId(storedRider);
@@ -1345,6 +1347,435 @@ export function SyncRoomView({ code }: { code: string }) {
   const showCountdown = Boolean(countdownState) && session.status !== "WAITING";
   const pendingRequests = session.pendingRequests ?? [];
 
+  const isBoardedOrArriving =
+    myRider?.progress === "BOARDED" ||
+    myRider?.progress === "ARRIVAL_PROMPT" ||
+    myRider?.progress === "ARRIVED" ||
+    myRider?.progress === "LIKELY_ARRIVED";
+  const isSpecialWarning =
+    myRider?.progress === "ASSUMED_MISSED" || myRider?.progress === "MISSED_STOP";
+
+  const heroStationName =
+    activeDisplayLeg && !isSpecialWarning
+      ? getStationName(
+          isBoardedOrArriving
+            ? activeDisplayLeg.destinationStationId
+            : activeDisplayLeg.originStationId,
+        )
+      : undefined;
+  const heroPlatformCode =
+    activeDisplayLeg && !isSpecialWarning && !isBoardedOrArriving
+      ? activeDisplayLeg.originPlatformCode || undefined
+      : undefined;
+  const heroClockTime =
+    activeDisplayLeg && !isSpecialWarning
+      ? formatClockTime(
+          isBoardedOrArriving ? activeDisplayLeg.arrivalSec : activeDisplayLeg.departureSec,
+        )
+      : undefined;
+  const heroSubtitle =
+    isSpecialWarning || isBoardedOrArriving || displayLegIdx > 0
+      ? countdownState?.subtitle
+      : undefined;
+
+  const heroNextSummary = (() => {
+    if (!activeItinerary || !displayRider || !activeDisplayLeg || isSpecialWarning) return undefined;
+    const nextLeg = displayRider.legs[displayLegIdx + 1];
+    if (nextLeg) {
+      const destPart = activeItinerary.destination
+        ? ` → ${getStationName(activeItinerary.destination)} ${formatClockTime(displayRider.finalArrivalSec)}`
+        : "";
+      return `Next: Transfer at ${getStationName(nextLeg.originStationId)} (Pl. ${nextLeg.originPlatformCode}) · ${formatClockTime(nextLeg.departureSec)}${destPart}`;
+    }
+    if (!isBoardedOrArriving) {
+      if (
+        activeItinerary.destination &&
+        activeItinerary.meetStationId !== activeItinerary.destination &&
+        activeItinerary.meetStationId !== activeDisplayLeg.originStationId
+      ) {
+        return `Meet at ${getStationName(activeItinerary.meetStationId)} ${formatClockTime(activeItinerary.meetTimeSec)} → ${getStationName(activeItinerary.destination)} ${formatClockTime(displayRider.finalArrivalSec)}`;
+      }
+      return `Arrive ${getStationName(activeItinerary.destination ?? activeItinerary.meetStationId)} at ${formatClockTime(displayRider.finalArrivalSec)}`;
+    }
+    return undefined;
+  })();
+
+  const checkinControls =
+    isRecognizedRider &&
+    myRider &&
+    !SAMPLE_DATA_ONLY &&
+    session.status !== "COMPLETED" &&
+    session.status !== "NO_SERVICE_REMAINING"
+      ? (() => {
+          const timeToDepSec =
+            activeDisplayLeg && nowSec !== null ? activeDisplayLeg.departureSec - nowSec : null;
+          const inBoardingWindow =
+            Boolean(activeDisplayLeg) &&
+            (myRider.progress === "BOARDING_PROMPT" ||
+              ((!myRider.progress || myRider.progress === "WAITING") &&
+                timeToDepSec !== null &&
+                timeToDepSec <= BOARDING_LEAD_SEC));
+          const showReadyToggle =
+            Boolean(activeDisplayLeg) &&
+            (!myRider.progress || myRider.progress === "WAITING") &&
+            !inBoardingWindow &&
+            timeToDepSec !== null &&
+            timeToDepSec > BOARDING_LEAD_SEC;
+          const readyValue: "ON_TIME" | "CATCH_NEXT" = myRider.skippedTripId
+            ? "CATCH_NEXT"
+            : "ON_TIME";
+
+          const hasAnyCheckin =
+            inBoardingWindow ||
+            myRider.progress === "BOARDED" ||
+            myRider.progress === "ARRIVAL_PROMPT" ||
+            showReadyToggle ||
+            ((myRider.progress === "WAITING" || myRider.progress === "BOARDING_PROMPT") &&
+              canShowMissedStop(myRider, activeDisplayLeg, nowSec, coarseNowMs));
+
+          if (!hasAnyCheckin) return null;
+
+          return (
+            <div className={styles.checkinSection}>
+              {inBoardingWindow && activeDisplayLeg && (
+                <div className={styles.checkinStack}>
+                  {displayLegIdx > 0 && (
+                    <p className="type-small-strong" style={{ color: "var(--text-1)" }}>
+                      Transfer at {getStationName(activeDisplayLeg.originStationId)} · Platform{" "}
+                      {activeDisplayLeg.originPlatformCode} at{" "}
+                      {formatClockTime(activeDisplayLeg.departureSec)} — did you board?
+                    </p>
+                  )}
+                  <div className={styles.checkinBar}>
+                    <Button
+                      variant="primary"
+                      disabled={progressBusy}
+                      onClick={() => void handleProgressAction("BOARDED", activeDisplayLeg.tripId)}
+                    >
+                      Boarded
+                    </Button>
+                    <Button
+                      variant="secondary"
+                      disabled={progressBusy}
+                      onClick={() => void handleProgressAction("MISSED", activeDisplayLeg.tripId)}
+                    >
+                      Missed
+                    </Button>
+                  </div>
+                </div>
+              )}
+
+              {(myRider.progress === "BOARDED" ||
+                (myRider.progress === "ARRIVAL_PROMPT" && Boolean(myRider.boardedTripId))) && (
+                <div className={styles.checkinStack}>
+                  <div className={styles.checkinBar}>
+                    {myRider.progress === "ARRIVAL_PROMPT" ? (
+                      <Button
+                        variant="primary"
+                        disabled={progressBusy}
+                        onClick={() => void handleProgressAction("ARRIVED")}
+                      >
+                        Arrived
+                      </Button>
+                    ) : (
+                      <span className="type-small-strong" style={{ color: "var(--signal-fine)" }}>
+                        On board
+                        {myRider.liveTrainStatus?.nextStationId
+                          ? ` · ${myRider.liveTrainStatus.status === "AT_STATION" ? "At" : "Next"} ${getStationName(myRider.liveTrainStatus.nextStationId)}`
+                          : ""}
+                      </span>
+                    )}
+                    <Button
+                      variant="quiet"
+                      disabled={progressBusy}
+                      onClick={() => void handleProgressAction("UNDO_BOARDED")}
+                    >
+                      Not on this train?
+                    </Button>
+                    {canShowMissedStop(myRider, activeDisplayLeg, nowSec, coarseNowMs) && (
+                      <Button
+                        variant={myRider.progress === "ARRIVAL_PROMPT" ? "secondary" : "quiet"}
+                        disabled={progressBusy}
+                        onClick={() => void handleProgressAction("MISSED_STOP")}
+                      >
+                        Missed stop
+                      </Button>
+                    )}
+                  </div>
+                  {(() => {
+                    const liveLength = myRider.liveTrainStatus?.trainLength;
+                    const carLength =
+                      liveLength && liveLength >= 2 && liveLength <= 10
+                        ? liveLength
+                        : myRider.carPosition?.mode === "car"
+                          ? myRider.carPosition.totalCars
+                          : null;
+                    return (
+                      <div className={styles.carSelectRow}>
+                        <label
+                          htmlFor={carSelectId}
+                          className="type-small"
+                          style={{ color: "var(--text-2)" }}
+                        >
+                          Car:
+                        </label>
+                        <select
+                          id={carSelectId}
+                          className={`${styles.carSelect} tnum`}
+                          value={encodeCarPosition(myRider.carPosition)}
+                          disabled={carBusy}
+                          onChange={(e) =>
+                            void handleSelectCar(decodeCarPosition(e.target.value, carLength))
+                          }
+                        >
+                          <option value="">Not set</option>
+                          <option value="zone:front">Front</option>
+                          <option value="zone:middle">Middle</option>
+                          <option value="zone:back">Back</option>
+                          {carLength &&
+                            Array.from({ length: carLength }, (_, i) => i + 1).map((carNum) => (
+                              <option key={carNum} value={`car:${carNum}`}>
+                                {`#${carNum}`}
+                              </option>
+                            ))}
+                        </select>
+                      </div>
+                    );
+                  })()}
+                </div>
+              )}
+
+              {myRider.progress === "ARRIVAL_PROMPT" && !myRider.boardedTripId && (
+                <div className={styles.checkinBar}>
+                  <Button
+                    variant="primary"
+                    disabled={progressBusy}
+                    onClick={() => void handleProgressAction("ARRIVED")}
+                  >
+                    Arrived
+                  </Button>
+                </div>
+              )}
+
+              {showReadyToggle && (
+                <ReadyModeControl
+                  readyValue={readyValue}
+                  readyBusy={readyBusy}
+                  lastReadyToggleAtMs={myRider.lastReadyToggleAtMs}
+                  onChange={(nextMode) => void handleReadyMode(nextMode)}
+                />
+              )}
+
+              {(myRider.progress === "WAITING" || myRider.progress === "BOARDING_PROMPT") &&
+                canShowMissedStop(myRider, activeDisplayLeg, nowSec, coarseNowMs) && (
+                  <div className={styles.checkinBar}>
+                    <Button
+                      variant="quiet"
+                      disabled={progressBusy}
+                      onClick={() => void handleProgressAction("MISSED_STOP")}
+                    >
+                      Missed stop
+                    </Button>
+                  </div>
+                )}
+            </div>
+          );
+        })()
+      : null;
+
+  const destinationLabel = session.destination
+    ? getStationName(session.destination)
+    : "Meet on train";
+  const showHostActions = isHost && Boolean(myRiderToken) && !SAMPLE_DATA_ONLY;
+  const showGuestSuggest = !isHost && isRecognizedRider && Boolean(myRiderToken) && !SAMPLE_DATA_ONLY;
+
+  const tripSettingsBlock = (
+    <div className={styles.directSettingsList}>
+      <div className={styles.directSettingRow}>
+        <div className={styles.directSettingCopy}>
+          <span className="type-small" style={{ color: "var(--text-2)" }}>
+            Destination
+          </span>
+          <span className="type-small-strong">{destinationLabel}</span>
+        </div>
+        {showHostActions && (
+          <Button
+            variant="quiet"
+            onClick={() => {
+              setHostDestInput(session.destination ?? null);
+              setHostControlsOpen((o) => !o);
+            }}
+          >
+            {hostControlsOpen ? "Close" : "Change"}
+          </Button>
+        )}
+        {showGuestSuggest && (
+          <Button
+            variant="quiet"
+            onClick={() => {
+              setSuggestDest(session.destination ?? null);
+              setSuggestOpen((o) => !o);
+            }}
+          >
+            {suggestOpen ? "Close" : "Suggest"}
+          </Button>
+        )}
+      </div>
+
+      {showHostActions && hostControlsOpen && (
+        <div className={styles.inlineEditor}>
+          <StationPicker
+            label="Shared destination"
+            value={hostDestInput}
+            onSelect={(id) => setHostDestInput(id)}
+          />
+          <div className={styles.rightActions}>
+            <Button
+              variant="primary"
+              disabled={hostBusy || !hostDestInput}
+              onClick={() => void handleHostSettings({ destination: hostDestInput })}
+            >
+              Save destination
+            </Button>
+            {session.destination && (
+              <Button
+                variant="secondary"
+                disabled={hostBusy}
+                onClick={() => void handleHostSettings({ destination: null })}
+              >
+                Meet anywhere
+              </Button>
+            )}
+            <Button variant="quiet" onClick={() => setHostControlsOpen(false)}>
+              Cancel
+            </Button>
+          </div>
+        </div>
+      )}
+
+      {showGuestSuggest && suggestOpen && (
+        <form onSubmit={handleSubmitSuggestion} className={styles.inlineEditor}>
+          <StationPicker
+            label="Suggested destination"
+            value={suggestDest}
+            onSelect={(id) => setSuggestDest(id)}
+          />
+          <div className={styles.rightActions}>
+            <Button type="submit" variant="primary" disabled={suggestBusy || !suggestDest}>
+              {suggestBusy ? "Sending..." : "Send to host"}
+            </Button>
+            <Button variant="quiet" onClick={() => setSuggestOpen(false)}>
+              Cancel
+            </Button>
+          </div>
+        </form>
+      )}
+
+      {session.nexusHint && (
+        <div className={styles.directSettingRow}>
+          <div className={styles.directSettingCopy}>
+            <span className="type-small" style={{ color: "var(--text-2)" }}>
+              Meeting station
+            </span>
+            <span className="type-small-strong">{getStationName(session.nexusHint)}</span>
+          </div>
+          {showHostActions && (
+            <Button
+              variant="quiet"
+              disabled={hostBusy}
+              onClick={() => void handleHostSettings({ nexusHint: null })}
+            >
+              Clear
+            </Button>
+          )}
+        </div>
+      )}
+
+      <div className={styles.directSettingRow}>
+        <div className={styles.directSettingCopy}>
+          <span className="type-small" style={{ color: "var(--text-2)" }}>
+            Meeting buffer
+          </span>
+          <span className="type-small-strong tnum">
+            {session.padding.minMinutes}–{session.padding.maxMinutes} min
+          </span>
+        </div>
+        {showHostActions && (
+          <Button
+            variant="quiet"
+            onClick={() => {
+              setBufferMinInput(String(session.padding.minMinutes));
+              setBufferMaxInput(String(session.padding.maxMinutes));
+              setBufferError(null);
+              setRoomSettingsOpen(false);
+              setBufferModalOpen(true);
+            }}
+          >
+            Change
+          </Button>
+        )}
+      </div>
+
+      {showHostActions && (
+        <div className={styles.directSettingRow}>
+          <div className={styles.directSettingCopy}>
+            <span className="type-small" style={{ color: "var(--text-2)" }}>
+              Room access
+            </span>
+            <span className="type-small-strong tnum">
+              {session.isLocked ? "Locked" : `Open (${session.riders.length}/5)`}
+            </span>
+          </div>
+          <Button
+            variant="quiet"
+            disabled={hostBusy}
+            onClick={() => void handleHostSettings({ isLocked: !session.isLocked })}
+          >
+            {session.isLocked ? "Unlock" : "Lock"}
+          </Button>
+        </div>
+      )}
+
+      {(isRecognizedRider || (SAMPLE_DATA_ONLY && session.status === "WAITING")) && (
+        <div className={`${styles.rightActions} ${styles.directSettingsFooter}`}>
+          {SAMPLE_DATA_ONLY && session.status === "WAITING" && (
+            <Button variant="secondary" onClick={() => setIsParticipant(false)}>
+              Preview friend join screen
+            </Button>
+          )}
+          {isRecognizedRider && (
+            <Button
+              variant="secondary"
+              disabled={leaveBusy}
+              onClick={() => void handleLeaveSync()}
+            >
+              {leaveBusy ? "Leaving..." : "Leave sync"}
+            </Button>
+          )}
+          {showHostActions &&
+            (confirmEndOpen ? (
+              <>
+                <Button
+                  variant="primary"
+                  disabled={hostBusy}
+                  onClick={() => void handleEndSyncForAll()}
+                >
+                  Confirm end sync
+                </Button>
+                <Button variant="quiet" onClick={() => setConfirmEndOpen(false)}>
+                  Cancel
+                </Button>
+              </>
+            ) : (
+              <Button variant="quiet" onClick={() => setConfirmEndOpen(true)}>
+                End sync for all
+              </Button>
+            ))}
+        </div>
+      )}
+    </div>
+  );
+
   return (
     <div className={`container ${styles.page}`}>
       <h1 className="sr-only">Train Sync {formatShareCode(session.code)}</h1>
@@ -1373,14 +1804,16 @@ export function SyncRoomView({ code }: { code: string }) {
                 ? handleReturnSync
                 : undefined
             }
+            onOpenRoomSettings={() => setRoomSettingsOpen(true)}
             returnBusy={returnBusy}
           />
 
-          {session.lastChangeSummary && (
-            <p className="type-small" style={{ color: "var(--text-2)" }}>
-              {session.lastChangeSummary}
-            </p>
-          )}
+          {session.lastChangeSummary &&
+            (session.status === "ADJUSTED" || session.status === "BROKEN") && (
+              <p className="type-small" style={{ color: "var(--text-2)" }}>
+                {session.lastChangeSummary}
+              </p>
+            )}
 
           {incomingNudgeFrom &&
             myRider &&
@@ -1579,225 +2012,50 @@ export function SyncRoomView({ code }: { code: string }) {
             </div>
           )}
 
-          {(showCountdown || activeItinerary) && (
+          {showCountdown && countdownState && (
             <div className={styles.planCard}>
-              {showCountdown && countdownState && (
-                <div className={`${styles.planCardSection} ${styles.planCardCountdown}`}>
-                  <SyncCountdown
-                    label={countdownState.label}
-                    minutes={countdownState.minutes}
-                    targetTimeSec={countdownState.targetTimeSec}
-                    headlineOverride={countdownState.headlineOverride}
-                    subtitle={countdownState.subtitle}
-                    changed={Boolean(session.changedFields?.departureTime)}
-                    changeTriggerKey={triggerKey}
-                  />
-                </div>
-              )}
+              <div className={`${styles.planCardSection} ${styles.planCardCountdown}`}>
+                <SyncCountdown
+                  label={countdownState.label}
+                  minutes={countdownState.minutes}
+                  targetTimeSec={countdownState.targetTimeSec}
+                  headlineOverride={countdownState.headlineOverride}
+                  subtitle={heroSubtitle}
+                  lineId={activeDisplayLeg?.lineId}
+                  headsign={activeDisplayLeg?.headsign}
+                  stationName={heroStationName}
+                  platformCode={heroPlatformCode}
+                  clockTime={heroClockTime}
+                  nextSummary={heroNextSummary}
+                  actions={checkinControls}
+                  changed={Boolean(session.changedFields?.departureTime)}
+                  changeTriggerKey={triggerKey}
+                />
+              </div>
+            </div>
+          )}
 
-              {activeItinerary && (
-                <div className={styles.planCardSection}>
-                  {session.status === "BROKEN" && session.brokenReplacementItinerary && (
-                    <p className={`type-small-strong ${styles.replacementHeading}`}>New plan</p>
-                  )}
-                  <MergeDiagram
-                    itinerary={activeItinerary}
-                    riderNames={session.riders.map((r) => r.label || r.id)}
-                    localRiderId={myRiderId}
-                    localProgress={myRider?.progress}
-                    localActiveLegIndex={myRider?.activeLegIndex ?? 0}
-                    changedFields={session.changedFields}
-                    changeTriggerKey={triggerKey}
-                  />
-                </div>
-              )}
+          {!showCountdown && checkinControls && (
+            <div className={styles.planCard}>{checkinControls}</div>
+          )}
 
-              {isRecognizedRider &&
-                myRider &&
-                !SAMPLE_DATA_ONLY &&
-                session.status !== "COMPLETED" &&
-                session.status !== "NO_SERVICE_REMAINING" &&
-                (() => {
-                  const timeToDepSec =
-                    activeDisplayLeg && nowSec !== null
-                      ? activeDisplayLeg.departureSec - nowSec
-                      : null;
-                  const inBoardingWindow =
-                    Boolean(activeDisplayLeg) &&
-                    (myRider.progress === "BOARDING_PROMPT" ||
-                      ((!myRider.progress || myRider.progress === "WAITING") &&
-                        timeToDepSec !== null &&
-                        timeToDepSec <= BOARDING_LEAD_SEC));
-                  const showReadyToggle =
-                    Boolean(activeDisplayLeg) &&
-                    (!myRider.progress || myRider.progress === "WAITING") &&
-                    !inBoardingWindow &&
-                    timeToDepSec !== null &&
-                    timeToDepSec > BOARDING_LEAD_SEC;
-                  const readyValue: "ON_TIME" | "CATCH_NEXT" = myRider.skippedTripId
-                    ? "CATCH_NEXT"
-                    : "ON_TIME";
-
-                  return (
-                    <div className={`${styles.planCardSection} ${styles.checkinSection}`}>
-                      {inBoardingWindow && activeDisplayLeg && (
-                        <div className={styles.checkinStack}>
-                          {displayLegIdx > 0 && (
-                            <p className="type-small-strong" style={{ color: "var(--text-1)" }}>
-                              Transfer at {getStationName(activeDisplayLeg.originStationId)} ·
-                              Platform {activeDisplayLeg.originPlatformCode} at{" "}
-                              {formatClockTime(activeDisplayLeg.departureSec)} — did you board?
-                            </p>
-                          )}
-                          <div className={styles.checkinBar}>
-                            <Button
-                              variant="primary"
-                              disabled={progressBusy}
-                              onClick={() =>
-                                void handleProgressAction("BOARDED", activeDisplayLeg.tripId)
-                              }
-                            >
-                              Boarded
-                            </Button>
-                            <Button
-                              variant="secondary"
-                              disabled={progressBusy}
-                              onClick={() =>
-                                void handleProgressAction("MISSED", activeDisplayLeg.tripId)
-                              }
-                            >
-                              Missed
-                            </Button>
-                          </div>
-                        </div>
-                      )}
-
-                      {(myRider.progress === "BOARDED" ||
-                        (myRider.progress === "ARRIVAL_PROMPT" &&
-                          Boolean(myRider.boardedTripId))) && (
-                        <div className={styles.checkinStack}>
-                          <div className={styles.checkinBar}>
-                            {myRider.progress === "ARRIVAL_PROMPT" ? (
-                              <Button
-                                variant="primary"
-                                disabled={progressBusy}
-                                onClick={() => void handleProgressAction("ARRIVED")}
-                              >
-                                Arrived
-                              </Button>
-                            ) : (
-                              <span
-                                className="type-small-strong"
-                                style={{ color: "var(--signal-fine)" }}
-                              >
-                                On board
-                                {myRider.liveTrainStatus?.nextStationId
-                                  ? ` · ${myRider.liveTrainStatus.status === "AT_STATION" ? "At" : "Next"} ${getStationName(myRider.liveTrainStatus.nextStationId)}`
-                                  : ""}
-                              </span>
-                            )}
-                            <Button
-                              variant="quiet"
-                              disabled={progressBusy}
-                              onClick={() => void handleProgressAction("UNDO_BOARDED")}
-                            >
-                              Not on this train?
-                            </Button>
-                            {canShowMissedStop(myRider, activeDisplayLeg, nowSec, coarseNowMs) && (
-                              <Button
-                                variant={
-                                  myRider.progress === "ARRIVAL_PROMPT" ? "secondary" : "quiet"
-                                }
-                                disabled={progressBusy}
-                                onClick={() => void handleProgressAction("MISSED_STOP")}
-                              >
-                                Missed stop
-                              </Button>
-                            )}
-                          </div>
-                          {(() => {
-                            const liveLength = myRider.liveTrainStatus?.trainLength;
-                            const carLength =
-                              liveLength && liveLength >= 2 && liveLength <= 10
-                                ? liveLength
-                                : myRider.carPosition?.mode === "car"
-                                  ? myRider.carPosition.totalCars
-                                  : null;
-                            return (
-                              <div className={styles.carSelectRow}>
-                                <label
-                                  htmlFor={carSelectId}
-                                  className="type-small"
-                                  style={{ color: "var(--text-2)" }}
-                                >
-                                  Car:
-                                </label>
-                                <select
-                                  id={carSelectId}
-                                  className={`${styles.carSelect} tnum`}
-                                  value={encodeCarPosition(myRider.carPosition)}
-                                  disabled={carBusy}
-                                  onChange={(e) =>
-                                    void handleSelectCar(
-                                      decodeCarPosition(e.target.value, carLength),
-                                    )
-                                  }
-                                >
-                                  <option value="">Not set</option>
-                                  <option value="zone:front">Front</option>
-                                  <option value="zone:middle">Middle</option>
-                                  <option value="zone:back">Back</option>
-                                  {carLength &&
-                                    Array.from({ length: carLength }, (_, i) => i + 1).map(
-                                      (carNum) => (
-                                        <option key={carNum} value={`car:${carNum}`}>
-                                          {`#${carNum}`}
-                                        </option>
-                                      ),
-                                    )}
-                                </select>
-                              </div>
-                            );
-                          })()}
-                        </div>
-                      )}
-
-                      {myRider.progress === "ARRIVAL_PROMPT" && !myRider.boardedTripId && (
-                        <div className={styles.checkinBar}>
-                          <Button
-                            variant="primary"
-                            disabled={progressBusy}
-                            onClick={() => void handleProgressAction("ARRIVED")}
-                          >
-                            Arrived
-                          </Button>
-                        </div>
-                      )}
-
-                      {showReadyToggle && (
-                        <ReadyModeControl
-                          readyValue={readyValue}
-                          readyBusy={readyBusy}
-                          lastReadyToggleAtMs={myRider.lastReadyToggleAtMs}
-                          onChange={(nextMode) => void handleReadyMode(nextMode)}
-                        />
-                      )}
-
-                      {(myRider.progress === "WAITING" || myRider.progress === "BOARDING_PROMPT") &&
-                        canShowMissedStop(myRider, activeDisplayLeg, nowSec, coarseNowMs) && (
-                          <div className={styles.checkinBar}>
-                            <Button
-                              variant="quiet"
-                              disabled={progressBusy}
-                              onClick={() => void handleProgressAction("MISSED_STOP")}
-                            >
-                              Missed stop
-                            </Button>
-                          </div>
-                        )}
-                    </div>
-                  );
-                })()}
+          {activeItinerary && (
+            <div className={styles.routeCard}>
+              <p className="type-small-strong" style={{ color: "var(--text-2)" }}>
+                {session.status === "BROKEN" && session.brokenReplacementItinerary
+                  ? "New plan"
+                  : "Group route"}
+              </p>
+              <MergeDiagram
+                itinerary={activeItinerary}
+                riderNames={session.riders.map((r) => r.label || r.id)}
+                localRiderId={myRiderId}
+                localProgress={myRider?.progress}
+                localActiveLegIndex={myRider?.activeLegIndex ?? 0}
+                changedFields={session.changedFields}
+                changeTriggerKey={triggerKey}
+                collapsibleInstructions
+              />
             </div>
           )}
         </div>
@@ -1881,182 +2139,55 @@ export function SyncRoomView({ code }: { code: string }) {
               </form>
             )}
 
-            <dl className={styles.tripDetails}>
-              <div className={styles.detailRow}>
-                <dt className="type-small" style={{ color: "var(--text-2)" }}>
-                  Going to
-                </dt>
-                <dd className="type-small-strong" style={{ margin: 0 }}>
-                  {session.destination
-                    ? getStationName(session.destination)
-                    : "Meet on train / station"}
-                </dd>
-              </div>
-              <div className={styles.detailRow}>
-                <dt className="type-small" style={{ color: "var(--text-2)" }}>
-                  Buffer
-                </dt>
-                <dd className="type-small-strong tnum" style={{ margin: 0 }}>
-                  {session.padding.minMinutes}–{session.padding.maxMinutes} min
-                </dd>
-              </div>
-              {session.nexusHint && (
-                <div className={styles.detailRow}>
-                  <dt className="type-small" style={{ color: "var(--text-2)" }}>
-                    Meeting station
-                  </dt>
-                  <dd className="type-small-strong" style={{ margin: 0 }}>
-                    {getStationName(session.nexusHint)}
-                  </dd>
-                </div>
-              )}
-            </dl>
+            <div className={styles.desktopTripSettings}>{tripSettingsBlock}</div>
           </div>
 
-          {isHost && myRiderToken && !SAMPLE_DATA_ONLY && (
-            <div className={styles.controlCard}>
-              <div className={styles.rightActions}>
-                <Button
-                  variant="secondary"
-                  onClick={() => {
-                    setHostDestInput(session.destination ?? null);
-                    setHostControlsOpen((o) => !o);
-                  }}
-                >
-                  Change destination
-                </Button>
-                {session.nexusHint && (
-                  <Button
-                    variant="secondary"
-                    disabled={hostBusy}
-                    onClick={() => void handleHostSettings({ nexusHint: null })}
-                  >
-                    Clear meeting station
-                  </Button>
-                )}
-                <Button
-                  variant="secondary"
-                  onClick={() => {
-                    setBufferMinInput(String(session.padding.minMinutes));
-                    setBufferMaxInput(String(session.padding.maxMinutes));
-                    setBufferError(null);
-                    setBufferModalOpen(true);
-                  }}
-                >
-                  Change buffer
-                </Button>
-                <Button
-                  variant="secondary"
-                  disabled={hostBusy}
-                  onClick={() => void handleHostSettings({ isLocked: !session.isLocked })}
-                >
-                  {session.isLocked ? "Unlock room" : "Lock room"}
-                </Button>
-              </div>
-
-              {hostControlsOpen && (
-                <div className={styles.inlineEditor}>
-                  <StationPicker
-                    label="Shared destination"
-                    value={hostDestInput}
-                    onSelect={(id) => setHostDestInput(id)}
-                  />
-                  <div className={styles.rightActions}>
-                    <Button
-                      variant="primary"
-                      disabled={hostBusy || !hostDestInput}
-                      onClick={() => void handleHostSettings({ destination: hostDestInput })}
-                    >
-                      Save destination
-                    </Button>
-                    {session.destination && (
-                      <Button
-                        variant="secondary"
-                        disabled={hostBusy}
-                        onClick={() => void handleHostSettings({ destination: null })}
-                      >
-                        Meet anywhere
-                      </Button>
-                    )}
-                    <Button variant="quiet" onClick={() => setHostControlsOpen(false)}>
-                      Cancel
-                    </Button>
-                  </div>
-                </div>
-              )}
-            </div>
-          )}
-
-          {!isHost && isRecognizedRider && myRiderToken && !SAMPLE_DATA_ONLY && (
-            <div className={styles.controlCard}>
-              <Button
-                variant="secondary"
-                onClick={() => {
-                  setSuggestDest(session.destination ?? null);
-                  setSuggestOpen((o) => !o);
-                }}
-              >
-                Suggest destination
-              </Button>
-              {suggestOpen && (
-                <form onSubmit={handleSubmitSuggestion} className={styles.inlineEditor}>
-                  <StationPicker
-                    label="Suggested destination"
-                    value={suggestDest}
-                    onSelect={(id) => setSuggestDest(id)}
-                  />
-                  <div className={styles.rightActions}>
-                    <Button type="submit" variant="primary" disabled={suggestBusy || !suggestDest}>
-                      {suggestBusy ? "Sending..." : "Send to host"}
-                    </Button>
-                    <Button variant="quiet" onClick={() => setSuggestOpen(false)}>
-                      Cancel
-                    </Button>
-                  </div>
-                </form>
-              )}
-            </div>
-          )}
-
-          <div className={styles.rightActions}>
-            {SAMPLE_DATA_ONLY && session.status === "WAITING" && (
-              <Button variant="secondary" onClick={() => setIsParticipant(false)}>
-                Preview friend join screen
-              </Button>
-            )}
-            {isRecognizedRider && (
-              <Button
-                variant="secondary"
-                disabled={leaveBusy}
-                onClick={() => void handleLeaveSync()}
-              >
-                {leaveBusy ? "Leaving..." : "Leave sync"}
-              </Button>
-            )}
-            {isHost &&
-              myRiderToken &&
-              !SAMPLE_DATA_ONLY &&
-              (confirmEndOpen ? (
-                <>
-                  <Button
-                    variant="primary"
-                    disabled={hostBusy}
-                    onClick={() => void handleEndSyncForAll()}
-                  >
-                    Confirm end sync
-                  </Button>
-                  <Button variant="quiet" onClick={() => setConfirmEndOpen(false)}>
-                    Cancel
-                  </Button>
-                </>
-              ) : (
-                <Button variant="quiet" onClick={() => setConfirmEndOpen(true)}>
-                  End sync for all
-                </Button>
-              ))}
-          </div>
+          <button
+            type="button"
+            className={styles.mobileSettingsTrigger}
+            onClick={() => setRoomSettingsOpen(true)}
+          >
+            <span className="type-small tnum" style={{ color: "var(--text-2)" }}>
+              {destinationLabel} · {session.padding.minMinutes}–{session.padding.maxMinutes}m ·{" "}
+              {session.isLocked ? "Locked" : "Open"}
+            </span>
+            <span className="type-small-strong" style={{ color: "var(--text-1)" }}>
+              Room settings ›
+            </span>
+          </button>
         </aside>
       </div>
+
+      {roomSettingsOpen && (
+        <div
+          className={`${styles.modalScrim} ${styles.sheetScrimMobile}`}
+          onClick={(e) => {
+            if (e.target === e.currentTarget && !hostBusy && !suggestBusy && !leaveBusy) {
+              setRoomSettingsOpen(false);
+            }
+          }}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="sync-room-settings-title"
+            className={`${styles.modalDialog} ${styles.sheetDialogMobile}`}
+          >
+            <div className={styles.modalHeader}>
+              <h2 id="sync-room-settings-title" className="type-heading">
+                Room settings
+              </h2>
+              <IconButton
+                aria-label="Close room settings"
+                onClick={() => setRoomSettingsOpen(false)}
+              >
+                <X size={18} strokeWidth={1.75} aria-hidden="true" />
+              </IconButton>
+            </div>
+            {tripSettingsBlock}
+          </div>
+        </div>
+      )}
 
       {bufferModalOpen && isHost && session && (
         <div
