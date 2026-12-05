@@ -460,7 +460,9 @@ export function SyncRoomView({ code }: { code: string }) {
               <div className={styles.controlCard} role="status">
                 <div className={styles.rightActions}>
                   <span className="type-small" style={{ color: "var(--text-2)" }}>
-                    Switched to next train
+                    {session.status === "NO_SERVICE_REMAINING"
+                      ? "Missed the last train"
+                      : "Switched to next train"}
                   </span>
                   <Button
                     variant="quiet"
@@ -597,6 +599,7 @@ export function SyncRoomView({ code }: { code: string }) {
                   label={countdownState.label}
                   minutes={countdownState.minutes}
                   targetTimeSec={countdownState.targetTimeSec}
+                  countdownKind={countdownState.countdownKind}
                   headlineOverride={countdownState.headlineOverride}
                   subtitle={heroSubtitle}
                   lineId={activeDisplayLeg?.lineId}

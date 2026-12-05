@@ -43,6 +43,27 @@ export function diffItineraryFields(
   return Object.keys(changed).length > 0 ? changed : undefined;
 }
 
+/** True when the local rider's trip IDs, boarding stations, or platforms changed between plans. */
+export function didLocalTrainChange(
+  prev: SyncItinerary | null | undefined,
+  next: SyncItinerary | null | undefined,
+  myRiderId: string | null | undefined,
+): boolean {
+  if (!prev || !next) return true;
+  const pLocal = pickLocalRiderPlan(prev, myRiderId);
+  const nLocal = pickLocalRiderPlan(next, myRiderId);
+  if (!pLocal || !nLocal) return true;
+  if (pLocal.legs.length !== nLocal.legs.length) return true;
+  return nLocal.legs.some((leg, i) => {
+    const prevLeg = pLocal.legs[i]!;
+    return (
+      leg.tripId !== prevLeg.tripId ||
+      leg.originStationId !== prevLeg.originStationId ||
+      leg.originPlatformCode !== prevLeg.originPlatformCode
+    );
+  });
+}
+
 /** Resolves `isSelf` and `friendLabel` for `formatSyncBreakReason` relative to `myRiderId`. */
 export function resolveBreakBannerActor(
   session: Pick<SyncSession, "riders">,

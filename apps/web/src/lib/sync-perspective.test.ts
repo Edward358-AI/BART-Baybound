@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   canShowMissedStop,
+  didLocalTrainChange,
   diffItineraryFields,
   formatArrivalCountdown,
   formatBoardingCountdown,
@@ -291,6 +292,64 @@ describe("sync-perspective helpers", () => {
       headlineOverride: "Train departed",
       titleText: "Train departed",
     });
+  });
+
+  it("N-4: didLocalTrainChange returns false when only room kind changes and local rider keeps the same train", () => {
+    const sameLeg: TripLeg = {
+      tripId: "T-SHARED",
+      routeId: "R1",
+      lineId: "yellow",
+      directionId: 1,
+      headsign: "ANTC",
+      originStationId: "19TH",
+      originPlatformCode: "3",
+      originPlatformStopId: "19TH_3",
+      originStopIndex: 5,
+      destinationStationId: "LAFY",
+      destinationPlatformCode: "1",
+      destinationPlatformStopId: "LAFY_1",
+      destinationStopIndex: 10,
+      departureSec: 36_000,
+      scheduledDepartureSec: 36_000,
+      departureDelaySec: 0,
+      arrivalSec: 36_900,
+      scheduledArrivalSec: 36_900,
+      arrivalDelaySec: 0,
+      stopCount: 5,
+      realtime: true,
+    };
+    const prevItin: SyncItinerary = {
+      ...baseItinerary,
+      kind: "nexus-board",
+      riders: [
+        baseItinerary.riders[0]!,
+        { ...baseItinerary.riders[1]!, legs: [sameLeg] },
+      ],
+    };
+    const nextSameTrip: SyncItinerary = {
+      ...prevItin,
+      kind: "same-train",
+      riders: [
+        baseItinerary.riders[0]!,
+        {
+          ...baseItinerary.riders[1]!,
+          legs: [{ ...sameLeg, departureSec: 35_982 }],
+        },
+      ],
+    };
+    expect(didLocalTrainChange(prevItin, nextSameTrip, "rider-2")).toBe(false);
+
+    const nextDiffTrip: SyncItinerary = {
+      ...nextSameTrip,
+      riders: [
+        baseItinerary.riders[0]!,
+        {
+          ...baseItinerary.riders[1]!,
+          legs: [{ ...sameLeg, tripId: "T-OTHER", originPlatformCode: "1" }],
+        },
+      ],
+    };
+    expect(didLocalTrainChange(prevItin, nextDiffTrip, "rider-2")).toBe(true);
   });
 
   it("shows active location only and hides origin once boarded, transferred, or arrived", () => {

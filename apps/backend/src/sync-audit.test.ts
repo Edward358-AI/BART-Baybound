@@ -1036,4 +1036,108 @@ describe("SYNC_AUDIT regressions (backend)", () => {
       await h.dispose();
     }
   });
+
+  // N-2a (spec.md E-3): NO_SERVICE_REMAINING preserves boarded rider's itinerary leg
+  it("N-2a: preserves boarded rider's active leg when another rider misses the last train (NO_SERVICE_REMAINING)", async () => {
+    const lateSec = 24 * 3600 + 36 * 60;
+    const h = await createAuditHarness(
+      serviceClockToEpochSec({ serviceDate, timeSec: lateSec }) * 1000,
+    );
+    try {
+      const r1 = (await h.createRoom("WOAK", "ROCK", "Alice")).data;
+      const code = r1.session.code;
+      const r2 = (await h.joinRoom(code, "12TH", "Bob")).data;
+      const r1Leg0 = r2.session.itinerary!.riders.find((r) => r.riderId === r1.riderId)!.legs[0]!;
+
+      h.setNow(serviceClockToEpochSec({ serviceDate, timeSec: r1Leg0.departureSec - 120 }) * 1000);
+      await h.progress(code, r1.riderId, { action: "BOARDED" }, r1.riderToken);
+
+      // R2 misses the last train of the night -> NO_SERVICE_REMAINING
+      const missed = await h.progress(code, r2.riderId, { action: "MISSED" }, r2.riderToken);
+      expect(missed.status).toBe(200);
+      expect(missed.data.session.status).toBe("NO_SERVICE_REMAINING");
+
+      const r1After = missed.data.session.riders.find((r) => r.id === r1.riderId)!;
+      expect(r1After.progress).toBe("BOARDED");
+      expect(r1After.boardedTripId).toBe(r1Leg0.tripId);
+
+      const r1Plan = missed.data.session.itinerary?.riders.find((r) => r.riderId === r1.riderId);
+      const r2Plan = missed.data.session.itinerary?.riders.find((r) => r.riderId === r2.riderId);
+      expect(r1Plan?.legs.length).toBeGreaterThanOrEqual(1);
+      expect(r2Plan?.legs).toHaveLength(0);
+    } finally {
+      await h.dispose();
+    }
+  });
+
+  // N-2b (spec.md E-3): Remaining BOARDED rider keeps progress & boardedTripId after partner leaves
+  it("N-2b: preserves remaining rider's BOARDED state when partner leaves the sync", async () => {
+    const h = await createAuditHarness(baseEpochMs);
+    try {
+      const r1 = (await h.createRoom("ROCK", "EMBR", "Alice")).data;
+      const code = r1.session.code;
+      const r2 = (await h.joinRoom(code, "19TH", "Bob")).data;
+      const r1Leg0 = r2.session.itinerary!.riders.find((r) => r.riderId === r1.riderId)!.legs[0]!;
+
+      h.setNow(serviceClockToEpochSec({ serviceDate, timeSec: r1Leg0.departureSec - 120 }) * 1000);
+      await h.progress(code, r1.riderId, { action: "BOARDED" }, r1.riderToken);
+
+      const leaveRes = await h.reqJson<{ deletedRoom: boolean; session: SyncSession }>(
+        "DELETE",
+        `/v1/sync/${code}/riders/${r2.riderId}`,
+        undefined,
+        r2.riderToken,
+      );
+      expect(leaveRes.status).toBe(200);
+      expect(leaveRes.data.session.status).toBe("WAITING");
+      const r1After = leaveRes.data.session.riders.find((r) => r.id === r1.riderId)!;
+      expect(r1After.progress).toBe("BOARDED");
+      expect(r1After.boardedTripId).toBe(r1Leg0.tripId);
+    } finally {
+      await h.dispose();
+    }
+  });
+
+  // N-6b (spec.md E-2): COMPLETED via ADJUSTED branch sets "Everyone arrived" summary
+  it("N-6b: sets Everyone arrived summary when room completes during an ADJUSTED tick", async () => {
+    const h = await createAuditHarness(baseEpochMs);
+    try {
+      const r1 = (await h.createRoom("ROCK", "EMBR", "Alice")).data;
+      const code = r1.session.code;
+      const r2 = (await h.joinRoom(code, "19TH", "Bob")).data;
+      const r1Leg0 = r2.session.itinerary!.riders.find((r) => r.riderId === r1.riderId)!.legs[0]!;
+      const r2Leg0 = r2.session.itinerary!.riders.find((r) => r.riderId === r2.riderId)!.legs[0]!;
+
+      h.setNow(serviceClockToEpochSec({ serviceDate, timeSec: r1Leg0.departureSec - 120 }) * 1000);
+      await h.progress(code, r1.riderId, { action: "BOARDED" }, r1.riderToken);
+      await h.progress(code, r2.riderId, { action: "BOARDED" }, r2.riderToken);
+
+      // Advance so r1 arrives manually and r2 enters ARRIVAL_PROMPT
+      h.setNow(serviceClockToEpochSec({ serviceDate, timeSec: r2Leg0.arrivalSec - 60 }) * 1000);
+      h.realtime.evaluateNow();
+      await h.progress(code, r1.riderId, { action: "ARRIVED" }, r1.riderToken);
+
+      // Advance past arrival + quiet threshold + push +120s delay so tick hits ADJUSTED + allArrived
+      h.setNow(serviceClockToEpochSec({ serviceDate, timeSec: r2Leg0.arrivalSec + 450 }) * 1000);
+      h.snapshotStore.update((cur) => ({
+        ...cur,
+        version: cur.version + 1,
+        tripUpdatesUpdatedAtMs: h.getNow(),
+        overlay: {
+          ...cur.overlay,
+          trips: {
+            ...cur.overlay.trips,
+            [r2Leg0.tripId]: { tripId: r2Leg0.tripId, serviceDate, delaySec: 120 },
+          },
+        },
+      }));
+      h.realtime.evaluateNow();
+
+      const done = (await h.getRoom(code)).data.session;
+      expect(done.status).toBe("COMPLETED");
+      expect(done.lastChangeSummary).toMatch(/Everyone arrived/i);
+    } finally {
+      await h.dispose();
+    }
+  });
 });

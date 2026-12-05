@@ -560,26 +560,79 @@ export function isBetterMeetAsap(a: SyncItinerary, b: SyncItinerary): boolean {
   return (a.sharedTripId ?? "") < (b.sharedTripId ?? "");
 }
 
+const directBypassKeysCache = new WeakMap<TransitIndex, Set<string>>();
+
+function getDirectBypassKeys(index: TransitIndex): Set<string> {
+  const cached = directBypassKeysCache.get(index);
+  if (cached) return cached;
+
+  const keys = new Set<string>();
+  const seenPatterns = new Set<string>();
+  for (const trip of index.tripById.values()) {
+    if (index.routeById.get(trip.routeId)?.kind !== "rail") continue;
+    const stops = trip.stopTimes;
+    if (stops.length < 2) continue;
+    const sig = `${trip.routeId}:${stops[0]?.[0]}:${stops[stops.length - 1]?.[0]}:${stops.length}`;
+    if (seenPatterns.has(sig)) continue;
+    seenPatterns.add(sig);
+
+    const stns: StationId[] = [];
+    for (const tuple of stops) {
+      const stn = index.platformByIndex[tuple[0]]?.stationId;
+      if (stn) stns.push(stn);
+    }
+    for (let j = 0; j < stns.length - 1; j++) {
+      const inStn = stns[j]!;
+      const outStn = stns[j + 1]!;
+      if (inStn === outStn) continue;
+      for (let i = 0; i <= j; i++) {
+        keys.add(`${stns[i]}|${inStn}|${outStn}`);
+      }
+    }
+  }
+  directBypassKeysCache.set(index, keys);
+  return keys;
+}
+
 export function hasBacktrackLoop(index: TransitIndex, legs: readonly TripLeg[]): boolean {
   if (legs.length < 2) return false;
   const visited = new Set<StationId>();
+  const stationAtStop = (leg: TripLeg, stopIdx: number): StationId | undefined => {
+    const tuple = index.tripById.get(leg.tripId)?.stopTimes[stopIdx];
+    return tuple ? index.platformByIndex[tuple[0]]?.stationId : undefined;
+  };
   for (let li = 0; li < legs.length; li++) {
     const leg = legs[li]!;
     const trip = index.tripById.get(leg.tripId);
     if (!trip) continue;
     const end = Math.min(leg.destinationStopIndex, trip.stopTimes.length - 1);
-    const stationAt = (k: number): StationId | undefined => {
-      const tuple = trip.stopTimes[k];
-      return tuple ? index.platformByIndex[tuple[0]]?.stationId : undefined;
-    };
     if (li > 0) {
       for (let k = leg.originStopIndex + 1; k <= end; k++) {
-        const stn = stationAt(k);
+        const stn = stationAtStop(leg, k);
         if (stn && visited.has(stn)) return true;
+      }
+      // Flag triangle/Wye junction detours (e.g. FTVL->LAKE->WOAK->12TH) when a direct rail route
+      // already serves legOrigin -> ... -> inId -> outId without traversing xferId.
+      const prevLeg = legs[li - 1]!;
+      const prevTrip = index.tripById.get(prevLeg.tripId);
+      const prevEnd = prevTrip
+        ? Math.min(prevLeg.destinationStopIndex, prevTrip.stopTimes.length - 1)
+        : prevLeg.destinationStopIndex;
+      const inId = stationAtStop(prevLeg, prevEnd - 1);
+      const xferId = leg.originStationId;
+      const outId = stationAtStop(leg, leg.originStopIndex + 1);
+      if (
+        inId &&
+        outId &&
+        inId !== xferId &&
+        outId !== xferId &&
+        getDirectBypassKeys(index).has(`${prevLeg.originStationId}|${inId}|${outId}`)
+      ) {
+        return true;
       }
     }
     for (let k = leg.originStopIndex; k < end; k++) {
-      const stn = stationAt(k);
+      const stn = stationAtStop(leg, k);
       if (stn) visited.add(stn);
     }
   }

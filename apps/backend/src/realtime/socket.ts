@@ -473,12 +473,36 @@ export function attachRealtime(httpServer: HttpServer, deps: AttachRealtimeDeps)
         severity: "block" as const,
         message: opts?.fallbackMessage ?? "No compatible trains remain for today's service.",
       };
+      const hasBoardedRider = session.riders.some(
+        (r) => r.progress === "BOARDED" || r.progress === "ARRIVAL_PROMPT",
+      );
+      const preservedNoServiceItinerary =
+        hasBoardedRider && brokenItinerary
+          ? {
+              ...brokenItinerary,
+              riders: brokenItinerary.riders.map((rp) => {
+                const st = session.riders.find((r) => r.id === rp.riderId);
+                if (st && (st.progress === "BOARDED" || st.progress === "ARRIVAL_PROMPT")) {
+                  return rp;
+                }
+                return {
+                  ...rp,
+                  legs: [],
+                  transfers: [],
+                  approachLegs: [],
+                  approachTransfers: [],
+                  sharedLeg: null,
+                  instructions: [],
+                };
+              }),
+            }
+          : brokenItinerary;
       const saved = sessionStore.save({
         ...session,
         updatedAtMs: now,
         revision: (session.revision ?? 1) + 1,
         status: "NO_SERVICE_REMAINING",
-        itinerary: brokenItinerary,
+        itinerary: preservedNoServiceItinerary,
         standbyItinerary: null,
         brokenReplacementItinerary: null,
         lastSnapshotVersion: snapshot.version,
@@ -1064,6 +1088,11 @@ export function attachRealtime(httpServer: HttpServer, deps: AttachRealtimeDeps)
               );
               continue;
             }
+            const destName = session.destination
+              ? (staticData.stations.find((s) => s.id === session.destination)?.name ??
+                session.destination)
+              : "the meeting station";
+            const completedSummary = `Everyone arrived at ${destName}`;
             const saved = sessionStore.save({
               ...session,
               updatedAtMs: now,
@@ -1075,12 +1104,16 @@ export function attachRealtime(httpServer: HttpServer, deps: AttachRealtimeDeps)
               brokenReplacementItinerary: null,
               lastSnapshotVersion: snapshot.version,
               lastBreakReasons: [],
-              ...(adjustedSummary ? { lastChangeSummary: adjustedSummary } : {}),
+              ...(tick.allArrived
+                ? { lastChangeSummary: completedSummary }
+                : adjustedSummary
+                  ? { lastChangeSummary: adjustedSummary }
+                  : {}),
             });
             if (tick.allArrived) {
               broadcastPlanned(saved, snapshot, {
                 event: "COMPLETED",
-                changeSummary: "All riders arrived",
+                changeSummary: completedSummary,
               });
               continue;
             }

@@ -119,7 +119,21 @@ export function reResolveLeg(
     return oldLeg;
   }
 
-  return buildTripLeg(resolved, oldLeg.originStopIndex, oldLeg.destinationStopIndex);
+  const rawUpdate = overlay.trips[oldLeg.tripId];
+  const hasLiveTuple =
+    rawUpdate !== undefined &&
+    (rawUpdate.serviceDate === undefined || rawUpdate.serviceDate === serviceDate);
+  const nextLeg = buildTripLeg(resolved, oldLeg.originStopIndex, oldLeg.destinationStopIndex);
+  if (!hasLiveTuple && (oldLeg.departureDelaySec !== 0 || oldLeg.arrivalDelaySec !== 0)) {
+    return {
+      ...nextLeg,
+      departureSec: oldLeg.departureSec,
+      departureDelaySec: oldLeg.departureDelaySec,
+      arrivalSec: oldLeg.arrivalSec,
+      arrivalDelaySec: oldLeg.arrivalDelaySec,
+    };
+  }
+  return nextLeg;
 }
 
 /**
@@ -531,9 +545,60 @@ export function replanSync(
     : (options?.checkRival ?? maxTimeShiftSec > 0);
   const rival = shouldCheckRival ? planSync(data, newOverlay, replanRequest) : null;
   const planChanged = rival !== null && !isSameSyncPlan(updatedItinerary, rival);
-  const scoreImprovementSec = rival ? metricScore(updatedItinerary) - metricScore(rival) : 0;
+  const currentForComparison =
+    options?.nowSec !== undefined
+      ? scoreAndFinalizeSync(
+          index,
+          itinerary.kind,
+          itinerary.meetStationId,
+          itinerary.sharedTripId,
+          itinerary.sharedLineId,
+          meetTimeSec,
+          itinerary.destination,
+          {
+            ...itinerary.request,
+            timeSec: Math.max(itinerary.request.timeSec, options.nowSec),
+            riders: replanRequest.riders.map((r) => ({
+              id: r.id,
+              origin: r.origin,
+              earliestDepartureSec: r.earliestDepartureSec ?? replanRequest.timeSec,
+              ...(r.lockedTrip ? { lockedTrip: r.lockedTrip } : {}),
+              ...(r.excludedTripIds?.length ? { excludedTripIds: r.excludedTripIds } : {}),
+            })),
+          },
+          drafts.map((d) => ({
+            ...d,
+            rider: {
+              ...d.rider,
+              earliestDepartureSec: Math.max(d.rider.earliestDepartureSec, options.nowSec!),
+            },
+          })),
+        )
+      : updatedItinerary;
+  const scoreImprovementSec = rival
+    ? metricScore(currentForComparison) - metricScore(rival)
+    : 0;
+  const imminentSwitchBlocked =
+    options?.nowSec !== undefined &&
+    rival !== null &&
+    planChanged &&
+    rival.riders.some((nr) => {
+      if (reqRidersMap.get(nr.riderId)?.lockedTrip) return false;
+      const oldLeg0 = updatedItinerary.riders.find((or) => or.riderId === nr.riderId)?.legs[0];
+      const newLeg0 = nr.legs[0];
+      return Boolean(
+        newLeg0 &&
+          (!oldLeg0 || oldLeg0.tripId !== newLeg0.tripId) &&
+          newLeg0.departureSec - options.nowSec! < 120,
+      );
+    });
 
-  if (planChanged && rival !== null && scoreImprovementSec >= hysteresisSec) {
+  if (
+    !imminentSwitchBlocked &&
+    planChanged &&
+    rival !== null &&
+    scoreImprovementSec >= hysteresisSec
+  ) {
     return {
       status: "ADJUSTED",
       itinerary: rival,

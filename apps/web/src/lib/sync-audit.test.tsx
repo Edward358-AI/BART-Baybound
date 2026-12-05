@@ -19,6 +19,7 @@ vi.mock("@/lib/preferences", () => ({
 import { computeMergeDiagramLayout, MergeDiagram } from "@/components/transit/MergeDiagram";
 import {
   advanceRiderAdminConfirm,
+  formatLiveCountdownImminent,
   RiderList,
   SyncCountdown,
   SyncStatusBanner,
@@ -563,6 +564,31 @@ describe("SYNC_AUDIT regressions (web)", () => {
       next: null,
       confirmed: true,
     });
+  });
+
+  it("N-2c: SyncStatusBanner guides a BOARDED rider onward when status is NO_SERVICE_REMAINING", () => {
+    const itin = makeSampleItinerary(30_600, 30_600);
+    const sess = makeSession("NO_SERVICE_REMAINING", "BOARDED", itin);
+    const html = renderToStaticMarkup(<SyncStatusBanner session={sess} myRiderId="r1" />);
+    expect(html).toContain("Stay on board to Embarcadero");
+    expect(html).not.toContain("Try another station");
+  });
+
+  it("N-6a: formatLiveCountdownImminent renders 'Arriving now' when countdownKind is arrival", () => {
+    expect(formatLiveCountdownImminent(15, "arrival")).toBe("Arriving now");
+    expect(formatLiveCountdownImminent(-45, "arrival")).toBe("Arriving now");
+    expect(formatLiveCountdownImminent(15, "departure")).toBe("Departing now");
+    expect(formatLiveCountdownImminent(-45, "departure")).toBe("Train departed");
+  });
+
+  it("N-6c: SyncStatusBanner uses 'Approaching <dest>' rather than 'Plan updated' on timing-only ARRIVAL_PROMPT", () => {
+    const itin = makeSampleItinerary(30_600, 30_600);
+    const sess = makeSession("ADJUSTED", "BOARDED", itin);
+    sess.riders[0]!.progress = "ARRIVAL_PROMPT";
+    sess.planChanged = false;
+    const html = renderToStaticMarkup(<SyncStatusBanner session={sess} myRiderId="r1" />);
+    expect(html).toContain("Approaching Embarcadero");
+    expect(html).not.toContain("Plan updated");
   });
 
   it("computeMergeDiagramLayout leaves generous clearance between tracks and right-side text", () => {

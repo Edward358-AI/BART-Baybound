@@ -757,9 +757,15 @@ export function evaluateRiderProgressTick(
         };
       }
     } else {
+      const leftOriginStation = liveTrainStatus
+        ? liveTrainStatus.nextStationId !== leg.originStationId &&
+          (liveTrainStatus.stopIndex === undefined ||
+            liveTrainStatus.stopIndex > leg.originStopIndex)
+        : true;
       if (
         state.progress === "BOARDED" &&
         startedDeparting &&
+        leftOriginStation &&
         ctx.clock.timeSec >= leg.arrivalSec - ARRIVAL_LEAD_SEC
       ) {
         return {

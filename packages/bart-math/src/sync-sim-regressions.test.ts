@@ -764,3 +764,203 @@ describe("Spec S-2 & S-6 regressions (bart-math)", () => {
     expect(resCrossing.changed).toBe(true);
   });
 });
+
+describe("Ad-hoc E-1..E-3 regressions (bart-math)", () => {
+  const staticData = getRealBartStaticData();
+  const index = getTransitIndex(staticData);
+  const serviceDate = findActiveServiceDate(staticData);
+
+  it("N-1: replanSync uses apples-to-apples nowSec baseline and blocks imminent platform switches", () => {
+    // Late evening around 00:05 service time (24*3600 + 300) when Yellow and Orange leave 12TH together -> MCAR
+    const lateSec = 24 * 3600 + 360;
+    const itin = planSync(staticData, EMPTY_OVERLAY, {
+      riders: [
+        { id: "r1", origin: "12TH" },
+        { id: "r2", origin: "19TH" },
+      ],
+      destination: "MCAR",
+      serviceDate,
+      timeSec: lateSec - 300,
+    })!;
+    expect(itin).not.toBeNull();
+    const r1Dep = itin.riders[0]!.legs[0]!.departureSec;
+    const sharedTrip = itin.sharedTripId!;
+
+    // Small +15s live delay + wall clock advanced >= 240s since request.timeSec (and < 120s before dep)
+    const overlay: RealtimeOverlay = {
+      updatedAtMs: 1_000,
+      trips: {
+        [sharedTrip]: { tripId: sharedTrip, serviceDate, delaySec: 15 },
+      },
+    };
+    const res = replanSync(staticData, overlay, itin, {
+      nowSec: r1Dep - 90,
+      checkRival: true,
+    });
+    expect(res.status === "ADJUSTED" && res.planChanged).toBe(false);
+  });
+
+  it("N-3a: resolveTripSchedule seeds backward delay even when GTFS-RT header delaySec is 0", () => {
+    const active = getActiveResolvedTrips(index, EMPTY_OVERLAY, serviceDate);
+    const rt = active.find((t) => t.stops.length >= 4)!;
+    const stop0 = rt.stops[0]!;
+    const stop1 = rt.stops[1]!;
+    const overlay: RealtimeOverlay = {
+      updatedAtMs: 1_000,
+      trips: {
+        [rt.trip.id]: {
+          tripId: rt.trip.id,
+          serviceDate,
+          delaySec: 0,
+          stopTimeUpdates: [{ stopIndex: stop1.stopIndex, departureDelaySec: 195 }],
+        },
+      },
+    };
+    const resolved = resolveTripSchedule(rt.trip, index, overlay, serviceDate);
+    expect(resolved.stops[0]!.departureSec).toBe(stop0.departureSec + 195);
+    expect(resolved.stops[1]!.departureSec).toBe(stop1.departureSec + 195);
+  });
+
+  it("N-3b: reResolveLeg preserves observed live leg times after passed stops or trip drop from overlay", () => {
+    const morningSec = 8 * 3600 + 30 * 60;
+    const itin = planSync(staticData, EMPTY_OVERLAY, {
+      riders: [
+        { id: "r1", origin: "12TH" },
+        { id: "r2", origin: "19TH" },
+      ],
+      destination: "MCAR",
+      serviceDate,
+      timeSec: morningSec,
+    })!;
+    const tripId = itin.sharedTripId!;
+    const liveOverlay: RealtimeOverlay = {
+      updatedAtMs: 1_000,
+      trips: {
+        [tripId]: {
+          tripId,
+          serviceDate,
+          stopTimeUpdates: [
+            { stopIndex: itin.riders[0]!.legs[0]!.originStopIndex, departureDelaySec: 180 },
+            { stopIndex: itin.riders[0]!.legs[0]!.destinationStopIndex, arrivalDelaySec: 240 },
+          ],
+        },
+      },
+    };
+    const liveReplan = replanSync(staticData, liveOverlay, itin, { checkRival: false });
+    expect(liveReplan.status).not.toBe("BROKEN");
+    const liveItin = liveReplan.status === "BROKEN" ? liveReplan.brokenItinerary : liveReplan.itinerary;
+    const liveLeg = liveItin.riders[0]!.legs[0]!;
+    expect(liveLeg.departureSec).toBe(liveLeg.scheduledDepartureSec + 180);
+    expect(liveLeg.arrivalSec).toBe(liveLeg.scheduledArrivalSec + 240);
+
+    // Trip finishes / drops out of GTFS-RT -> times must NOT snap back to static schedule
+    const droppedReplan = replanSync(staticData, EMPTY_OVERLAY, liveItin, { checkRival: false });
+    expect(droppedReplan.status).not.toBe("BROKEN");
+    const droppedItin =
+      droppedReplan.status === "BROKEN" ? droppedReplan.brokenItinerary : droppedReplan.itinerary;
+    const droppedLeg = droppedItin.riders[0]!.legs[0]!;
+    expect(droppedLeg.departureSec).toBe(liveLeg.scheduledDepartureSec + 180);
+    expect(droppedLeg.arrivalSec).toBe(liveLeg.scheduledArrivalSec + 240);
+  });
+
+  it("N-5: flags Oakland Wye hairpin U-turns while allowing legitimate HAYW->BAYF->CAST transfers", () => {
+    const lateSec = 24 * 3600 + 7 * 60;
+    const legFtvlToWoak = planTrip(staticData, EMPTY_OVERLAY, {
+      origin: "FTVL",
+      destination: "WOAK",
+      serviceDate,
+      timeSec: lateSec,
+      maxTransfers: 0,
+      maxResults: 1,
+    })[0]!.legs[0]!;
+    const legWoakToLafy = planTrip(staticData, EMPTY_OVERLAY, {
+      origin: "WOAK",
+      destination: "LAFY",
+      serviceDate,
+      timeSec: legFtvlToWoak.arrivalSec + 120,
+      maxTransfers: 0,
+      maxResults: 1,
+    })[0]!.legs[0]!;
+    expect(hasBacktrackLoop(index, [legFtvlToWoak, legWoakToLafy])).toBe(true);
+
+    const morningSec = 8 * 3600 + 30 * 60;
+    const legHaywToBayf = planTrip(staticData, EMPTY_OVERLAY, {
+      origin: "HAYW",
+      destination: "BAYF",
+      serviceDate,
+      timeSec: morningSec,
+      maxTransfers: 0,
+      maxResults: 1,
+    })[0]!.legs[0]!;
+    const legBayfToCast = planTrip(staticData, EMPTY_OVERLAY, {
+      origin: "BAYF",
+      destination: "CAST",
+      serviceDate,
+      timeSec: legHaywToBayf.arrivalSec + 60,
+      maxTransfers: 0,
+      maxResults: 1,
+    })[0]!.legs[0]!;
+    expect(hasBacktrackLoop(index, [legHaywToBayf, legBayfToCast])).toBe(false);
+
+    const itin = planSync(staticData, EMPTY_OVERLAY, {
+      riders: [
+        { id: "q1", origin: "FTVL" },
+        { id: "q2", origin: "EMBR" },
+      ],
+      destination: "LAFY",
+      serviceDate,
+      timeSec: lateSec,
+    });
+    expect(itin).not.toBeNull();
+    expect(itin!.meetStationId).not.toBe("WOAK");
+    expect(itin!.meetStationId).not.toBe("LAKE");
+  });
+
+  it("N-6d: does not promote short rides to ARRIVAL_PROMPT while train is still AT_STATION at origin", () => {
+    const morningSec = 8 * 3600 + 30 * 60;
+    const itin = planSync(staticData, EMPTY_OVERLAY, {
+      riders: [
+        { id: "r1", origin: "MCAR" },
+        { id: "r2", origin: "12TH" },
+      ],
+      destination: "ASHB",
+      serviceDate,
+      timeSec: morningSec,
+    })!;
+    const r1Leg = itin.riders[0]!.legs[0]!;
+    expect(r1Leg.arrivalSec - r1Leg.departureSec).toBeLessThanOrEqual(ARRIVAL_LEAD_SEC);
+
+    // Train is still AT_STATION at MCAR (just checked in right before departure)
+    const atOriginSec = r1Leg.departureSec - 5;
+    const res = evaluateRiderProgressTick(
+      staticData,
+      EMPTY_OVERLAY,
+      itin,
+      {
+        id: "r1",
+        origin: "MCAR",
+        activeLegIndex: 0,
+        progress: "BOARDED",
+        boardedTripId: r1Leg.tripId,
+        departedLegTripId: r1Leg.tripId,
+        progressUpdatedAtMs: 500_000,
+        liveTrainStatus: {
+          tripId: r1Leg.tripId,
+          lineId: r1Leg.lineId,
+          headsign: r1Leg.headsign,
+          status: "AT_STATION",
+          nextStationId: r1Leg.originStationId,
+          etaNextSec: 0,
+          delaySec: 0,
+          stopIndex: r1Leg.originStopIndex,
+        },
+      },
+      {
+        clock: { serviceDate, timeSec: atOriginSec },
+        nowMs: 510_000,
+        feedsFresh: false,
+      },
+    );
+    expect(res.next.progress).toBe("BOARDED");
+  });
+});

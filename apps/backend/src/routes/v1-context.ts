@@ -215,21 +215,29 @@ export function createV1Context(deps: V1RouterDeps) {
 
     if (session.riders.length < 2) {
       return {
-        riders: session.riders.map((r) => ({
-          ...r,
-          activeLegIndex: 0,
-          progress: "WAITING",
-          boardedTripId: null,
-          departedLegTripId: null,
-          previousBoardedTripId: null,
-          carPosition: null,
-          assumedMissedAtMs: null,
-          assumedMissedTripId: keepUndoIds?.has(r.id) ? (r.assumedMissedTripId ?? null) : null,
-          undoDeadlineMs: keepUndoIds?.has(r.id) ? (r.undoDeadlineMs ?? null) : null,
-          quietArrivalSuppressedUntilMs: null,
-          missedStopRecovery: null,
-          liveTrainStatus: null,
-        })),
+        riders: session.riders.map((r) => {
+          if (
+            (r.progress === "BOARDED" || r.progress === "ARRIVAL_PROMPT") &&
+            r.boardedTripId
+          ) {
+            return r;
+          }
+          return {
+            ...r,
+            activeLegIndex: 0,
+            progress: "WAITING",
+            boardedTripId: null,
+            departedLegTripId: null,
+            previousBoardedTripId: null,
+            carPosition: null,
+            assumedMissedAtMs: null,
+            assumedMissedTripId: keepUndoIds?.has(r.id) ? (r.assumedMissedTripId ?? null) : null,
+            undoDeadlineMs: keepUndoIds?.has(r.id) ? (r.undoDeadlineMs ?? null) : null,
+            quietArrivalSuppressedUntilMs: null,
+            missedStopRecovery: null,
+            liveTrainStatus: null,
+          };
+        }),
         itinerary: null,
         brokenReplacementItinerary: null,
         standbyItinerary: null,

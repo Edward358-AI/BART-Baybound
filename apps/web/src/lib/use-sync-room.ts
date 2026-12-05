@@ -44,6 +44,7 @@ import { detectPushEnvironment, registerSyncPush, unregisterSyncPush } from "@/l
 import { getRealtimeSocket, subscribeSyncSession } from "@/lib/realtime";
 import { MOCK_NOW_SEC, SAMPLE_DATA_ONLY } from "@/lib/sample-mode";
 import {
+  didLocalTrainChange,
   diffItineraryFields,
   formatArrivalCountdown,
   formatBoardingCountdown,
@@ -110,6 +111,7 @@ export interface SyncCountdownState {
   label?: string;
   minutes?: number | null;
   targetTimeSec?: number;
+  countdownKind?: "departure" | "arrival";
   headlineOverride?: string;
   subtitle: string;
   titleText: string;
@@ -568,9 +570,15 @@ export function useSyncRoom(code: string) {
           );
           const next = {
             ...payload.session,
-            planChanged:
-              payload.planChanged ??
-              (payload.session.status === "ADJUSTED" ? cur?.planChanged : undefined),
+            planChanged: payload.planChanged
+              ? didLocalTrainChange(
+                  cur?.code === payload.session.code ? cur.itinerary : undefined,
+                  payload.itinerary,
+                  myRiderIdRef.current,
+                )
+              : payload.session.status === "ADJUSTED"
+                ? cur?.planChanged
+                : undefined,
             maxTimeShiftSec: payload.maxTimeShiftSec,
             changedFields,
           };
@@ -708,6 +716,7 @@ export function useSyncRoom(code: string) {
           label: "Transfer in",
           minutes: etaMin,
           targetTimeSec: activeLeg.arrivalSec,
+          countdownKind: "arrival",
           subtitle,
           titleText: etaMin !== null ? `Transfer in ${etaMin} min` : "On board",
         };
@@ -726,6 +735,7 @@ export function useSyncRoom(code: string) {
         label: "Arrive in",
         minutes: etaMin,
         targetTimeSec: activeLeg.arrivalSec,
+        countdownKind: "arrival",
         subtitle,
         titleText: etaMin !== null ? `Arrive in ${etaMin} min` : "On board",
       };
@@ -788,6 +798,7 @@ export function useSyncRoom(code: string) {
       minutes: fmt.minutes,
       ...(fmt.headlineOverride ? { headlineOverride: fmt.headlineOverride } : {}),
       targetTimeSec: activeLeg.departureSec,
+      countdownKind: "departure",
       subtitle,
       titleText: fmt.titleText,
     };

@@ -140,11 +140,30 @@ export function SyncStatusBanner({
             ? `On board to ${getStationName(activeLeg.destinationStationId)} · transfer around ${formatClockTime(activeLeg.arrivalSec)}.`
             : `On board to ${getStationName(activeLeg.destinationStationId)} · arrives ${formatClockTime(activeLeg.arrivalSec)}.`;
       } else if (myRider?.progress === "ARRIVAL_PROMPT" && activeLeg) {
-        headline = "Plan updated";
-        supporting = `Approaching ${getStationName(activeLeg.destinationStationId)} — get ready to exit.`;
+        if (!session.planChanged) {
+          tone = "fine";
+          borderColor = "var(--border-strong)";
+          headline = `Approaching ${getStationName(activeLeg.destinationStationId)}`;
+          supporting = "";
+          isCompactOk = true;
+        } else {
+          headline = "Plan updated";
+          supporting = `Approaching ${getStationName(activeLeg.destinationStationId)} — get ready to exit.`;
+        }
       } else if (myRider?.progress === "ARRIVED" || myRider?.progress === "LIKELY_ARRIVED") {
-        headline = "Plan updated";
-        supporting = `Arrived at ${getStationName(session.destination ?? session.itinerary.destination ?? session.itinerary.meetStationId)}.`;
+        const destName = getStationName(
+          session.destination ?? session.itinerary.destination ?? session.itinerary.meetStationId,
+        );
+        if (!session.planChanged) {
+          tone = "fine";
+          borderColor = "var(--border-strong)";
+          headline = "Arrived";
+          supporting = destName;
+          isCompactOk = true;
+        } else {
+          headline = "Plan updated";
+          supporting = `Arrived at ${destName}.`;
+        }
       } else if (localPlan && activeLeg) {
         if (session.planChanged) {
           headline = "New train";
@@ -188,12 +207,15 @@ export function SyncStatusBanner({
     supporting =
       session.unplannableReason?.message ?? "No matching trains are running for this sync.";
   } else if (session.status === "NO_SERVICE_REMAINING") {
-    tone = "critical";
-    borderColor = "var(--signal-critical)";
-    headline = "No trains left tonight";
-    supporting =
-      session.unplannableReason?.message ??
-      "No compatible trains remain for today's service. Try another station or leave the sync.";
+    const isBoarded =
+      (myRider?.progress === "BOARDED" || myRider?.progress === "ARRIVAL_PROMPT") && activeLeg;
+    tone = isBoarded ? "attention" : "critical";
+    borderColor = isBoarded ? "var(--signal-attention)" : "var(--signal-critical)";
+    headline = isBoarded ? "No more partner trains tonight" : "No trains left tonight";
+    supporting = isBoarded
+      ? `Stay on board to ${getStationName(activeLeg.destinationStationId)} (arrives ${formatClockTime(activeLeg.arrivalSec)}).`
+      : (session.unplannableReason?.message ??
+        "No compatible trains remain for today's service. Try another station or leave the sync.");
   } else if (session.status === "COMPLETED") {
     tone = "fine";
     borderColor = "var(--border-strong)";
@@ -292,15 +314,25 @@ export function SyncStatusBanner({
   );
 }
 
+export function formatLiveCountdownImminent(
+  deltaSec: number,
+  countdownKind: "departure" | "arrival" = "departure",
+): string {
+  if (countdownKind === "arrival") return "Arriving now";
+  return deltaSec <= -30 ? "Train departed" : "Departing now";
+}
+
 function LiveCountdownHeadline({
   label,
   targetTimeSec,
+  countdownKind = "departure",
   fallbackMinutes,
   changed,
   changeTriggerKey,
 }: {
   label: string;
   targetTimeSec?: number;
+  countdownKind?: "departure" | "arrival";
   fallbackMinutes?: number | null;
   changed: boolean;
   changeTriggerKey?: string | number;
@@ -315,7 +347,7 @@ function LiveCountdownHeadline({
   const deltaSec =
     targetTimeSec !== undefined && nowSec !== null ? targetTimeSec - nowSec : undefined;
   if (deltaSec !== undefined && deltaSec <= 30) {
-    const text = deltaSec <= -30 ? "Train departed" : "Departing now";
+    const text = formatLiveCountdownImminent(deltaSec, countdownKind);
     return (
       <ChangedValue changed={changed} triggerKey={changeTriggerKey}>
         <span className="type-heading">{text}</span>
@@ -342,6 +374,7 @@ export function SyncCountdown({
   label = "Board in",
   minutes,
   targetTimeSec,
+  countdownKind = "departure",
   headlineOverride,
   subtitle,
   lineId,
@@ -357,6 +390,7 @@ export function SyncCountdown({
   label?: string;
   minutes?: number | null;
   targetTimeSec?: number;
+  countdownKind?: "departure" | "arrival";
   headlineOverride?: string;
   subtitle?: string;
   lineId?: string;
@@ -405,6 +439,7 @@ export function SyncCountdown({
           <LiveCountdownHeadline
             label={label}
             targetTimeSec={targetTimeSec}
+            countdownKind={countdownKind}
             fallbackMinutes={minutes}
             changed={changed}
             changeTriggerKey={changeTriggerKey}

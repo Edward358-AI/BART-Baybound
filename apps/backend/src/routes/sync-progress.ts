@@ -166,9 +166,34 @@ export function createSyncProgressRouter(ctx: V1Context): Router {
         keepUndoRiderId: rider.id,
       });
       if (!fields.itinerary) {
+        const hasBoardedRider = fields.riders.some(
+          (r) => r.progress === "BOARDED" || r.progress === "ARRIVAL_PROMPT",
+        );
+        const preservedItinerary =
+          hasBoardedRider && session.itinerary
+            ? {
+                ...session.itinerary,
+                riders: session.itinerary.riders.map((rp) => {
+                  const st = fields.riders.find((r) => r.id === rp.riderId);
+                  if (st && (st.progress === "BOARDED" || st.progress === "ARRIVAL_PROMPT")) {
+                    return rp;
+                  }
+                  return {
+                    ...rp,
+                    legs: [],
+                    transfers: [],
+                    approachLegs: [],
+                    approachTransfers: [],
+                    sharedLeg: null,
+                    instructions: [],
+                  };
+                }),
+              }
+            : null;
         return {
           ...base,
           ...fields,
+          itinerary: preservedItinerary,
           status: "NO_SERVICE_REMAINING",
           lastChangeSummary: `${rider.label} missed the last train for today`,
         };

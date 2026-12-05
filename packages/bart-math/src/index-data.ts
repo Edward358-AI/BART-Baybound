@@ -364,7 +364,7 @@ export function resolveTripSchedule(
   const updateByStopIndex = mapStopUpdates(trip, index, update?.stopTimeUpdates);
   let carriedDelaySec = update?.delaySec ?? 0;
   let hasRealtime = update?.delaySec !== undefined;
-  if (!hasRealtime && updateByStopIndex.size > 0 && !updateByStopIndex.has(0)) {
+  if ((update?.delaySec === undefined || update.delaySec === 0) && updateByStopIndex.size > 0 && !updateByStopIndex.has(0)) {
     let minKey = Infinity;
     for (const [k, s] of updateByStopIndex) {
       if (k < minKey && !s.skipped) minKey = k;
