@@ -16,7 +16,9 @@ import { InMemorySnapshotStore } from "../stores/snapshot-store";
 import type { SyncSession } from "../stores/types";
 import { findActiveTripOnCorridor, findActiveWeekday } from "../test-helpers";
 import {
+  isAllowedPushEndpoint,
   PushRateLimitError,
+  pushSubscriptionSchema,
   SYNC_ROOM_PUSH_MAX_PER_WINDOW,
   SYNC_ROOM_PUSH_WINDOW_MS,
   TEST_PUSH_MAX_PER_WINDOW,
@@ -27,7 +29,7 @@ import {
 
 function makeSubscription(suffix = "1"): PushSubscriptionData {
   return {
-    endpoint: `https://push.example.test/sub/${suffix}`,
+    endpoint: `https://fcm.googleapis.com/fcm/send/${suffix}`,
     keys: {
       p256dh: `p256dh-key-${suffix}`,
       auth: `auth-key-${suffix}`,
@@ -455,6 +457,8 @@ describe("WebPushService", () => {
       nowMs: () => nowMs,
       stateFilePath,
       persistDebounceMs: 1000,
+      vapidPublicKey: "test-pub-key",
+      vapidPrivateKey: "test-priv-key",
       sendFn: async () => {},
     });
     service1.registerAlarm({
@@ -486,6 +490,8 @@ describe("WebPushService", () => {
       snapshotStore: new InMemorySnapshotStore(),
       nowMs: () => nowMs,
       stateFilePath,
+      vapidPublicKey: "test-pub-key",
+      vapidPrivateKey: "test-priv-key",
       sendFn: async (sub, raw) => {
         sent.push({ sub, payload: JSON.parse(raw) as PushNotificationPayload });
       },
@@ -862,6 +868,8 @@ describe("WebPushService", () => {
       nowMs: () => nowMs,
       stateFilePath,
       persistDebounceMs: 10,
+      vapidPublicKey: "test-pub-cat",
+      vapidPrivateKey: "test-priv-cat",
       sendFn: async (sub, raw) => {
         sent.push({ endpoint: sub.endpoint, payload: JSON.parse(raw) as PushNotificationPayload });
       },
@@ -973,6 +981,8 @@ describe("WebPushService", () => {
       snapshotStore: new InMemorySnapshotStore(),
       nowMs: () => nowMs,
       stateFilePath,
+      vapidPublicKey: "test-pub-cat",
+      vapidPrivateKey: "test-priv-cat",
       sendFn: async (sub, raw) => {
         sent.push({ endpoint: sub.endpoint, payload: JSON.parse(raw) as PushNotificationPayload });
       },
@@ -1029,5 +1039,122 @@ describe("WebPushService", () => {
       changeSummary: "Transfer in 10 min",
     });
     expect(sent.map((s) => s.endpoint.split("/").pop())).toEqual(["crit-only", "no-board"]);
+  });
+
+  it("allowlists major browser push endpoints and rejects SSRF/arbitrary hosts", () => {
+    const valid = [
+      "https://fcm.googleapis.com/fcm/send/abc",
+      "https://android.googleapis.com/gcm/send/abc",
+      "https://updates.push.services.mozilla.com/wpush/v2/abc",
+      "https://web.push.apple.com/QAbc",
+      "https://wns2-bl2p.notify.windows.com/w/?token=abc",
+    ];
+    for (const endpoint of valid) {
+      expect(isAllowedPushEndpoint(endpoint)).toBe(true);
+      expect(
+        pushSubscriptionSchema.safeParse({
+          endpoint,
+          keys: { p256dh: "p256dh", auth: "auth" },
+        }).success,
+      ).toBe(true);
+    }
+
+    const invalid = [
+      "http://fcm.googleapis.com/fcm/send/abc",
+      "https://127.0.0.1/hook",
+      "https://169.254.169.254/latest/meta-data",
+      "https://localhost:4000/v1/health",
+      "https://fcm.googleapis.com:8443/fcm/send/abc",
+      "https://user:pass@fcm.googleapis.com/fcm/send/abc",
+      "https://evil.com/fcm.googleapis.com",
+      "https://evilfcm.googleapis.com/fcm/send/abc",
+      "https://push.services.mozilla.com/wpush/v2/abc",
+      "https://example.com/push",
+    ];
+    for (const endpoint of invalid) {
+      expect(isAllowedPushEndpoint(endpoint)).toBe(false);
+      expect(
+        pushSubscriptionSchema.safeParse({
+          endpoint,
+          keys: { p256dh: "p256dh", auth: "auth" },
+        }).success,
+      ).toBe(false);
+    }
+  });
+
+  it("discards persisted subscriptions on VAPID key mismatch and prunes 401/403 endpoints", async () => {
+    const nowMs = serviceClockToEpochSec({ serviceDate, timeSec: startSec }) * 1000;
+    const stateFilePath = path.join(makePushTempDir(), "push-vapid.json");
+
+    const svc1 = new WebPushService({
+      staticData,
+      snapshotStore: new InMemorySnapshotStore(),
+      nowMs: () => nowMs,
+      stateFilePath,
+      vapidPublicKey: "pub-v1",
+      vapidPrivateKey: "priv-v1",
+      sendFn: async () => {},
+    });
+    svc1.registerAlarm({
+      subscription: makeSubscription("vapid-1"),
+      tripId: activeTrip.tripId,
+      stationId: "POWL",
+      leadMinutes: 2,
+      serviceDate,
+      arrivalSec: powlArrSec,
+    });
+    svc1.registerSyncWatcher({
+      code: "VAPID1",
+      riderId: "rider-1",
+      subscription: makeSubscription("vapid-1"),
+      expiresAtMs: nowMs + 600_000,
+    });
+    svc1.stop();
+
+    // Different VAPID key -> stale persisted entries are ignored
+    const rotated = new WebPushService({
+      staticData,
+      snapshotStore: new InMemorySnapshotStore(),
+      nowMs: () => nowMs,
+      stateFilePath,
+      vapidPublicKey: "pub-v2",
+      vapidPrivateKey: "priv-v2",
+      sendFn: async () => {},
+    });
+    expect(rotated.alarmCount()).toBe(0);
+    expect(rotated.syncWatcherCount("VAPID1")).toBe(0);
+
+    // Ephemeral keys (no static VAPID) -> persisted entries are also ignored on restart
+    const ephemeral = new WebPushService({
+      staticData,
+      snapshotStore: new InMemorySnapshotStore(),
+      nowMs: () => nowMs,
+      stateFilePath,
+      sendFn: async () => {},
+    });
+    expect(ephemeral.alarmCount()).toBe(0);
+    expect(ephemeral.syncWatcherCount("VAPID1")).toBe(0);
+
+    // 401 / 403 delivery failures prune stale endpoints
+    for (const statusCode of [401, 403] as const) {
+      const pruner = new WebPushService({
+        staticData,
+        snapshotStore: new InMemorySnapshotStore(),
+        nowMs: () => nowMs,
+        sendFn: async () => {
+          throw Object.assign(new Error("VAPID mismatch"), { statusCode });
+        },
+      });
+      const sub = makeSubscription(`err-${statusCode}`);
+      pruner.registerSyncWatcher({
+        code: "PRUNE1",
+        riderId: "rider-1",
+        subscription: sub,
+        expiresAtMs: nowMs + 600_000,
+      });
+      expect(pruner.syncWatcherCount("PRUNE1")).toBe(1);
+      await expect(pruner.sendTestPush(sub)).rejects.toThrow();
+      expect(pruner.syncWatcherCount("PRUNE1")).toBe(0);
+    }
   });
 });

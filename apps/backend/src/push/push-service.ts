@@ -50,13 +50,43 @@ function isCriticalSyncPush(evt: PushSyncEvent): boolean {
   return false;
 }
 
+const ALLOWED_EXACT_PUSH_HOSTS = new Set(["fcm.googleapis.com", "android.googleapis.com"]);
+const ALLOWED_PUSH_HOST_SUFFIXES = [
+  ".push.services.mozilla.com",
+  ".push.apple.com",
+  ".notify.windows.com",
+] as const;
+
+/**
+ * Allowlist standard HTTPS push service endpoints (FCM, Mozilla, Apple, WNS) to prevent SSRF.
+ */
+export function isAllowedPushEndpoint(rawUrl: string): boolean {
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol !== "https:" || parsed.port !== "" || parsed.username || parsed.password) {
+      return false;
+    }
+    const host = parsed.hostname.toLowerCase().replace(/\.+$/, "");
+    if (!host) return false;
+    if (ALLOWED_EXACT_PUSH_HOSTS.has(host)) return true;
+    return ALLOWED_PUSH_HOST_SUFFIXES.some(
+      (suffix) => host.length > suffix.length && host.endsWith(suffix),
+    );
+  } catch {
+    return false;
+  }
+}
+
 export const pushSubscriptionSchema = z.object({
   endpoint: z
     .string()
     .trim()
     .url()
     .max(2048)
-    .refine((u) => u.startsWith("https://"), "Push endpoint must use https"),
+    .refine(
+      isAllowedPushEndpoint,
+      "Push endpoint must use a supported browser push service over HTTPS",
+    ),
   keys: z.object({
     p256dh: z.string().trim().min(1).max(512),
     auth: z.string().trim().min(1).max(256),
@@ -320,6 +350,7 @@ export class WebPushService {
 
     const explicitPub = options.vapidPublicKey?.trim();
     const explicitPriv = options.vapidPrivateKey?.trim();
+    const hasPersistentVapid = Boolean(explicitPub && explicitPriv);
     const vapidKeys =
       explicitPub && explicitPriv
         ? { publicKey: explicitPub, privateKey: explicitPriv }
@@ -343,12 +374,17 @@ export class WebPushService {
 
     const stateFilePath = options.stateFilePath?.trim();
     if (stateFilePath) {
+      if (!hasPersistentVapid && !process.env.VITEST) {
+        console.warn(
+          "[push] STATE_DIR is active without VAPID_PUBLIC_KEY/VAPID_PRIVATE_KEY; set both in the environment so saved push subscriptions survive restarts.",
+        );
+      }
       this.persister = new DebouncedJsonPersister(
         stateFilePath,
         () => this.serializeState(),
         options.persistDebounceMs ?? 200,
       );
-      this.loadFromDisk(stateFilePath);
+      this.loadFromDisk(stateFilePath, hasPersistentVapid);
     } else {
       this.persister = null;
     }
@@ -391,11 +427,20 @@ export class WebPushService {
     this.persister?.flush();
   }
 
-  private loadFromDisk(filePath: string): void {
+  private loadFromDisk(filePath: string, hasPersistentVapid: boolean): void {
     const parsed = readJsonFile(filePath);
     if (!parsed || typeof parsed !== "object") return;
-    const payload = parsed as { version?: unknown; alarms?: unknown; syncWatchers?: unknown };
+    const payload = parsed as {
+      version?: unknown;
+      vapidPublicKey?: unknown;
+      alarms?: unknown;
+      syncWatchers?: unknown;
+    };
     if (payload.version !== 1) return;
+    if (!hasPersistentVapid) return;
+    if (typeof payload.vapidPublicKey === "string" && payload.vapidPublicKey !== this.publicKey) {
+      return;
+    }
 
     const now = this.nowMs();
 
@@ -488,6 +533,7 @@ export class WebPushService {
 
   private serializeState(): {
     version: 1;
+    vapidPublicKey: string | null;
     alarms: AlarmRegistration[];
     syncWatchers: SyncWatcherRegistration[];
   } {
@@ -506,7 +552,7 @@ export class WebPushService {
         }
       }
     }
-    return { version: 1, alarms, syncWatchers };
+    return { version: 1, vapidPublicKey: this.publicKey, alarms, syncWatchers };
   }
 
   registerAlarm(input: RegisterAlarmInput): { id: string; expiresAtMs: number } {
@@ -1199,7 +1245,7 @@ export class WebPushService {
       await this.sendFn(subscription, JSON.stringify(payload), options);
     } catch (err) {
       const status = extractHttpStatus(err);
-      if (status === 404 || status === 410) {
+      if (status === 401 || status === 403 || status === 404 || status === 410) {
         this.deleteEndpoint(subscription.endpoint);
       }
       throw err;

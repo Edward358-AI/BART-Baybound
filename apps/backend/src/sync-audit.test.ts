@@ -444,7 +444,7 @@ describe("SYNC_AUDIT regressions (backend)", () => {
       const reg = await h.reqJson("POST", `/v1/push/sync/${code}`, {
         riderId: r1.riderId,
         subscription: {
-          endpoint: "https://attacker.test/sub",
+          endpoint: "https://fcm.googleapis.com/fcm/send/attacker",
           keys: { p256dh: "a2V5", auth: "YXV0aA" },
         },
       });
@@ -458,7 +458,9 @@ describe("SYNC_AUDIT regressions (backend)", () => {
         expect(sug.status).toBe(201);
         await new Promise((r) => setTimeout(r, 30));
         expect(
-          h.sentPushes.some((p) => p.endpoint === "https://attacker.test/sub"),
+          h.sentPushes.some(
+            (p) => p.endpoint === "https://fcm.googleapis.com/fcm/send/attacker",
+          ),
         ).toBe(false);
       } else {
         expect(reg.status).toBeGreaterThanOrEqual(401);
@@ -626,7 +628,7 @@ describe("SYNC_AUDIT regressions (backend)", () => {
         `/v1/push/sync/${code}`,
         {
           subscription: {
-            endpoint: "https://host.test/sub-0",
+            endpoint: "https://fcm.googleapis.com/fcm/send/host-0",
             keys: { p256dh: "a2V5", auth: "YXV0aA" },
           },
         },
@@ -642,12 +644,14 @@ describe("SYNC_AUDIT regressions (backend)", () => {
       );
       expect(sug.status).toBe(201);
       await new Promise((r) => setTimeout(r, 30));
-      expect(h.sentPushes.some((p) => p.endpoint === "https://host.test/sub-0")).toBe(true);
+      expect(
+        h.sentPushes.some((p) => p.endpoint === "https://fcm.googleapis.com/fcm/send/host-0"),
+      ).toBe(true);
 
       for (let i = 1; i < 15; i++) {
         const res = await h.reqJson("POST", `/v1/push/sync/${code}`, {
           subscription: {
-            endpoint: `https://guest.test/sub-${i}`,
+            endpoint: `https://fcm.googleapis.com/fcm/send/guest-${i}`,
             keys: { p256dh: "a2V5", auth: "YXV0aA" },
           },
         });
@@ -656,7 +660,7 @@ describe("SYNC_AUDIT regressions (backend)", () => {
 
       const overCap = await h.reqJson("POST", `/v1/push/sync/${code}`, {
         subscription: {
-          endpoint: "https://guest.test/sub-15",
+          endpoint: "https://fcm.googleapis.com/fcm/send/guest-15",
           keys: { p256dh: "a2V5", auth: "YXV0aA" },
         },
       });
@@ -693,7 +697,7 @@ describe("SYNC_AUDIT regressions (backend)", () => {
         code,
         riderId: r1.riderId,
         subscription: {
-          endpoint: "https://alice2.test/sub",
+          endpoint: "https://fcm.googleapis.com/fcm/send/alice-2",
           keys: { p256dh: "a2V5", auth: "YXV0aA" },
         },
         expiresAtMs: r2.session.expiresAtMs,
@@ -711,7 +715,9 @@ describe("SYNC_AUDIT regressions (backend)", () => {
         maxTimeShiftSec: 120,
       });
 
-      const msg = h.sentPushes.find((p) => p.endpoint === "https://alice2.test/sub");
+      const msg = h.sentPushes.find(
+        (p) => p.endpoint === "https://fcm.googleapis.com/fcm/send/alice-2",
+      );
       expect(msg).toBeDefined();
       expect(msg!.payload.body).not.toContain("instead of");
     } finally {

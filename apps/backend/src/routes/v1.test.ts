@@ -547,7 +547,7 @@ describe("REST /v1 routes", () => {
     const boundPort = await server.start(0);
     const baseUrl = `http://127.0.0.1:${boundPort}`;
     const subscription = {
-      endpoint: "https://push.example.test/sub/route-test",
+      endpoint: "https://fcm.googleapis.com/fcm/send/route-test",
       keys: { p256dh: "p256dh-test-key", auth: "auth-test-key" },
     };
 
@@ -1980,6 +1980,65 @@ describe("REST /v1 routes", () => {
         },
       );
       expect(expiredMiss.status).toBe(409);
+    } finally {
+      await server.close();
+    }
+  });
+
+  it("blocks non-push endpoints, masks 502 test errors, and rate-limits GET /v1/sync/:code", async () => {
+    const pushService = new WebPushService({
+      staticData,
+      snapshotStore: new InMemorySnapshotStore(),
+      nowMs: () => baseEpochMs,
+      enabled: true,
+      sendFn: async () => {
+        throw new Error("ECONNREFUSED 10.0.0.5:8080 secret internal detail");
+      },
+    });
+    const server = createBackendServer({
+      config: loadConfig({ PORT: "0", RAW_LOG_DIR: "off", SESSION_TTL_MS: "14400000" }),
+      staticData,
+      pushService,
+      nowMs: () => baseEpochMs,
+      enablePoller: false,
+    });
+    const boundPort = await server.start(0);
+    const baseUrl = `http://127.0.0.1:${boundPort}`;
+
+    try {
+      const ssrfTest = await fetch(`${baseUrl}/v1/push/test`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          subscription: {
+            endpoint: "https://127.0.0.1/internal",
+            keys: { p256dh: "p256dh-test-key", auth: "auth-test-key" },
+          },
+        }),
+      });
+      expect(ssrfTest.status).toBe(400);
+
+      const errTest = await fetch(`${baseUrl}/v1/push/test`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          subscription: {
+            endpoint: "https://fcm.googleapis.com/fcm/send/err-502",
+            keys: { p256dh: "p256dh-test-key", auth: "auth-test-key" },
+          },
+        }),
+      });
+      expect(errTest.status).toBe(502);
+      const errBody = (await errTest.json()) as { error: string };
+      expect(errBody.error).toBe("Could not deliver test notification.");
+      expect(errBody.error).not.toContain("10.0.0.5");
+
+      for (let i = 0; i < 60; i++) {
+        const res = await fetch(`${baseUrl}/v1/sync/ZZZZZZ`);
+        expect(res.status).toBe(404);
+      }
+      const limited = await fetch(`${baseUrl}/v1/sync/ZZZZZZ`);
+      expect(limited.status).toBe(429);
     } finally {
       await server.close();
     }

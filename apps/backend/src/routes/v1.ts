@@ -324,6 +324,7 @@ export function createV1Router(deps: V1RouterDeps): Router {
   const index = getTransitIndex(staticData);
 
   const syncCheckIpLimiter = new SlidingWindowLimiter({ maxRequests: 60, windowMs: 60_000 });
+  const syncLookupIpLimiter = new SlidingWindowLimiter({ maxRequests: 60, windowMs: 60_000 });
   const syncCreateIpLimiter = new SlidingWindowLimiter({ maxRequests: 10, windowMs: 10 * 60_000 });
   const syncJoinIpLimiter = new SlidingWindowLimiter({ maxRequests: 20, windowMs: 60_000 });
   const syncRequestRiderLimiter = new SlidingWindowLimiter({ maxRequests: 3, windowMs: 60_000 });
@@ -1220,6 +1221,17 @@ export function createV1Router(deps: V1RouterDeps): Router {
   // GET /v1/sync/:code
   router.get("/sync/:code", (req, res) => {
     const now = nowMs();
+    if (
+      !enforceRateLimit(
+        res,
+        syncLookupIpLimiter,
+        getClientIp(req),
+        now,
+        "Too many sync lookups. Wait a moment and try again.",
+      )
+    ) {
+      return;
+    }
     const code = String(req.params.code ?? "")
       .trim()
       .toUpperCase();
@@ -3090,7 +3102,7 @@ export function createV1Router(deps: V1RouterDeps): Router {
         return;
       }
       res.status(502).json({
-        error: err instanceof Error ? err.message : "Could not deliver test notification.",
+        error: "Could not deliver test notification.",
       });
     }
   });

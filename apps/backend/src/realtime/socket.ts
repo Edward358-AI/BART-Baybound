@@ -22,6 +22,7 @@ import { Server as SocketIOServer } from "socket.io";
 
 import type { BackendConfig } from "../config";
 import type { PushSyncEvent, SyncUpdateKind } from "../push/push-service";
+import { SlidingWindowLimiter } from "../rate-limit";
 import { buildSnapshotMeta } from "../stores/snapshot-store";
 import type {
   RealtimeSnapshot,
@@ -110,19 +111,37 @@ export function attachRealtime(httpServer: HttpServer, deps: AttachRealtimeDeps)
   const io = new SocketIOServer(httpServer, {
     cors: { origin: deps.corsOrigin ?? true },
   });
+  const syncSubscribeLimiter = new SlidingWindowLimiter({ maxRequests: 60, windowMs: 60_000 });
 
   io.on("connection", (socket) => {
+    const forwarded = socket.handshake.headers["x-forwarded-for"];
+    const firstForwarded = Array.isArray(forwarded)
+      ? forwarded[0]
+      : typeof forwarded === "string"
+        ? forwarded.split(",")[0]
+        : undefined;
+    const clientKey =
+      firstForwarded?.trim().toLowerCase() ||
+      socket.handshake.address?.trim().toLowerCase() ||
+      socket.id;
+
     socket.on(
       "sync:subscribe",
       (payload: { code?: unknown } | undefined, ack?: (res: unknown) => void) => {
+        const now = nowMs();
         const rawCode = typeof payload?.code === "string" ? payload.code.trim().toUpperCase() : "";
+        if (!syncSubscribeLimiter.consume(clientKey, now).allowed) {
+          const msg = "Too many sync lookups. Wait a moment and try again.";
+          socket.emit("sync:error", { code: rawCode, error: msg });
+          ack?.({ ok: false, error: msg });
+          return;
+        }
         if (!rawCode) {
           socket.emit("sync:error", { code: rawCode, error: "Invalid sync code" });
           ack?.({ ok: false, error: "Invalid sync code" });
           return;
         }
 
-        const now = nowMs();
         const session = sessionStore.get(rawCode, now);
         if (!session) {
           socket.emit("sync:error", {
