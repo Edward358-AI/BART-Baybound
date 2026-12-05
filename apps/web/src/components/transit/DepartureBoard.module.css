@@ -15,10 +15,24 @@
   gap: 20px;
 }
 
+.boardCompact .platformsStack {
+  gap: 14px;
+}
+
+@media (min-width: 640px) {
+  .boardCompact .platformsGrid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px 20px;
+    align-items: start;
+  }
+}
+
 .platformSection {
   display: flex;
   flex-direction: column;
   gap: 4px;
+  min-width: 0;
   background-color: var(--surface-1);
   border: 1px solid var(--border);
   border-radius: var(--radius-card);
@@ -34,6 +48,10 @@
   padding: 0;
 }
 
+.boardCompact .platformSection {
+  gap: 4px;
+}
+
 .platformHeader {
   display: flex;
   align-items: baseline;
@@ -46,6 +64,22 @@
 .boardCompact .platformHeader,
 .boardEmbedded .platformHeader {
   padding-bottom: 6px;
+}
+
+.boardCompact .platformHeader {
+  padding-bottom: 4px;
+}
+
+.platformTitleCompact {
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 600;
+  color: var(--text-1);
+}
+
+.platformDirCompact {
+  font-size: 12px;
+  line-height: 16px;
 }
 
 .rows {
@@ -64,6 +98,14 @@
 @media (min-width: 768px) {
   .platformsStack {
     gap: 24px;
+  }
+
+  .boardCompact .platformsStack {
+    gap: 16px;
+  }
+
+  .boardCompact .platformsGrid {
+    gap: 16px 24px;
   }
 
   .platformSection {
@@ -116,6 +158,46 @@
   display: flex;
   flex-wrap: wrap;
   gap: 12px;
+}
+
+.boardCompact .rowLink,
+.boardCompact .rowStatic {
+  min-height: 40px;
+  padding: 6px;
+}
+
+.boardCompact .rowInner {
+  gap: 10px;
+}
+
+.boardCompact .rowMain {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
+}
+
+.destCompact {
+  min-width: 0;
+}
+
+.boardCompact .rowMeta {
+  gap: 6px;
+}
+
+.metaCompact {
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 400;
+}
+
+.countdownNumericCompact {
+  font-family: var(--font-mono), "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 18px;
+  line-height: 20px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  font-variant-numeric: tabular-nums;
 }
 
 .rowCountdown {

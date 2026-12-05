@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/Button";
 import { LineTag } from "@/components/ui/LineTag";
 import { RollingDigits } from "@/components/ui/RollingDigits";
 import { getStationName, lineById } from "@/lib/bart-static";
+import { compactPlatformLimit, groupDeparturesByPlatform } from "@/lib/departure-board";
 import { formatDelay, formatOfflineEstimateNote } from "@/lib/format";
 import { useLiveData, useLiveDepartures } from "@/lib/live-data";
 import { buildFollowTrainMapHref } from "@/lib/map-url";
@@ -29,12 +30,6 @@ export interface DepartureBoardProps {
   departures?: readonly EnrichedDeparture[];
   loading?: boolean;
   onSelectTrain?: (tripId: string) => void;
-}
-
-interface PlatformGroup {
-  platformCode: string;
-  direction: string;
-  rows: EnrichedDeparture[];
 }
 
 export function DepartureBoard({
@@ -65,35 +60,7 @@ export function DepartureBoard({
     [effectiveAlerts, stationId],
   );
 
-  const platforms = useMemo<PlatformGroup[]>(() => {
-    const map = new Map<string, PlatformGroup>();
-    for (const dep of rows) {
-      const key = `${dep.platformCode}::${dep.direction}`;
-      let group = map.get(key);
-      if (!group) {
-        group = {
-          platformCode: dep.platformCode,
-          direction: dep.direction,
-          rows: [],
-        };
-        map.set(key, group);
-      }
-      group.rows.push(dep);
-    }
-
-    const list = Array.from(map.values()).map((g) => ({
-      ...g,
-      rows: [...g.rows].sort((a, b) => {
-        if (a.departureSec > 0 && b.departureSec > 0) {
-          return a.departureSec - b.departureSec;
-        }
-        return a.minutes - b.minutes;
-      }),
-    }));
-
-    list.sort((a, b) => a.platformCode.localeCompare(b.platformCode, undefined, { numeric: true }));
-    return compact ? list.slice(0, 1) : list;
-  }, [compact, rows]);
+  const platforms = useMemo(() => groupDeparturesByPlatform(rows), [rows]);
 
   const boardClassName = `${styles.board} ${compact ? styles.boardCompact : ""} ${embedded ? styles.boardEmbedded : ""}`;
 
@@ -161,11 +128,15 @@ export function DepartureBoard({
         )
       ) : (
         <LayoutGroup>
-          <div className={styles.platformsStack}>
+          <div
+            className={`${styles.platformsStack} ${
+              compact && platforms.length > 1 ? styles.platformsGrid : ""
+            }`}
+          >
             {platforms.map((group) => {
               const groupKey = `${group.platformCode}::${group.direction}`;
               const isExpanded = Boolean(expandedPlatforms[groupKey]);
-              const limit = compact ? 3 : 4;
+              const limit = compact ? compactPlatformLimit(platforms.length) : 4;
               const visibleRows = isExpanded ? group.rows : group.rows.slice(0, limit);
               const hasMore = !compact && group.rows.length > limit;
 
@@ -176,8 +147,17 @@ export function DepartureBoard({
                   className={styles.platformSection}
                 >
                   <header className={styles.platformHeader}>
-                    <h3 className="type-subheading tnum">Platform {group.platformCode}</h3>
-                    <span className="type-small" style={{ color: "var(--text-2)" }}>
+                    <h3
+                      className={
+                        compact ? `${styles.platformTitleCompact} tnum` : "type-subheading tnum"
+                      }
+                    >
+                      Platform {group.platformCode}
+                    </h3>
+                    <span
+                      className={compact ? styles.platformDirCompact : "type-small"}
+                      style={{ color: "var(--text-2)" }}
+                    >
                       {group.direction}
                     </span>
                   </header>
@@ -207,25 +187,34 @@ export function DepartureBoard({
                               ? ", estimate"
                               : "");
 
+                        const metaClass = compact ? styles.metaCompact : "type-small";
                         const content = (
                           <div className={styles.rowInner}>
                             <LineTag lineId={dep.lineId} variant="edge" />
                             <div className={styles.rowMain}>
-                              <span className="type-body-strong">{dep.destinationName}</span>
+                              <span
+                                className={
+                                  compact
+                                    ? `type-small-strong ${styles.destCompact}`
+                                    : "type-body-strong"
+                                }
+                              >
+                                {dep.destinationName}
+                              </span>
                               <span className={styles.rowMeta}>
                                 {typeof dep.length === "number" && dep.length > 0 && (
-                                  <span className="type-small" style={{ color: "var(--text-2)" }}>
+                                  <span className={metaClass} style={{ color: "var(--text-2)" }}>
                                     {dep.length} cars
                                   </span>
                                 )}
                                 {dep.fromSchedule && (
-                                  <span className="type-small" style={{ color: "var(--text-2)" }}>
+                                  <span className={metaClass} style={{ color: "var(--text-2)" }}>
                                     Scheduled
                                   </span>
                                 )}
                                 {delayText && (
                                   <span
-                                    className="type-small"
+                                    className={metaClass}
                                     style={{ color: "var(--signal-attention)" }}
                                   >
                                     {dep.estimated ? `~${delayText}` : delayText}
@@ -236,7 +225,9 @@ export function DepartureBoard({
 
                             <div className={styles.rowCountdown}>
                               {isLeaving ? (
-                                <span className="type-body-strong">
+                                <span
+                                  className={compact ? "type-small-strong" : "type-body-strong"}
+                                >
                                   {dep.estimated ? "~Leaving" : "Leaving"}
                                 </span>
                               ) : (
@@ -245,12 +236,25 @@ export function DepartureBoard({
                                   aria-label={`${minsText} min`}
                                 >
                                   {dep.estimated && (
-                                    <span className="type-numeric-l" aria-hidden="true">
+                                    <span
+                                      className={
+                                        compact ? styles.countdownNumericCompact : "type-numeric-l"
+                                      }
+                                      aria-hidden="true"
+                                    >
                                       ~
                                     </span>
                                   )}
-                                  <RollingDigits value={minsLeft} className="type-numeric-l" />
-                                  <span className="type-small" style={{ color: "var(--text-2)" }}>
+                                  <RollingDigits
+                                    value={minsLeft}
+                                    className={
+                                      compact ? styles.countdownNumericCompact : "type-numeric-l"
+                                    }
+                                  />
+                                  <span
+                                    className={compact ? styles.metaCompact : "type-small"}
+                                    style={{ color: "var(--text-2)" }}
+                                  >
                                     min
                                   </span>
                                 </span>
