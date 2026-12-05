@@ -90,8 +90,8 @@ const SECTIONS: readonly LegalSection[] = [
         <p>
           When you start or join a Train Sync, the server holds that sync temporarily so live
           updates and routine server restarts don&apos;t drop your ride. It keeps the sync&apos;s
-          six-character code, up to 5 riders&apos; starting stations and entered names (or
-          &quot;Rider 1&quot; through &quot;Rider 5&quot;), and a random ephemeral token per rider
+          six-character code, up to 4 riders&apos; starting stations and entered names (or
+          &quot;Rider 1&quot; through &quot;Rider 4&quot;), and a random ephemeral token per rider
           so only you can send your check-ins or host actions. It also keeps the destination, the
           meeting station and buffer time if chosen, lock status, the planned trip, and ephemeral
           check-in details (such as boarded or arrived status, optional train car position, and

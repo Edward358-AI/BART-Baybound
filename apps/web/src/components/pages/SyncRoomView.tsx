@@ -7,6 +7,7 @@ import {
   toServiceClock,
   type SyncCarPosition,
   type SyncPadding,
+  type SyncPriority,
 } from "@tidebound/bart-math";
 import { ERROR_COPY } from "@tidebound/bart-ui";
 import { X } from "lucide-react";
@@ -797,7 +798,7 @@ export function SyncRoomView({ code }: { code: string }) {
       !watchOnly &&
       session !== null &&
       !session.isLocked &&
-      session.riders.length < 5,
+      session.riders.length < 4,
   });
 
   const editAvailability = useSyncAvailabilityCheck({
@@ -946,6 +947,7 @@ export function SyncRoomView({ code }: { code: string }) {
   const handleHostSettings = async (patch: {
     destination?: StationId | null;
     nexusHint?: StationId | null;
+    priority?: SyncPriority;
     padding?: SyncPadding;
     isLocked?: boolean;
   }) => {
@@ -963,6 +965,8 @@ export function SyncRoomView({ code }: { code: string }) {
       } else if (patch.nexusHint !== undefined) {
         setNexusControlsOpen(false);
         showToast(patch.nexusHint ? "Meeting station updated" : "Meeting station set to auto");
+      } else if (patch.priority !== undefined) {
+        showToast("Route mode updated");
       } else {
         setHostControlsOpen(false);
         showToast("Destination updated");
@@ -1291,8 +1295,8 @@ export function SyncRoomView({ code }: { code: string }) {
     );
   }
 
-  // Non-rider visiting an open link `/sync/W8T2N9` -> join panel pre-filled (works even if room already planned for 2..4 riders)
-  if (!isParticipant && !watchOnly && !session.isLocked && session.riders.length < 5) {
+  // Non-rider visiting an open link `/sync/W8T2N9` -> join panel pre-filled (works even if room already planned for 2..3 riders)
+  if (!isParticipant && !watchOnly && !session.isLocked && session.riders.length < 4) {
     return (
       <div className={`container ${styles.page}`}>
         <h1 className="type-title">Join sync {formatShareCode(session.code)}</h1>
@@ -1332,7 +1336,7 @@ export function SyncRoomView({ code }: { code: string }) {
               disabled={
                 joinBusy ||
                 session.isLocked ||
-                session.riders.length >= 5 ||
+                session.riders.length >= 4 ||
                 (joinAvailability !== null && !joinAvailability.canProceed)
               }
             >
@@ -1734,6 +1738,33 @@ export function SyncRoomView({ code }: { code: string }) {
         </div>
       )}
 
+      {!session.nexusHint && session.destination && (
+        <div className={styles.directSettingRow}>
+          <div className={styles.directSettingCopy}>
+            <span className="type-small" style={{ color: "var(--text-2)" }}>
+              Auto mode
+            </span>
+            {!showHostActions && (
+              <span className="type-small-strong">
+                {session.priority === "fastest" ? "Fastest arrival" : "Meet ASAP"}
+              </span>
+            )}
+          </div>
+          {showHostActions && (
+            <SegmentedControl
+              ariaLabel="Auto route priority"
+              disabled={hostBusy}
+              value={session.priority === "fastest" ? "fastest" : "meet-asap"}
+              onChange={(next) => void handleHostSettings({ priority: next })}
+              options={[
+                { value: "meet-asap", label: "Meet ASAP" },
+                { value: "fastest", label: "Fastest" },
+              ]}
+            />
+          )}
+        </div>
+      )}
+
       <div className={styles.directSettingRow}>
         <div className={styles.directSettingCopy}>
           <span className="type-small" style={{ color: "var(--text-2)" }}>
@@ -1766,7 +1797,7 @@ export function SyncRoomView({ code }: { code: string }) {
               Room access
             </span>
             <span className="type-small-strong tnum">
-              {session.isLocked ? "Locked" : `Open (${session.riders.length}/5)`}
+              {session.isLocked ? "Locked" : `Open (${session.riders.length}/4)`}
             </span>
           </div>
           <Button
@@ -1979,11 +2010,11 @@ export function SyncRoomView({ code }: { code: string }) {
               <p className="type-small" style={{ color: "var(--text-2)" }}>
                 {session.isLocked
                   ? "This sync is locked by the host (read-only view)."
-                  : session.riders.length >= 5
-                    ? "Room is full (5/5 riders · read-only view)."
+                  : session.riders.length >= 4
+                    ? "Room is full (4/4 riders · read-only view)."
                     : "Viewing live sync."}
               </p>
-              {!session.isLocked && session.riders.length < 5 && (
+              {!session.isLocked && session.riders.length < 4 && (
                 <div>
                   <Button variant="secondary" onClick={() => setWatchOnly(false)}>
                     Join this sync

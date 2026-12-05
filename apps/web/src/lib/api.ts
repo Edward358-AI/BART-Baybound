@@ -10,6 +10,7 @@ import {
   type SyncCarPosition,
   type SyncItinerary,
   type SyncPadding,
+  type SyncPriority,
   type TrainPosition,
   type TripItinerary,
 } from "@tidebound/bart-math";
@@ -331,6 +332,7 @@ export async function createSyncSession(params: {
   label?: string;
   destination?: StationId;
   nexusHint?: StationId;
+  priority?: SyncPriority;
   padding?: SyncPadding;
 }): Promise<{ session: SyncSession; riderId: string; riderToken: string; snapshot: SnapshotMeta }> {
   return requestJson<{
@@ -375,6 +377,7 @@ export async function updateSyncSession(
   params: {
     destination?: StationId | null;
     nexusHint?: StationId | null;
+    priority?: SyncPriority;
     padding?: SyncPadding;
     isLocked?: boolean;
   },
@@ -545,6 +548,7 @@ export async function planSyncSession(
   params?: {
     destination?: StationId;
     nexusHint?: StationId;
+    priority?: SyncPriority;
     padding?: SyncPadding;
     fareCategory?: FareCategoryKey;
   },

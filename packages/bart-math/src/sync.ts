@@ -44,12 +44,16 @@ export interface SyncRiderInput {
   lockedTrip?: SyncLockedTrip;
 }
 
+export type SyncPriority = "meet-asap" | "fastest";
+
 export interface PlanSyncParams {
   riders: SyncRiderInput[];
   /** Optional shared destination beyond the meet point. */
   destination?: StationId;
   /** Optional preferred/constrained meeting station. */
   nexusHint?: StationId;
+  /** Optimization goal when Meeting station is Auto: meet ASAP (default) or fastest final arrival. */
+  priority?: SyncPriority;
   /** GTFS service date (`YYYYMMDD`). */
   serviceDate: string;
   /** Default departure floor in seconds since service-day midnight. */
@@ -90,6 +94,7 @@ export interface SyncRequestSnapshot {
   }>;
   destination?: StationId;
   nexusHint?: StationId;
+  priority?: SyncPriority;
   serviceDate: string;
   timeSec: number;
   padding: SyncPadding;
@@ -642,6 +647,35 @@ const KIND_PRIORITY: Record<SyncKind, number> = {
   "nexus-meet": 2,
 };
 
+function computeMeetAsapScore(itinerary: SyncItinerary): number {
+  const n = Math.max(1, itinerary.riders.length);
+  const minEarliest =
+    itinerary.request.riders.length > 0
+      ? Math.min(...itinerary.request.riders.map((r) => r.earliestDepartureSec))
+      : itinerary.request.timeSec;
+  const meetElapsed = Math.max(0, itinerary.meetTimeSec - minEarliest);
+  const avgFinish =
+    itinerary.riders.reduce((s, r) => s + (r.finalArrivalSec - minEarliest), 0) / n;
+  const totalTransfers = itinerary.riders.reduce(
+    (s, r) =>
+      s +
+      (itinerary.destination === null && itinerary.kind === "nexus-board"
+        ? r.approachTransfers.length
+        : r.transfers.length),
+    0,
+  );
+  const avgTransfers = totalTransfers / n;
+  const padPenalty = itinerary.withinPadding ? 0 : 180;
+  return Math.round(
+    meetElapsed +
+      0.2 * avgFinish +
+      0.15 * (itinerary.totalWaitSec / n) +
+      itinerary.arrivalSpreadSec * 0.25 +
+      avgTransfers * 60 +
+      padPenalty,
+  );
+}
+
 function isBetterSync(a: SyncItinerary, b: SyncItinerary): boolean {
   if (a.scoreSec !== b.scoreSec) return a.scoreSec < b.scoreSec;
   if (a.withinPadding !== b.withinPadding) return a.withinPadding;
@@ -649,6 +683,20 @@ function isBetterSync(a: SyncItinerary, b: SyncItinerary): boolean {
     return KIND_PRIORITY[a.kind] < KIND_PRIORITY[b.kind];
   }
   if (a.meetTimeSec !== b.meetTimeSec) return a.meetTimeSec < b.meetTimeSec;
+  if (a.meetStationId !== b.meetStationId) return a.meetStationId < b.meetStationId;
+  return (a.sharedTripId ?? "") < (b.sharedTripId ?? "");
+}
+
+function isBetterMeetAsap(a: SyncItinerary, b: SyncItinerary): boolean {
+  const sa = computeMeetAsapScore(a);
+  const sb = computeMeetAsapScore(b);
+  if (sa !== sb) return sa < sb;
+  if (a.withinPadding !== b.withinPadding) return a.withinPadding;
+  if (a.meetTimeSec !== b.meetTimeSec) return a.meetTimeSec < b.meetTimeSec;
+  if (a.scoreSec !== b.scoreSec) return a.scoreSec < b.scoreSec;
+  if (KIND_PRIORITY[a.kind] !== KIND_PRIORITY[b.kind]) {
+    return KIND_PRIORITY[a.kind] < KIND_PRIORITY[b.kind];
+  }
   if (a.meetStationId !== b.meetStationId) return a.meetStationId < b.meetStationId;
   return (a.sharedTripId ?? "") < (b.sharedTripId ?? "");
 }
@@ -769,6 +817,7 @@ function planSyncWithTransferCap(
     riders,
     destination: params.destination,
     nexusHint: params.nexusHint,
+    priority: params.priority ?? "meet-asap",
     serviceDate: params.serviceDate,
     timeSec: params.timeSec,
     padding,
@@ -851,11 +900,15 @@ function planSyncWithTransferCap(
     );
   });
 
-  let bestSync: SyncItinerary | null = null;
+  let bestFastest: SyncItinerary | null = null;
+  let bestMeetAsap: SyncItinerary | null = null;
   const consider = (candidate: SyncItinerary | null) => {
     if (!candidate) return;
-    if (!bestSync || isBetterSync(candidate, bestSync)) {
-      bestSync = candidate;
+    if (!bestFastest || isBetterSync(candidate, bestFastest)) {
+      bestFastest = candidate;
+    }
+    if (!bestMeetAsap || isBetterMeetAsap(candidate, bestMeetAsap)) {
+      bestMeetAsap = candidate;
     }
   };
 
@@ -1301,8 +1354,14 @@ function planSyncWithTransferCap(
   boardSlots.sort((a, b) => a.lowerBoundScore - b.lowerBoundScore);
 
   for (const slot of boardSlots) {
-    if (bestSync !== null && slot.lowerBoundScore > (bestSync as SyncItinerary).scoreSec) {
-      break;
+    if (
+      bestFastest !== null &&
+      slot.lowerBoundScore > (bestFastest as SyncItinerary).scoreSec &&
+      bestMeetAsap !== null &&
+      Math.max(0, slot.activeStops[slot.mIdx]!.departureSec - minOriginDep) >
+        computeMeetAsapScore(bestMeetAsap as SyncItinerary)
+    ) {
+      continue;
     }
 
     const {
@@ -1357,6 +1416,26 @@ function planSyncWithTransferCap(
 
       // Rider needs a feeder itinerary from rider.origin (or locked anchor) -> nexusId to board `rt` at `meetStop`
       const locked = lockedByRider[rIdx];
+      if (!params.nexusHint && !locked && params.destination) {
+        const endIdx = tailExtraLegs.length > 0 ? destStopIdx : destStopIdx - 1;
+        let servesDownstreamOrigin = false;
+        for (let idx = mIdx + 1; idx <= endIdx; idx++) {
+          const stop = activeStops[idx];
+          if (
+            stop &&
+            stop.stationId === rider.origin &&
+            stop.departureSec >= rider.earliestDepartureSec &&
+            stop.departureSec <= rider.earliestDepartureSec + searchWindowSec
+          ) {
+            servesDownstreamOrigin = true;
+            break;
+          }
+        }
+        if (servesDownstreamOrigin) {
+          candidateValid = false;
+          break;
+        }
+      }
       if (!locked && rider.origin === nexusId) {
         if (
           meetStop.departureSec < rider.earliestDepartureSec ||
@@ -1566,7 +1645,8 @@ function planSyncWithTransferCap(
     params.destination === undefined ||
     params.nexusHint === undefined ||
     params.nexusHint === params.destination;
-  const runNexusMeet = allowNexusMeet && (params.destination === undefined || bestSync === null);
+  const runNexusMeet =
+    allowNexusMeet && (params.destination === undefined || (bestFastest === null && bestMeetAsap === null));
   if (runNexusMeet) {
     const meetNexuses: StationId[] = [];
     if (params.destination !== undefined && !params.nexusHint) {
@@ -1588,7 +1668,13 @@ function planSyncWithTransferCap(
           riders.reduce((s, r) => s + (minPossibleMeet - r.earliestDepartureSec), 0) /
             riders.length,
         );
-        if (bestSync !== null && lowerBound > (bestSync as SyncItinerary).scoreSec) {
+        if (
+          bestFastest !== null &&
+          lowerBound > (bestFastest as SyncItinerary).scoreSec &&
+          bestMeetAsap !== null &&
+          Math.max(0, minPossibleMeet - minOriginDep) >
+            computeMeetAsapScore(bestMeetAsap as SyncItinerary)
+        ) {
           continue;
         }
       }
@@ -1844,7 +1930,21 @@ function planSyncWithTransferCap(
     }
   }
 
-  return bestSync;
+  if (!bestFastest && !bestMeetAsap) return null;
+  if (!params.destination) {
+    return bestFastest ?? bestMeetAsap;
+  }
+  if (request.priority !== "fastest") {
+    return bestMeetAsap ?? bestFastest;
+  }
+  const fast = bestFastest as SyncItinerary | null;
+  const asap = bestMeetAsap as SyncItinerary | null;
+  if (fast && asap) {
+    const fastFinal = Math.max(...fast.riders.map((r) => r.finalArrivalSec));
+    const asapFinal = Math.max(...asap.riders.map((r) => r.finalArrivalSec));
+    return fastFinal < asapFinal ? fast : asap;
+  }
+  return fast ?? asap;
 }
 
 function isSameSyncPlan(a: SyncItinerary, b: SyncItinerary): boolean {
@@ -2335,11 +2435,15 @@ export function replanSync(
     };
   }
 
+  const metricScore = (it: SyncItinerary) =>
+    it.request.priority === "fastest" || it.destination === null
+      ? it.scoreSec
+      : computeMeetAsapScore(it);
   const maxTimeShiftSec = computeMaxTimeShift(itinerary, updatedItinerary);
   const shouldCheckRival = options?.checkRival ?? maxTimeShiftSec > 0;
   const rival = shouldCheckRival ? planSync(data, newOverlay, replanRequest) : null;
   const planChanged = rival !== null && !isSameSyncPlan(updatedItinerary, rival);
-  const scoreImprovementSec = rival ? updatedItinerary.scoreSec - rival.scoreSec : 0;
+  const scoreImprovementSec = rival ? metricScore(updatedItinerary) - metricScore(rival) : 0;
 
   if (planChanged && rival !== null && scoreImprovementSec >= hysteresisSec) {
     return {

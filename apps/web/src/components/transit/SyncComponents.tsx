@@ -541,7 +541,7 @@ export function RiderList({
   const [confirmRemoveId, setConfirmRemoveId] = useState<string | null>(null);
   const [openMenuRiderId, setOpenMenuRiderId] = useState<string | null>(null);
   const isHost = Boolean(myRiderId && myRiderId === session.hostRiderId);
-  const maxRiders = 5;
+  const maxRiders = 4;
 
   return (
     <div className={styles.riderList} role="list" aria-label="Riders">
@@ -757,7 +757,7 @@ export function SyncRoomPreviewCard({
   status,
   code,
   session,
-  maxRiders = 5,
+  maxRiders = 4,
 }: {
   status: "idle" | "loading" | "not-found" | "loaded";
   code: string;

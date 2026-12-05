@@ -62,7 +62,7 @@ import { generateShareCode } from "../stores/session-store";
 import { reconcileRidersWithPlan, withLockOrigins } from "../sync-reconcile";
 
 export const MAX_ACTIVE_SYNC_SESSIONS = 1_000;
-export const MAX_RIDERS_PER_SYNC_SESSION = 5;
+export const MAX_RIDERS_PER_SYNC_SESSION = 4;
 export const NEXUS_CHANGE_COOLDOWN_MS = 30_000;
 
 export interface V1RouterDeps {
@@ -147,12 +147,15 @@ const syncCheckQuerySchema = z.object({
   code: z.string().min(1).optional(),
 });
 
+const syncPrioritySchema = z.enum(["meet-asap", "fastest"]);
+
 const createSyncSchema = z.object({
   origin: z.string().min(1),
   label: z.string().trim().min(1).max(60).optional(),
   earliestDepartureSec: z.number().int().nonnegative().optional(),
   destination: z.string().min(1).optional(),
   nexusHint: z.string().min(1).optional(),
+  priority: syncPrioritySchema.optional(),
   padding: paddingSchema.optional(),
 });
 
@@ -166,6 +169,7 @@ const patchSyncSchema = z
   .object({
     destination: z.union([z.string().min(1), z.null()]).optional(),
     nexusHint: z.union([z.string().min(1), z.null()]).optional(),
+    priority: syncPrioritySchema.optional(),
     padding: paddingSchema.optional(),
     isLocked: z.boolean().optional(),
   })
@@ -173,6 +177,7 @@ const patchSyncSchema = z
     (d) =>
       d.destination !== undefined ||
       d.nexusHint !== undefined ||
+      d.priority !== undefined ||
       d.padding !== undefined ||
       d.isLocked !== undefined,
     { message: "At least one room setting field is required" },
@@ -230,6 +235,7 @@ const planSyncBodySchema = z
   .object({
     destination: z.string().min(1).optional(),
     nexusHint: z.string().min(1).optional(),
+    priority: syncPrioritySchema.optional(),
     padding: paddingSchema.optional(),
     serviceDate: z
       .string()
@@ -512,6 +518,7 @@ export function createV1Router(deps: V1RouterDeps): Router {
       riders: lockedInputs,
       destination: session.destination,
       nexusHint: session.nexusHint,
+      priority: session.priority,
       serviceDate: clock.serviceDate,
       timeSec: clock.timeSec,
       padding: session.padding,
@@ -1082,6 +1089,7 @@ export function createV1Router(deps: V1RouterDeps): Router {
       ],
       destination,
       nexusHint,
+      priority: body.priority ?? "meet-asap",
       padding: body.padding ?? { ...DEFAULT_SYNC_PADDING },
       status: "WAITING",
       itinerary: null,
@@ -1293,6 +1301,7 @@ export function createV1Router(deps: V1RouterDeps): Router {
           ? undefined
           : body.nexusHint.trim().toUpperCase();
     const nextPadding = body.padding ?? session.padding;
+    const nextPriority = body.priority ?? session.priority ?? "meet-asap";
     const nextLocked = body.isLocked ?? session.isLocked;
     const nexusChanged = nextNexus !== session.nexusHint;
 
@@ -1327,6 +1336,7 @@ export function createV1Router(deps: V1RouterDeps): Router {
     const transitChanged =
       nextDest !== session.destination ||
       nextNexus !== session.nexusHint ||
+      nextPriority !== (session.priority ?? "meet-asap") ||
       body.padding !== undefined;
 
     if (transitChanged) {
@@ -1367,6 +1377,8 @@ export function createV1Router(deps: V1RouterDeps): Router {
       changeSummary = nextNexus
         ? `${hostLabel} set meeting station to ${stationLabel(nextNexus)}`
         : `${hostLabel} cleared the fixed meeting station`;
+    } else if (nextPriority !== (session.priority ?? "meet-asap")) {
+      changeSummary = `${hostLabel} switched route mode to ${nextPriority === "fastest" ? "Fastest arrival" : "Meet ASAP"}`;
     } else if (body.padding !== undefined) {
       changeSummary = `${hostLabel} changed buffer to ${nextPadding.minMinutes}–${nextPadding.maxMinutes} min`;
     } else {
@@ -1379,6 +1391,7 @@ export function createV1Router(deps: V1RouterDeps): Router {
       revision: (session.revision ?? 1) + 1,
       destination: nextDest,
       nexusHint: nextNexus,
+      priority: nextPriority,
       lastNexusChangeAtMs: nexusChanged ? now : session.lastNexusChangeAtMs,
       padding: nextPadding,
       isLocked: nextLocked,
@@ -1967,6 +1980,7 @@ export function createV1Router(deps: V1RouterDeps): Router {
             riders: lockedRiders,
             destination: nextDest,
             nexusHint: session.nexusHint,
+            priority: session.priority,
             serviceDate: clock.serviceDate,
             timeSec: clock.timeSec,
             padding: session.padding,
@@ -2876,6 +2890,7 @@ export function createV1Router(deps: V1RouterDeps): Router {
     const overridesRoomSettings =
       body.destination !== undefined ||
       body.nexusHint !== undefined ||
+      body.priority !== undefined ||
       body.padding !== undefined ||
       body.serviceDate !== undefined ||
       body.timeSec !== undefined ||
@@ -2890,6 +2905,7 @@ export function createV1Router(deps: V1RouterDeps): Router {
       body.destination !== undefined ? body.destination.trim().toUpperCase() : session.destination;
     const nexusHint =
       body.nexusHint !== undefined ? body.nexusHint.trim().toUpperCase() : session.nexusHint;
+    const priority = body.priority ?? session.priority;
     const padding = body.padding ?? session.padding;
 
     const clock = resolveClockInput(now, body.serviceDate, body.timeSec);
@@ -2902,6 +2918,7 @@ export function createV1Router(deps: V1RouterDeps): Router {
         revision: (session.revision ?? 1) + 1,
         destination,
         nexusHint,
+        priority,
         padding,
       };
       const updated: SyncSession = {

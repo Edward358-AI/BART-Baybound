@@ -1,7 +1,7 @@
 "use client";
 
 import type { StationId } from "@tidebound/bart-data";
-import { DEFAULT_SYNC_PADDING, type SyncPadding } from "@tidebound/bart-math";
+import { DEFAULT_SYNC_PADDING, type SyncPadding, type SyncPriority } from "@tidebound/bart-math";
 import { ERROR_COPY } from "@tidebound/bart-ui";
 import { ChevronDown, ChevronUp, Minus, Plus } from "lucide-react";
 import Link from "next/link";
@@ -67,6 +67,7 @@ export function SyncHomeView() {
   const [startDest, setStartDest] = useState<StationId | null>(null);
   const [moreOpen, setMoreOpen] = useState(false);
   const [nexusHint, setNexusHint] = useState<StationId | null>(null);
+  const [priority, setPriority] = useState<SyncPriority>("meet-asap");
   const [padding, setPadding] = useState<SyncPadding>(() => ({ ...DEFAULT_SYNC_PADDING }));
   const [draftPadding, setDraftPadding] = useState<{ min: string | null; max: string | null }>({
     min: null,
@@ -230,7 +231,7 @@ export function SyncHomeView() {
       previewStatus === "loaded" &&
       previewSession !== null &&
       !previewSession.isLocked &&
-      previewSession.riders.length < 5,
+      previewSession.riders.length < 4,
   });
 
   const handleStart = async (e: React.FormEvent) => {
@@ -260,6 +261,7 @@ export function SyncHomeView() {
         label: startName.trim() || undefined,
         destination: startDest ?? undefined,
         nexusHint: nexusHint ?? undefined,
+        priority: !nexusHint && startDest ? priority : undefined,
         padding,
       });
       writeStoredRiderCredentials(
@@ -337,7 +339,7 @@ export function SyncHomeView() {
       <header className={styles.pageHeader}>
         <h1 className="type-title">Train Sync</h1>
         <p className="type-body" style={{ color: "var(--text-2)", maxWidth: "60ch" }}>
-          Up to 5 riders from different stations end up on the same train, with live re-planning
+          Up to 4 riders from different stations end up on the same train, with live re-planning
           when delays happen.
         </p>
       </header>
@@ -444,6 +446,23 @@ export function SyncHomeView() {
             onClear={() => setNexusHint(null)}
             onSelect={(id) => setNexusHint(id)}
           />
+
+          {!nexusHint && startDest && (
+            <div className={styles.bufferField}>
+              <span className="type-small" style={{ color: "var(--text-2)" }}>
+                Auto route priority
+              </span>
+              <SegmentedControl
+                ariaLabel="Auto route priority"
+                value={priority}
+                onChange={setPriority}
+                options={[
+                  { value: "meet-asap", label: "Meet ASAP" },
+                  { value: "fastest", label: "Fastest arrival" },
+                ]}
+              />
+            </div>
+          )}
 
           <div>
             <Button
@@ -682,7 +701,7 @@ export function SyncHomeView() {
                 joinBusy ||
                 previewStatus === "not-found" ||
                 (previewSession !== null &&
-                  (previewSession.isLocked || previewSession.riders.length >= 5)) ||
+                  (previewSession.isLocked || previewSession.riders.length >= 4)) ||
                 (joinAvailability !== null && !joinAvailability.canProceed)
               }
             >

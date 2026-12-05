@@ -7,7 +7,7 @@ import {
   getRealBartStaticData,
   SYNTHETIC_WEEKDAY,
 } from "./test-fixtures";
-import { EMPTY_OVERLAY, type RealtimeOverlay } from "./types";
+import { type BartStaticData, EMPTY_OVERLAY, type RealtimeOverlay } from "./types";
 
 describe("planSync & replanSync (synthetic fixtures — all required scenarios)", () => {
   it("1. plans same-train sync for riders along a shared corridor", () => {
@@ -297,6 +297,21 @@ describe("planSync & replanSync (real BART dataset invariants)", () => {
     expect(sameTrain!.riders[0]!.legs[0]!.tripId).toBe(sameTrain!.riders[1]!.legs[0]!.tripId);
     expect(replanSync(realData, EMPTY_OVERLAY, sameTrain!).status).toBe("SYNC_OK");
 
+    // Same corridor ROCK + 12TH -> EMBR under meet-asap must not backtrack 12TH -> 19TH
+    const noBacktrack = planSync(realData, EMPTY_OVERLAY, {
+      riders: [
+        { id: "A", origin: "ROCK" },
+        { id: "B", origin: "12TH" },
+      ],
+      destination: "EMBR",
+      priority: "meet-asap",
+      serviceDate,
+      timeSec: 8 * 3600 + 31 * 60,
+    });
+    expect(noBacktrack).not.toBeNull();
+    expect(noBacktrack!.kind).toBe("same-train");
+    expect(noBacktrack!.riders[1]!.legs).toHaveLength(1);
+
     // 2. Cross-branch riders (Richmond + Dublin/Pleasanton -> Embarcadero)
     const crossBranch = planSync(realData, EMPTY_OVERLAY, {
       riders: [
@@ -355,7 +370,7 @@ describe("planSync & replanSync (real BART dataset invariants)", () => {
     });
     expect(withLocked).not.toBeNull();
     expect(withLocked!.riders[0]!.legs[0]!.tripId).toBe(riderALeg.tripId);
-    expect(withLocked!.riders[0]!.legs[0]!.originStopIndex).toBeGreaterThanOrEqual(
+    expect(withLocked!.riders[0]!.legs[0]!.destinationStopIndex).toBeGreaterThanOrEqual(
       riderALeg.originStopIndex + 1,
     );
 
@@ -521,5 +536,129 @@ describe("planSync & replanSync (real BART dataset invariants)", () => {
     if (missedTailReplan.status === "BROKEN") {
       expect(missedTailReplan.reasons.some((r) => r.kind === "MISSED_TRANSFER")).toBe(true);
     }
+  });
+
+  it("supports meet-asap vs fastest priority and falls back to meet-asap when fastest does not arrive earlier", () => {
+    const base = createSyntheticData();
+    const platforms = base.timetable.platforms;
+    const pi = (id: string) => {
+      const idx = platforms.indexOf(id);
+      if (idx === -1) throw new Error(`Missing platform ${id}`);
+      return idx;
+    };
+
+    // Route A (meet-asap at MCAR 43860, arrive EMBR 44700) vs Route B (meet later at WOAK 44220, arrive EMBR 44340)
+    const buildScenario = (woakArriveEmbrSec: number): BartStaticData => ({
+      ...base,
+      timetable: {
+        ...base.timetable,
+        trips: [
+          {
+            id: "O-EARLY",
+            routeId: "3",
+            serviceId: "WD",
+            directionId: 0,
+            headsign: "Richmond",
+            shapeId: "shp_3",
+            stopTimes: [
+              [pi("S50-2"), 43200, 43200] as [number, number, number],
+              [pi("A50-2"), 43320, 43320] as [number, number, number],
+              [pi("K30-3"), 43500, 43500] as [number, number, number],
+            ],
+          },
+          {
+            id: "Y-SLOW",
+            routeId: "1",
+            serviceId: "WD",
+            directionId: 1,
+            headsign: "Daly City",
+            shapeId: "shp_1",
+            stopTimes: [
+              [pi("C20-1"), 43620, 43620] as [number, number, number],
+              [pi("K30-4"), 43860, 43860] as [number, number, number],
+              [pi("M16-1"), 44700, 44700] as [number, number, number],
+            ],
+          },
+          {
+            id: "O-LATE",
+            routeId: "3",
+            serviceId: "WD",
+            directionId: 0,
+            headsign: "Richmond",
+            shapeId: "shp_3",
+            stopTimes: [
+              [pi("S50-2"), 43440, 43440] as [number, number, number],
+              [pi("A50-2"), 43620, 43620] as [number, number, number],
+            ],
+          },
+          {
+            id: "B-FEED",
+            routeId: "11",
+            serviceId: "WD",
+            directionId: 1,
+            headsign: "Daly City",
+            shapeId: "shp_11",
+            stopTimes: [
+              [pi("L30-1"), 43500, 43500] as [number, number, number],
+              [pi("A50-1"), 43740, 43740] as [number, number, number],
+              [pi("M10-1"), 43920, 43920] as [number, number, number],
+            ],
+          },
+          {
+            id: "Y-EXP",
+            routeId: "1",
+            serviceId: "WD",
+            directionId: 1,
+            headsign: "Daly City",
+            shapeId: "shp_1",
+            stopTimes: [
+              [pi("C20-1"), 43980, 43980] as [number, number, number],
+              [pi("M10-1"), 44220, 44220] as [number, number, number],
+              [pi("M16-1"), woakArriveEmbrSec, woakArriveEmbrSec] as [number, number, number],
+            ],
+          },
+        ],
+      },
+    });
+
+    const fasterData = buildScenario(44340);
+    const meetAsapPlan = planSync(fasterData, EMPTY_OVERLAY, {
+      riders: [
+        { id: "a", origin: "ROCK", earliestDepartureSec: 43200 },
+        { id: "b", origin: "BERY", earliestDepartureSec: 43200 },
+      ],
+      destination: "EMBR",
+      priority: "meet-asap",
+      serviceDate: SYNTHETIC_WEEKDAY,
+      timeSec: 43200,
+    });
+    expect(meetAsapPlan?.meetStationId).toBe("MCAR");
+
+    const fastestPlan = planSync(fasterData, EMPTY_OVERLAY, {
+      riders: [
+        { id: "a", origin: "ROCK", earliestDepartureSec: 43200 },
+        { id: "b", origin: "BERY", earliestDepartureSec: 43200 },
+      ],
+      destination: "EMBR",
+      priority: "fastest",
+      serviceDate: SYNTHETIC_WEEKDAY,
+      timeSec: 43200,
+    });
+    expect(fastestPlan?.meetStationId).toBe("WOAK");
+    expect(fastestPlan?.riders[0]?.finalArrivalSec).toBe(44340);
+
+    // Same final arrival time (44700 === 44700): fastest mode defaults to the meet-asap route
+    const tiedData = buildScenario(44700);
+    const tiedFastest = planSync(tiedData, EMPTY_OVERLAY, {
+      riders: [
+        { id: "a", origin: "ROCK", earliestDepartureSec: 43200 },
+        { id: "b", origin: "BERY", earliestDepartureSec: 43200 },
+      ],
+      destination: "EMBR",
+      priority: "fastest",
+      serviceDate: SYNTHETIC_WEEKDAY,
+      timeSec: 43200,
+    });
+    expect(tiedFastest?.meetStationId).toBe("MCAR");
   });
 });

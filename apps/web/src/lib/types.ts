@@ -9,6 +9,7 @@ import type {
   SyncCarPosition,
   SyncItinerary,
   SyncPadding,
+  SyncPriority,
   TrainPosition,
   TripItinerary,
 } from "@tidebound/bart-math";
@@ -156,6 +157,7 @@ export interface SyncSession {
   riders: SyncSessionRider[];
   destination?: StationId;
   nexusHint?: StationId;
+  priority?: SyncPriority;
   padding: SyncPadding;
   status: SyncSessionStatus;
   itinerary: SyncItinerary | null;

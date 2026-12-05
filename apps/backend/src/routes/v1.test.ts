@@ -866,7 +866,7 @@ describe("REST /v1 routes", () => {
     }
   });
 
-  it("enforces host/rider tokens, 5-rider auto-replan, lock/kick/succession, rider edits, and change requests", async () => {
+  it("enforces host/rider tokens, 4-rider auto-replan, lock/kick/succession, rider edits, and change requests", async () => {
     const server = createBackendServer({
       config: loadConfig({ PORT: "0", RAW_LOG_DIR: "off", SESSION_TTL_MS: "14400000" }),
       staticData,
@@ -905,9 +905,9 @@ describe("REST /v1 routes", () => {
       };
       expect(JSON.stringify(publicGet.session)).not.toContain(created.riderToken);
 
-      // 2. Riders 2..5 join -> auto-replan kicks in on 2nd and expands cleanly up to 5 riders
+      // 2. Riders 2..4 join -> auto-replan kicks in on 2nd and expands cleanly up to 4 riders
       const tokens = new Map<string, string>([[created.riderId, created.riderToken]]);
-      const joinStations = ["19TH", "RICH", "DUBL", "FRMT"];
+      const joinStations = ["19TH", "RICH", "DUBL"];
       for (let i = 0; i < joinStations.length; i++) {
         const jr = await fetch(`${baseUrl}/v1/sync/${code}/join`, {
           method: "POST",
@@ -926,7 +926,7 @@ describe("REST /v1 routes", () => {
         expect(jb.session.itinerary?.riders).toHaveLength(i + 2);
       }
 
-      // 6th rider rejected when full (5/5)
+      // 5th rider rejected when full (4/4)
       const fullRes = await fetch(`${baseUrl}/v1/sync/${code}/join`, {
         method: "POST",
         headers: { "content-type": "application/json" },
@@ -1012,7 +1012,7 @@ describe("REST /v1 routes", () => {
       expect(approveBody.session.destination).toBe("POWL");
       expect(approveBody.session.pendingRequests).toHaveLength(0);
 
-      // 6. Host edits buffer, kicks rider-5 -> locks room -> join blocked with 403
+      // 6. Host edits buffer, priority, kicks rider-4 -> locks room -> join blocked with 403
       const bufferRes = await fetch(`${baseUrl}/v1/sync/${code}`, {
         method: "PATCH",
         headers: { "content-type": "application/json", "x-rider-token": hostTok },
@@ -1028,7 +1028,18 @@ describe("REST /v1 routes", () => {
       expect(bufferBody.session.padding).toEqual({ minMinutes: 2, maxMinutes: 5 });
       expect(bufferBody.session.lastChangeSummary).toContain("changed buffer to 2–5 min");
 
-      const kickRes = await fetch(`${baseUrl}/v1/sync/${code}/riders/rider-5`, {
+      const prioRes = await fetch(`${baseUrl}/v1/sync/${code}`, {
+        method: "PATCH",
+        headers: { "content-type": "application/json", "x-rider-token": hostTok },
+        body: JSON.stringify({ priority: "fastest" }),
+      });
+      expect(prioRes.status).toBe(200);
+      const prioBody = (await prioRes.json()) as {
+        session: { priority?: string };
+      };
+      expect(prioBody.session.priority).toBe("fastest");
+
+      const kickRes = await fetch(`${baseUrl}/v1/sync/${code}/riders/rider-4`, {
         method: "DELETE",
         headers: { "x-rider-token": hostTok },
       });
@@ -1088,7 +1099,7 @@ describe("REST /v1 routes", () => {
         session: { hostRiderId: string; riders: Array<{ id: string }> };
       };
       expect(hostLeaveBody.session.hostRiderId).toBe("rider-2");
-      expect(hostLeaveBody.session.riders).toHaveLength(3);
+      expect(hostLeaveBody.session.riders).toHaveLength(2);
 
       // 8. Manual transfer from rider-2 to rider-3, then new host ends sync for everyone
       const xferRes = await fetch(`${baseUrl}/v1/sync/${code}/host`, {
