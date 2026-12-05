@@ -1,6 +1,7 @@
 import { randomInt, timingSafeEqual } from "node:crypto";
 
 import { DebouncedJsonPersister, readJsonFile } from "./file-state";
+import type { SyncTransitionOp } from "./sync-transition-logger";
 import type { SessionStore, SyncSession, SyncSessionRider, SyncSessionStatus } from "./types";
 
 /** 32-character alphabet excluding visually ambiguous glyphs (`0`, `1`, `I`, `O`). */
@@ -12,6 +13,12 @@ export interface SessionStoreOptions {
   filePath?: string | null;
   nowMs?: () => number;
   persistDebounceMs?: number;
+  onTransition?: (
+    prev: SyncSession | null,
+    next: SyncSession | null,
+    op: SyncTransitionOp,
+    nowMs: number,
+  ) => void;
 }
 
 const VALID_SYNC_STATUSES = new Set<SyncSessionStatus>([
@@ -86,9 +93,11 @@ export class InMemorySessionStore implements SessionStore {
   private readonly riderTokens = new Map<string, Map<string, string>>();
   private readonly nowMs: () => number;
   private readonly persister: DebouncedJsonPersister | null;
+  private readonly onTransition?: SessionStoreOptions["onTransition"];
 
   constructor(options: SessionStoreOptions = {}) {
     this.nowMs = options.nowMs ?? Date.now;
+    this.onTransition = options.onTransition;
     const filePath = options.filePath?.trim();
     if (filePath) {
       this.persister = new DebouncedJsonPersister(
@@ -184,6 +193,7 @@ export class InMemorySessionStore implements SessionStore {
     const code = this.normalizeCode(session.code);
     const stored: SyncSession = { ...session, code };
     this.sessions.set(code, stored);
+    this.onTransition?.(null, stored, "create", this.nowMs());
     this.persister?.schedule();
     return stored;
   }
@@ -203,16 +213,22 @@ export class InMemorySessionStore implements SessionStore {
 
   save(session: SyncSession): SyncSession {
     const code = this.normalizeCode(session.code);
+    const prev = this.sessions.get(code) ?? null;
     const stored: SyncSession = { ...session, code };
     this.sessions.set(code, stored);
+    this.onTransition?.(prev, stored, "save", this.nowMs());
     this.persister?.schedule();
     return stored;
   }
 
   delete(code: string): boolean {
     const key = this.normalizeCode(code);
+    const prev = this.sessions.get(key) ?? null;
     const deleted = this.sessions.delete(key);
     const deletedTokens = this.riderTokens.delete(key);
+    if (prev) {
+      this.onTransition?.(prev, null, "delete", this.nowMs());
+    }
     if (deleted || deletedTokens) {
       this.persister?.schedule();
     }

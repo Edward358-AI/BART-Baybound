@@ -16,6 +16,11 @@ import { attachRealtime, type SyncBroadcastMeta } from "./realtime/socket";
 import { getStaticData } from "./static-data";
 import { InMemorySessionStore } from "./stores/session-store";
 import { InMemorySnapshotStore } from "./stores/snapshot-store";
+import {
+  FileSyncTransitionLogger,
+  NoopSyncTransitionLogger,
+  type SyncTransitionLogger,
+} from "./stores/sync-transition-logger";
 import type { RealtimeSnapshot, SessionStore, SnapshotStore, SyncSession } from "./stores/types";
 
 export interface BackendServerOptions {
@@ -24,6 +29,7 @@ export interface BackendServerOptions {
   snapshotStore?: SnapshotStore;
   sessionStore?: SessionStore;
   rawLogger?: RawFeedLogger;
+  syncTransitionLogger?: SyncTransitionLogger;
   fetchFn?: typeof fetch;
   nowMs?: () => number;
   enablePoller?: boolean;
@@ -49,11 +55,15 @@ export function createBackendServer(options: BackendServerOptions = {}): Backend
   const staticData = options.staticData ?? getStaticData();
   const snapshotStore = options.snapshotStore ?? new InMemorySnapshotStore();
   const nowMs = options.nowMs ?? Date.now;
+  const syncTransitionLogger =
+    options.syncTransitionLogger ??
+    (config.syncLogDir ? new FileSyncTransitionLogger(config.syncLogDir) : new NoopSyncTransitionLogger());
   const sessionStore =
     options.sessionStore ??
     new InMemorySessionStore({
       filePath: config.stateDir ? path.join(config.stateDir, "sessions.json") : null,
       nowMs,
+      onTransition: (prev, next, op, ts) => syncTransitionLogger.log(prev, next, op, ts),
     });
   const rawLogger =
     options.rawLogger ??
@@ -159,6 +169,7 @@ export function createBackendServer(options: BackendServerOptions = {}): Backend
     disruptionWatcher.stop();
     pushService.stop();
     sessionStore.flush?.();
+    await syncTransitionLogger.flush();
     clearInterval(pruneInterval);
     await realtime.dispose();
     if (httpServer.listening) {

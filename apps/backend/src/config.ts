@@ -8,6 +8,7 @@ export interface BackendConfig {
   bartApiKey: string;
   corsOrigin: boolean | string[];
   logDir: string | null;
+  syncLogDir: string | null;
   stateDir: string | null;
   tripUpdatesUrl: string;
   alertsUrl: string;
@@ -57,6 +58,14 @@ function resolveStateDir(env: NodeJS.ProcessEnv): string | null {
   return null;
 }
 
+function resolveSyncLogDir(env: NodeJS.ProcessEnv, logDir: string | null): string | null {
+  const raw = env.SYNC_LOG_DIR?.trim();
+  if (raw?.toLowerCase() === "off") return null;
+  if (raw) return path.resolve(raw);
+  if (!logDir || env.NODE_ENV === "production" || Boolean(env.VITEST)) return null;
+  return path.join(logDir, "sync");
+}
+
 /** Load backend configuration from environment variables (and `.env` if present). */
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): BackendConfig {
   if (env === process.env) {
@@ -79,6 +88,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): BackendConfig 
     bartApiKey: env.BART_API_KEY?.trim() || "MW9S-E7SL-26DU-VV8V",
     corsOrigin,
     logDir,
+    syncLogDir: resolveSyncLogDir(env, logDir),
     stateDir: resolveStateDir(env),
     tripUpdatesUrl:
       env.BART_TRIP_UPDATES_URL?.trim() || "https://api.bart.gov/gtfsrt/tripupdate.aspx",
