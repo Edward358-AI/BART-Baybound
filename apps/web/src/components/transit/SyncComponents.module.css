@@ -166,25 +166,14 @@
   border-bottom: 1px solid var(--border);
 }
 
-.statusPill {
-  display: inline-flex;
-  align-self: flex-start;
+.riderProgress {
   color: var(--text-2);
-  background-color: var(--surface-2);
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  padding: 2px 8px;
+  padding-left: 17px;
   margin-top: 2px;
 }
 
-.statusPillFine {
-  color: var(--signal-fine);
-  border-color: color-mix(in srgb, var(--signal-fine) 35%, var(--border));
-}
-
-.statusPillAttention {
+.riderProgressAttention {
   color: var(--signal-attention);
-  border-color: color-mix(in srgb, var(--signal-attention) 45%, var(--border));
 }
 
 .riderRow {

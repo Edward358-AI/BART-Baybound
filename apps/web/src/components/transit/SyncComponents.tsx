@@ -99,7 +99,9 @@ export function SyncStatusBanner({
     ? Math.min(Math.max(0, myRider?.activeLegIndex ?? 0), Math.max(0, localPlan.legs.length - 1))
     : 0;
   const activeLeg = localPlan?.legs[legIdx] ?? localPlan?.legs[0];
-  const activeLineName = activeLeg ? (lineById.get(activeLeg.lineId)?.name ?? activeLeg.lineId) : "";
+  const activeLineName = activeLeg
+    ? (lineById.get(activeLeg.lineId)?.name ?? activeLeg.lineId)
+    : "";
 
   let tone: SignalTone = "muted";
   let headline = session.riders.length > 1 ? "Waiting to plan" : "Waiting for riders";
@@ -545,7 +547,8 @@ export function RiderList({
           (rider.progress === "BOARDING_PROMPT" || rider.progress === "ASSUMED_MISSED");
         const nudgeCooldown =
           rider.lastNudgedAtMs != null && nowMs > 0 && nowMs - rider.lastNudgedAtMs < 120_000;
-        const hasHostAdmin = isHost && !isSelf && (Boolean(onTransferHost) || Boolean(onRemoveRider));
+        const hasHostAdmin =
+          isHost && !isSelf && (Boolean(onTransferHost) || Boolean(onRemoveRider));
 
         return (
           <div key={rider.id} className={styles.riderRow} role="listitem">
@@ -566,12 +569,8 @@ export function RiderList({
               </div>
               {progressText && (
                 <span
-                  className={`type-small ${styles.statusPill} ${
-                    progressTone === "attention"
-                      ? styles.statusPillAttention
-                      : progressTone === "fine"
-                        ? styles.statusPillFine
-                        : ""
+                  className={`type-small tnum ${styles.riderProgress} ${
+                    progressTone === "attention" ? styles.riderProgressAttention : ""
                   }`}
                 >
                   {progressText}
@@ -649,9 +648,7 @@ export function RiderList({
                 <IconButton
                   aria-label={`Manage ${rider.label || "rider"}`}
                   aria-expanded={menuOpen}
-                  onClick={() =>
-                    setOpenMenuRiderId((cur) => (cur === rider.id ? null : rider.id))
-                  }
+                  onClick={() => setOpenMenuRiderId((cur) => (cur === rider.id ? null : rider.id))}
                 >
                   <MoreHorizontal size={16} strokeWidth={1.5} />
                 </IconButton>
