@@ -19,6 +19,7 @@ coverage/
 npm-debug.log*
 pnpm-debug.log*
 logs/
+*.ndjson
 
 # self-hosted map tiles (large; hosted separately, see docs/DESIGN.md §11.5)
 *.pmtiles

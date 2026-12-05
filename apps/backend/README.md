@@ -52,7 +52,7 @@ memory. Settings that matter:
 | `BART_API_KEY`          | `MW9S-E7SL-26DU-VV8V`                         | BART Legacy API key (public demo key in `.env.example`; real key in gitignored `.env`)                               |
 | `CORS_ORIGIN`           | `*` (`true`)                                  | Comma-separated allowed CORS origins for REST & `socket.io`                                                          |
 | `RAW_LOG_DIR`           | `logs`                                        | Directory for `<YYYY-MM-DD>-<feed>.ndjson` raw logs, or `off` to disable                                             |
-| `SYNC_LOG_DIR`          | `<RAW_LOG_DIR>/sync` in dev, else `off`       | Directory for `<YYYY-MM-DD>-<CODE>.ndjson` redacted Train Sync transition logs (auto-off in prod/`VITEST`, or `off`) |
+| `SYNC_LOG_DIR`          | `<RAW_LOG_DIR>/sync` in local dev, else `off` | Directory for `<YYYY-MM-DD>-<CODE>.ndjson` redacted Train Sync transition logs (hard-disabled in prod/hosted/non-localhost `CORS_ORIGIN`, auto-off in `VITEST`, or `off`) |
 | `STATE_DIR`             | `/data` on Linux when writable, else off      | Directory for restart-safe `sessions.json` and `push-state.json`, or `off`                                           |
 | `FAST_POLL_MS`          | `10000`                                       | Poll interval (ms) for GTFS-RT TripUpdates and legacy ETD                                                            |
 | `SLOW_POLL_MS`          | `60000`                                       | Poll interval (ms) for GTFS-RT ServiceAlerts and legacy elevator advisories                                          |

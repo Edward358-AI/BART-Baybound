@@ -208,6 +208,47 @@ describe("sync transition logging config", () => {
       }).syncLogDir,
     ).toBe(path.resolve("/tmp/sync-only"));
   });
+
+  it("hard-disables syncLogDir in production, hosted environments, or non-localhost CORS even if SYNC_LOG_DIR is set", () => {
+    expect(
+      loadConfig({
+        NODE_ENV: "production",
+        SYNC_LOG_DIR: "/tmp/sync-only",
+      }).syncLogDir,
+    ).toBeNull();
+    expect(
+      loadConfig({
+        CORS_ORIGIN: "https://tidebound.org",
+      }).syncLogDir,
+    ).toBeNull();
+    expect(
+      loadConfig({
+        CORS_ORIGIN: "https://tidebound.org",
+        SYNC_LOG_DIR: "/tmp/sync-only",
+      }).syncLogDir,
+    ).toBeNull();
+    expect(
+      loadConfig({
+        CORS_ORIGIN: "http://localhost:3100,http://127.0.0.1:3100",
+      }).syncLogDir,
+    ).toBe(path.resolve("logs", "sync"));
+    expect(
+      loadConfig({
+        NF_SERVICE_ID: "svc-northflank-123",
+        SYNC_LOG_DIR: "/tmp/sync-only",
+      }).syncLogDir,
+    ).toBeNull();
+    expect(
+      loadConfig({
+        KUBERNETES_SERVICE_HOST: "10.96.0.1",
+      }).syncLogDir,
+    ).toBeNull();
+    expect(
+      loadConfig({
+        DYNO: "web.1",
+      }).syncLogDir,
+    ).toBeNull();
+  });
 });
 
 describe("FileSyncTransitionLogger", () => {

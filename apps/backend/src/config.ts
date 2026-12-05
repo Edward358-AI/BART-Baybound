@@ -58,11 +58,50 @@ function resolveStateDir(env: NodeJS.ProcessEnv): string | null {
   return null;
 }
 
-function resolveSyncLogDir(env: NodeJS.ProcessEnv, logDir: string | null): string | null {
+const HOSTED_ENV_VARS = [
+  "NF_SERVICE_ID",
+  "NORTHFLANK_SERVICE_ID",
+  "KUBERNETES_SERVICE_HOST",
+  "DYNO",
+  "RENDER",
+  "FLY_APP_NAME",
+  "RAILWAY_ENVIRONMENT",
+] as const;
+
+function isLoopbackOrigin(origin: string): boolean {
+  try {
+    const host = new URL(origin).hostname.toLowerCase();
+    return (
+      host === "localhost" ||
+      host === "127.0.0.1" ||
+      host === "::1" ||
+      host === "[::1]" ||
+      host.endsWith(".localhost")
+    );
+  } catch {
+    return false;
+  }
+}
+
+function isLocalOnlySyncLogEnv(env: NodeJS.ProcessEnv, corsOrigin: boolean | string[]): boolean {
+  if (env.NODE_ENV?.trim().toLowerCase() === "production") return false;
+  if (HOSTED_ENV_VARS.some((key) => Boolean(env[key]?.trim()))) return false;
+  if (Array.isArray(corsOrigin) && corsOrigin.some((origin) => !isLoopbackOrigin(origin))) {
+    return false;
+  }
+  return true;
+}
+
+function resolveSyncLogDir(
+  env: NodeJS.ProcessEnv,
+  logDir: string | null,
+  corsOrigin: boolean | string[],
+): string | null {
+  if (!isLocalOnlySyncLogEnv(env, corsOrigin)) return null;
   const raw = env.SYNC_LOG_DIR?.trim();
   if (raw?.toLowerCase() === "off") return null;
   if (raw) return path.resolve(raw);
-  if (!logDir || env.NODE_ENV === "production" || Boolean(env.VITEST)) return null;
+  if (!logDir || Boolean(env.VITEST)) return null;
   return path.join(logDir, "sync");
 }
 
@@ -88,7 +127,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): BackendConfig 
     bartApiKey: env.BART_API_KEY?.trim() || "MW9S-E7SL-26DU-VV8V",
     corsOrigin,
     logDir,
-    syncLogDir: resolveSyncLogDir(env, logDir),
+    syncLogDir: resolveSyncLogDir(env, logDir, corsOrigin),
     stateDir: resolveStateDir(env),
     tripUpdatesUrl:
       env.BART_TRIP_UPDATES_URL?.trim() || "https://api.bart.gov/gtfsrt/tripupdate.aspx",
