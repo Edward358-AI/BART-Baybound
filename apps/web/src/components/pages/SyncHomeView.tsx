@@ -2,10 +2,11 @@
 
 import type { StationId } from "@tidebound/bart-data";
 import { DEFAULT_SYNC_PADDING, type SyncPadding } from "@tidebound/bart-math";
+import { ERROR_COPY } from "@tidebound/bart-ui";
 import { ChevronDown, ChevronUp, Minus, Plus } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { SyncAvailabilityNotice, SyncRoomPreviewCard } from "@/components/transit/SyncComponents";
 import { Button, ButtonLink } from "@/components/ui/Button";
@@ -27,6 +28,7 @@ import { clearStoredSyncSession, writeStoredSyncSession } from "@/lib/offline-st
 import {
   readPageSlice,
   readTextDraft,
+  resolveSyncHomeMobileTab,
   subscribeTextDraftReset,
   writePageSlice,
   writeTextDraft,
@@ -53,8 +55,10 @@ import styles from "./SyncHomeView.module.css";
 
 export function SyncHomeView() {
   const router = useRouter();
-  const { setActiveSync, clearActiveSync, showToast } = usePreferences();
+  const { hydrated, setActiveSync, clearActiveSync, showToast } = usePreferences();
   const activeSync = useActiveSync();
+  const activeSyncRef = useRef(activeSync);
+  activeSyncRef.current = activeSync;
   const [mobileTab, setMobileTab] = useState<"start" | "join">("start");
 
   // Start a sync form
@@ -84,11 +88,17 @@ export function SyncHomeView() {
   const [stateRestored, setStateRestored] = useState(false);
 
   useEffect(() => {
+    if (!hydrated || stateRestored) return;
     const saved = readPageSlice("syncHome");
+    const textDraft = readTextDraft("syncHome");
+    setMobileTab(
+      resolveSyncHomeMobileTab({
+        hasActiveSync: Boolean(activeSync),
+        savedMobileTab: saved?.mobileTab ?? null,
+        draftMobileTab: textDraft?.mobileTab ?? null,
+      }),
+    );
     if (saved) {
-      if (saved.mobileTab === "start" || saved.mobileTab === "join") {
-        setMobileTab(saved.mobileTab);
-      }
       if (saved.startOrigin && stationById.has(saved.startOrigin)) {
         setStartOrigin(saved.startOrigin);
       } else if (saved.startOrigin === null) {
@@ -118,14 +128,13 @@ export function SyncHomeView() {
         setJoinOrigin(null);
       }
     }
-    const textDraft = readTextDraft("syncHome");
     if (textDraft) {
       setStartName(textDraft.startName);
       setRawCode(textDraft.rawCode);
       setJoinName(textDraft.joinName);
     }
     setStateRestored(true);
-  }, []);
+  }, [activeSync, hydrated, stateRestored]);
 
   useEffect(() => {
     if (!stateRestored) return;
@@ -142,8 +151,8 @@ export function SyncHomeView() {
 
   useEffect(() => {
     if (!stateRestored) return;
-    writeTextDraft("syncHome", { startName, rawCode, joinName });
-  }, [joinName, rawCode, startName, stateRestored]);
+    writeTextDraft("syncHome", { startName, rawCode, joinName, mobileTab });
+  }, [joinName, mobileTab, rawCode, startName, stateRestored]);
 
   useEffect(
     () =>
@@ -151,18 +160,22 @@ export function SyncHomeView() {
         setStartName("");
         setRawCode("");
         setJoinName("");
+        if (!activeSyncRef.current) {
+          setMobileTab("start");
+        }
       }),
     [],
   );
 
   const normalizedCode = normalizeShareCodeInput(rawCode);
   const codeValid = normalizedCode.length === 6;
+  const sameStartStations = Boolean(startOrigin && startDest && startOrigin === startDest);
 
   const startAvailability = useSyncAvailabilityCheck({
     origin: startOrigin,
     destination: startDest ?? undefined,
     nexusHint: nexusHint ?? undefined,
-    enabled: !SAMPLE_DATA_ONLY,
+    enabled: !SAMPLE_DATA_ONLY && !sameStartStations,
   });
 
   useEffect(() => {
@@ -212,6 +225,10 @@ export function SyncHomeView() {
     e.preventDefault();
     if (!startOrigin) {
       setStartError("Pick your starting station.");
+      return;
+    }
+    if (startDest && startOrigin === startDest) {
+      setStartError(ERROR_COPY.sameStations);
       return;
     }
     setStartError(null);
@@ -377,6 +394,7 @@ export function SyncHomeView() {
           <StationPicker
             label="Your station"
             value={startOrigin}
+            excludeStationIds={startDest ? [startDest] : []}
             onSelect={(id) => {
               setStartOrigin(id);
               setStartError(null);
@@ -394,9 +412,16 @@ export function SyncHomeView() {
             label="Where are you going"
             placeholder="Search destination (optional)"
             value={startDest}
+            excludeStationIds={startOrigin ? [startOrigin] : []}
             allowClear
-            onClear={() => setStartDest(null)}
-            onSelect={(id) => setStartDest(id)}
+            onClear={() => {
+              setStartDest(null);
+              setStartError(null);
+            }}
+            onSelect={(id) => {
+              setStartDest(id);
+              setStartError(null);
+            }}
           />
 
           <div>
@@ -555,9 +580,9 @@ export function SyncHomeView() {
             }}
           />
 
-          {startError && (
+          {(sameStartStations || startError) && (
             <p className="type-small" style={{ color: "var(--signal-critical)" }} role="alert">
-              {startError}
+              {sameStartStations ? ERROR_COPY.sameStations : startError}
             </p>
           )}
 
@@ -566,7 +591,11 @@ export function SyncHomeView() {
               type="submit"
               variant="primary"
               mobileLarge
-              disabled={startBusy || (startAvailability !== null && !startAvailability.canProceed)}
+              disabled={
+                startBusy ||
+                sameStartStations ||
+                (startAvailability !== null && !startAvailability.canProceed)
+              }
             >
               {startBusy ? "Starting sync..." : "Start a sync"}
             </Button>

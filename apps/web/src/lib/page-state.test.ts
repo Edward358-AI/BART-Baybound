@@ -13,6 +13,7 @@ import {
   resolveMapInitialState,
   resolvePlanInitialState,
   resolveStationDetailSelection,
+  resolveSyncHomeMobileTab,
   shouldResetTextDraftsOnResume,
   subscribeTextDraftReset,
   TEXT_DRAFT_BACKGROUND_RESET_MS,
@@ -374,5 +375,62 @@ describe("page-state persistence & URL precedence", () => {
     expect(
       resolveStationDetailSelection({ dayType: "sunday", selectedDestKey: "Unknown::red" }, groups),
     ).toEqual({ dayType: "weekday", selectedDestKey: "Antioch::yellow" });
+  });
+
+  it("resets Train Sync mobileTab to 'start' on reload/close when no sync is active, keeping it across navigation", () => {
+    // Switching pages inside the app preserves draft mobileTab even without an active sync
+    expect(
+      resolveSyncHomeMobileTab({
+        hasActiveSync: false,
+        savedMobileTab: "join",
+        draftMobileTab: "join",
+      }),
+    ).toBe("join");
+
+    // Full reload / iOS app close (no draftMobileTab) resets to "start" when no sync is active
+    expect(
+      resolveSyncHomeMobileTab({
+        hasActiveSync: false,
+        savedMobileTab: "join",
+        draftMobileTab: null,
+      }),
+    ).toBe("start");
+
+    // When an active sync exists, saved mobileTab can persist across reload
+    expect(
+      resolveSyncHomeMobileTab({
+        hasActiveSync: true,
+        savedMobileTab: "join",
+        draftMobileTab: null,
+      }),
+    ).toBe("join");
+  });
+
+  it("defaults page-state storage to window.localStorage so iOS app close keeps non-text state", () => {
+    const localMock = makeMemoryStorage();
+    const sessionMock = makeMemoryStorage();
+    const origWindow = (globalThis as { window?: unknown }).window;
+    Object.defineProperty(globalThis, "window", {
+      configurable: true,
+      value: { localStorage: localMock, sessionStorage: sessionMock },
+    });
+    try {
+      writePageSlice("home", {
+        fromStation: null,
+        toStation: null,
+        activeTabId: "sync",
+        carouselIndex: 2,
+        previewStationId: "EMBR",
+      });
+      expect(localMock.store.has(STORAGE_KEYS.pageState)).toBe(true);
+      expect(sessionMock.store.has(STORAGE_KEYS.pageState)).toBe(false);
+      expect(readPageSlice("home")?.carouselIndex).toBe(2);
+    } finally {
+      if (origWindow === undefined) {
+        delete (globalThis as { window?: unknown }).window;
+      } else {
+        Object.defineProperty(globalThis, "window", { configurable: true, value: origWindow });
+      }
+    }
   });
 });

@@ -807,6 +807,13 @@ describe("REST /v1 routes", () => {
       const okBody = (await okCheck.json()) as { canProceed: boolean };
       expect(okBody.canProceed).toBe(true);
 
+      const sameStationCreate = await fetch(`${dayUrl}/v1/sync`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ origin: "DUBL", destination: "DUBL" }),
+      });
+      expect(sameStationCreate.status).toBe(400);
+
       const createdNoDest = (await (
         await fetch(`${dayUrl}/v1/sync`, {
           method: "POST",
@@ -1697,27 +1704,26 @@ describe("REST /v1 routes", () => {
       ).json()) as {
         session: {
           itinerary: {
-            riders: Array<{ riderId: string; legs: Array<{ tripId: string; departureSec: number }> }>;
+            riders: Array<{
+              riderId: string;
+              legs: Array<{ tripId: string; departureSec: number }>;
+            }>;
           };
         };
       };
 
-      const initialLeg = joined.session.itinerary.riders.find(
-        (r) => r.riderId === created.riderId,
-      )!.legs[0]!;
+      const initialLeg = joined.session.itinerary.riders.find((r) => r.riderId === created.riderId)!
+        .legs[0]!;
       expect(initialLeg.departureSec - toServiceClock(new Date(currentMs)).timeSec).toBeGreaterThan(
         600,
       );
 
       // 1. Toggle to CATCH_NEXT -> sets skippedTripId + earliestDepartureSec, replans to later train
-      const catchNextRes = await fetch(
-        `${baseUrl}/v1/sync/${code}/riders/${created.riderId}`,
-        {
-          method: "PATCH",
-          headers: { "content-type": "application/json", "x-rider-token": created.riderToken },
-          body: JSON.stringify({ readyMode: "CATCH_NEXT" }),
-        },
-      );
+      const catchNextRes = await fetch(`${baseUrl}/v1/sync/${code}/riders/${created.riderId}`, {
+        method: "PATCH",
+        headers: { "content-type": "application/json", "x-rider-token": created.riderToken },
+        body: JSON.stringify({ readyMode: "CATCH_NEXT" }),
+      });
       expect(catchNextRes.status).toBe(200);
       const catchNextBody = (await catchNextRes.json()) as {
         session: {
@@ -1741,27 +1747,21 @@ describe("REST /v1 routes", () => {
 
       // 2. Immediate toggle back to ON_TIME within 30s returns 429
       currentMs += 5_000;
-      const cooldownRes = await fetch(
-        `${baseUrl}/v1/sync/${code}/riders/${created.riderId}`,
-        {
-          method: "PATCH",
-          headers: { "content-type": "application/json", "x-rider-token": created.riderToken },
-          body: JSON.stringify({ readyMode: "ON_TIME" }),
-        },
-      );
+      const cooldownRes = await fetch(`${baseUrl}/v1/sync/${code}/riders/${created.riderId}`, {
+        method: "PATCH",
+        headers: { "content-type": "application/json", "x-rider-token": created.riderToken },
+        body: JSON.stringify({ readyMode: "ON_TIME" }),
+      });
       expect(cooldownRes.status).toBe(429);
       expect(Number(cooldownRes.headers.get("retry-after"))).toBeGreaterThan(0);
 
       // 3. After 30s, ON_TIME clears skip state and restores earlier train
       currentMs += 26_000;
-      const backOnTimeRes = await fetch(
-        `${baseUrl}/v1/sync/${code}/riders/${created.riderId}`,
-        {
-          method: "PATCH",
-          headers: { "content-type": "application/json", "x-rider-token": created.riderToken },
-          body: JSON.stringify({ readyMode: "ON_TIME" }),
-        },
-      );
+      const backOnTimeRes = await fetch(`${baseUrl}/v1/sync/${code}/riders/${created.riderId}`, {
+        method: "PATCH",
+        headers: { "content-type": "application/json", "x-rider-token": created.riderToken },
+        body: JSON.stringify({ readyMode: "ON_TIME" }),
+      });
       expect(backOnTimeRes.status).toBe(200);
       const backBody = (await backOnTimeRes.json()) as {
         session: {
@@ -1786,14 +1786,11 @@ describe("REST /v1 routes", () => {
       // 4. Inside T-10m window -> CATCH_NEXT rejected with 409
       const secNow = toServiceClock(new Date(currentMs)).timeSec;
       currentMs += (initialLeg.departureSec - 540 - secNow) * 1000;
-      const cutoffRes = await fetch(
-        `${baseUrl}/v1/sync/${code}/riders/${created.riderId}`,
-        {
-          method: "PATCH",
-          headers: { "content-type": "application/json", "x-rider-token": created.riderToken },
-          body: JSON.stringify({ readyMode: "CATCH_NEXT" }),
-        },
-      );
+      const cutoffRes = await fetch(`${baseUrl}/v1/sync/${code}/riders/${created.riderId}`, {
+        method: "PATCH",
+        headers: { "content-type": "application/json", "x-rider-token": created.riderToken },
+        body: JSON.stringify({ readyMode: "CATCH_NEXT" }),
+      });
       expect(cutoffRes.status).toBe(409);
     } finally {
       await server.close();
@@ -1845,7 +1842,12 @@ describe("REST /v1 routes", () => {
           itinerary: {
             riders: Array<{
               riderId: string;
-              legs: Array<{ tripId: string; originStationId: string; departureSec: number; arrivalSec: number }>;
+              legs: Array<{
+                tripId: string;
+                originStationId: string;
+                departureSec: number;
+                arrivalSec: number;
+              }>;
             }>;
           };
         };
@@ -1902,14 +1904,11 @@ describe("REST /v1 routes", () => {
       expect(alexEarly.departedLegTripId ?? null).toBeNull();
 
       // UNDO_BOARDED clears both boardedTripId and departedLegTripId
-      const undoRes = await fetch(
-        `${baseUrl}/v1/sync/${code}/riders/${created.riderId}/progress`,
-        {
-          method: "POST",
-          headers: { "content-type": "application/json", "x-rider-token": created.riderToken },
-          body: JSON.stringify({ action: "UNDO_BOARDED" }),
-        },
-      );
+      const undoRes = await fetch(`${baseUrl}/v1/sync/${code}/riders/${created.riderId}/progress`, {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-rider-token": created.riderToken },
+        body: JSON.stringify({ action: "UNDO_BOARDED" }),
+      });
       expect(undoRes.status).toBe(200);
       const undoBody = (await undoRes.json()) as typeof earlyBoardBody;
       const alexUndone = undoBody.session.riders.find((r) => r.id === created.riderId)!;

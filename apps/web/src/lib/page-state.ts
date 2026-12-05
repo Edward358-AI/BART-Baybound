@@ -119,7 +119,7 @@ function resolveStorage(storage?: StorageLike): StorageLike | null {
   if (storage) return storage;
   if (typeof window === "undefined") return null;
   try {
-    return window.sessionStorage;
+    return window.localStorage;
   } catch {
     return null;
   }
@@ -232,6 +232,7 @@ export interface SyncHomeTextDraft {
   startName: string;
   rawCode: string;
   joinName: string;
+  mobileTab?: "start" | "join";
 }
 
 export interface SyncRoomTextDraft {
@@ -360,6 +361,23 @@ export function clearPageState(storage?: StorageLike): void {
   } catch {
     // Ignore storage removal errors.
   }
+}
+
+export function resolveSyncHomeMobileTab(params: {
+  hasActiveSync: boolean;
+  savedMobileTab: "start" | "join" | null | undefined;
+  draftMobileTab: "start" | "join" | null | undefined;
+}): "start" | "join" {
+  if (params.draftMobileTab === "start" || params.draftMobileTab === "join") {
+    return params.draftMobileTab;
+  }
+  if (
+    params.hasActiveSync &&
+    (params.savedMobileTab === "start" || params.savedMobileTab === "join")
+  ) {
+    return params.savedMobileTab;
+  }
+  return "start";
 }
 
 export function resolvePlanInitialState(

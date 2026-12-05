@@ -932,6 +932,10 @@ export function createV1Router(deps: V1RouterDeps): Router {
     if (!validateSyncStations(res, { origin, destination, nexusHint })) {
       return;
     }
+    if (destination && destination === origin) {
+      res.status(400).json({ error: "Pick two different stations.", code: "SAME_STATIONS" });
+      return;
+    }
 
     const snapshot = snapshotStore.get();
     let padding: SyncPadding | undefined;
@@ -1020,6 +1024,10 @@ export function createV1Router(deps: V1RouterDeps): Router {
     const destination = body.destination?.trim().toUpperCase();
     const nexusHint = body.nexusHint?.trim().toUpperCase();
     if (!validateSyncStations(res, { origin, destination, nexusHint })) {
+      return;
+    }
+    if (destination && destination === origin) {
+      res.status(400).json({ error: "Pick two different stations.", code: "SAME_STATIONS" });
       return;
     }
 
