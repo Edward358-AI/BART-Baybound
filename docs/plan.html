@@ -981,6 +981,31 @@
       permission prompt. Testing requires riding BART in person.
     </li>
     <li>
+      <strong
+        >Phase 3 free iOS distribution &amp; companion push relay (<code>iloader</code> +
+        <code>push.tidebound.org</code>):</strong
+      >
+      while Android release <code>.apk</code>s ship directly with full background GPS and push,
+      free-signed iOS <code>.ipa</code> builds sideloaded standalone via <code>iloader</code> /
+      SideStore (7-day Wi-Fi refresh, max 3 apps per Apple ID; not inside LiveContainer, which
+      breaks Live Activities and restricts background location) still retain background GPS,
+      geofences, boarding detection, Ride Logging, local ~90s stop alarms, Tube Mode, and local Live
+      Activities—only Apple&apos;s remote APNs entitlement (<code>aps-environment</code>) and
+      Universal Links stay locked behind the $99/year Apple Developer account. To get remote
+      lock-screen alerts on sideloaded iPhones for $0, Phase 3 pairs the native
+      <code>.ipa</code> with an iPhone-Safari-only <strong>Home Screen companion web app</strong> on
+      a dedicated subdomain (e.g., <code>push.tidebound.org</code>, served from
+      <code>apps/web</code> with its own manifest and refusing non-iPhone-Safari browsers): the
+      native app generates an anonymous pairing code, the user adds
+      <code>push.tidebound.org</code> to their Home Screen and grants Web Push permission, and the
+      companion registers <code>{ pairingCode, pushSubscription }</code> with
+      <code>apps/backend</code>&apos;s existing VAPID Web Push service. The native app links that
+      same <code>pairingCode</code> on sync rooms so <code>apps/backend</code> delivers remote
+      lock-screen alerts through Safari Web Push (requiring immediate
+      <code>showNotification()</code> on every push; tapping the notification opens the alert with a
+      user-tap <code>tidebound://</code> button back into the native app).
+    </li>
+    <li>
       <strong>Phase 4:</strong> tune the boarding-detection heuristics and geofence radii from field
       data; profile battery use; refine geofences at tricky stations; add the learned-data layer
       from the raw logs. No accounts.
@@ -1020,9 +1045,11 @@
     </li>
     <li>
       <strong>Mobile needs</strong> EAS dev builds (for background GPS plus native iOS Live Activity
-      / Android Live Update widgets) and a paid Apple developer account ($99/year, needed for iOS
-      push, TestFlight, and public App Store installs; free Apple personal builds expire after 7
-      days, while Android release APKs can be distributed directly for free).
+      / Android Live Update widgets) and a paid Apple developer account ($99/year) only for App
+      Store / TestFlight distribution, native APNs / remote Live Activity push tokens, and Universal
+      Links; Android release APKs ship directly for free, and standalone <code>iloader</code> /
+      SideStore iOS <code>.ipa</code> builds paired with the <code>push.tidebound.org</code> Home
+      Screen Web Push companion cover iPhone testers for $0/year (7-day Wi-Fi refresh).
     </li>
     <li>
       <strong>GPL-3.0 and the iOS App Store</strong> have historically conflicted. You can
@@ -1038,30 +1065,53 @@
   <div class="log-date">Dec 4, 2026</div>
   <ul>
     <li>
+      Planned Phase 3 hybrid iOS sideload + companion Web Push relay (<code>PLAN.md</code> §9, §11):
+      <ul>
+        <li>
+          Documented free standalone iOS sideloading via <code>iloader</code> + SideStore
+          (preserving background GPS, geofences, boarding detection, Ride Logging, local ~90s
+          arrival alarms, Tube Mode, and local Live Activities while avoiding LiveContainer, which
+          breaks Live Activities and throttles background GPS).
+        </li>
+        <li>
+          Planned an iPhone-Safari-only companion subdomain (e.g., <code>push.tidebound.org</code>,
+          served by <code>apps/web</code> with its own manifest) paired to the native
+          <code>.ipa</code> via an anonymous code and <code>apps/backend</code>&apos;s existing
+          VAPID Web Push relay, unlocking free remote lock-screen notifications on sideloaded
+          iPhones without paying Apple&apos;s $99/year developer fee.
+        </li>
+      </ul>
+    </li>
+    <li>
       Implemented live Train Sync map positioning, target-train highlighting, and 4-minute transfer
       auto-miss buffer (<code>docs/SYNC-MAP.md</code>):
       <ul>
         <li>
-          Added pure <code>hasLegStartedDeparting</code> (<code>packages/bart-math/src/sync-progress.ts</code>)
-          using strict <code>resolveDepartures</code> <code>tripId</code> &ldquo;Leaving&rdquo; matching (with
-          &plusmn;300s origin-terminal fallback) and raised <code>TRANSFER_AUTO_MISS_AFTER_SEC</code> to 4
-          minutes (240s).
+          Added pure
+          <code>hasLegStartedDeparting</code> (<code>packages/bart-math/src/sync-progress.ts</code>)
+          using strict <code>resolveDepartures</code> <code>tripId</code> &ldquo;Leaving&rdquo;
+          matching (with &plusmn;300s origin-terminal fallback) and raised
+          <code>TRANSFER_AUTO_MISS_AFTER_SEC</code> to 4 minutes (240s).
         </li>
         <li>
           Added ephemeral <code>departedLegTripId</code> (one-way departure latch) and
           <code>previousBoardedTripId</code> (<code>UNDO_WINDOW_MS</code> transfer recovery) on
           <code>SyncSessionRider</code>, propagated on 10s socket ticks (<code>socket.ts</code>) and
-          <code>BOARDED</code>/<code>UNDO_BOARDED</code>/<code>MISSED</code>/<code>MADE_IT</code>/<code>ARRIVED</code>/<code>MISSED_STOP</code>/<code>UNDO_TRANSFER</code>
+          <code>BOARDED</code
+          >/<code>UNDO_BOARDED</code>/<code>MISSED</code>/<code>MADE_IT</code>/<code>ARRIVED</code>/<code>MISSED_STOP</code>/<code
+            >UNDO_TRANSFER</code
+          >
           (<code>v1.ts</code> &amp; <code>sync-reconcile.ts</code>).
         </li>
         <li>
           Upgraded <code>deriveMapSyncHighlight(session, myRiderId, trains?)</code> and
-          <code>visibleTrains(..., syncTripIds)</code> (<code>apps/web/src/lib/map-style.ts</code>) so
-          unboarded and pre-&ldquo;Leaving&rdquo; riders stay pinned at their station while target trains
-          render highlighted arrows without duplicate text pills, bypass line filters, pin early arrivals
-          until <code>COMPLETED</code>, stay in parity with <code>MapView.tsx</code> train cards/chips and
-          <code>resolveRiderActiveLocation</code>, and keep &ldquo;Missed stop&rdquo; reachable during
-          the 5-min post-transfer undo window (<code>canShowMissedStop</code> / <code>SyncRoomView.tsx</code>).
+          <code>visibleTrains(..., syncTripIds)</code> (<code>apps/web/src/lib/map-style.ts</code>)
+          so unboarded and pre-&ldquo;Leaving&rdquo; riders stay pinned at their station while
+          target trains render highlighted arrows without duplicate text pills, bypass line filters,
+          pin early arrivals until <code>COMPLETED</code>, stay in parity with
+          <code>MapView.tsx</code> train cards/chips and <code>resolveRiderActiveLocation</code>,
+          and keep &ldquo;Missed stop&rdquo; reachable during the 5-min post-transfer undo window
+          (<code>canShowMissedStop</code> / <code>SyncRoomView.tsx</code>).
         </li>
       </ul>
     </li>
@@ -1072,16 +1122,15 @@
       <ul>
         <li>
           Removed scattered &ldquo;Enable background alerts&rdquo; / &ldquo;Background
-          notifications&rdquo; prompts from <code>SyncRoomView</code> and
-          <code>AlertsView</code>; centralized background push opt-in/test/unsubscribe and 3
-          category toggles (<code>Stop alarms</code>,
-          <code>Train Sync &mdash; Critical &amp; boarding</code>,
+          notifications&rdquo; prompts from <code>SyncRoomView</code> and <code>AlertsView</code>;
+          centralized background push opt-in/test/unsubscribe and 3 category toggles (<code
+            >Stop alarms</code
+          >, <code>Train Sync &mdash; Critical &amp; boarding</code>,
           <code>Train Sync &mdash; Room updates</code> backed by <code>syncCategories</code> on
           <code>POST /v1/push/sync/:code</code>) on <code>/settings</code>. Added
-          <code>Header</code> gear icon (<code>&lt; 1024px</code>) and &ldquo;Settings&rdquo;
-          nav link (<code>&gt;= 1024px</code>), plus &ldquo;Alerts disabled &middot;
-          Settings&rdquo; status caption on <code>StopAlarmCard</code> and the dashboard Upcoming
-          strip.
+          <code>Header</code> gear icon (<code>&lt; 1024px</code>) and &ldquo;Settings&rdquo; nav
+          link (<code>&gt;= 1024px</code>), plus &ldquo;Alerts disabled &middot; Settings&rdquo;
+          status caption on <code>StopAlarmCard</code> and the dashboard Upcoming strip.
         </li>
         <li>
           Added portable <code>TB1:</code> UTF-8 Base64 export/import
@@ -1093,8 +1142,8 @@
         <li>
           Surfaced armed stop alarms and active Train Sync sessions in a top-of-dashboard Upcoming
           strip (<code>HomeView</code>), and compressed mobile <code>&lt; 768px</code>
-          <code>LineStatusStrip</code> and <code>AdvisoryBar</code> into single-line ~34&ndash;36
-          px bars.
+          <code>LineStatusStrip</code> and <code>AdvisoryBar</code> into single-line ~34&ndash;36 px
+          bars.
         </li>
       </ul>
     </li>

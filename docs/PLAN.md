@@ -360,6 +360,22 @@ Next.js App Router, consuming `bart-math`, `bart-data`, and `bart-ui`.
   station (computed strictly on-device against `bart-data`; the web app stays location-free). It
   shows the first-launch disclaimer before any permission prompt. Testing requires riding BART in
   person.
+- **Phase 3 free iOS distribution & companion push relay (`iloader` + `push.tidebound.org`):**
+  while Android release `.apk`s ship directly with full background GPS and push, free-signed iOS
+  `.ipa` builds sideloaded standalone via `iloader` / SideStore (7-day Wi-Fi refresh, max 3 apps
+  per Apple ID; not inside LiveContainer, which breaks Live Activities and restricts background
+  location) still retain background GPS, geofences, boarding detection, Ride Logging, local ~90s
+  stop alarms, Tube Mode, and local Live Activities—only Apple's remote APNs entitlement
+  (`aps-environment`) and Universal Links stay locked behind the $99/year Apple Developer account.
+  To get remote lock-screen alerts on sideloaded iPhones for $0, Phase 3 pairs the native `.ipa`
+  with an iPhone-Safari-only **Home Screen companion web app** on a dedicated subdomain (e.g.,
+  `push.tidebound.org`, served from `apps/web` with its own manifest and refusing non-iPhone-Safari
+  browsers): the native app generates an anonymous pairing code, the user adds `push.tidebound.org`
+  to their Home Screen and grants Web Push permission, and the companion registers
+  `{ pairingCode, pushSubscription }` with `apps/backend`'s existing VAPID Web Push service. The
+  native app links that same `pairingCode` on sync rooms so `apps/backend` delivers remote lock-screen
+  alerts through Safari Web Push (requiring immediate `showNotification()` on every push; tapping the
+  notification opens the alert with a user-tap `tidebound://` button back into the native app).
 - **Phase 4:** tune the boarding-detection heuristics and geofence radii from field data;
   profile battery use; refine geofences with point-in-polygon checks at tricky stations; add
   the learned-data layer from the raw logs. **No accounts.**
@@ -385,9 +401,11 @@ Next.js App Router, consuming `bart-math`, `bart-data`, and `bart-ui`.
 - **The bundled timetable expires 2027-01-10.** Refresh whenever BART publishes a new feed
   (compare `meta.feedVersion`).
 - **Mobile requires** EAS dev builds (for background GPS plus native iOS Live Activity /
-  Android Live Update widgets) and a paid Apple developer account ($99/year, needed for iOS
-  push, TestFlight, and public App Store installs; free Apple personal builds expire after 7 days,
-  while Android release APKs can be distributed directly for free).
+  Android Live Update widgets) and a paid Apple developer account ($99/year) only for App Store /
+  TestFlight distribution, native APNs / remote Live Activity push tokens, and Universal Links;
+  Android release APKs ship directly for free, and standalone `iloader` / SideStore iOS `.ipa`
+  builds paired with the `push.tidebound.org` Home Screen Web Push companion cover iPhone testers
+  for $0/year (7-day Wi-Fi refresh).
 - **GPL-3.0 and the iOS App Store** have historically conflicted. As sole copyright holder,
   the maintainer can dual-license the mobile app if needed; flag this before App Store
   submission.
@@ -402,6 +420,15 @@ Newest first. Record new decisions here when they're made.
 
 **2026-12-04**
 
+- Planned Phase 3 hybrid iOS sideload + companion Web Push relay (`PLAN.md` §9, §11):
+  - Documented free standalone iOS sideloading via `iloader` + SideStore (preserving background GPS,
+    geofences, boarding detection, Ride Logging, local ~90s arrival alarms, Tube Mode, and local
+    Live Activities while avoiding LiveContainer, which breaks Live Activities and throttles
+    background GPS).
+  - Planned an iPhone-Safari-only companion subdomain (e.g., `push.tidebound.org`, served by
+    `apps/web` with its own manifest) paired to the native `.ipa` via an anonymous code and
+    `apps/backend`'s existing VAPID Web Push relay, unlocking free remote lock-screen notifications on
+    sideloaded iPhones without paying Apple's $99/year developer fee.
 - Implemented live Train Sync map positioning, target-train highlighting, and 4-minute transfer auto-miss buffer ([`docs/SYNC-MAP.md`](SYNC-MAP.md)):
   - Added pure `hasLegStartedDeparting` (`packages/bart-math/src/sync-progress.ts`) using strict `resolveDepartures` `tripId` `"Leaving"` matching (with ±300s origin-terminal fallback) and raised `TRANSFER_AUTO_MISS_AFTER_SEC` to 4 minutes (`240s`).
   - Added ephemeral `departedLegTripId` (one-way departure latch) and `previousBoardedTripId` (`UNDO_WINDOW_MS` transfer recovery) on `SyncSessionRider`, propagated on 10s socket ticks (`socket.ts`) and `BOARDED`/`UNDO_BOARDED`/`MISSED`/`MADE_IT`/`ARRIVED`/`MISSED_STOP`/`UNDO_TRANSFER` (`v1.ts` & `sync-reconcile.ts`).
