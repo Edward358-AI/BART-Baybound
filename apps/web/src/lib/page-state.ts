@@ -119,7 +119,7 @@ function resolveStorage(storage?: StorageLike): StorageLike | null {
   if (storage) return storage;
   if (typeof window === "undefined") return null;
   try {
-    return window.localStorage;
+    return window.sessionStorage;
   } catch {
     return null;
   }
@@ -261,6 +261,94 @@ export function clearTextDrafts(): void {
   for (const key of Object.keys(spaTextDrafts)) {
     delete (spaTextDrafts as Record<string, unknown>)[key];
   }
+}
+
+export const TEXT_DRAFT_BACKGROUND_RESET_MS = 60_000;
+
+const textDraftResetListeners = new Set<() => void>();
+let hiddenAtMs: number | null = null;
+let detachResumeListeners: (() => void) | null = null;
+
+export function isStandaloneDisplay(): boolean {
+  if (typeof window === "undefined") return false;
+  const navStandalone = (navigator as Navigator & { standalone?: boolean }).standalone === true;
+  const mediaStandalone = window.matchMedia?.("(display-mode: standalone)")?.matches === true;
+  return navStandalone || mediaStandalone;
+}
+
+export function shouldResetTextDraftsOnResume(params: {
+  standalone: boolean;
+  hiddenAtMs: number | null;
+  resumedAtMs: number;
+  thresholdMs?: number;
+}): boolean {
+  const threshold = params.thresholdMs ?? TEXT_DRAFT_BACKGROUND_RESET_MS;
+  return (
+    params.standalone &&
+    params.hiddenAtMs !== null &&
+    params.resumedAtMs - params.hiddenAtMs >= threshold
+  );
+}
+
+export function handleStandaloneResume(params: {
+  standalone: boolean;
+  hiddenAtMs: number | null;
+  resumedAtMs: number;
+  thresholdMs?: number;
+}): boolean {
+  if (!shouldResetTextDraftsOnResume(params)) return false;
+  clearTextDrafts();
+  for (const listener of textDraftResetListeners) {
+    listener();
+  }
+  return true;
+}
+
+function attachResumeListenersIfNeeded(): void {
+  if (detachResumeListeners || typeof window === "undefined" || typeof document === "undefined") {
+    return;
+  }
+  const onHide = () => {
+    if (hiddenAtMs === null) {
+      hiddenAtMs = Date.now();
+    }
+  };
+  const onResume = () => {
+    const startHidden = hiddenAtMs;
+    hiddenAtMs = null;
+    handleStandaloneResume({
+      standalone: isStandaloneDisplay(),
+      hiddenAtMs: startHidden,
+      resumedAtMs: Date.now(),
+    });
+  };
+  const onVisibilityChange = () => {
+    if (document.visibilityState === "hidden") {
+      onHide();
+    } else if (document.visibilityState === "visible") {
+      onResume();
+    }
+  };
+  document.addEventListener("visibilitychange", onVisibilityChange);
+  window.addEventListener("pagehide", onHide);
+  window.addEventListener("pageshow", onResume);
+  detachResumeListeners = () => {
+    document.removeEventListener("visibilitychange", onVisibilityChange);
+    window.removeEventListener("pagehide", onHide);
+    window.removeEventListener("pageshow", onResume);
+    detachResumeListeners = null;
+  };
+}
+
+export function subscribeTextDraftReset(listener: () => void): () => void {
+  textDraftResetListeners.add(listener);
+  attachResumeListenersIfNeeded();
+  return () => {
+    textDraftResetListeners.delete(listener);
+    if (textDraftResetListeners.size === 0 && detachResumeListeners) {
+      detachResumeListeners();
+    }
+  };
 }
 
 export function clearPageState(storage?: StorageLike): void {

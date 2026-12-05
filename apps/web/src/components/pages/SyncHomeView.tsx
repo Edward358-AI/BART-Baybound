@@ -24,7 +24,13 @@ import { stationById } from "@/lib/bart-static";
 import { formatEpochClockTime, formatShareCode, normalizeShareCodeInput } from "@/lib/format";
 import { SAMPLE_DATA_ONLY, SYNC_PREVIEW_LINKS } from "@/lib/mock-data";
 import { clearStoredSyncSession, writeStoredSyncSession } from "@/lib/offline-store";
-import { readPageSlice, readTextDraft, writePageSlice, writeTextDraft } from "@/lib/page-state";
+import {
+  readPageSlice,
+  readTextDraft,
+  subscribeTextDraftReset,
+  writePageSlice,
+  writeTextDraft,
+} from "@/lib/page-state";
 import { useActiveSync, usePreferences } from "@/lib/preferences";
 import { unregisterSyncPush } from "@/lib/push";
 import {
@@ -138,6 +144,16 @@ export function SyncHomeView() {
     if (!stateRestored) return;
     writeTextDraft("syncHome", { startName, rawCode, joinName });
   }, [joinName, rawCode, startName, stateRestored]);
+
+  useEffect(
+    () =>
+      subscribeTextDraftReset(() => {
+        setStartName("");
+        setRawCode("");
+        setJoinName("");
+      }),
+    [],
+  );
 
   const normalizedCode = normalizeShareCodeInput(rawCode);
   const codeValid = normalizedCode.length === 6;

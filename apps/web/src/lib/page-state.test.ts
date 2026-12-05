@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import {
   clearPageState,
   clearTextDrafts,
+  handleStandaloneResume,
   PAGE_STATE_TTL_MS,
   readPageSlice,
   readTextDraft,
@@ -12,6 +13,9 @@ import {
   resolveMapInitialState,
   resolvePlanInitialState,
   resolveStationDetailSelection,
+  shouldResetTextDraftsOnResume,
+  subscribeTextDraftReset,
+  TEXT_DRAFT_BACKGROUND_RESET_MS,
   writePageSlice,
   writeTextDraft,
   type StorageLike,
@@ -113,6 +117,60 @@ describe("page-state persistence & URL precedence", () => {
       selectedLineId: "yellow",
       reversed: false,
     });
+  });
+
+  it("resets text drafts on standalone PWA resume only after the background grace window", () => {
+    clearTextDrafts();
+    writeTextDraft("syncHome", { startName: "Edward", rawCode: "K7P4M2", joinName: "" });
+
+    let notified = 0;
+    const unsub = subscribeTextDraftReset(() => {
+      notified += 1;
+    });
+
+    // Brief app switch in standalone mode (e.g. copying a code from Messages): keep drafts
+    expect(
+      shouldResetTextDraftsOnResume({
+        standalone: true,
+        hiddenAtMs: baseNow,
+        resumedAtMs: baseNow + TEXT_DRAFT_BACKGROUND_RESET_MS - 1_000,
+      }),
+    ).toBe(false);
+    expect(
+      handleStandaloneResume({
+        standalone: true,
+        hiddenAtMs: baseNow,
+        resumedAtMs: baseNow + 15_000,
+      }),
+    ).toBe(false);
+    expect(readTextDraft("syncHome")).toEqual({
+      startName: "Edward",
+      rawCode: "K7P4M2",
+      joinName: "",
+    });
+    expect(notified).toBe(0);
+
+    // Non-standalone browser tab backgrounding does not wipe text drafts
+    expect(
+      shouldResetTextDraftsOnResume({
+        standalone: false,
+        hiddenAtMs: baseNow,
+        resumedAtMs: baseNow + TEXT_DRAFT_BACKGROUND_RESET_MS + 60_000,
+      }),
+    ).toBe(false);
+
+    // Standalone PWA returned to after closing/minimizing >= grace window resets drafts & notifies views
+    expect(
+      handleStandaloneResume({
+        standalone: true,
+        hiddenAtMs: baseNow,
+        resumedAtMs: baseNow + TEXT_DRAFT_BACKGROUND_RESET_MS,
+      }),
+    ).toBe(true);
+    expect(readTextDraft("syncHome")).toBeNull();
+    expect(notified).toBe(1);
+
+    unsub();
   });
 
   it("strips any legacy text box fields from stations, syncHome, and syncRoom slices", () => {

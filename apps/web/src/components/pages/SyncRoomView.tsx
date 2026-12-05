@@ -61,7 +61,13 @@ import {
   readStoredSyncSession,
   writeStoredSyncSession,
 } from "@/lib/offline-store";
-import { readPageSlice, readTextDraft, writePageSlice, writeTextDraft } from "@/lib/page-state";
+import {
+  readPageSlice,
+  readTextDraft,
+  subscribeTextDraftReset,
+  writePageSlice,
+  writeTextDraft,
+} from "@/lib/page-state";
 import { useClockNowMs, usePreferences } from "@/lib/preferences";
 import { getRealtimeSocket, subscribeSyncSession } from "@/lib/realtime";
 import { detectPushEnvironment, registerSyncPush, unregisterSyncPush } from "@/lib/push";
@@ -184,6 +190,8 @@ export function SyncRoomView({ code }: { code: string }) {
       },
     });
   }, [joinName, normalized, roomDraftRestored]);
+
+  useEffect(() => subscribeTextDraftReset(() => setJoinName("")), []);
 
   // Inline self-edit & host/rider controls (Slice B)
   const [editingSelf, setEditingSelf] = useState(false);

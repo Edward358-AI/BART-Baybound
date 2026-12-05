@@ -21,6 +21,7 @@ import {
 
 import { getStationName } from "./bart-static";
 import { readShowHomeFeatures, writeShowHomeFeatures } from "./home-dashboard";
+import { clearPageState, subscribeTextDraftReset } from "./page-state";
 import { detectPushEnvironment, getExistingPushEndpoint } from "./push";
 import { serverNowMs } from "./server-clock";
 import {
@@ -185,8 +186,9 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
   const [fareCategory, setFareCategoryState] = useState<FareCategoryKey>("clipper");
   const [defaultAlarmLeadMin, setDefaultAlarmLeadMinState] = useState<AlarmLeadMinutes>(2);
   const [showHomeFeatures, setShowHomeFeaturesState] = useState(true);
-  const [notificationPrefs, setNotificationPrefsState] =
-    useState<NotificationPrefs>(DEFAULT_NOTIFICATION_PREFS);
+  const [notificationPrefs, setNotificationPrefsState] = useState<NotificationPrefs>(
+    DEFAULT_NOTIFICATION_PREFS,
+  );
   const notifPrefsDirtyRef = useRef(false);
   const [stopAlarms, setStopAlarms] = useState<StopAlarm[]>([]);
   const [activeSync, setActiveSyncState] = useState<ActiveSyncRecord | null>(null);
@@ -229,12 +231,16 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
       setFareCategoryState(storedFare);
     }
 
-    setDefaultAlarmLeadMinState(parseAlarmLeadMinutes(readStorage(STORAGE_KEYS.defaultAlarmLeadMin)));
+    setDefaultAlarmLeadMinState(
+      parseAlarmLeadMinutes(readStorage(STORAGE_KEYS.defaultAlarmLeadMin)),
+    );
     setShowHomeFeaturesState(readShowHomeFeatures());
 
     const storedNotifRaw = readStorage(STORAGE_KEYS.notificationPrefs);
     if (storedNotifRaw !== null) {
-      setNotificationPrefsState(parseNotificationPrefs(readJson<unknown>(STORAGE_KEYS.notificationPrefs, null)));
+      setNotificationPrefsState(
+        parseNotificationPrefs(readJson<unknown>(STORAGE_KEYS.notificationPrefs, null)),
+      );
     } else if (
       detectPushEnvironment() === "supported" &&
       typeof Notification !== "undefined" &&
@@ -254,6 +260,9 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
     setActiveSyncState(readActiveSync(serverNowMs()));
     setHydrated(true);
   }, []);
+
+  // Keep standalone iOS PWA background-resume monitor alive across all routes.
+  useEffect(() => subscribeTextDraftReset(() => {}), []);
 
   // Sync theme attribute, color-scheme, and meta theme-color.
   useEffect(() => {
@@ -545,6 +554,8 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
     } catch {
       // Ignore
     }
+
+    clearPageState();
 
     setThemeModeState("dark");
     setResolvedTheme("dark");
