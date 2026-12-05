@@ -11,7 +11,7 @@ export const metadata: Metadata = buildPageMetadata({
   path: "/privacy",
 });
 
-// Checked against the code on 2026-12-03; the maintainer approves it before launch (DESIGN.md
+// Checked against the code on 2026-12-04; the maintainer approves it before launch (DESIGN.md
 // §11.7). A new storage key, server field, request, or third-party call means an edit here.
 const SECTIONS: readonly LegalSection[] = [
   {
@@ -20,20 +20,46 @@ const SECTIONS: readonly LegalSection[] = [
       <>
         <p>Tidebound remembers these in your browser&apos;s local storage, not on our server:</p>
         <ul>
-          <li>Your theme: dark or light</li>
-          <li>Your saved stations and the stations you searched for recently</li>
-          <li>Your fare type</li>
-          <li>That you accepted the disclaimer, and which alerts you dismissed</li>
-          <li>Stop alarms you set: the train, your stop, and how early to alert you</li>
-          <li>Which rider you are in each Train Sync you joined</li>
-          <li>Whether the home page animation already played, for the current visit only</li>
+          <li>
+            Your theme (dark, light, or system), fare type, default stop alarm lead time, and
+            whether the Home feature guide is shown
+          </li>
+          <li>
+            Your saved stations, recently searched stations, and last selected station on Home or
+            Departures
+          </li>
+          <li>That you accepted the disclaimer, and which service advisories you dismissed</li>
+          <li>
+            Your notification preferences (background alerts on or off, per-category toggles, and
+            per-alarm or per-sync mute choices)
+          </li>
+          <li>
+            Stop alarms you set: the train, your stop, how early to alert you, and whether each
+            alarm is muted
+          </li>
+          <li>
+            For any active Train Sync: your rider ID, an ephemeral rider token for host or check-in
+            actions, any check-ins queued while offline, and a temporary cached copy of the room for
+            the current visit
+          </li>
+          <li>
+            Minor current-visit UI memory, such as whether the home map animation played and which
+            page to return to from Settings or Alerts
+          </li>
         </ul>
-        <p>Clearing your browser&apos;s site data for Tidebound removes all of it.</p>
+        <p>
+          You can clear all local data at any time from Settings (Reset local data or Clear app
+          cache) or by clearing your browser&apos;s site data for Tidebound. If you export a backup
+          code in Settings, it encodes only your durable preferences locally on your device—it never
+          touches our server and excludes active sync tokens and live alarms.
+        </p>
         <p>
           Tidebound also caches its pages, code, BART&apos;s schedule, the last live delays and
           alerts, and the server clock offset locally on your device so estimates keep working with
-          no signal. If you tap &quot;Save offline map&quot;, the offline street map stays in your
-          browser&apos;s local storage until you remove it. Nothing about you leaves your device.
+          no signal. If you download the offline street map in Settings, the map tiles (and any
+          in-progress download state so it can resume) stay in your browser&apos;s local storage
+          until you remove them in Settings or your browser evicts cached data. Nothing about you
+          leaves your device.
         </p>
       </>
     ),
@@ -47,26 +73,30 @@ const SECTIONS: readonly LegalSection[] = [
           trip request names the two stations, the time, and your fare type, so the fares come back
           right. While you follow a train or have a stop alarm set, your browser tells the server
           which train to send updates for. It never sends your stop unless you enable background
-          stop-alarm notifications. The server answers these requests and doesn&apos;t record them.
+          stop-alarm notifications. The server answers these requests without storing a history of
+          them; to prevent abuse, it briefly holds IP request timestamps in memory only (never
+          written to disk) to rate-limit Train Sync and test-notification endpoints.
         </p>
         <p>
-          If you enable background notifications on your device, your browser creates a random Web
-          Push endpoint through your browser maker&apos;s push service (Apple, Google, or Mozilla).
-          While a stop alarm or Train Sync alert is active, our server keeps that push endpoint, its
-          encryption keys, and the active trip/stop or sync code temporarily (up to 4 hours) so it
-          can wake your phone&apos;s installed home-screen app when your stop approaches or your
-          sync changes—even across routine server restarts. Registrations are automatically deleted
-          as soon as the alarm fires, you cancel or leave, or after 4 hours.
+          If you enable background alerts in Settings, your browser creates a random Web Push
+          endpoint through your browser maker&apos;s push service (Apple, Google, or Mozilla). While
+          a stop alarm or Train Sync alert is active, our server keeps that push endpoint, its
+          encryption keys, your active notification category choices, and the active trip/stop or
+          sync code temporarily (up to 4 hours) so it can wake your device or installed home-screen
+          app when your stop approaches or your sync changes—even across routine server restarts.
+          Registrations are automatically deleted as soon as the alarm fires, you cancel or leave,
+          you disable background alerts, or after 4 hours.
         </p>
         <p>
           When you start or join a Train Sync, the server holds that sync temporarily so live
           updates and routine server restarts don&apos;t drop your ride. It keeps the sync&apos;s
-          six-character code, and each rider&apos;s starting station and the name they entered (or
-          &quot;Rider 1&quot;, &quot;Rider 2&quot;). It also keeps the destination, the meeting
-          station and buffer time if you chose them, the planned trip, and ephemeral check-in
-          details (such as boarded or arrived status, optional train car position, and pending
-          destination suggestions). Every sync is deleted automatically 4 hours after it starts,
-          with no accounts or long-term history.
+          six-character code, up to 5 riders&apos; starting stations and entered names (or
+          &quot;Rider 1&quot; through &quot;Rider 5&quot;), and a random ephemeral token per rider
+          so only you can send your check-ins or host actions. It also keeps the destination, the
+          meeting station and buffer time if chosen, lock status, the planned trip, and ephemeral
+          check-in details (such as boarded or arrived status, optional train car position, and
+          pending destination suggestions). Every sync is deleted automatically 4 hours after it
+          starts, with no accounts or long-term history.
         </p>
         <p>
           Anyone who has a sync&apos;s code can see its riders, stations, and plan. Share a code
@@ -105,11 +135,12 @@ const SECTIONS: readonly LegalSection[] = [
       <>
         <p>Tidebound never asks for your location. Stop alarms follow your train, not you.</p>
         <p>
-          When you set a stop alarm or join a Train Sync, your browser may ask whether Tidebound can
-          show notifications. Your browser keeps that choice. With background notifications enabled
-          (including when added to your Home Screen on iOS), Tidebound&apos;s service worker can
-          receive push alerts from our server even while your screen is locked; otherwise, alarms
-          run in your browser tab only.
+          Tidebound only asks your browser for notification permission when you turn on Background
+          alerts in Settings. Your browser keeps that choice, and you can turn off or mute
+          individual alerts anytime in Settings or Alerts. With background alerts enabled (including
+          when added to your Home Screen on iOS), Tidebound&apos;s service worker can receive push
+          alerts from our server even while your screen is locked; otherwise, alarms run in your
+          browser tab only.
         </p>
       </>
     ),
@@ -159,7 +190,7 @@ export default function PrivacyPage() {
     <AppShell>
       <LegalPage
         title="Privacy"
-        updated="December 3, 2026"
+        updated="December 4, 2026"
         intro={
           <p>
             Tidebound has no accounts, no ads, and no tracking cookies. Your settings stay on your

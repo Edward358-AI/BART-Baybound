@@ -17,7 +17,7 @@ export const metadata: Metadata = buildPageMetadata({
   path: "/terms",
 });
 
-// Checked against the code on 2026-12-03; the maintainer approves it before launch (DESIGN.md
+// Checked against the code on 2026-12-04; the maintainer approves it before launch (DESIGN.md
 // §11.7).
 const SECTIONS: readonly LegalSection[] = [
   {
@@ -47,9 +47,11 @@ const SECTIONS: readonly LegalSection[] = [
     heading: "Stop alarms",
     body: (
       <p>
-        Stop alarms are a convenience, not a guarantee. On the web they only work while the
-        Tidebound tab stays open, and your phone may pause them in the background. Keep track of
-        your stop yourself.
+        Stop alarms are a convenience, not a guarantee. Without background alerts enabled in
+        Settings, they only run while the Tidebound tab stays open, and phones may pause background
+        tabs. Even with background push alerts enabled (including when added to your Home Screen on
+        iOS), delivery depends on network signal, your browser or device push service, and
+        BART&apos;s live feeds. Always keep track of your stop yourself.
       </p>
     ),
   },
@@ -57,9 +59,10 @@ const SECTIONS: readonly LegalSection[] = [
     heading: "Train Sync",
     body: (
       <p>
-        Anyone with a sync code can join that sync and see its riders, stations, and plan, so share
-        codes only with people you know. Tidebound only suggests trains. You&apos;re responsible for
-        your own safety and plans when meeting someone.
+        Anyone with a sync code can view the room&apos;s riders, stations, and plan—and up to 5
+        riders can join unless the host locks the room—so share codes only with people you know. The
+        room&apos;s host can change room settings, remove riders, or end the sync. Tidebound only
+        suggests trains; you&apos;re responsible for your own safety and plans when meeting someone.
       </p>
     ),
   },
@@ -136,7 +139,7 @@ export default function TermsPage() {
     <AppShell>
       <LegalPage
         title="Terms"
-        updated="December 3, 2026"
+        updated="December 4, 2026"
         intro={
           <p>
             By using Tidebound, you agree to these terms. If you don&apos;t agree, please don&apos;t
