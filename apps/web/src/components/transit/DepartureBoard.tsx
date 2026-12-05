@@ -134,7 +134,7 @@ export function DepartureBoard({
             }`}
           >
             {platforms.map((group) => {
-              const groupKey = `${group.platformCode}::${group.direction}`;
+              const groupKey = group.platformCode;
               const isExpanded = Boolean(expandedPlatforms[groupKey]);
               const limit = compact ? compactPlatformLimit(platforms.length) : 4;
               const visibleRows = isExpanded ? group.rows : group.rows.slice(0, limit);
@@ -143,7 +143,11 @@ export function DepartureBoard({
               return (
                 <section
                   key={groupKey}
-                  aria-label={`Platform ${group.platformCode} ${group.direction}`}
+                  aria-label={
+                    group.direction
+                      ? `Platform ${group.platformCode} ${group.direction}`
+                      : `Platform ${group.platformCode}`
+                  }
                   className={styles.platformSection}
                 >
                   <header className={styles.platformHeader}>
@@ -154,12 +158,14 @@ export function DepartureBoard({
                     >
                       Platform {group.platformCode}
                     </h3>
-                    <span
-                      className={compact ? styles.platformDirCompact : "type-small"}
-                      style={{ color: "var(--text-2)" }}
-                    >
-                      {group.direction}
-                    </span>
+                    {group.direction && (
+                      <span
+                        className={compact ? styles.platformDirCompact : "type-small"}
+                        style={{ color: "var(--text-2)" }}
+                      >
+                        {group.direction}
+                      </span>
+                    )}
                   </header>
 
                   <div className={styles.rows}>
