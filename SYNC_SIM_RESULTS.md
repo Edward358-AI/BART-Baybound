@@ -272,3 +272,80 @@ including overhead.
   room was `SYNC_OK` at rev 13 (the kick came 23 s after the destination
   change because the Room settings sheet covered the rider row and had to be
   closed first, same overlay issue as in E).
+
+## Maintainer's bugs 1–3 (re-run 2026-12-04, 22:29–22:50)
+
+Same setup, Neon's servers on `3100` / `4100`. Rooms: `DZQK36` (A at 12TH,
+B at 19TH → WCRK), `VY68GF` (C1 at 12TH, C2 at 19TH → WCRK), `MJ2KGJ` (A3 at
+FTVL, B3 at DBRK → WCRK), `ACZV9S` (D1 at FTVL, D2 at DBRK → WCRK).
+
+### Bug 1 — early `Boarded` + "On train · Approaching <upstream>": **reproduced**
+
+- `DZQK36` rev 4 (22:31:08): A tapped `Boarded` in the 10-min window while
+  `1965291` was between West Oakland and 12TH. `departedLegTripId` stayed
+  `null`. A's row: "On train · Approaching 12th Street / Oakland City Center ·
+  +2m" + `Map`; bottom bar "On board · Next 12th Street / Oakland City Center";
+  step 1 struck through.
+- \>10-min case, `VY68GF` rev 3 (22:36:09): `POST …/progress {"action":"BOARDED"}`
+  for C1 **17 min** before `1965292` was due at 12TH → `200`. Train was at
+  Civic Center. Both riders' screens: "On train · Approaching Civic Center / UN
+  Plaza · +2m"; C1's bar "On board · Next Civic Center / UN Plaza"; title
+  "Arrive in 40 min".
+- Also hit along the way: `ACZV9S` accepted `BOARDED` for D2's transfer train
+  33 min early ("Approaching Daly City"), and `DZQK36` B after a normal
+  in-window tap showed "Approaching West Oakland" while standing at 19TH.
+- Cause: the `BOARDED` case in `apps/backend/src/routes/sync-progress.ts`
+  (~L186) has no time or train-position check. `riderStatusText` in
+  `apps/web/src/components/transit/SyncComponents.tsx` (~L509–515) prints
+  `liveTrainStatus.nextStationId` without checking whether the train has
+  reached the rider's station yet.
+
+### Bug 2 — same-platform transfer: **reproduced, by a different path**
+
+`DZQK36`, following the spec's steps:
+
+| Time | Rev | What happened |
+| --- | --- | --- |
+| 22:31:08 | 4 | A `Boarded` `1965291` at 12TH (a train that goes straight to WCRK) |
+| 22:31:32 | 5 | B `Missed` → A's plan became a **backtrack loop**: stay on `1965291` to ROCK Pl. 1 (22:41), cross to ROCK Pl. 2 southbound `1965214` back to 19TH Pl. 2 (22:49), board `1965292` at 19TH Pl. 3 (22:55). Group route hid the loop. |
+| 22:41:49 | 34 | A auto-advanced to leg 1 (`BOARDING_PROMPT` for the southbound train) without tapping anything |
+| 22:41:57 | 35 | `ADJUSTED`: loop dropped; A now **waits at Rockridge Pl. 1 for `1965292` at 23:01**, the platform A's train arrived on. Screen: "Rockridge · Platform 1 · Board in 19 min". |
+| 22:45:29 | 38 | B `Boarded` `1965292` (step 3) → plan unchanged, same-platform wait stands |
+
+So the end state matches the spec (get off a train already going to the
+destination, wait on the same platform for Train 2). It happened at Rockridge
+rather than MacArthur/19TH, and before B's `Boarded`. The first ~10 min were
+the Neon Bug 2 backtrack loop instead. Why the loop won: alighting at 19TH at
+22:34 meant a 21-min wait, which `computePaddingPenalty`
+(`packages/bart-math/src/sync-scoring.ts` ~L100–114) penalises as over the
+5–8 min padding. The loop arrived at 19TH 6 min early, inside padding, so it
+scored better.
+
+### Bug 3 — stale "<Rider> boarded their transfer train" over a leg-0 plan: **reproduced**
+
+- `ACZV9S`, via the API steps in the spec, with D2's token: `BOARDED` (rev 3,
+  leg 0) → `ARRIVED` (rev 4, `activeLegIndex` 1) → `BOARDED` (rev 5, "D2
+  boarded their transfer train"), all at 22:42:48. Then host `POST /plan {}`
+  (rev 6, 22:42:53): D2's DBRK leg dropped, origin 19TH, **`activeLegIndex`
+  0**, summary still "D2 boarded their transfer train".
+- Revs 7 and 8 (22:42:59, 22:43:07) were live `ADJUSTED` ticks with D2 still
+  at `activeLegIndex` 0 and the same summary. `SyncRoomView.tsx` (~L372) shows
+  `lastChangeSummary` while the status is `ADJUSTED`/`BROKEN`, so this is when
+  the stale line is on screen.
+- Seen on screen at rev 20 (22:47:40, live `ADJUSTED`, D2 still at
+  `activeLegIndex` 0). D2: "Plan updated · On board to Walnut Creek · arrives
+  11:35 pm." then **"D2 boarded their transfer train"**. D1: "Plan updated ·
+  Board at 11:05 pm instead of 11:04 pm. Same train as the group." then the
+  same stale line.
+- After the manual `/plan` the room was `SYNC_OK`, so the stale summary was
+  stored but hidden. The manual `/plan` alone does not show it; a live
+  `ADJUSTED` does.
+- The same carry-over happens with other summaries: `DZQK36` kept "B missed
+  their train — updated sync plan" through revs 6–37 (four `ADJUSTED`
+  replans); `MJ2KGJ` kept "B3 reached 19th Street Oakland" through revs 10 and
+  12. Cause: `/plan` in `apps/backend/src/routes/sync.ts` (~L1458) never sets
+  `lastChangeSummary`; the tick save in `apps/backend/src/realtime/socket.ts`
+  (~L1301) carries `workingSession.lastChangeSummary` forward.
+- `MJ2KGJ` showed the leg-index reset happening naturally: a live `ADJUSTED`
+  at 22:40:58 (rev 12) moved B3 from `activeLegIndex` 1 to 0 (origin DBRK →
+  19TH, leg 0 dropped) while B3 was waiting at 19TH, before any `Boarded` tap.
